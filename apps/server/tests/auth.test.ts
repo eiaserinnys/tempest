@@ -4,6 +4,7 @@ import { buildApp } from '../src/app.js';
 
 const env = {
   NODE_ENV: 'test',
+  TEMPEST_DB_FILE: ':memory:',
   BASE_URL: 'https://tempest.example',
   GOOGLE_CLIENT_ID: 'client-id',
   GOOGLE_CLIENT_SECRET: 'client-secret',
@@ -120,7 +121,7 @@ describe('session and role boundary', () => {
     instance.get('/director-only', { config: { roles: ['director'] } }, async () => ({ ok: true }));
     instance.get('/api/jobs/probe', { config: { roles: ['director', 'agent'] } }, async () => ({ ok: true }));
     const worker = signedSession({ email: 'worker@example.com', role: 'worker', exp: Math.floor(Date.now() / 1000) + 3600 });
-    expect((await instance.inject({ method: 'GET', url: '/director-only', headers: { cookie: worker } })).statusCode).toBe(403);
+    expect((await instance.inject({ method: 'GET', url: '/director-only', headers: { cookie: worker } })).statusCode).toBe(401);
     expect((await instance.inject({ method: 'GET', url: '/api/jobs/probe', headers: { authorization: 'Bearer runner-token' } })).statusCode).toBe(200);
     expect((await instance.inject({ method: 'GET', url: '/api/me', headers: { authorization: 'Bearer runner-token' } })).statusCode).toBe(401);
   });

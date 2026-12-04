@@ -12,7 +12,15 @@ const configSchema = z.object({
   TEMPEST_BEARER_TOKEN: z.string().min(1),
   TEMPEST_WORKER_TOKEN: z.string().min(1),
   TEMPEST_AUTH: z.enum(['google', 'dev']).default('google'),
-}).refine((config) => config.NODE_ENV !== 'production' || config.TEMPEST_AUTH !== 'dev', {
+  TEMPEST_DB_FILE: z.string().min(1).default('./data/tempest.db'),
+  TEMPEST_STORE: z.enum(['fs', 's3']).default('fs'),
+  TEMPEST_FS_ROOT: z.string().min(1).default('./data/objects'),
+  TEMPEST_PART_SIZE: z.coerce.number().int().positive().default(104857600),
+  R2_ENDPOINT: z.string().optional(),
+  R2_BUCKET: z.string().optional(),
+  R2_ACCESS_KEY_ID: z.string().optional(),
+  R2_SECRET_ACCESS_KEY: z.string().optional(),
+}).refine((config) => config.TEMPEST_STORE !== 's3' || Boolean(config.R2_ENDPOINT && config.R2_BUCKET && config.R2_ACCESS_KEY_ID && config.R2_SECRET_ACCESS_KEY), { message: 'R2 configuration is required for s3' }).refine((config) => config.NODE_ENV !== 'production' || config.TEMPEST_AUTH !== 'dev', {
   message: 'TEMPEST_AUTH=dev is not allowed in production',
 });
 

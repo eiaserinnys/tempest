@@ -12,7 +12,8 @@ def test_claim_put_complete(server, run_worker, numbered):
     assert names.index('claim') < names.index('put-url') < names.index('put') < names.index('complete')
     assert payload['result']['pts_key'] in server.blobs
     assert server.calls[0][1]['worker_id'] == 'worker-1'
-    assert set(server.calls[0][1]['kinds']) == {'probe', 'thumbs', 'proxy', 'scene_detect', 'scene_clip', 'music_analyze'}
+    assert set(server.calls[0][1]['kinds']) == {'probe', 'thumbs', 'proxy', 'scene_detect', 'scene_clip', 'music_analyze',
+                                                      'render', 'prproj_parse'}
 
 
 def test_processing_error_reports_fail(server, run_worker):

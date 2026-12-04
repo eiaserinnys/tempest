@@ -161,6 +161,12 @@ def handle(ctx):
     if ctx.job['kind'] == 'music_analyze':
         from .music import analyze
         return analyze(ctx)
+    if ctx.job['kind'] == 'render':
+        from .render import render
+        return render(ctx)
+    if ctx.job['kind'] == 'prproj_parse':
+        from .prproj import parse_job
+        return parse_job(ctx)
     handlers = {'probe': probe, 'thumbs': thumbs, 'proxy': proxy,
                 'scene_detect': scene_detect, 'scene_clip': scene_clip}
     return handlers[ctx.job['kind']](ctx)

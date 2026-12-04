@@ -3,7 +3,15 @@ import { buildApp } from '../src/app.js';
 
 describe('GET /health', () => {
   it('returns the service version', async () => {
-    const app = buildApp();
+    const app = buildApp({
+      BASE_URL: 'https://tempest.example',
+      GOOGLE_CLIENT_ID: 'client-id',
+      GOOGLE_CLIENT_SECRET: 'client-secret',
+      ALLOWED_EMAILS: 'director@example.com',
+      SESSION_SECRET: 'test-session-secret',
+      TEMPEST_BEARER_TOKEN: 'agent-token',
+      TEMPEST_WORKER_TOKEN: 'runner-token',
+    });
     const response = await app.inject({ method: 'GET', url: '/health' });
 
     expect(response.statusCode).toBe(200);

@@ -4,6 +4,7 @@ import { buildApp } from '../src/app.js';
 describe('GET /health', () => {
   it('returns the service version', async () => {
     const app = buildApp({
+      TEMPEST_DB_FILE: ':memory:',
       BASE_URL: 'https://tempest.example',
       GOOGLE_CLIENT_ID: 'client-id',
       GOOGLE_CLIENT_SECRET: 'client-secret',

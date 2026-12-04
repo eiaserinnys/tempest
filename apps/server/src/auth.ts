@@ -2,14 +2,16 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Config } from './config.js';
+import type { Database } from './db.js';
 
 const roleSchema = z.enum(['director', 'agent', 'worker']);
 type Role = z.infer<typeof roleSchema>;
-type Principal = { email: string; role: Role } | { actor: string; role: Role } | { actor: 'job_runner' };
+export type Principal = { email: string; role: Role } | { actor: string; role: Role; inviteId?: string } | { actor: 'job_runner' };
 
 const sessionSchema = z.object({
   email: z.string().min(1).optional(),
   actor: z.string().min(1).optional(),
+  inviteId: z.string().min(1).optional(),
   role: roleSchema,
   exp: z.number().int(),
 }).refine((session) => Boolean(session.email || session.actor));
@@ -30,26 +32,30 @@ function equal(left: string, right: string) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-function sessionToken(email: string, secret: string) {
-  const payload = Buffer.from(JSON.stringify({ email, role: 'director', exp: Math.floor(Date.now() / 1000) + sessionLifetime })).toString('base64url');
+function sessionToken(data: object, secret: string) {
+  const payload = Buffer.from(JSON.stringify(data)).toString('base64url');
   return `${payload}.${signature(payload, secret)}`;
 }
 
-function readSession(token: string | undefined, secret: string): Principal | null {
+function readSession(token: string | undefined, secret: string, db: Database): Principal | null {
   if (!token) return null;
   const [payload, mac, extra] = token.split('.');
   if (!payload || !mac || extra !== undefined || !equal(mac, signature(payload, secret))) return null;
   try {
     const session = sessionSchema.safeParse(JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')));
     if (!session.success || session.data.exp <= Math.floor(Date.now() / 1000)) return null;
-    const { email, actor, role } = session.data;
+    const { email, actor, role, inviteId } = session.data;
+    if (role === 'worker') {
+      if (!inviteId || !db.prepare('SELECT id FROM invites WHERE id = ? AND expires_at > ?').get(inviteId, Math.floor(Date.now() / 1000))) return null;
+      return { actor: `invite:${inviteId}`, role, inviteId };
+    }
     return email ? { email, role } : { actor: actor!, role };
   } catch {
     return null;
   }
 }
 
-function identify(request: FastifyRequest, config: Config): Principal | null {
+function identify(request: FastifyRequest, config: Config, db: Database): Principal | null {
   if (config.TEMPEST_AUTH === 'dev') return { actor: 'dev', role: 'director' };
   const authorization = request.headers.authorization;
   if (authorization !== undefined) {
@@ -64,7 +70,7 @@ function identify(request: FastifyRequest, config: Config): Principal | null {
     }
     return null;
   }
-  return readSession(request.cookies[sessionCookie], config.SESSION_SECRET);
+  return readSession(request.cookies[sessionCookie], config.SESSION_SECRET, db);
 }
 
 declare module 'fastify' {
@@ -76,10 +82,10 @@ declare module 'fastify' {
   }
 }
 
-export function registerAuth(app: FastifyInstance, config: Config) {
+export function registerAuth(app: FastifyInstance, config: Config, db: Database) {
   app.decorateRequest('principal', null);
   app.addHook('preHandler', async (request, reply) => {
-    request.principal = identify(request, config);
+    request.principal = identify(request, config, db);
     const roles = request.routeOptions.config.roles;
     if (!roles) return;
     if (!request.principal) return reply.code(401).send({ error: 'Unauthorized' });
@@ -130,7 +136,14 @@ export function registerAuth(app: FastifyInstance, config: Config) {
     if (!user.success || !user.data.email_verified || !config.ALLOWED_EMAILS.includes(user.data.email.toLowerCase())) {
       return reply.code(403).send({ error: 'Forbidden' });
     }
-    return reply.setCookie(sessionCookie, sessionToken(user.data.email, config.SESSION_SECRET), { ...cookieOptions, maxAge: sessionLifetime }).redirect('/');
+    return reply.setCookie(sessionCookie, sessionToken({ email: user.data.email, role: 'director', exp: Math.floor(Date.now() / 1000) + sessionLifetime }, config.SESSION_SECRET), { ...cookieOptions, maxAge: sessionLifetime }).redirect('/');
+  });
+
+  app.get<{ Params: { token: string } }>('/u/:token', async (request, reply) => {
+    const invite = db.prepare('SELECT id, expires_at FROM invites WHERE token = ? AND expires_at > ?').get(request.params.token, Math.floor(Date.now() / 1000)) as { id: string; expires_at: number } | undefined;
+    if (!invite) return reply.code(410).send({ error: 'Invite expired or not found' });
+    const token = sessionToken({ actor: `invite:${invite.id}`, role: 'worker', inviteId: invite.id, exp: invite.expires_at }, config.SESSION_SECRET);
+    return reply.setCookie(sessionCookie, token, { ...cookieOptions, expires: new Date(invite.expires_at * 1000) }).redirect('/');
   });
 
   app.post('/auth/logout', async (_request, reply) => {

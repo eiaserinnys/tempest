@@ -1,0 +1,22 @@
+repos:
+  tempest:
+    url: git@github.com:eiaserinnys/tempest.git
+    branch: main
+    path: /home/eias/services/haniel/services/tempest
+    auto_apply: false
+    pull_strategy: force
+    staging_checkout_timeout: 300
+services:
+  tempest-server:
+    run: "bash -lc 'set -a && source /home/eias/services/tempest/shared/.env && set +a && exec env NODE_ENV=production /opt/node/24/bin/node apps/server/dist/index.js'"
+    cwd: /home/eias/services/haniel/services/tempest
+    repo: tempest
+    restart_delay: 10
+    after: []
+    ready: port:3125
+    ready_timeout: 60
+    enabled: true
+    hooks:
+      timeout: 900
+      post_pull: /home/eias/services/haniel/services/tempest/deploy/haniel/build.sh
+    reflect: false

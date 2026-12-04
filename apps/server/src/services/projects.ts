@@ -1,15 +1,13 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { Config } from '../config.js';
-import type { Database } from '../db.js';
+import { projectKind } from '@tempest/contracts';
+import { writers, readers, type Services } from './context.js';
+import { findProject, loadDoc } from './doc-store.js';
 import { actorOf, invitedProjects } from './visibility.js';
 
 const name = z.string().trim().min(1);
-const kind = z.enum(['trailer', 'promo_fhd', 'eb_shorts', 'ssy_shorts']);
-const writers = { roles: ['director', 'agent'] as ('director' | 'agent')[] };
-const readers = { roles: ['director', 'agent', 'worker'] as ('director' | 'agent' | 'worker')[] };
-export function registerProjects(app: FastifyInstance, db: Database, config: Config) {
+export function registerProjects(app: FastifyInstance, { db, config }: Services) {
   app.post('/api/categories', { config: writers }, async (request, reply) => {
     const body = z.object({ name }).parse(request.body); const id = randomUUID();
     db.prepare('INSERT INTO categories VALUES (?, ?, ?)').run(id, body.name, actorOf(request.principal!));
@@ -29,9 +27,10 @@ export function registerProjects(app: FastifyInstance, db: Database, config: Con
     return db.prepare('SELECT * FROM categories WHERE id = ?').get(request.params.id);
   });
   app.post('/api/projects', { config: writers }, async (request, reply) => {
-    const body = z.object({ category_id: name, kind, title: name }).parse(request.body);
+    const body = z.object({ category_id: name, kind: projectKind, title: name }).parse(request.body);
     if (!db.prepare('SELECT id FROM categories WHERE id = ?').get(body.category_id)) return reply.code(404).send({ error: 'Category not found' });
-    const id = randomUUID(); db.prepare('INSERT INTO projects VALUES (?, ?, ?, ?, ?)').run(id, body.category_id, body.kind, body.title, 'open');
+    const id = randomUUID(); db.prepare('INSERT INTO projects (id, category_id, kind, title, status) VALUES (?, ?, ?, ?, ?)').run(id, body.category_id, body.kind, body.title, 'open');
+    loadDoc(db, findProject(db, id)!);
     return reply.code(201).send(db.prepare('SELECT * FROM projects WHERE id = ?').get(id));
   });
   app.get<{ Querystring: { category_id?: string } }>('/api/projects', { config: readers }, async (request) => {

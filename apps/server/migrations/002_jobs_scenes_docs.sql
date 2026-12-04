@@ -1,0 +1,11 @@
+ALTER TABLE projects ADD COLUMN hold INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE media ADD COLUMN thumbs TEXT;
+ALTER TABLE media ADD COLUMN music TEXT;
+CREATE TABLE jobs (id TEXT PRIMARY KEY, kind TEXT NOT NULL, media_id TEXT REFERENCES media(id), args TEXT NOT NULL DEFAULT '{}', depends_on TEXT REFERENCES jobs(id), priority INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'queued', progress REAL NOT NULL DEFAULT 0, worker_id TEXT, heartbeat_at INTEGER, result TEXT, error TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE INDEX jobs_claim ON jobs(status, priority);
+CREATE INDEX jobs_media ON jobs(media_id, kind);
+CREATE INDEX jobs_depends ON jobs(depends_on);
+CREATE TABLE scenes (id TEXT PRIMARY KEY, media_id TEXT NOT NULL REFERENCES media(id), in_num INTEGER NOT NULL, in_den INTEGER NOT NULL, out_num INTEGER NOT NULL, out_den INTEGER NOT NULL, in_sec REAL NOT NULL, len_sec REAL NOT NULL, label TEXT, tags TEXT NOT NULL DEFAULT '[]', by TEXT NOT NULL, clip_key TEXT, thumb_key TEXT, detected_by TEXT, rev INTEGER NOT NULL DEFAULT 1);
+CREATE INDEX scenes_media ON scenes(media_id, in_sec);
+CREATE TABLE edit_docs (project_id TEXT PRIMARY KEY REFERENCES projects(id), version INTEGER NOT NULL, json TEXT NOT NULL);
+CREATE TABLE batches (seq INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL REFERENCES projects(id), batch_id TEXT NOT NULL, kind TEXT NOT NULL, name TEXT, version INTEGER NOT NULL, ops TEXT NOT NULL, inverse TEXT, touched TEXT NOT NULL DEFAULT '[]', undo_of TEXT, undone_by TEXT, by TEXT NOT NULL, at TEXT NOT NULL, UNIQUE (project_id, batch_id));

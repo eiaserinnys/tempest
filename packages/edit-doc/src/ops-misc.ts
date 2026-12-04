@@ -1,0 +1,74 @@
+import type { DocOpArgs, DocOpName, EditDoc } from '@tempest/contracts';
+import { defined, need, OpError, unique, type Handler } from './context.js';
+import { reflowSlots } from './grid.js';
+
+type Name = Exclude<DocOpName, `cut.${string}`>;
+const findSlate = (doc: EditDoc, id: string | undefined) => need(doc.slates.find((slate) => slate.id === id), `slate not found: ${id}`);
+const findClip = (doc: EditDoc, id: string | undefined) => need(doc.audio.clips.find((clip) => clip.id === id), `audio clip not found: ${id}`);
+function findText(doc: EditDoc, id: string | undefined) {
+  for (const cues of Object.values(doc.texts)) { const index = cues.findIndex((cue) => cue.id === id); if (index >= 0) return { cues, index }; }
+  throw new OpError(`text not found: ${id}`);
+}
+function checkSpan(seqIn: number, seqOut: number) { if (seqIn < 0 || seqOut <= seqIn) throw new OpError('seq_out must follow seq_in'); }
+
+export const miscHandlers: { [N in Name]: Handler<DocOpArgs<N>> } = {
+  'project.set_sequence': (doc, args) => { Object.assign(doc.sequence, defined(args)); },
+  'marker.set_beat_grid': (doc, args, _t, ctx) => {
+    const grid = { ...(doc.markers.beat_grid ?? { bpm: 120, offset_frame: 0, bars: 4, source: null }) };
+    if (args.source !== undefined) {
+      const music = ctx.music(args.source);
+      if (!music && args.bpm === undefined) throw new OpError(`music analysis is not ready: ${args.source}`);
+      if (music) { const fps = doc.sequence.fps; grid.bpm = music.bpm; grid.offset_frame = Math.round(music.offset * (fps.num / fps.den)); }
+      grid.source = args.source;
+    }
+    Object.assign(grid, defined({ bpm: args.bpm, offset_frame: args.offset_frame, bars: args.bars }));
+    doc.markers.beat_grid = grid;
+    return { changed_length: reflowSlots(doc) };
+  },
+  'marker.add': (doc, args) => { unique(doc.markers.list, args.id); doc.markers.list.push({ id: args.id, rev: 0, frame: args.frame, label: args.label ?? null }); return { id: args.id }; },
+  'marker.remove': (doc, _args, target) => {
+    doc.markers.list.splice(doc.markers.list.indexOf(need(doc.markers.list.find((m) => m.id === target), `marker not found: ${target}`)), 1);
+  },
+  'slate.add': (doc, args) => {
+    unique(doc.slates, args.id); doc.slates.push({ id: args.id, rev: 0, bg: args.bg, slot: args.slot, text: args.text, preset: args.preset ?? 'slate' }); return { id: args.id };
+  },
+  'slate.update': (doc, args, target) => { Object.assign(findSlate(doc, target), defined(args)); },
+  'slate.remove': (doc, _args, target) => { doc.slates.splice(doc.slates.indexOf(findSlate(doc, target)), 1); },
+  'text.add': (doc, args) => {
+    checkSpan(args.seq_in, args.seq_out);
+    unique(Object.values(doc.texts).flat(), args.id);
+    (doc.texts[args.lang] ??= []).push({ id: args.id, rev: 0, seq_in: args.seq_in, seq_out: args.seq_out, text: args.text, slot: args.slot ?? null });
+    return { id: args.id };
+  },
+  'text.update': (doc, args, target) => {
+    const { cues, index } = findText(doc, target); const cue = Object.assign(cues[index], defined(args)); checkSpan(cue.seq_in, cue.seq_out);
+  },
+  'text.remove': (doc, _args, target) => { const { cues, index } = findText(doc, target); cues.splice(index, 1); },
+  'slot.update': (doc, args) => { doc.text_slots[args.name] = { ...(doc.text_slots[args.name] ?? {}), ...args.style }; },
+  'audio.set_track': (doc, args) => {
+    const track = doc.audio.tracks[args.track];
+    doc.audio.tracks[args.track] = { kind: args.kind ?? track?.kind ?? 'music', level_db: args.level_db ?? track?.level_db ?? 0 };
+  },
+  'audio.add_clip': (doc, args, _t, ctx) => {
+    need(ctx.media(args.media), `media not found: ${args.media}`); unique(doc.audio.clips, args.id); checkSpan(args.seq_in, args.seq_out);
+    doc.audio.tracks[args.track] ??= { kind: 'music', level_db: 0 };
+    doc.audio.clips.push({ id: args.id, rev: 0, track: args.track, media: args.media, seq_in: args.seq_in, seq_out: args.seq_out, src_in_t: args.src_in_t ?? { num: 0, den: 1 }, level_db: null, fade_in: 0, fade_out: 0, atempo: 1 });
+    return { id: args.id };
+  },
+  'audio.set_level': (doc, args, target) => {
+    if (target !== undefined) { findClip(doc, target).level_db = args.level_db; return; }
+    need(doc.audio.tracks[args.track ?? ''], `audio track not found: ${args.track}`).level_db = args.level_db;
+  },
+  'audio.set_fade': (doc, args, target) => { Object.assign(findClip(doc, target), defined(args)); },
+  'audio.mute_range': (doc, args) => { checkSpan(args.from, args.to); doc.audio.mutes.push({ track: args.track, from: args.from, to: args.to }); },
+  'audio.set_narration': (doc, args, target) => { findClip(doc, target).atempo = args.atempo; },
+  'audio.set_target': (doc, args) => { Object.assign(doc.audio.target, defined(args)); },
+  'output.upsert': (doc, args) => {
+    const existing = doc.outputs.find((output) => output.name === args.name);
+    if (existing) { Object.assign(existing, defined(args)); return; }
+    doc.outputs.push({ rev: 0, lang: 'KO', w: doc.sequence.w, h: doc.sequence.h, preset: 'x264_crf20_6M', for: 'card', ...defined(args), name: args.name });
+  },
+  'output.remove': (doc, _args, target) => {
+    doc.outputs.splice(doc.outputs.indexOf(need(doc.outputs.find((output) => output.name === target), `output not found: ${target}`)), 1);
+  },
+};

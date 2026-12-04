@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, type Category, type Project } from './api';
+import { api, type Category, type Media, type Project } from './api';
+import { isSource } from './library/model';
 
 export type Catalog =
   | { status: 'loading' }
@@ -11,9 +12,7 @@ export function useCatalog() {
   const load = useCallback(async () => {
     try {
       const [categories, projects, media] = await Promise.all([api.categories(), api.projects(), api.media()]);
-      const mediaCount = new Map<string, number>();
-      for (const item of media) if (item.status === 'uploaded') mediaCount.set(item.project_id, (mediaCount.get(item.project_id) ?? 0) + 1);
-      setCatalog({ status: 'ready', categories, projects, mediaCount });
+      setCatalog({ status: 'ready', categories, projects, mediaCount: countMedia(media) });
     } catch {
       setCatalog({ status: 'error' });
     }
@@ -21,4 +20,10 @@ export function useCatalog() {
   const retry = useCallback(() => { setCatalog({ status: 'loading' }); void load(); }, [load]);
   useEffect(() => { void load(); }, [load]);
   return { catalog, reload: load, retry };
+}
+
+export function countMedia(media: Media[]) {
+  const counts = new Map<string, number>();
+  for (const item of media) if (isSource(item)) counts.set(item.project_id, (counts.get(item.project_id) ?? 0) + 1);
+  return counts;
 }

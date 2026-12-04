@@ -19,12 +19,14 @@ LONG_FILE = 'boss_rush_take03_extremely_long_camera_angle_name_for_wrapping_chec
 
 
 class ServerProcess:
-    def __init__(self):
+    def __init__(self, auth='dev', share=None):
         server = ROOT / 'apps/server/dist/index.js'
         web = ROOT / 'apps/web/dist/index.html'
         if not server.exists() or not web.exists():
             raise RuntimeError('apps/server/dist와 apps/web/dist를 먼저 빌드해야 합니다')
-        self.temp = Path(tempfile.mkdtemp(prefix='tempest-probe-'))
+        self.owns_temp = share is None
+        self.temp = share.temp if share else Path(tempfile.mkdtemp(prefix='tempest-probe-'))
+        self.headers = {} if auth == 'dev' else {'authorization': 'Bearer probe-agent'}
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
             self.port = sock.getsockname()[1]
@@ -33,10 +35,10 @@ class ServerProcess:
             **os.environ, 'NODE_ENV': 'test', 'PORT': str(self.port), 'HOST': '127.0.0.1', 'BASE_URL': self.url,
             'GOOGLE_CLIENT_ID': 'probe', 'GOOGLE_CLIENT_SECRET': 'probe', 'ALLOWED_EMAILS': 'probe@example.com',
             'SESSION_SECRET': 'probe-secret', 'TEMPEST_BEARER_TOKEN': 'probe-agent', 'TEMPEST_WORKER_TOKEN': 'probe-worker',
-            'TEMPEST_AUTH': 'dev', 'TEMPEST_STORE': 'fs', 'TEMPEST_DB_FILE': str(self.temp / 'db.sqlite'),
+            'TEMPEST_AUTH': auth, 'TEMPEST_STORE': 'fs', 'TEMPEST_DB_FILE': str(self.temp / 'db.sqlite'),
             'TEMPEST_FS_ROOT': str(self.temp / 'objects'), 'TEMPEST_PART_SIZE': str(MIB),
         }
-        self.log = open(self.temp / 'server.log', 'wb')
+        self.log = open(self.temp / f'server-{auth}.log', 'wb')
         self.process = subprocess.Popen(['node', str(server)], cwd=ROOT / 'apps/server', env=env, stdout=self.log, stderr=subprocess.STDOUT)
         print(f'서버 PID {self.process.pid} {self.url}')
         deadline = time.time() + 30
@@ -46,7 +48,7 @@ class ServerProcess:
                 break
             except (urllib.error.URLError, ConnectionError):
                 if self.process.poll() is not None or time.time() > deadline:
-                    raise RuntimeError((self.temp / 'server.log').read_text(errors='replace'))
+                    raise RuntimeError((self.temp / f'server-{auth}.log').read_text(errors='replace'))
                 time.sleep(0.2)
 
     def shutdown(self):
@@ -59,13 +61,21 @@ class ServerProcess:
         self.log.close()
 
     def server_close(self):
-        shutil.rmtree(self.temp, ignore_errors=True)
+        if self.owns_temp:
+            shutil.rmtree(self.temp, ignore_errors=True)
 
-    def call(self, method, path, body=None):
+    def call(self, method, path, body=None, headers=None):
         data = None if body is None else json.dumps(body).encode()
-        request = urllib.request.Request(f'{self.url}{path}', data=data, method=method, headers={'content-type': 'application/json'})
+        request = urllib.request.Request(f'{self.url}{path}', data=data, method=method, headers={'content-type': 'application/json', **self.headers, **(headers or {})})
         with urllib.request.urlopen(request, timeout=60) as response:
             return json.loads(response.read() or b'null')
+
+    def status(self, method, path, body=None, headers=None):
+        try:
+            self.call(method, path, body, headers)
+            return 200
+        except urllib.error.HTTPError as error:
+            return error.code
 
     def project(self, title, kind='trailer', category='엠버 앤 블레이드'):
         found = [c for c in self.call('GET', '/api/categories') if c['name'] == category]

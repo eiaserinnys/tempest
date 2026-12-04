@@ -38,8 +38,21 @@ function Done() {
   );
 }
 
+const SETTLED: Partial<Record<Media['status'], { label: string; tone: 'warn' | 'ok' | 'err' }>> = {
+  transcoding: { label: '처리 중', tone: 'warn' }, ready: { label: '준비됨', tone: 'ok' }, failed: { label: '처리 실패', tone: 'err' },
+};
+
 export function MediaRow({ media }: { media: Media }) {
-  return <div className="up-row"><FileCell name={media.name} size={media.size} /><Done /></div>;
+  const settled = SETTLED[media.status];
+  if (!settled) return <div className="up-row"><FileCell name={media.name} size={media.size} /><Done /></div>;
+  return (
+    <div className="up-row">
+      <FileCell name={media.name} size={media.size} />
+      <div className="prog"><div className="bar"><i className={settled.tone} style={{ width: '100%' }} /></div></div>
+      <div className="up-rate"><span className={`badge ${settled.tone}`}>{settled.tone === 'ok' ? <CheckIcon /> : <span className="dot" />}{settled.label}</span></div>
+      <div className="acts" />
+    </div>
+  );
 }
 
 export function UploadRow({ item, actions }: { item: UploadView; actions: Actions }) {

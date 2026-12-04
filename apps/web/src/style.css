@@ -77,6 +77,13 @@
   --col-max: 1040px;
   --status-w: 400px;
   --up-rate-w: 196px;
+  --side-w: 248px;
+  --detail-w: 340px;
+  --tile-w: 112px;
+  --tile-lg: 208px;
+  --tl-head-w: 96px;
+  --lane-h: 56px;
+  --ruler-h: 28px;
   --edge: var(--sp-8);
   --frame-gap: var(--sp-3);
   --skel: var(--surface-2);
@@ -180,6 +187,7 @@ input.input::placeholder, .input input::placeholder { color: var(--text-3); }
 .bar i.skip { background: var(--surface-4); }
 .bar i.ghost { background: var(--surface-4); }
 .bar i.err { background: var(--err); }
+.bar i.warn { background: var(--warn); }
 
 .skeleton, .pcard .poster.skeleton { display: block; border-radius: var(--r-12); background-color: var(--skel); background-image: linear-gradient(100deg, transparent 30%, var(--skel-hi) 50%, transparent 70%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
 .skeleton.line { height: var(--sp-4); width: 40%; border-radius: var(--r-mark); }

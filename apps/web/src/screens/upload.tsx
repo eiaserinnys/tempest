@@ -5,6 +5,7 @@ import { formatBytes, formatLeft, formatRate } from '../format';
 import { FolderIcon, InfoIcon, UploadIcon, WarnIcon } from '../icons';
 import { followLink, projectPath } from '../router';
 import type { Uploader, UploadView } from '../upload/uploader';
+import { isSource } from '../library/model';
 import { LoadError } from './projects';
 import { MediaRow, UploadRow } from './upload-row';
 
@@ -65,7 +66,7 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items }: P
   const stalled = mine.filter((item) => item.state === 'stalled');
   const active = mine.filter((item) => item.state === 'queued' || item.state === 'uploading' || item.state === 'verifying');
   const tracked = new Set(mine.map((item) => item.mediaId));
-  const uploaded = media.status === 'ready' ? media.media.filter((m) => m.status === 'uploaded' && !tracked.has(m.id)) : [];
+  const uploaded = media.status === 'ready' ? media.media.filter((m) => isSource(m) && !tracked.has(m.id)) : [];
   const total = active.reduce((sum, item) => sum + item.size, 0);
   const sent = active.reduce((sum, item) => sum + item.sentBytes, 0);
   const rate = active.reduce((sum, item) => sum + item.bytesPerSecond, 0);

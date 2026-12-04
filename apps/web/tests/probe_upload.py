@@ -95,7 +95,7 @@ def failed(server, page, ctx):
     page.unroute('**/blob/object?*')
     row.get_by_role('button', name='다시 시도').click()
     row.locator('.badge.ok').wait_for(timeout=20000)
-    check(any(m['status'] == 'uploaded' for m in server.call('GET', f'/api/media?project_id={target["id"]}')), '다시 시도 뒤 올림이 끝나지 않았습니다')
+    check(any(m['status'] not in ('uploading', 'trashed') for m in server.call('GET', f'/api/media?project_id={target["id"]}')), '다시 시도 뒤 올림이 끝나지 않았습니다')
     page.route('**/blob/object?*', lambda route: route.abort('failed'))
     pick(page, server.write_file('town_walk_A_01.mp4', MIB)[0])
     page.locator('.up-row', has_text='town_walk_A_01.mp4').get_by_role('button', name='다시 시도').wait_for(timeout=20000)
@@ -140,7 +140,7 @@ def resume(server, page, ctx):
     row = page.locator('.up-row', has_text='boss_rush_take03.mp4')
     row.locator('.badge.ok').wait_for(timeout=20000)
     check(len(puts) == 1, f'이어 올리기에서 PUT이 {len(puts)}번 일어났습니다')
-    media = [m for m in server.call('GET', f'/api/media?project_id={target["id"]}') if m['name'] == 'boss_rush_take03.mp4' and m['status'] == 'uploaded']
+    media = [m for m in server.call('GET', f'/api/media?project_id={target["id"]}') if m['name'] == 'boss_rush_take03.mp4' and m['status'] not in ('uploading', 'trashed')]
     check(len(media) == 1, '이어 올린 파일이 서버에 하나로 남지 않았습니다')
     check(media[0]['sha256'] == hashlib.sha256(data).hexdigest(), 'sha256이 원본과 다릅니다')
     page.get_by_text('멈춘 파일 1개').wait_for()

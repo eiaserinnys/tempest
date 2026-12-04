@@ -1,0 +1,217 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api, type Me, type Media } from '../api';
+import type { Catalog } from '../catalog';
+import { EditorStore } from '../doc/editor-store';
+import { fpsOf, gridFrame, probeOf, proxyOf, sec, timecode } from '../doc/time';
+import type { Cut, MediaViews, Scene, Slot } from '../doc/types';
+import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
+import { CheckIcon, PauseGlyph, PlayGlyph, RedoIcon, SkipBackIcon, SkipNextIcon, UndoIcon, UploadIcon } from '../icons';
+import { KINDS } from '../kinds';
+import { followLink, projectPath } from '../router';
+import { LoadError } from '../screens/projects';
+import { useRadioGroup } from '../screens/radio';
+import { NoticeBar } from '../ui/controls';
+import { BeatBar } from './beatbar';
+import { useEditorData } from './data';
+import { SceneDrawer } from './drawer';
+import { CutInspector, EmptyInspector, SlateInspector } from './inspector';
+import { fpsValue, Geometry, type Bar } from './layout';
+import { SlotMenu, UndoConfirm } from './menus';
+import { addSlate, dropScene, newId, removeItem, replaceCut, slip, trimFree, trimSlot, updateSlate } from './ops';
+import { Preview, type Source } from './preview';
+import { Tracks } from './tracks';
+
+type Props = { me: Me; projectId: string; catalog: Catalog; onRetry: () => void };
+const HOLD = ['open', 'held'] as const;
+
+export function EditorSkeleton() {
+  return (
+    <main className="ed" aria-busy="true" aria-label="불러오는 중">
+      <div className="ed-bar"><span className="skeleton line short" /></div>
+      <div className="ed-main"><aside className="panel drawer"><span className="skeleton line" /></aside><section className="panel pv"><div className="pv-stage skeleton" /></section><aside className="panel insp"><span className="skeleton line" /></aside></div>
+      <section className="panel ed-tl"><div className="beatbar"><span className="skeleton line short" /></div><div className="tl skeleton" /></section>
+    </main>
+  );
+}
+
+export function EditorScreen({ me, projectId, catalog, onRetry }: Props) {
+  const store = useMemo(() => new EditorStore(projectId), [projectId]);
+  const state = useStore(store);
+  useEffect(() => { void store.load(); }, [store]);
+  const project = catalog.status === 'ready' ? catalog.projects.find((p) => p.id === projectId) : undefined;
+  if (catalog.status === 'error') return <main className="ed solo"><LoadError onRetry={onRetry} /></main>;
+  if (catalog.status === 'ready' && !project) return <main className="ed solo"><div className="empty"><span className="t">프로젝트를 찾을 수 없어요</span><a className="btn" href="/" onClick={followLink}>프로젝트 목록</a></div></main>;
+  if (state.status === 'error') return <main className="ed solo"><LoadError onRetry={store.retry} /></main>;
+  if (state.status === 'loading' || !state.doc || !project) return <EditorSkeleton />;
+  return <Editor me={me} store={store} categoryId={project.category_id} />;
+}
+
+function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categoryId: string }) {
+  const state = useStore(store);
+  const doc = state.doc!;
+  const geo = useMemo(() => new Geometry(doc), [doc]);
+  const { media, scenes, details, reloadLists, refreshDetail } = useEditorData(categoryId, doc);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [frame, setFrame] = useState(() => new Geometry(doc).items[0]?.start ?? 0);
+  const [playing, setPlaying] = useState(false);
+  const [text, setText] = useState('');
+  const [tag, setTag] = useState<string | null>(null);
+  const [showUsed, setShowUsed] = useState(true);
+  const [fit, setFit] = useState<number | null>(null);
+  const [menu, setMenu] = useState<{ bar: Bar; anchor: HTMLElement; x: number } | null>(null);
+  const [analyzing, setAnalyzing] = useState<string | null>(null);
+  const search = useRef<HTMLDivElement>(null);
+  const canEdit = me.role !== 'worker';
+  const director = me.role === 'director';
+  const actor = me.email ?? me.actor ?? '';
+  const fps = doc.sequence.fps;
+  const kind = KINDS[doc.project.kind as keyof typeof KINDS];
+  const langs = Object.keys(doc.texts).length ? Object.keys(doc.texts) : ['EN', 'KO'];
+
+  const sceneById = useMemo(() => new Map((scenes ?? []).map((s) => [s.id, s])), [scenes]);
+  const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media]);
+  const views = useMemo(() => new Map<string, MediaViews>([...details].map(([id, d]) => [id, d.views])), [details]);
+  const sources = useMemo(() => new Map<string, Source>([...details].map(([id, d]) => [id, { url: d.views.proxy_url, fps: fpsOf(probeOf(d.probe), proxyOf(d.proxy)) }])), [details]);
+  const used = useMemo(() => new Map(doc.cuts.filter((c) => c.scene).map((c) => [c.scene!, (c.slot?.from_marker ?? -1) + 1])), [doc]);
+  const thumbOf = (cut: Cut) => (cut.scene ? views.get(cut.media)?.scenes.find((s) => s.id === cut.scene)?.thumb_url ?? null : null);
+  const nameOf = (id: string) => mediaById.get(id)?.name ?? details.get(id)?.name ?? id;
+  const labelOf = (cut: Cut) => (cut.scene && sceneById.get(cut.scene)?.label) || nameOf(cut.media);
+  const music = media.filter((m) => m.project_id === doc.project.id && m.kind === 'audio');
+  const musicClip = doc.audio.clips[0] ?? null;
+  const item = geo.items.find((i) => i.id === selected) ?? null;
+
+  const apply = useCallback(async (ops: Parameters<EditorStore['apply']>[0], select?: string | null) => {
+    const outcome = await store.apply(ops);
+    if (outcome === 'ok' && select !== undefined) setSelected(select);
+    return outcome;
+  }, [store]);
+  const place = (scene: Scene, slot: Slot | null) => { const { id, ops } = dropScene(scene.id, slot, slot ? null : geo.end()); void apply(ops, id); };
+  const placeNext = (scene: Scene) => place(scene, geo.grid ? geo.firstEmpty()?.slot ?? null : null);
+  const slipBy = (frames: number) => { if (item?.kind === 'cut' && canEdit) void apply([slip(item.cut, frames, fps)]); };
+  const remove = () => { if (item && canEdit) void apply([removeItem(item.kind, item.kind === 'cut' ? item.cut : item.slate)], null); };
+  const setGrid = (args: Record<string, unknown>) => void apply([{ op: 'marker.set_beat_grid', args }]);
+
+  const analyze = async (target: Media | string) => {
+    const id = typeof target === 'string' ? target : target.id;
+    setAnalyzing(id);
+    try {
+      const result = await api.analyzeMusic(id);
+      if (result.result) { setAnalyzing(null); await store.apply([{ op: 'marker.set_beat_grid', args: { source: id } }]); }
+    } catch { setAnalyzing(null); }
+  };
+  const pickMusic = async (m: Media) => {
+    const duration = probeOf(m.probe)?.duration ?? 0;
+    if (await store.apply([{ op: 'audio.add_clip', args: { id: newId('a'), track: 'music', media: m.id, seq_in: 0, seq_out: Math.max(1, Math.round(duration * fpsValue(fps))) } }]) === 'ok') await analyze(m);
+  };
+
+  const onEvent = useCallback((event: ProjectEvent) => {
+    if (event.type === 'doc') void store.remote(event, actor);
+    if (event.type === 'hold') store.holdChanged(event.hold);
+    if (event.type === 'job' && event.job.media_id) {
+      const job = event.job;
+      if (job.kind === 'music_analyze' && job.media_id === analyzing && job.status !== 'running' && job.status !== 'queued') {
+        setAnalyzing(null);
+        if (job.status === 'done') void store.apply([{ op: 'marker.set_beat_grid', args: { source: job.media_id } }]);
+      }
+      if (job.status === 'done' && (job.kind === 'scene_clip' || job.kind === 'proxy')) { refreshDetail(job.media_id!); void reloadLists(); }
+    }
+  }, [store, actor, analyzing, refreshDetail, reloadLists]);
+  useProjectEvents([doc.project.id], onEvent);
+
+  const holdRadio = useRadioGroup(HOLD, state.hold ? 'held' : 'open', (next) => void store.setHold(next === 'held'));
+  const keys = (event: KeyboardEvent) => {
+    const target = event.target as HTMLElement;
+    if (target.closest('input, textarea, [role=menu], [role=alertdialog]')) return;
+    const mod = event.metaKey || event.ctrlKey;
+    if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); void (event.shiftKey ? store.redo() : store.undo()); return; }
+    if (mod && event.key.toLowerCase() === 'y') { event.preventDefault(); void store.redo(); return; }
+    if (mod || event.altKey) return;
+    if (event.code === 'Comma' || event.code === 'Period') { event.preventDefault(); slipBy((event.code === 'Comma' ? -1 : 1) * (event.shiftKey ? 10 : 1)); return; }
+    if ((event.key === 'Delete' || event.key === 'Backspace') && item) { event.preventDefault(); remove(); return; }
+    if (event.key === ' ' && !target.closest('button, a')) { event.preventDefault(); setPlaying((p) => !p); return; }
+    if (event.key === 'Escape' && selected) setSelected(null);
+  };
+  const keyRef = useRef(keys);
+  keyRef.current = keys;
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => keyRef.current(event);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
+  const jump = (dir: 1 | -1) => {
+    const starts = geo.items.map((i) => i.start);
+    const next = dir > 0 ? starts.find((s) => s > frame) : [...starts].reverse().find((s) => s < frame);
+    setPlaying(false); setFrame(next ?? (dir > 0 ? geo.end() : 0));
+  };
+  const beat = geo.grid ? geo.beatAt(frame) + 1 : null;
+  const tags = [...new Set((scenes ?? []).flatMap((s) => s.tags))].slice(0, 12);
+
+  return (
+    <main className="ed">
+      <div className="ed-bar">
+        <h1 className="ed-title ell">{doc.project.title}</h1>
+        <span className="badge kind-badge"><span className="kind-dot" style={{ background: kind?.color }} />{kind?.label}<span className="sep" aria-hidden="true" />{doc.sequence.w}×{doc.sequence.h}</span>
+        <span className="sp" />
+        <span className="meta saved" aria-live="polite">{state.saving ? '저장 중' : <><CheckIcon />판 {state.version}</>}</span>
+        {director && (
+          <span className="hold row">
+            <span className="meta">{state.hold ? '에이전트 변경은 거절해요' : '에이전트 쓰기'}</span>
+            <span className="seg" role="radiogroup" aria-label="에이전트 쓰기">
+              <button type="button" className={!state.hold ? 'on' : undefined} {...holdRadio('open')}>열림</button>
+              <button type="button" className={state.hold ? 'on' : undefined} {...holdRadio('held')}>보류</button>
+            </span>
+          </span>
+        )}
+        {canEdit && <button type="button" className="ibtn" aria-label="되돌리기" title="되돌리기 (Ctrl+Z)" onClick={() => void store.undo()}><UndoIcon /></button>}
+        {canEdit && <button type="button" className="ibtn" aria-label="다시 하기" title="다시 하기 (Ctrl+Shift+Z)" onClick={() => void store.redo()}><RedoIcon /></button>}
+        <a className="btn" href={projectPath(doc.project.id)} onClick={followLink}><UploadIcon />올리기</a>
+        {state.pendingUndo && <UndoConfirm overwrites={state.pendingUndo.overwrites} onConfirm={() => void store.undo(state.pendingUndo!.batchId, true)} onCancel={store.cancelUndo} />}
+      </div>
+      <NoticeBar notice={state.notice} onClose={store.dismiss}>
+        {state.notice?.kind === 'agent' && state.notice.batchId && canEdit && <button type="button" className="btn" onClick={() => void store.undo(state.notice!.batchId)}><UndoIcon />되돌리기</button>}
+      </NoticeBar>
+      <div className="ed-main">
+        <div ref={search} className="drawer-slot">
+          <SceneDrawer scenes={scenes} views={views} used={used} text={text} onText={setText} tags={tags} picked={tag} onTag={setTag} showUsed={showUsed} onShowUsed={setShowUsed}
+            fit={fit} onClearFit={() => setFit(null)} selected={null} onPick={() => undefined} onPlace={placeNext} canEdit={canEdit} />
+        </div>
+        <section className="panel pv" aria-label="미리보기">
+          <div className="pv-head"><span className="sp" />{beat !== null && beat > 0 && <span className="meta">비트 {beat}</span>}<span className="tc">{timecode(frame, fps)}</span></div>
+          <Preview items={geo.items} frame={frame} playing={playing} fps={fps} sources={sources} lang={langs[0]} end={Math.max(geo.end(), 1)}
+            music={musicClip ? { url: details.get(musicClip.media)?.url ?? null, startFrame: musicClip.seq_in, offset: sec(musicClip.src_in_t) } : null}
+            onFrame={setFrame} onStop={() => setPlaying(false)} />
+          <div className="transport">
+            <button type="button" className="ibtn solid" aria-label="앞 컷" title="앞 컷" onClick={() => jump(-1)}><SkipBackIcon /></button>
+            <button type="button" className="ibtn solid big" aria-label={playing ? '멈춤' : '재생'} title={playing ? '멈춤' : '재생'} disabled={geo.items.length === 0} onClick={() => { if (!playing && frame >= geo.end()) setFrame(0); setPlaying(!playing); }}>{playing ? <PauseGlyph /> : <PlayGlyph />}</button>
+            <button type="button" className="ibtn solid" aria-label="다음 컷" title="다음 컷" onClick={() => jump(1)}><SkipNextIcon /></button>
+            <span className="meta ell">{geo.itemAt(frame)?.kind === 'cut' ? labelOf((geo.itemAt(frame) as { cut: Cut }).cut) : geo.itemAt(frame)?.kind === 'slate' ? '슬레이트' : ''}</span>
+          </div>
+        </section>
+        {item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} canEdit={canEdit} onSlip={slipBy} onRemove={remove} />}
+        {item?.kind === 'slate' && <SlateInspector slate={item.slate} fps={fps} lengthFrames={item.end - item.start} langs={langs} canEdit={canEdit} onText={(t) => void apply([updateSlate(item.slate, t)])} onRemove={remove} />}
+        {!item && <EmptyInspector />}
+      </div>
+      <section className="panel ed-tl">
+        <BeatBar grid={doc.markers.beat_grid} music={music} analyzing={analyzing !== null} canEdit={canEdit} hasMusicClip={Boolean(musicClip)}
+          onPickMusic={(m) => void pickMusic(m)} onReanalyze={() => { const source = doc.markers.beat_grid?.source ?? musicClip?.media; if (source) void analyze(source); }} onGrid={setGrid} />
+        {geo.items.length === 0 && <p className="meta tl-empty">{geo.grid ? '씬을 빈 칸에 끌어 놓으세요' : '씬을 여기에 끌어 놓으세요'}</p>}
+        <div className="tl-wrap">
+          <Tracks geo={geo} frame={frame} selected={selected} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips}
+            onSelect={(id) => { setSelected(id); const picked = geo.items.find((i) => i.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { setPlaying(false); setFrame(f); }}
+            onDropScene={(sceneId, slot) => { const scene = sceneById.get(sceneId); if (scene && canEdit) place(scene, slot); }}
+            onMove={(cut, target) => { const { id, ops } = replaceCut(cut, { slot: target.slot, seq_in: target.seqIn }); void apply(ops, id); }}
+            onTrim={(cut, edge, target) => {
+              if (target.slot && cut.slot) { const { id, ops } = trimSlot(cut, target.slot, (b) => gridFrame(geo.grid!, b, fps), fps); void apply(ops, id); }
+              else if (target.delta) void apply(trimFree(cut, edge, target.delta, fps));
+            }}
+            onSlotMenu={(bar, anchor) => { const wrap = anchor.closest('.tl-wrap')!.getBoundingClientRect(); const at = anchor.getBoundingClientRect(); setMenu({ bar, anchor, x: Math.max(0, Math.min(at.left - wrap.left, wrap.width - 264)) }); }} />
+          {menu && (
+            <SlotMenu x={menu.x} onClose={() => { const anchor = menu.anchor; setMenu(null); anchor.focus(); }}
+              onFind={() => { setFit((menu.bar.end - menu.bar.start) / fpsValue(fps)); setMenu(null); search.current?.querySelector<HTMLInputElement>('input')?.focus(); }}
+              onSlate={() => { const { id, ops } = addSlate(menu.bar.slot, langs); setMenu(null); void apply(ops, id); }} />
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}

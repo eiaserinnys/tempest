@@ -1,5 +1,5 @@
 import type { Me } from '../api';
-import { followLink } from '../router';
+import { followLink, libraryPath, parseRoute, usePathname } from '../router';
 
 export type Crumb = { label: string; href?: string };
 
@@ -10,11 +10,20 @@ function person(me: Me) {
 
 export function Header({ me, crumbs }: { me: Me | null; crumbs: Crumb[] }) {
   const name = me && person(me);
+  const route = parseRoute(usePathname());
+  const here = route.name === 'library' || route.name === 'source' ? 'library' : 'projects';
+  const browse = me?.role !== 'worker';
   return (
     <header className="ptop">
       <a className="home" href="/" onClick={followLink}>
         <span className="brand" aria-hidden="true">편</span><strong>편집기</strong>
       </a>
+      {browse && (
+        <nav className="seg top-nav" aria-label="화면">
+          <a href="/" onClick={followLink} className={here === 'projects' ? 'on' : undefined} aria-current={here === 'projects' ? 'page' : undefined}>프로젝트</a>
+          <a href={libraryPath()} onClick={followLink} className={here === 'library' ? 'on' : undefined} aria-current={here === 'library' ? 'page' : undefined}>라이브러리</a>
+        </nav>
+      )}
       {crumbs.length > 0 && <span className="vsep" />}
       <nav className="path" aria-label="경로">
         {crumbs.map((crumb, index) => (

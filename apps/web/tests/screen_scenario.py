@@ -4,7 +4,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import probe_auth as auth  # noqa: E402
+import probe_editor as editor  # noqa: E402
+import probe_library as library  # noqa: E402
+import probe_source as source  # noqa: E402
 import probe_upload as upload  # noqa: E402
+from probe_media import Seed  # noqa: E402
 from probe_support import (LINES_JS, LONG_TITLE, ServerProcess, check, check_chips, check_radio_keys, distinct,  # noqa: E402
                            json_route, near, pixel)
 
@@ -14,6 +19,14 @@ POP_OVER = {'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '열린 
 POP_SHADE = {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 창의 그림자가 덮은 뒤 화면 글자'}
 STATUS_CONSOLE = {'rule': 'console-error', 'selector': 'console', 'why': '/api/me의 401, 403, 410 응답을 브라우저가 기록한 것. 이 상태를 보이려고 일부러 만든 응답'}
 FAILED_CONSOLE = {'rule': 'console-error', 'selector': 'console', 'why': '실패 응답을 일부러 만든 상태'}
+ALLOW = {
+    'failed': (FAILED_CONSOLE,),
+    'conflict': ({'rule': 'console-error', 'selector': 'console', 'why': '다른 쪽이 먼저 고친 뒤 보낸 묶음이 받은 409. 충돌 처리를 보이려고 일부러 만든 응답'},),
+    'rejected': ({'rule': 'console-error', 'selector': 'console', 'why': '원본 밖으로 슬립한 묶음이 받은 400. 서버 거절 안내를 보이려고 일부러 만든 응답'},),
+    'status': ({'rule': 'console-error', 'selector': 'console', 'why': '만료된 초대의 410 문서와 끊긴 작업자 세션의 401. 이 상태를 보이려고 시험 서버가 실제로 돌려준 응답'},),
+    'menu': ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '열린 빈 칸 메뉴가 뒤 트랙을 덮는 것은 의도한 겹침'},
+             {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 메뉴의 그림자가 덮은 뒤 트랙 글자'}),
+}
 BOXES_JS = '''(sels) => sels.map(s => { const r = document.querySelector(s).getBoundingClientRect(); return {top: r.top, bottom: r.bottom, height: r.height}; })'''
 EDGES_JS = '''() => {
   const rect = (sel) => document.querySelector(sel).getBoundingClientRect();
@@ -25,7 +38,9 @@ EDGES_JS = '''() => {
 
 def scenario(probe):
     server = ServerProcess()
-    probe.servers.append(server)
+    google = ServerProcess('google', server)
+    probe.servers.extend([google, server])
+    env = library.Env(server, google, Seed(server, google))
     probe.context_options(locale='ko-KR', reduced_motion='reduce')
     seeded = {}
 
@@ -40,7 +55,7 @@ def scenario(probe):
 
     def open_projects(page):
         page.goto(server.url + '/')
-        page.locator('.pcard').first.wait_for()
+        page.locator('.pcard .pcard-link').first.wait_for()
 
     def login(page, ctx):
         page.route('**/api/me', json_route(401, {'error': 'Unauthorized'}))
@@ -48,17 +63,6 @@ def scenario(probe):
         link = page.get_by_role('link', name='Google로 로그인')
         link.wait_for()
         check(link.get_attribute('href') == '/auth/google', 'Google 로그인 링크가 /auth/google로 가지 않습니다')
-
-    def forbidden(page, ctx):
-        page.route('**/api/me', json_route(403, {'error': 'Forbidden'}))
-        page.goto(server.url + '/')
-        page.get_by_role('heading', name='들어갈 수 없는 계정이에요').wait_for()
-        check(page.get_by_role('link', name='다른 계정으로 로그인').get_attribute('href') == '/auth/google', '다른 계정 로그인 링크가 없습니다')
-
-    def expired(page, ctx):
-        page.route('**/api/me', json_route(410, {'error': 'Invite expired or not found'}))
-        page.goto(server.url + '/')
-        page.get_by_role('heading', name='초대 링크가 끝났어요').wait_for()
 
     def loading(page, ctx):
         seed()
@@ -287,7 +291,7 @@ def scenario(probe):
 
     on_server = lambda fn: (lambda page, ctx: fn(server, page, ctx))
     for name, fn, allow in [
-        ('login', login, (STATUS_CONSOLE,)), ('forbidden', forbidden, (STATUS_CONSOLE,)), ('expired', expired, (STATUS_CONSOLE,)),
+        ('login', login, (STATUS_CONSOLE,)),
         ('projects-loading', loading, ()), ('projects-error', load_error, (FAILED_CONSOLE,)),
         ('projects-empty', empty, ()), ('projects', projects, ()), ('projects-kind-keys', kind_keys, ()), ('projects-worker', worker, ()),
         ('new-project', new_project, (POP_OVER, POP_SHADE)), ('rename-project', rename, (FAILED_CONSOLE,)),
@@ -298,3 +302,14 @@ def scenario(probe):
     ]:
         probe.state(name, fn, widths=WIDTHS, themes=THEMES, allow=allow)
     probe.state('resize', resize, widths=[1440], themes=THEMES)
+    def with_env(fn):
+        def run(page, ctx):
+            fn(env, page, ctx)
+            page.evaluate('() => window.scrollTo(0, 0)')
+        return run
+
+    for module in (auth, library, source, editor):
+        for name, fn, tags in module.STATES:
+            probe.state(name, with_env(fn), widths=WIDTHS, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
+    for name, fn in [('library-resize', library.resize), ('editor-resize', editor.resize)]:
+        probe.state(name, with_env(fn), widths=[1440], themes=THEMES)

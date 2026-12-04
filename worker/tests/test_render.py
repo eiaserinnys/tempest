@@ -189,6 +189,31 @@ def test_upper_track_alpha_shows_lower_track(render, tmp_path):
     assert near(frame[180, 480], (0, 255, 0), 50), frame[180, 480]
 
 
+def test_upper_layout_without_background_keeps_lower_track(render, tmp_path):
+    for name, color in (('lower', 'blue'), ('upper', 'red')):
+        ffmpeg('-f', 'lavfi', '-i', f'color={color}:s=640x360:r=25:d=1', '-pix_fmt', 'yuv420p', tmp_path / f'{name}.mp4')
+    layout = {'preset': 'wide', 'bg': {'kind': 'none'},
+              'panels': [{'rect': [220, 120, 200, 120], 'crop': {'cx': 0.5, 'cy': 0.5, 'h': 1.0}}]}
+    doc = document(640, 360, cuts=[cut('low', 'base', 0, 20), cut('top', 'over', 0, 20, track=2, layout=layout)])
+    _, output = render(doc, {'base': (tmp_path / 'lower.mp4', 'video'), 'over': (tmp_path / 'upper.mp4', 'video')})
+    frame = picture(output, 10)
+    for x, y in ((100, 60), (540, 300), (214, 180), (426, 180), (320, 114), (320, 246)):
+        assert near(frame[y, x], (0, 0, 255), 50), ((x, y), frame[y, x])
+    for x, y in ((320, 180), (226, 126), (413, 233)):
+        assert near(frame[y, x], (255, 0, 0), 50), ((x, y), frame[y, x])
+
+
+def test_late_popping_caption_appears_at_its_cue(render):
+    slot = {'font': 'Pretendard-Black', 'size': 60, 'color': '#FFFFFF', 'max_width': 600, 'pos': [320, 180],
+            'anim_in': {'type': 'pop', 'dur': 0}, 'pill': {'bg': '#FF00FF', 'fg': '#FFFFFF'}}
+    doc = document(640, 360, text_slots={'late': slot}, texts={'ko': [cue('t', 100, 250, '늦은 자막', 'late')]})
+    doc['sequence']['length'] = 250
+    result, output = render(doc, {})
+    assert result['frames'] == 250
+    assert not near(picture(output, 98), MAGENTA).any()
+    assert near(picture(output, 105), MAGENTA).sum() > 500
+
+
 def test_picture_cut_is_drawn_contained(render, tmp_path):
     source = tmp_path / 'card.png'
     Image.new('RGB', (400, 400), (255, 255, 0)).save(source)

@@ -43,12 +43,20 @@ function checkBounds(fields: { in_t: Rational; out_t: Rational }) {
 }
 
 export function checkSceneRevs(db: Database, ops: Op[]): Conflict[] {
+  const created = new Set<string>();
   return ops.flatMap((op, op_index) => {
-    if (!isSceneOp(op.op) || op.target_id === undefined) return [];
-    const row = findScene(db, op.target_id); const current_rev = row?.rev ?? null;
-    if (row && (op.expected_rev === undefined || op.expected_rev === current_rev)) return [];
-    return [{ op_index, target_id: op.target_id, expected_rev: op.expected_rev ?? null, current_rev, current: row ? sceneView(row) : null }];
+    const conflict = sceneRevConflict(db, op, op_index, created);
+    if (op.op === 'scene.create') created.add(String((op.args as { id?: unknown } | undefined)?.id));
+    return conflict;
   });
+}
+
+function sceneRevConflict(db: Database, op: Op, op_index: number, created: Set<string>): Conflict[] {
+  if (!isSceneOp(op.op) || op.target_id === undefined) return [];
+  const row = findScene(db, op.target_id); const current_rev = row?.rev ?? null;
+  if (!row && created.has(op.target_id)) return [];
+  if (row && (op.expected_rev === undefined || op.expected_rev === current_rev)) return [];
+  return [{ op_index, target_id: op.target_id, expected_rev: op.expected_rev ?? null, current_rev, current: row ? sceneView(row) : null }];
 }
 
 export function applySceneOps(db: Database, now: number, ops: { op: Op; index: number }[], by: string) {
@@ -62,7 +70,7 @@ export function applySceneOps(db: Database, now: number, ops: { op: Op; index: n
       if (!parsed.success) throw new OpError(parsed.error.issues.map((issue) => `${issue.path.join('.')} ${issue.message}`).join(', '));
       const args = parsed.data as Record<string, unknown> & Partial<Fields>;
       if (name === 'scene.create') {
-        const id = (args.id as string | undefined) ?? `s_${randomUUID()}`; const media = args.media as string;
+        const id = args.id as string; const media = args.media as string;
         if (!db.prepare('SELECT id FROM media WHERE id = ?').get(media)) throw new OpError(`media not found: ${media}`);
         if (findScene(db, id)) throw new OpError(`scene already exists: ${id}`);
         checkBounds(args as Fields); remember(id);

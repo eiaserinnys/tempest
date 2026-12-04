@@ -33,6 +33,16 @@ describe('scenes', () => {
     expect((await batch(app, p.id, [{ op: 'scene.label', target_id: s1.id, expected_rev: 1, args: { label: 'x' } }])).statusCode).toBe(409);
   });
 
+  it('labels a scene created in the same batch', async () => {
+    const app = setup(); const p = await project(app, 'A'); const media = await detected(app, p.id, 'v.mp4', [120], 300);
+    const res = await batch(app, p.id, [
+      { op: 'scene.create', args: { id: 's-new', media: media.id, in_t: { num: 0, den: 1 }, out_t: { num: 1, den: 1 } } },
+      { op: 'scene.label', target_id: 's-new', args: { label: '새 장면' } },
+    ]);
+    expect(res.statusCode).toBe(200);
+    expect((await scenesOf(app, media.id)).find((s) => s.id === 's-new')).toMatchObject({ label: '새 장면' });
+  });
+
   it('searches 1000 scenes in under a second', async () => {
     const app = setup(); const p = await project(app, 'A');
     const media = await detected(app, p.id, 'long.mp4', Array.from({ length: 999 }, (_, i) => (i + 1) * 30), 30000);

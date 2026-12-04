@@ -59,3 +59,39 @@ describe('edit document batches and history', () => {
     expect((await call(app, 'GET', `/api/media/${other.id}`, undefined, worker)).statusCode).toBe(404);
   });
 });
+
+describe('batch ops that target entities created earlier in the same batch', () => {
+  it('edits an audio clip added in the same batch', async () => {
+    const app = setup(); const p = await project(app, 'A'); const m = await upload(app, p.id, 'voice.wav', Buffer.alloc(10, 1));
+    const res = await batch(app, p.id, [
+      { op: 'audio.add_clip', args: { id: 'voice-1', track: 'vo', media: m.id, seq_in: 0, seq_out: 60 } },
+      { op: 'audio.set_level', target_id: 'voice-1', args: { level_db: -6 } },
+      { op: 'audio.set_fade', target_id: 'voice-1', expected_rev: 0, args: { fade_in: 5, fade_out: 10 } },
+    ]);
+    expect(res.statusCode).toBe(200);
+    expect((await doc(app, p.id)).doc.audio.clips).toEqual([expect.objectContaining({ id: 'voice-1', level_db: -6, fade_in: 5, fade_out: 10 })]);
+  });
+
+  it('edits a cut added in the same batch', async () => {
+    const app = setup(); const p = await project(app, 'A'); const m = await upload(app, p.id, 'v.mp4', Buffer.alloc(10, 1));
+    const res = await batch(app, p.id, [
+      { op: 'cut.add', args: { id: 'c1', media: m.id, src_in_t: t(0), src_out_t: t(1), seq_in: 0 } },
+      { op: 'cut.set_speed', target_id: 'c1', args: { speed: 2 } },
+    ]);
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('still rejects a stale edit of a pre-existing entity next to a new one', async () => {
+    const app = setup(); const p = await project(app, 'A'); const m = await upload(app, p.id, 'v.mp4', Buffer.alloc(10, 1));
+    expect((await batch(app, p.id, [{ op: 'cut.add', args: { id: 'c1', media: m.id, src_in_t: t(0), src_out_t: t(1), seq_in: 0 } }])).statusCode).toBe(200);
+    const before = await doc(app, p.id);
+    const res = await batch(app, p.id, [
+      { op: 'cut.add', args: { id: 'c2', media: m.id, src_in_t: t(0), src_out_t: t(1), seq_in: 60 } },
+      { op: 'cut.set_speed', target_id: 'c2', args: { speed: 2 } },
+      { op: 'cut.set_speed', target_id: 'c1', expected_rev: 7, args: { speed: 2 } },
+    ]);
+    expect(res.statusCode).toBe(409);
+    expect(res.json().conflict).toEqual([expect.objectContaining({ op_index: 2, target_id: 'c1', expected_rev: 7, current_rev: 1 })]);
+    expect(await doc(app, p.id)).toEqual(before);
+  });
+});

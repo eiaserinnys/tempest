@@ -36,11 +36,26 @@ function entity(doc: EditDoc, op: Op): { rev?: number } | undefined {
   return undefined;
 }
 
+const creatingOps = new Set(['cut.add', 'cut.add_from_scene', 'cut.insert_after', 'slate.add', 'text.add', 'marker.add', 'audio.add_clip', 'output.upsert']);
+const entityKey = (op: Op, id: unknown) => `${op.op.split('.')[0]}:${String(id)}`;
+function createdKey(op: Op) {
+  const args = (op.args ?? {}) as { id?: unknown; name?: unknown };
+  return creatingOps.has(op.op) ? entityKey(op, op.op === 'output.upsert' ? args.name : args.id) : undefined;
+}
+
 export function checkRevs(doc: EditDoc, ops: Op[]): Conflict[] {
+  const created = new Set<string>();
   return ops.flatMap((op, op_index) => {
-    if (op.target_id === undefined || isSceneOp(op.op)) return [];
-    const current = entity(doc, op); const current_rev = current?.rev ?? null;
-    if (current && (op.expected_rev === undefined || op.expected_rev === current_rev)) return [];
-    return [{ op_index, target_id: op.target_id, expected_rev: op.expected_rev ?? null, current_rev, current: current ?? null }];
+    const conflict = revConflict(doc, op, op_index, created);
+    const key = createdKey(op); if (key) created.add(key);
+    return conflict;
   });
+}
+
+function revConflict(doc: EditDoc, op: Op, op_index: number, created: Set<string>): Conflict[] {
+  if (op.target_id === undefined || isSceneOp(op.op)) return [];
+  const current = entity(doc, op); const current_rev = current?.rev ?? null;
+  if (!current && created.has(entityKey(op, op.target_id))) return [];
+  if (current && (op.expected_rev === undefined || op.expected_rev === current_rev)) return [];
+  return [{ op_index, target_id: op.target_id, expected_rev: op.expected_rev ?? null, current_rev, current: current ?? null }];
 }

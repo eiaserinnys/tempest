@@ -258,3 +258,13 @@ def test_tempo_changed_sound_fills_its_slot_and_fonts_are_found_by_name(render, 
     assert own < black * 0.85
     assert any('NoSuchFont' in warning for warning in result['warnings'])
     assert not any('myfont' in warning.lower() for warning in result['warnings'])
+
+
+def test_shorts_caption_fonts_are_bundled(render):
+    fonts = ('Mongdol-Black', 'Mongdol-ExtraBold', 'Gaegu-Bold')
+    slots = {font: {'font': font, 'size': 40, 'color': '#FFFFFF', 'max_width': 600, 'pos': [320, 60 + 120 * index]}
+             for index, font in enumerate(fonts)}
+    doc = document(640, 360, text_slots=slots, texts={'ko': [cue(font, 0, 10, '글꼴 견본', font) for font in fonts]})
+    doc['sequence']['length'] = 10
+    result, _ = render(doc, {})
+    assert not [warning for warning in result['warnings'] if 'font not found' in warning]

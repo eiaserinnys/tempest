@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { agent, call, claim, clock, complete, director, probeResult, project, proxyResult, runner, setup, teardown, upload } from './helpers.js';
+import { agent, call, claim, clock, complete, director, fail, finish, mediaOf, probeResult, project, proxyResult, runner, setup, teardown, upload } from './helpers.js';
 
 afterEach(teardown);
 const all = ['probe', 'thumbs', 'music_analyze', 'proxy', 'scene_detect', 'scene_clip'];
@@ -71,5 +71,27 @@ describe('job queue', () => {
     expect(clips.map((j) => j.priority)).toEqual([4, 5, 5]);
     const clip = await claim(app, ['scene_clip']);
     expect(clip.args).toMatchObject({ scene_id: scenes[0].id, in_frame: 0, out_frame: 120, height: 360, bitrate: '1M' });
+  });
+
+  it('accepts a still image probe without duration and settles the image ready', async () => {
+    const app = setup(); const p = await project(app, 'A'); const image = await upload(app, p.id, 'still.png', Buffer.alloc(10, 1));
+    const probe = await claim(app, ['probe']); expect(probe.media_id).toBe(image.id);
+    const still = { duration: null, width: null, height: null, fps_num: null, fps_den: null, vfr: null, frames: null, codec: null, has_audio: false, audio_codec: null, sample_rate: null };
+    expect((await complete(app, probe, still)).statusCode).toBe(200);
+    expect((await mediaOf(app, image.id)).status).toBe('ready');
+  });
+
+  it('retries a failed media with a new job chain and refuses media that is not failed', async () => {
+    const app = setup(); const p = await project(app, 'A'); const video = await upload(app, p.id, 'v.mp4', Buffer.alloc(10, 1));
+    expect((await fail(app, await claim(app, ['probe']), 'ffprobe exited 1')).statusCode).toBe(200);
+    expect((await mediaOf(app, video.id)).status).toBe('failed');
+    expect((await call(app, 'POST', `/api/media/${video.id}/retry`, {}, runner)).statusCode).toBe(401);
+    expect((await call(app, 'POST', `/api/media/${video.id}/retry`)).statusCode).toBe(200);
+    expect((await mediaOf(app, video.id)).status).toBe('transcoding');
+    await finish(app, video.id, 'probe', probeResult(video.id));
+    await finish(app, video.id, 'proxy', proxyResult(video.id));
+    expect((await mediaOf(app, video.id)).status).toBe('ready');
+    expect((await jobsOf(app, video.id)).filter((j) => j.kind === 'probe').map((j) => j.status)).toEqual(['failed', 'done']);
+    expect((await call(app, 'POST', `/api/media/${video.id}/retry`, {}, director)).statusCode).toBe(409);
   });
 });

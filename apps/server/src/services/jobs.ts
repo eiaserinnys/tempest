@@ -4,10 +4,10 @@ import { z } from 'zod';
 import { HttpError, readers, transaction, writers, type Services } from './context.js';
 import { applyJobResult } from './job-results.js';
 import { ok, operation } from './operation.js';
-import { claimNext, enqueue, failChain, findJob, jobView, latestJob, notifyJob, ownedJob, requeueStale, settleMedia, type JobRow } from './jobs-queue.js';
+import { claimNext, createChain, enqueue, failChain, findJob, jobView, latestJob, notifyJob, ownedJob, requeueStale, settleMedia, type JobRow } from './jobs-queue.js';
 import { canSeeProject, visibleMedia } from './visibility.js';
 
-type MediaRow = { id: string; project_id: string; uploaded_by: string; storage_key: string; pts_table_key: string | null; proxy: string | null; music: string | null };
+type MediaRow = { id: string; project_id: string; kind: string; status: string; uploaded_by: string; storage_key: string; pts_table_key: string | null; proxy: string | null; music: string | null };
 const runner = { runner: true };
 const COMPLETE_BODY_LIMIT = 16 * 1024 * 1024;
 
@@ -116,6 +116,22 @@ export const jobOperations = [
       if (!probe) throw new HttpError(409, { error: 'Media has no probe job' });
       const jobId = enqueue(db, now(), 'music_analyze', media.id, probe.id); notifyJob(services, jobId);
       return ok({ job: jobView(db, findJob(db, jobId)!) }, 202);
+    },
+  }),
+  operation({
+    tool: { name: 'media_retry', description: '처리에 실패한 미디어의 작업 사슬을 새로 걸어 다시 처리한다. failed 상태만 받는다.' },
+    route: { method: 'POST', url: '/api/media/:media_id/retry' }, roles: writers.roles, input: z.object({ media_id: id }),
+    run: (services, principal, input) => {
+      const { db, now } = services;
+      const media = visibleMedia<MediaRow>(db, principal, input.media_id);
+      if (!media) throw notFound();
+      if (media.status !== 'failed') throw new HttpError(409, { error: 'Media is not failed' });
+      const jobs = transaction(db, () => {
+        db.prepare("UPDATE media SET status = 'transcoding' WHERE id = ?").run(media.id);
+        return createChain(db, now(), media);
+      });
+      for (const jobId of jobs) notifyJob(services, jobId);
+      return ok({ media_id: media.id, status: 'transcoding', jobs: jobs.map((jobId) => jobView(db, findJob(db, jobId)!)) });
     },
   }),
 ];

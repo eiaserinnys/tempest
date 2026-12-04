@@ -74,7 +74,7 @@ describe('storage and upload HTTP contract', () => {
   it('moves metadata while preserving the object key and bytes', async () => {
     const { app } = setup(); const a = await project(app, 'A'); const b = await project(app, 'B'); const data = Buffer.from('moving');
     const media = await upload(app, a.id, data);
-    const moved = await call(app, 'POST', `/api/media/${media.id}/move`, { project_id: b.id }, director);
+    const moved = await call(app, 'POST', `/api/media/${media.id}/move`, { project_id: b.id }, agent);
     expect(moved.statusCode).toBe(200); expect(moved.json()).toMatchObject({ project_id: b.id, storage_key: media.storage_key });
     const get = (await call(app, 'GET', `/api/media/${media.id}`)).json(); expect((await call(app, 'GET', urlPath(get.url), undefined, {})).rawPayload).toEqual(data);
   });

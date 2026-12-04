@@ -85,7 +85,7 @@ export function registerMedia(app: FastifyInstance, db: Database, store: ObjectS
     if (media.status !== 'uploaded') return reply.code(409).send({ error: 'Upload incomplete' });
     return { url: await store.getUrl(media.storage_key) };
   });
-  app.post<{ Params: { id: string } }>('/api/media/:id/move', { config: { roles: ['director'] } }, async (request, reply) => {
+  app.post<{ Params: { id: string } }>('/api/media/:id/move', { config: { roles: ['director', 'agent'] } }, async (request, reply) => {
     const body = z.object({ project_id: id }).parse(request.body);
     if (!find(request.params.id) || !db.prepare('SELECT id FROM projects WHERE id = ?').get(body.project_id)) return reply.code(404).send({ error: 'Not found' });
     db.prepare('UPDATE media SET project_id = ? WHERE id = ?').run(body.project_id, request.params.id);

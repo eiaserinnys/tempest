@@ -3,9 +3,9 @@ import { api, ApiError, UNAUTHORIZED_EVENT, type Me } from './api';
 import { useCatalog } from './catalog';
 import { parseRoute, usePathname } from './router';
 import { Header, type Crumb } from './screens/header';
-import { ProjectsScreen } from './screens/projects';
+import { ProjectsScreen, ProjectsSkeleton } from './screens/projects';
 import { StatusScreen, type StatusKind } from './screens/status';
-import { UploadScreen } from './screens/upload';
+import { UploadScreen, UploadSkeleton } from './screens/upload';
 import { useUploader } from './upload/use-uploader';
 
 type Session = { status: 'loading' } | { status: 'ready'; me: Me } | { status: 'blocked'; kind: StatusKind };
@@ -20,6 +20,7 @@ function blockedKind(error: unknown): StatusKind {
 
 export function App() {
   const [session, setSession] = useState<Session>({ status: 'loading' });
+  const route = parseRoute(usePathname());
   const loadMe = useCallback(() => {
     setSession({ status: 'loading' });
     api.me().then((me) => setSession({ status: 'ready', me }), (error) => setSession({ status: 'blocked', kind: blockedKind(error) }));
@@ -33,7 +34,14 @@ export function App() {
 
   if (session.status === 'blocked') return <StatusScreen kind={session.kind} onRetry={loadMe} />;
   if (session.status === 'loading') {
-    return <div className="shell"><Header me={null} crumbs={[]} /><main className="proj-page"><section className="panel proj"><div className="proj-bar"><span className="skeleton line" /></div></section></main></div>;
+    return (
+      <div className="shell">
+        <Header me={null} crumbs={[]} />
+        {route.name === 'project'
+          ? <UploadSkeleton />
+          : <main className="proj-page"><section className="panel proj"><div className="proj-bar"><h1 className="panel-title page-title">프로젝트</h1></div><div className="proj-scroll"><ProjectsSkeleton /></div></section></main>}
+      </div>
+    );
   }
   return <Workspace me={session.me} />;
 }
@@ -46,7 +54,6 @@ function Workspace({ me }: { me: Me }) {
   if (route.name === 'project' && catalog.status === 'ready') {
     const project = catalog.projects.find((p) => p.id === route.projectId);
     const category = project && catalog.categories.find((c) => c.id === project.category_id);
-    crumbs.push({ label: '프로젝트', href: '/' });
     if (category) crumbs.push({ label: category.name });
     if (project) crumbs.push({ label: project.title });
   }

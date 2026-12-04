@@ -76,6 +76,11 @@
   --pop-w: 440px;
   --col-max: 1040px;
   --status-w: 400px;
+  --up-rate-w: 196px;
+  --edge: var(--sp-8);
+  --frame-gap: var(--sp-3);
+  --skel: var(--surface-2);
+  --skel-hi: var(--surface-3);
 
   --shadow-pop: 0 1px 0 rgb(255 255 255 / 4%) inset, 0 12px 32px rgb(0 0 0 / 45%), 0 2px 6px rgb(0 0 0 / 35%);
 }
@@ -155,9 +160,8 @@ svg.i.lg { width: var(--icon-lg); height: var(--icon-lg); }
 .seg > .on { background: var(--surface-4); color: var(--text); font-weight: var(--w-medium); }
 .seg .n { color: var(--text-2); }
 .seg.wrap { flex-wrap: wrap; border-radius: var(--r-16); }
-.seg-scroll { min-width: 0; overflow-x: auto; flex: 0 1 auto; }
-.seg-scroll > .seg { max-width: none; }
-.seg-scroll > .seg > * { flex: none; }
+.seg.wrap > * { flex: none; max-width: 100%; }
+.seg-box { min-width: 0; flex: 0 1 auto; }
 
 .input { height: var(--ctl-h); border-radius: var(--r-12); background: var(--surface-2); border: var(--line-w) solid var(--line); padding: 0 var(--sp-3); display: flex; align-items: center; gap: var(--sp-2); color: var(--text); min-width: 0; }
 .input.lg { height: var(--ctl-h-lg); }
@@ -177,14 +181,18 @@ input.input::placeholder, .input input::placeholder { color: var(--text-3); }
 .bar i.ghost { background: var(--surface-4); }
 .bar i.err { background: var(--err); }
 
-.skeleton { display: block; border-radius: var(--r-12); background: linear-gradient(100deg, var(--surface-2) 30%, var(--surface-3) 50%, var(--surface-2) 70%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+.skeleton, .pcard .poster.skeleton { display: block; border-radius: var(--r-12); background-color: var(--skel); background-image: linear-gradient(100deg, transparent 30%, var(--skel-hi) 50%, transparent 70%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
 .skeleton.line { height: var(--sp-4); width: 40%; border-radius: var(--r-mark); }
 .skeleton.line.short { width: 25%; }
+.skeleton.line.head { width: calc(var(--sp-12) * 3); }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .skeleton, .pcard .poster.skeleton { animation: none; background-image: none; } }
 
 .pop { position: absolute; background: var(--surface-2); border: var(--line-w) solid var(--line-strong); border-radius: var(--r-frame); box-shadow: var(--shadow-pop); padding: var(--sp-2); z-index: 20; }
 .menu-head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3) var(--sp-3); border-bottom: var(--line-w) solid var(--line); }
+.menu-head > .meta { flex: none; white-space: nowrap; }
+.inline-edit { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.inline-edit > .input { width: 100%; }
 .menu-item { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-16); min-height: 40px; border: 0; background: transparent; text-align: left; width: 100%; }
 .menu-item.on { background: var(--surface-3); }
 .menu-item:hover { background: var(--surface-3); }

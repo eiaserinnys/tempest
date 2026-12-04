@@ -1,41 +1,43 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, type Category, type ProjectKind } from '../api';
 import { KIND_ORDER, KINDS } from '../kinds';
+import { useRadioGroup } from './radio';
 
-type Props = { categories: Category[]; initialCategory: string; onCreated: () => Promise<void>; onClose: () => void };
+export type Draft = { title: string; categoryId: string; kind: ProjectKind };
+type Props = { categories: Category[]; draft: Draft; onDraft: (draft: Draft) => void; onCreated: () => Promise<void>; onClose: (keepDraft: boolean) => void };
 
-export function NewProjectPop({ categories, initialCategory, onCreated, onClose }: Props) {
-  const [title, setTitle] = useState('');
-  const [categoryId, setCategoryId] = useState(initialCategory);
-  const [kind, setKind] = useState<ProjectKind>('trailer');
+export function NewProjectPop({ categories, draft, onDraft, onCreated, onClose }: Props) {
   const [state, setState] = useState<'idle' | 'saving' | 'failed'>('idle');
   const pop = useRef<HTMLDivElement>(null);
   const name = useRef<HTMLInputElement>(null);
+  const edit = (change: Partial<Draft>) => onDraft({ ...draft, ...change });
+  const categoryRadio = useRadioGroup(categories.map((c) => c.id), draft.categoryId, (categoryId) => edit({ categoryId }));
+  const kindRadio = useRadioGroup(KIND_ORDER, draft.kind, (kind) => edit({ kind }));
   useEffect(() => {
     name.current?.focus();
-    const outside = (event: PointerEvent) => { if (!pop.current?.contains(event.target as Node)) onClose(); };
+    const outside = (event: PointerEvent) => { if (!pop.current?.contains(event.target as Node)) onClose(true); };
     document.addEventListener('pointerdown', outside);
     return () => document.removeEventListener('pointerdown', outside);
   }, [onClose]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!title.trim()) { name.current?.focus(); return; }
+    if (!draft.title.trim()) { name.current?.focus(); return; }
     setState('saving');
     try {
-      await api.createProject({ category_id: categoryId, kind, title: title.trim() });
+      await api.createProject({ category_id: draft.categoryId, kind: draft.kind, title: draft.title.trim() });
       await onCreated();
-      onClose();
+      onClose(false);
     } catch { setState('failed'); }
   };
   return (
-    <div ref={pop} className="pop new-project" role="dialog" aria-label="새 프로젝트" onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
+    <div ref={pop} className="pop new-project" role="dialog" aria-label="새 프로젝트" onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(false); } }}>
       <form className="stack g3" onSubmit={submit}>
-        <input ref={name} className="input lg" aria-label="프로젝트 이름" placeholder="프로젝트 이름" value={title} onChange={(event) => setTitle(event.target.value)} />
+        <input ref={name} className="input lg" aria-label="프로젝트 이름" placeholder="프로젝트 이름" value={draft.title} onChange={(event) => edit({ title: event.target.value })} />
         <div className="menu-head">
           <span className="meta">대분류</span>
           <div className="seg wrap" role="radiogroup" aria-label="대분류">
             {categories.map((category) => (
-              <button key={category.id} type="button" role="radio" aria-checked={category.id === categoryId} className={category.id === categoryId ? 'on' : undefined} onClick={() => setCategoryId(category.id)}>
+              <button key={category.id} type="button" className={category.id === draft.categoryId ? 'on' : undefined} {...categoryRadio(category.id)}>
                 <span className="ell">{category.name}</span>
               </button>
             ))}
@@ -45,7 +47,7 @@ export function NewProjectPop({ categories, initialCategory, onCreated, onClose 
           {KIND_ORDER.map((key) => {
             const info = KINDS[key];
             return (
-              <button key={key} type="button" role="radio" aria-checked={key === kind} aria-label={info.label} className={key === kind ? 'menu-item on' : 'menu-item'} onClick={() => setKind(key)}>
+              <button key={key} type="button" aria-label={info.label} className={key === draft.kind ? 'menu-item on' : 'menu-item'} {...kindRadio(key)}>
                 <span className="kind-dot" style={{ background: info.color }} />
                 <span className="grow stack g1">
                   <strong>{info.label}</strong>

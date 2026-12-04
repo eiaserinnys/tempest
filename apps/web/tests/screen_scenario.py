@@ -1,96 +1,24 @@
-import hashlib
-import json
-import os
-import shutil
-import socket
-import subprocess
-import tempfile
-import time
-import urllib.error
-import urllib.request
+import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-MIB = 1024 * 1024
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import probe_upload as upload  # noqa: E402
+from probe_support import (LINES_JS, LONG_TITLE, ServerProcess, check, check_chips, check_radio_keys, distinct,  # noqa: E402
+                           json_route, near, pixel)
+
 WIDTHS = [1440, 360]
 THEMES = ['dark']
-LONG_TITLE = '얼리 억세스 트레일러 가편집 타임라인 재구성 세 번째 판과 그 다음 판을 위한 아주 긴 프로젝트 이름'
 POP_OVER = {'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '열린 새 프로젝트 창이 뒤 화면을 덮는 것은 의도한 겹침'}
 POP_SHADE = {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 창의 그림자가 덮은 뒤 화면 글자'}
 STATUS_CONSOLE = {'rule': 'console-error', 'selector': 'console', 'why': '/api/me의 401, 403, 410 응답을 브라우저가 기록한 것. 이 상태를 보이려고 일부러 만든 응답'}
-LONG_FILE = 'boss_rush_take03_extremely_long_camera_angle_name_for_wrapping_check_final_final.mp4'
-
-
-class ServerProcess:
-    def __init__(self):
-        server = ROOT / 'apps/server/dist/index.js'
-        web = ROOT / 'apps/web/dist/index.html'
-        if not server.exists() or not web.exists():
-            raise RuntimeError('apps/server/dist와 apps/web/dist를 먼저 빌드해야 합니다')
-        self.temp = Path(tempfile.mkdtemp(prefix='tempest-probe-'))
-        with socket.socket() as sock:
-            sock.bind(('127.0.0.1', 0))
-            self.port = sock.getsockname()[1]
-        self.url = f'http://127.0.0.1:{self.port}'
-        env = {
-            **os.environ, 'NODE_ENV': 'test', 'PORT': str(self.port), 'HOST': '127.0.0.1', 'BASE_URL': self.url,
-            'GOOGLE_CLIENT_ID': 'probe', 'GOOGLE_CLIENT_SECRET': 'probe', 'ALLOWED_EMAILS': 'probe@example.com',
-            'SESSION_SECRET': 'probe-secret', 'TEMPEST_BEARER_TOKEN': 'probe-agent', 'TEMPEST_WORKER_TOKEN': 'probe-worker',
-            'TEMPEST_AUTH': 'dev', 'TEMPEST_STORE': 'fs', 'TEMPEST_DB_FILE': str(self.temp / 'db.sqlite'),
-            'TEMPEST_FS_ROOT': str(self.temp / 'objects'), 'TEMPEST_PART_SIZE': str(MIB),
-        }
-        self.log = open(self.temp / 'server.log', 'wb')
-        self.process = subprocess.Popen(['node', str(server)], cwd=ROOT / 'apps/server', env=env, stdout=self.log, stderr=subprocess.STDOUT)
-        print(f'서버 PID {self.process.pid} {self.url}')
-        deadline = time.time() + 30
-        while True:
-            try:
-                urllib.request.urlopen(f'{self.url}/health', timeout=1).read()
-                break
-            except (urllib.error.URLError, ConnectionError):
-                if self.process.poll() is not None or time.time() > deadline:
-                    raise RuntimeError((self.temp / 'server.log').read_text(errors='replace'))
-                time.sleep(0.2)
-
-    def shutdown(self):
-        self.process.terminate()
-        try:
-            self.process.wait(10)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-            self.process.wait(5)
-        self.log.close()
-
-    def server_close(self):
-        shutil.rmtree(self.temp, ignore_errors=True)
-
-    def call(self, method, path, body=None):
-        data = None if body is None else json.dumps(body).encode()
-        request = urllib.request.Request(f'{self.url}{path}', data=data, method=method, headers={'content-type': 'application/json'})
-        with urllib.request.urlopen(request, timeout=60) as response:
-            return json.loads(response.read() or b'null')
-
-    def project(self, title, kind='trailer', category='엠버 앤 블레이드'):
-        found = [c for c in self.call('GET', '/api/categories') if c['name'] == category]
-        category_id = found[0]['id'] if found else self.call('POST', '/api/categories', {'name': category})['id']
-        return self.call('POST', '/api/projects', {'category_id': category_id, 'kind': kind, 'title': title})
-
-
-def json_route(status, body):
-    return lambda route: route.fulfill(status=status, content_type='application/json', body=json.dumps(body))
-
-
-def check(condition, message):
-    if not condition:
-        raise AssertionError(message)
-
-
-def write_file(server, name, size):
-    path = server.temp / 'files' / f'{time.time_ns()}' / name
-    path.parent.mkdir(parents=True)
-    data = os.urandom(size)
-    path.write_bytes(data)
-    return path, data
+FAILED_CONSOLE = {'rule': 'console-error', 'selector': 'console', 'why': '실패 응답을 일부러 만든 상태'}
+EDGES_JS = '''() => {
+  const rect = (sel) => document.querySelector(sel).getBoundingClientRect();
+  const cards = [...document.querySelectorAll('.pcard')].map(c => c.getBoundingClientRect());
+  return {left: {logo: rect('.ptop .home').left, title: rect('.page-title').left, head: rect('.pg-t').left, card: Math.min(...cards.map(c => c.left))},
+          right: {user: rect('.ptop .who-me').right, button: rect('.proj-bar .btn.primary').right, card: Math.max(...cards.map(c => c.right))}};
+}'''
 
 
 def scenario(probe):
@@ -131,10 +59,26 @@ def scenario(probe):
         page.get_by_role('heading', name='초대 링크가 끝났어요').wait_for()
 
     def loading(page, ctx):
+        seed()
         page.route('**/api/categories', lambda route: None)
-        page.goto(server.url + '/')
-        page.locator('.proj .skeleton').first.wait_for()
-        check(page.locator('.ptop').is_visible(), '로딩 중에 머리가 먼저 서지 않습니다')
+        for motion in ('no-preference', 'reduce'):
+            page.emulate_media(reduced_motion=motion)
+            page.goto(server.url + '/')
+            page.locator('.proj .pcard .skeleton').first.wait_for()
+            check(page.locator('.ptop').is_visible(), '로딩 중에 머리가 먼저 서지 않습니다')
+            page.wait_for_timeout(500)
+            card = page.locator('.pcard').first.bounding_box()
+            base = pixel(page, card['x'] + card['width'] - 4, card['y'] + card['height'] / 2)
+            for line in page.locator('.pcard').first.locator('.skeleton.line').all():
+                box = line.bounding_box()
+                for x in (box['x'] + 2, box['x'] + box['width'] - 3):
+                    check(distinct(pixel(page, x, box['y'] + box['height'] / 2), base), f'{motion}: 카드 글 자리 뼈대가 카드 바탕과 구별되지 않습니다')
+            if motion == 'reduce':
+                poster = page.locator('.pcard .poster').first.bounding_box()
+                color = pixel(page, poster['x'] + 4, poster['y'] + poster['height'] / 2)
+                check(not distinct(color, (37, 40, 45), 6), f'포스터 뼈대 색 {color}이 실제 포스터 틀과 다릅니다')
+            head = page.locator('.pg-head .skeleton').first.bounding_box()['width']
+            check(head <= 200, f'{motion}: 대분류 머리 뼈대 폭 {head}px이 실제 머리보다 깁니다')
 
     def load_error(page, ctx):
         calls = []
@@ -162,9 +106,27 @@ def scenario(probe):
         check({'엠버 앤 블레이드', '서소영의 작업실', '빈 대분류'} <= set(heads), f'대분류 묶음이 다릅니다: {heads}')
         check(page.get_by_role('button', name='새 프로젝트').is_visible(), '새 프로젝트 단추가 없습니다')
         check(page.get_by_role('button', name='대분류 이름 바꾸기').count() >= 3, '대분류 이름 바꾸기가 없습니다')
-        page.locator('.seg button', has_text='서소영 숏츠').click()
+        check(page.get_by_text('아직 프로젝트가 없어요').count() == 0, '빈 대분류에 개수 0과 같은 말이 남아 있습니다')
+        edges = page.evaluate(EDGES_JS)
+        check(near(edges['left'].values()), f'왼쪽 끝이 한 선이 아닙니다: {edges["left"]}')
+        check(near(edges['right'].values()), f'오른쪽 끝이 한 선이 아닙니다: {edges["right"]}')
+        kinds = page.get_by_role('radiogroup', name='종류')
+        check_chips(kinds, '종류 고르기', one_line=ctx['width'] >= 1440)
+        counts = kinds.locator('.n')
+        check(counts.count() == 1 and kinds.get_by_role('radio', name='전체').locator('.n').count() == 1, '개수가 「전체」 밖에도 있습니다')
+        page.get_by_role('searchbox', name='프로젝트 찾기').fill('숏츠')
+        shown = page.locator('.pcard').count()
+        check(counts.inner_text() == str(shown), f'찾는 중 「전체」 개수 {counts.inner_text()}가 보이는 {shown}개와 다릅니다')
+        page.get_by_role('searchbox', name='프로젝트 찾기').fill('')
+        kinds.get_by_role('radio', name='서소영 숏츠').click()
         check(page.locator('.pcard').count() == 2, '종류 거르기가 동작하지 않습니다')
-        page.locator('.seg button', has_text='전체').click()
+        kinds.get_by_role('radio', name='전체').click()
+
+    def kind_keys(page, ctx):
+        seed()
+        open_projects(page)
+        check_radio_keys(page, page.get_by_role('radiogroup', name='종류'), '종류 거르기')
+        page.locator('.proj-bar .seg [aria-checked=true]').focus()
 
     def worker(page, ctx):
         seed()
@@ -178,46 +140,95 @@ def scenario(probe):
         open_projects(page)
         opener = page.get_by_role('button', name='새 프로젝트')
         opener.click()
-        name = page.get_by_role('textbox', name='프로젝트 이름')
+        pop = page.get_by_role('dialog', name='새 프로젝트')
+        name = pop.get_by_role('textbox', name='프로젝트 이름')
         check(name.evaluate('el => el === document.activeElement'), '새 프로젝트 창의 첫 초점이 이름 칸이 아닙니다')
+        label = pop.locator('.menu-head > .meta')
+        check(label.evaluate(LINES_JS) == 1, '「대분류」 이름표가 한 줄이 아닙니다')
+        check_chips(pop.get_by_role('radiogroup', name='대분류'), '새 프로젝트 대분류')
+        name.fill('쓰다 만 이름')
+        pop.get_by_role('radio', name='서소영의 작업실').click()
+        pop.get_by_role('radio', name='EB 숏츠', exact=True).click()
+        page.locator('.page-title').click()
+        check(page.locator('.pop').count() == 0, '바깥을 눌러도 창이 닫히지 않습니다')
+        opener.click()
+        check(name.input_value() == '쓰다 만 이름', '바깥 누름으로 닫았다 다시 열자 이름이 사라집니다')
+        check(pop.get_by_role('radio', name='서소영의 작업실').get_attribute('aria-checked') == 'true', '바깥 누름 뒤 대분류가 남지 않습니다')
+        check(pop.get_by_role('radio', name='EB 숏츠', exact=True).get_attribute('aria-checked') == 'true', '바깥 누름 뒤 종류가 남지 않습니다')
         page.keyboard.press('Escape')
         check(page.locator('.pop').count() == 0, 'Esc로 창이 닫히지 않습니다')
         check(opener.evaluate('el => el === document.activeElement'), '닫은 뒤 초점이 새 프로젝트 단추로 돌아가지 않습니다')
         opener.click()
+        check(name.input_value() == '', 'Esc로 닫았는데 이름이 남아 있습니다')
+        check_radio_keys(page, pop.get_by_role('radiogroup', name='대분류'), '새 프로젝트 대분류')
+        check_radio_keys(page, pop.get_by_role('radiogroup', name='종류'), '새 프로젝트 종류')
         title = f'프로브 프로젝트 {ctx["width"]}'
         name.fill(title)
-        page.keyboard.press('Tab')
-        focused = page.evaluate('() => document.activeElement.closest(".pop") !== null')
-        check(focused, 'Tab이 창 밖으로 나갑니다')
-        page.get_by_role('radio', name='EB 숏츠', exact=True).click()
+        pop.get_by_role('radio', name='EB 숏츠', exact=True).click()
         name.press('Enter')
         page.locator('.pcard', has_text=title).wait_for()
         check(page.locator('.pop').count() == 0, '만든 뒤 창이 닫히지 않습니다')
         opener.click()
-        page.get_by_role('textbox', name='프로젝트 이름').fill('새 숏츠')
+        check(name.input_value() == '', '만든 뒤 다시 연 창에 이름이 남아 있습니다')
+        name.fill('새 숏츠')
 
     def rename(page, ctx):
-        target = server.project(f'이름 바꿀 프로젝트 {ctx["width"]}')
+        width = ctx['width']
+        target = server.project(f'이름 바꿀 프로젝트 {width}')
+        category = server.call('POST', '/api/categories', {'name': f'이름 바꿀 대분류 {width}'})
         open_projects(page)
-        editing = page.locator('.pcard').filter(has=page.get_by_role('textbox', name='프로젝트 이름'))
         page.locator('.pcard', has_text=target['title']).get_by_role('button', name='프로젝트 이름 바꾸기').click()
-        box = editing.get_by_role('textbox', name='프로젝트 이름')
+        box = page.get_by_role('textbox', name='프로젝트 이름')
         check(box.evaluate('el => el === document.activeElement'), '이름 칸에 초점이 없습니다')
         check(box.input_value() == target['title'], '이름 칸에 지금 이름이 없습니다')
         box.fill('바뀌지 않아야 함')
         box.press('Escape')
-        check(page.get_by_role('textbox', name='프로젝트 이름').count() == 0, 'Esc로 편집이 닫히지 않습니다')
+        check(box.count() == 0, 'Esc로 편집이 닫히지 않습니다')
         opener = page.locator('.pcard', has_text=target['title']).get_by_role('button', name='프로젝트 이름 바꾸기')
         check(opener.evaluate('el => el === document.activeElement'), 'Esc 뒤 초점이 이름 바꾸기 단추로 돌아가지 않습니다')
+        check(all(p['title'] != '바뀌지 않아야 함' for p in server.call('GET', '/api/projects')), 'Esc가 이름을 저장했습니다')
         opener.click()
-        new_title = f'바꾼 이름 {ctx["width"]}'
-        box.fill(new_title)
+        box.fill(f'바꾼 이름 {width}')
         box.press('Enter')
-        page.locator('.pcard', has_text=new_title).wait_for()
-        check(any(p['title'] == new_title for p in server.call('GET', '/api/projects')), '서버에 바뀐 이름이 없습니다')
-        renamed = page.locator('.pcard', has_text=new_title).get_by_role('button', name='프로젝트 이름 바꾸기')
-        check(renamed.evaluate('el => el === document.activeElement'), '저장 뒤 초점이 이름 바꾸기 단추로 돌아가지 않습니다')
-        renamed.click()
+        renamed = page.locator('.pcard', has_text=f'바꾼 이름 {width}')
+        renamed.wait_for()
+        check(renamed.get_by_role('button', name='프로젝트 이름 바꾸기').evaluate('el => el === document.activeElement'), '저장 뒤 초점이 이름 바꾸기 단추로 돌아가지 않습니다')
+
+        def outside(edit, value, saved):
+            edit.fill(value)
+            page.locator('.page-title').click()
+            edit.wait_for(state='detached')
+            page.wait_for_timeout(200)
+            check(saved(value), f'바깥을 누른 「{value}」가 서버에 저장되지 않았습니다')
+            page.get_by_text(value, exact=True).wait_for()
+
+        projects_saved = lambda value: any(p['title'] == value for p in server.call('GET', '/api/projects'))
+        categories_saved = lambda value: any(c['name'] == value for c in server.call('GET', '/api/categories'))
+        renamed.get_by_role('button', name='프로젝트 이름 바꾸기').click()
+        outside(box, f'바깥 누름 이름 {width}', projects_saved)
+
+        group = page.get_by_role('region', name=category['name'])
+        group.get_by_role('button', name='대분류 이름 바꾸기').click()
+        head = page.get_by_role('textbox', name='대분류 이름')
+        head.fill('바뀌지 않아야 할 대분류')
+        head.press('Escape')
+        check(not categories_saved('바뀌지 않아야 할 대분류'), 'Esc가 대분류 이름을 저장했습니다')
+        group.get_by_role('button', name='대분류 이름 바꾸기').click()
+        outside(head, f'바깥 누름 대분류 {width}', categories_saved)
+
+        page.get_by_role('button', name='대분류 만들기').click()
+        head.fill('만들지 않아야 할 대분류')
+        head.press('Escape')
+        check(not categories_saved('만들지 않아야 할 대분류'), 'Esc가 대분류를 만들었습니다')
+        page.get_by_role('button', name='대분류 만들기').click()
+        outside(head, f'바깥 누름 새 대분류 {width}', categories_saved)
+
+        page.route('**/api/projects/*', lambda route: route.fulfill(status=500, body='{}') if route.request.method == 'PATCH' else route.continue_())
+        page.locator('.pcard', has_text=f'바깥 누름 이름 {width}').get_by_role('button', name='프로젝트 이름 바꾸기').click()
+        box.fill('저장 실패할 이름')
+        page.locator('.page-title').click()
+        page.get_by_text('저장하지 못했어요').wait_for()
+        check(box.count() == 1 and box.input_value() == '저장 실패할 이름', '저장에 실패했는데 칸이 닫히거나 글이 사라집니다')
         page.evaluate('() => window.scrollTo(0, 0)')
 
     def resize(page, ctx):
@@ -227,101 +238,23 @@ def scenario(probe):
         wide = columns()
         page.get_by_role('searchbox', name='프로젝트 찾기').fill('숏츠')
         page.set_viewport_size({'width': 360, 'height': 1000})
-        page.wait_for_timeout(100)
-        check(columns() < wide, '좁은 폭에서 열 수가 줄지 않습니다')
+        page.wait_for_function('wide => getComputedStyle(document.querySelector(".proj-grid")).gridTemplateColumns.split(" ").length < wide', arg=wide, timeout=5000)
+        narrow = columns()
+        check(narrow < wide, f'좁은 폭에서 열 수가 줄지 않습니다({wide}에서 {narrow})')
         check(page.evaluate('() => document.documentElement.scrollWidth <= innerWidth'), '좁은 폭에서 가로 넘침이 생깁니다')
         check(page.get_by_role('searchbox', name='프로젝트 찾기').input_value() == '숏츠', '폭을 바꾸자 입력이 사라집니다')
         page.set_viewport_size({'width': ctx['width'], 'height': 1000})
 
-    def upload_page(page, kind='trailer'):
-        target = server.project(f'올리기 {time.time_ns()}', kind)
-        page.goto(f'{server.url}/p/{target["id"]}')
-        page.get_by_role('button', name='파일 고르기').wait_for()
-        return target
-
-    def uploading(page, ctx):
-        released = []
-
-        def hold(route):
-            if not released:
-                released.append(1)
-                route.continue_()
-
-        page.route('**/blob/object?*', hold)
-        upload_page(page)
-        files = [write_file(server, LONG_FILE, 3 * MIB)[0], write_file(server, 'field_night_run_05.mp4', 2 * MIB)[0], write_file(server, 'arena_duel_take12.mov', MIB + 5)[0]]
-        page.locator('input[type=file]').set_input_files([str(path) for path in files])
-        page.locator('.up-row', has_text=LONG_FILE).get_by_text('조각 1 / 3').wait_for()
-        check(page.locator('.up-row', has_text='arena_duel_take12.mov').get_by_text('차례 기다리는 중').count() == 1, '셋째 파일이 차례를 기다리지 않습니다')
-
-    def failed(page, ctx):
-        page.route('**/blob/object?*', lambda route: route.abort('failed'))
-        target = upload_page(page)
-        path, _ = write_file(server, 'skill_fx_0412.mp4', MIB)
-        page.locator('input[type=file]').set_input_files(str(path))
-        row = page.locator('.up-row', has_text='skill_fx_0412.mp4')
-        row.get_by_role('button', name='다시 시도').wait_for(timeout=20000)
-        page.unroute('**/blob/object?*')
-        row.get_by_role('button', name='다시 시도').click()
-        row.locator('.badge.ok').wait_for(timeout=20000)
-        check(any(m['status'] == 'uploaded' for m in server.call('GET', f'/api/media?project_id={target["id"]}')), '다시 시도 뒤 올림이 끝나지 않았습니다')
-        page.route('**/blob/object?*', lambda route: route.abort('failed'))
-        path, _ = write_file(server, 'town_walk_A_01.mp4', MIB)
-        page.locator('input[type=file]').set_input_files(str(path))
-        page.locator('.up-row', has_text='town_walk_A_01.mp4').get_by_role('button', name='다시 시도').wait_for(timeout=20000)
-
-    def mismatch(page, ctx):
-        page.route('**/api/media/upload_complete', json_route(409, {'error': 'Checksum or size mismatch'}))
-        upload_page(page)
-        path, _ = write_file(server, 'cutscene_gate_02.mov', MIB)
-        page.locator('input[type=file]').set_input_files(str(path))
-        page.locator('.up-row', has_text='cutscene_gate_02.mov').get_by_text('올리는 동안 파일이 바뀌었어요').wait_for(timeout=20000)
-
-    def resume(page, ctx):
-        target = server.project(f'이어 올리기 {time.time_ns()}', 'eb_shorts')
-        resumed, data = write_file(server, 'boss_rush_take03.mp4', 3 * MIB)
-        stalled, _ = write_file(server, 'dragon_flyby_v2.mp4', 2 * MIB)
-        allowed, held = [], []
-
-        def first_two(route):
-            if len(allowed) < 2:
-                allowed.append(route.request.url)
-                route.continue_()
-            else:
-                held.append(route)
-
-        tab = page.context.new_page()
-        tab.route('**/blob/object?*', first_two)
-        tab.goto(f'{server.url}/p/{target["id"]}')
-        tab.locator('input[type=file]').set_input_files(str(resumed))
-        tab.locator('.up-row', has_text='boss_rush_take03.mp4').get_by_text('조각 2 / 3').wait_for()
-        tab.locator('input[type=file]').set_input_files(str(stalled))
-        tab.locator('.up-row', has_text='dragon_flyby_v2.mp4').get_by_text('조각 0 / 2').wait_for()
-        for route in held:
-            route.abort('connectionclosed')
-        tab.close()
-
-        puts = []
-        page.on('request', lambda request: puts.append(request.url) if request.method == 'PUT' and '/blob/object' in request.url else None)
-        page.goto(f'{server.url}/p/{target["id"]}')
-        page.get_by_text('멈춘 파일 2개').wait_for()
-        page.locator('input[type=file]').set_input_files(str(resumed))
-        row = page.locator('.up-row', has_text='boss_rush_take03.mp4')
-        row.locator('.badge.ok').wait_for(timeout=20000)
-        check(len(puts) == 1, f'이어 올리기에서 PUT이 {len(puts)}번 일어났습니다')
-        media = [m for m in server.call('GET', f'/api/media?project_id={target["id"]}') if m['name'] == 'boss_rush_take03.mp4' and m['status'] == 'uploaded']
-        check(len(media) == 1, '이어 올린 파일이 서버에 하나로 남지 않았습니다')
-        check(media[0]['sha256'] == hashlib.sha256(data).hexdigest(), 'sha256이 원본과 다릅니다')
-        page.get_by_text('멈춘 파일 1개').wait_for()
-
+    on_server = lambda fn: (lambda page, ctx: fn(server, page, ctx))
     for name, fn, allow in [
         ('login', login, (STATUS_CONSOLE,)), ('forbidden', forbidden, (STATUS_CONSOLE,)), ('expired', expired, (STATUS_CONSOLE,)),
-        ('projects-loading', loading, ()), ('projects-error', load_error, ({'rule': 'console-error', 'selector': 'console', 'why': '실패 응답을 일부러 만든 상태'},)),
-        ('projects-empty', empty, ()), ('projects', projects, ()), ('projects-worker', worker, ()),
-        ('new-project', new_project, (POP_OVER, POP_SHADE)), ('rename-project', rename, ()), ('upload-active', uploading, ()),
-        ('upload-failed', failed, ({'rule': 'console-error', 'selector': 'console', 'why': '조각 PUT 실패를 일부러 만든 상태'},)),
-        ('upload-mismatch', mismatch, ({'rule': 'console-error', 'selector': 'console', 'why': '409 응답을 일부러 만든 상태'},)),
-        ('upload-resume', resume, ()),
+        ('projects-loading', loading, ()), ('projects-error', load_error, (FAILED_CONSOLE,)),
+        ('projects-empty', empty, ()), ('projects', projects, ()), ('projects-kind-keys', kind_keys, ()), ('projects-worker', worker, ()),
+        ('new-project', new_project, (POP_OVER, POP_SHADE)), ('rename-project', rename, (FAILED_CONSOLE,)),
+        ('upload-loading', on_server(upload.loading), ()), ('upload-destination', on_server(upload.destination), ()),
+        ('upload-active', on_server(upload.uploading), ()), ('upload-rows', on_server(upload.rows), (FAILED_CONSOLE,)),
+        ('upload-speed', on_server(upload.speed), ()), ('upload-failed', on_server(upload.failed), (FAILED_CONSOLE,)),
+        ('upload-mismatch', on_server(upload.mismatch), (FAILED_CONSOLE,)), ('upload-resume', on_server(upload.resume), ()),
     ]:
         probe.state(name, fn, widths=WIDTHS, themes=THEMES, allow=allow)
     probe.state('resize', resize, widths=[1440], themes=THEMES)

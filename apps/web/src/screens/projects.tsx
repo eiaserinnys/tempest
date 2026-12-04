@@ -4,8 +4,11 @@ import type { Catalog } from '../catalog';
 import { ChevronIcon, PencilIcon, PlusIcon, SearchIcon, WarnIcon } from '../icons';
 import { KIND_ORDER, KINDS } from '../kinds';
 import { InlineEdit, useRestoringFocus } from './inline-edit';
-import { NewProjectPop } from './new-project';
+import { NewProjectPop, type Draft } from './new-project';
 import { ProjectCard } from './project-card';
+import { useRadioGroup } from './radio';
+
+const KIND_FILTERS = ['all', ...KIND_ORDER] as const;
 
 type Props = { me: Me; catalog: Catalog; onRetry: () => void; onChanged: () => Promise<void> };
 
@@ -13,28 +16,34 @@ export function ProjectsScreen({ me, catalog, onRetry, onChanged }: Props) {
   const [kind, setKind] = useState<ProjectKind | 'all'>('all');
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const kindRadio = useRadioGroup(KIND_FILTERS, kind, setKind);
   const canProject = me.role !== 'worker';
   const canCategory = me.role === 'director';
   const ready = catalog.status === 'ready' ? catalog : null;
-  const closePop = useCallback(() => { setCreating(false); opener.current?.focus(); }, []);
-  const counts = new Map<ProjectKind | 'all', number>([['all', ready?.projects.length ?? 0]]);
-  for (const project of ready?.projects ?? []) counts.set(project.kind, (counts.get(project.kind) ?? 0) + 1);
+  const closePop = useCallback((keep: boolean) => {
+    setCreating(false);
+    if (!keep) setDraft(null);
+    opener.current?.focus();
+  }, []);
   const needle = query.trim().toLowerCase();
-  const visible = (ready?.projects ?? []).filter((p) => (kind === 'all' || p.kind === kind) && (!needle || p.title.toLowerCase().includes(needle)));
+  const found = (ready?.projects ?? []).filter((p) => !needle || p.title.toLowerCase().includes(needle));
+  const visible = found.filter((p) => kind === 'all' || p.kind === kind);
   const filtering = kind !== 'all' || Boolean(needle);
+  const categories = ready?.categories ?? [];
+  const openDraft = draft && categories.some((c) => c.id === draft.categoryId) ? draft : { title: '', categoryId: categories[0]?.id ?? '', kind: 'trailer' as const };
 
   return (
     <main className="proj-page">
       <section className="panel proj">
         <div className="proj-bar">
           <h1 className="panel-title page-title">프로젝트</h1>
-          <div className="seg-scroll">
-            <div className="seg" role="radiogroup" aria-label="종류">
-              {(['all', ...KIND_ORDER] as const).map((key) => (
-                <button key={key} type="button" role="radio" aria-checked={kind === key} className={kind === key ? 'on' : undefined} onClick={() => setKind(key)}>
-                  {key === 'all' ? '전체' : KINDS[key].label}
-                  {(counts.get(key) ?? 0) > 0 && <span className="n">{counts.get(key)}</span>}
+          <div className="seg-box">
+            <div className="seg wrap" role="radiogroup" aria-label="종류">
+              {KIND_FILTERS.map((key) => (
+                <button key={key} type="button" className={kind === key ? 'on' : undefined} {...kindRadio(key)}>
+                  {key === 'all' ? <>전체{ready && <span className="n">{found.length}</span>}</> : KINDS[key].label}
                 </button>
               ))}
             </div>
@@ -49,12 +58,12 @@ export function ProjectsScreen({ me, catalog, onRetry, onChanged }: Props) {
               <button ref={opener} type="button" className="btn primary" disabled={!ready?.categories.length} aria-expanded={creating} onClick={() => setCreating((open) => !open)}>
                 <PlusIcon />새 프로젝트<ChevronIcon />
               </button>
-              {creating && ready && <NewProjectPop categories={ready.categories} initialCategory={ready.categories[0].id} onCreated={onChanged} onClose={closePop} />}
+              {creating && ready && <NewProjectPop categories={ready.categories} draft={openDraft} onDraft={setDraft} onCreated={onChanged} onClose={closePop} />}
             </div>
           )}
         </div>
         <div className="proj-scroll">
-          {catalog.status === 'loading' && <Skeleton />}
+          {catalog.status === 'loading' && <ProjectsSkeleton />}
           {catalog.status === 'error' && <LoadError onRetry={onRetry} />}
           {ready && ready.categories.length === 0 && (
             <div className="empty">
@@ -89,9 +98,7 @@ function Group({ category, projects, canCategory, canProject, mediaCount, onChan
         <span className="n">{projects.length}</span>
         {canCategory && !editing && <button ref={rename} type="button" className="ibtn" aria-label="대분류 이름 바꾸기" title="이름 바꾸기" onClick={() => setEditing(true)}><PencilIcon /></button>}
       </div>
-      {projects.length > 0
-        ? <div className="proj-grid">{projects.map((project) => <ProjectCard key={project.id} project={project} files={mediaCount.get(project.id) ?? 0} canEdit={canProject} onChanged={onChanged} />)}</div>
-        : <p className="meta pg-empty">아직 프로젝트가 없어요</p>}
+      {projects.length > 0 && <div className="proj-grid">{projects.map((project) => <ProjectCard key={project.id} project={project} files={mediaCount.get(project.id) ?? 0} canEdit={canProject} onChanged={onChanged} />)}</div>}
     </section>
   );
 }
@@ -103,11 +110,21 @@ function NewCategory({ onChanged }: { onChanged: () => Promise<void> }) {
   return <button ref={button} type="button" className="btn" onClick={() => setEditing(true)}><PlusIcon />대분류 만들기</button>;
 }
 
-function Skeleton() {
+export function ProjectsSkeleton() {
   return (
     <section className="pg" aria-busy="true" aria-label="불러오는 중">
-      <div className="pg-head"><span className="skeleton line" /></div>
-      <div className="proj-grid">{[0, 1, 2, 3].map((n) => <div key={n} className="pcard"><div className="poster skeleton" /><span className="skeleton line" /><span className="skeleton line short" /></div>)}</div>
+      <div className="pg-head"><span className="skeleton line head" /></div>
+      <div className="proj-grid">
+        {[0, 1, 2, 3].map((n) => (
+          <div key={n} className="pcard">
+            <div className="poster skeleton" />
+            <div className="stack g1">
+              <div className="pcard-title"><span className="skeleton line" /></div>
+              <span className="skeleton line short" />
+            </div>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

@@ -12,6 +12,22 @@ type Props = { projectId: string; catalog: Catalog; onRetry: () => void; uploade
 const MAX_DEST = 4;
 type MediaState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; media: Media[] };
 
+export function UploadRowSkeleton() {
+  return <div className="up-row" aria-busy="true"><span className="fico" /><div className="stack g1 up-name"><span className="skeleton line" /><span className="skeleton line short" /></div></div>;
+}
+
+export function UploadSkeleton() {
+  return (
+    <main className="pbody">
+      <div className="pcol">
+        <div className="up-title"><h1 className="ptitle">촬영본 올리기</h1></div>
+        <div className="up-drop"><div className="big-ico" /><div className="grow stack g1"><span className="skeleton line" /><span className="skeleton line short" /></div></div>
+        <section className="panel up-list"><div className="up-head"><span className="skeleton line short" /></div><UploadRowSkeleton /></section>
+      </div>
+    </main>
+  );
+}
+
 export function UploadScreen({ projectId, catalog, onRetry, uploader, items }: Props) {
   const [media, setMedia] = useState<MediaState>({ status: 'loading' });
   const [dragging, setDragging] = useState(false);
@@ -66,8 +82,8 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items }: P
               <span className="meta">올릴 곳</span>
               <span className="crumb"><FolderIcon /><span className="ell">{category?.name}</span></span>
               <span className="crumb-sep" aria-hidden="true">/</span>
-              <div className="seg-scroll">
-                <nav className="seg" aria-label="프로젝트">
+              <div className="seg-box">
+                <nav className="seg wrap" aria-label="프로젝트">
                   {siblings.map((p) => <a key={p.id} href={projectPath(p.id)} onClick={followLink} className={p.id === projectId ? 'on' : undefined} aria-current={p.id === projectId ? 'page' : undefined}><span className="ell">{p.title}</span></a>)}
                 </nav>
               </div>
@@ -97,7 +113,7 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items }: P
               </div>
             )}
           </div>
-          {media.status === 'loading' && <div className="up-row"><span className="skeleton fico" /><span className="skeleton line" /></div>}
+          {media.status === 'loading' && <UploadRowSkeleton />}
           {media.status === 'error' && <LoadError onRetry={loadMedia} />}
           {mine.map((item) => <UploadRow key={item.key} item={item} actions={actions} />)}
           {uploaded.map((m) => <MediaRow key={m.id} media={m} />)}

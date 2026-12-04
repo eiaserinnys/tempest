@@ -2,15 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import type { Config } from '../config.js';
-import type { Database } from '../db.js';
-import type { ObjectStore, Part, Upload } from '../store/types.js';
-import { actorOf, canSeeMedia, canUpload } from './visibility.js';
+import type { Part, Upload } from '../store/types.js';
+import { readers, transaction, type Services } from './context.js';
+import { createChain, notifyJob } from './jobs-queue.js';
+import { mediaViews } from './media-view.js';
+import { actorOf, canSeeMedia, canUpload, visibleMedia } from './visibility.js';
 
-const readers = { roles: ['director', 'agent', 'worker'] as ('director' | 'agent' | 'worker')[] };
 const id = z.string().min(1);
 const partSchema = z.object({ part_number: z.number().int().positive(), etag: z.string().min(1) });
-type Media = { id: string; project_id: string; uploaded_by: string; storage_key: string; size: number; status: string; [key: string]: unknown };
+type Media = { id: string; project_id: string; kind: string; uploaded_by: string; storage_key: string; size: number; status: string; pts_table_key: string | null; proxy: string | null; thumbs: string | null; [key: string]: unknown };
 type UploadRow = { upload_id: string; store_upload_id: string; part_size: number; media_id: string };
 function kind(name: string) {
   const ext = extname(name).toLowerCase();
@@ -18,9 +18,10 @@ function kind(name: string) {
   if (['.png', '.jpg', '.jpeg', '.webp', '.gif'].includes(ext)) return 'image';
   return ext === '.prproj' ? 'prproj' : 'video';
 }
-export function registerMedia(app: FastifyInstance, db: Database, store: ObjectStore, config: Config) {
+export function registerMedia(app: FastifyInstance, services: Services) {
+  const { db, store, config, now } = services;
   const find = (mediaId: string) => db.prepare('SELECT * FROM media WHERE id = ?').get(mediaId) as Media | undefined;
-  const visible = (request: FastifyRequest, mediaId: string) => { const media = find(mediaId); return media && canSeeMedia(db, request.principal!, media) ? media : undefined; };
+  const visible = (request: FastifyRequest, mediaId: string) => visibleMedia<Media>(db, request.principal!, mediaId);
   const uploaded = (uploadId: string) => {
     const row = db.prepare('SELECT * FROM uploads WHERE upload_id = ?').get(uploadId) as UploadRow | undefined;
     if (!row) return undefined;
@@ -66,8 +67,12 @@ export function registerMedia(app: FastifyInstance, db: Database, store: ObjectS
     const parts = [...byNumber.values()].sort((a, b) => a.part_number - b.part_number);
     if (parts.length !== Math.ceil(item.upload.size / item.upload.partSize) || parts.some((part, i) => part.part_number !== i + 1)) return reply.code(409).send({ error: 'Incomplete upload' });
     if (!await store.complete(item.upload, parts, body.sha256)) return reply.code(409).send({ error: 'Checksum or size mismatch' });
-    db.prepare('UPDATE uploads SET parts = ? WHERE upload_id = ?').run(JSON.stringify(parts), item.row.upload_id);
-    db.prepare('UPDATE media SET status = ?, sha256 = ? WHERE id = ?').run('uploaded', body.sha256, item.media.id);
+    const jobs = transaction(db, () => {
+      db.prepare('UPDATE uploads SET parts = ? WHERE upload_id = ?').run(JSON.stringify(parts), item.row.upload_id);
+      db.prepare('UPDATE media SET status = ?, sha256 = ? WHERE id = ?').run('uploaded', body.sha256, item.media.id);
+      return createChain(db, now(), item.media);
+    });
+    for (const jobId of jobs) notifyJob(services, jobId);
     return find(item.media.id);
   });
   app.get<{ Querystring: { project_id?: string } }>('/api/media', { config: readers }, async (request) => {
@@ -77,7 +82,7 @@ export function registerMedia(app: FastifyInstance, db: Database, store: ObjectS
   app.get<{ Params: { id: string } }>('/api/media/:id', { config: readers }, async (request, reply) => {
     const media = visible(request, request.params.id);
     if (!media) return reply.code(404).send({ error: 'Not found' });
-    return { ...media, url: media.status === 'uploaded' ? await store.getUrl(media.storage_key) : null };
+    return { ...media, url: media.status === 'uploaded' ? await store.getUrl(media.storage_key) : null, views: await mediaViews(db, store, media) };
   });
   app.post<{ Params: { id: string } }>('/api/media/:id/url', { config: readers }, async (request, reply) => {
     const media = visible(request, request.params.id);

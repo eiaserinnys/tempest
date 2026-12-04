@@ -1,0 +1,19 @@
+{
+  "name": "vfr_01",
+  "mode": "vfr",
+  "fps": { "num": 60, "den": 1 },
+  "pts_table": { "time_base_num": 1, "time_base_den": 1000, "pts": [33, 50, 83, 100, 150, 167] },
+  "cases": [
+    { "t": { "num": 0, "den": 1 }, "frame": 0 },
+    { "t": { "num": 167, "den": 10000 }, "frame": 1 },
+    { "t": { "num": 3, "den": 100 }, "frame": 1 },
+    { "t": { "num": 4, "den": 100 }, "frame": 2 },
+    { "t": { "num": 9, "den": 100 }, "frame": 3 },
+    { "t": { "num": 1, "den": 10 }, "frame": 4 },
+    { "t": { "num": 2, "den": 10 }, "frame": 5 }
+  ],
+  "inverse": [
+    { "frame": 1, "t_sec": 0.016666666666666666 },
+    { "frame": 4, "t_sec": 0.11666666666666667 }
+  ]
+}

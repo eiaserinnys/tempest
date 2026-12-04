@@ -6,9 +6,11 @@
   "exports": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc",
     "test": "vitest run --passWithNoTests --maxWorkers=2 --testTimeout=60000",
     "build": "tsc"
   },
-  "dependencies": { "zod": "^4.1.0" }
+  "dependencies": {
+    "zod": "^4.1.0"
+  }
 }

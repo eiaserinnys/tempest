@@ -1,5 +1,5 @@
 import { createHash, createHmac } from 'node:crypto';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -119,7 +119,7 @@ describe('storage and upload HTTP contract', () => {
     const next = buildApp(env); apps.push(next); const list = await call(next, 'GET', '/api/projects');
     expect(list.json()).toContainEqual(expect.objectContaining({ id: p.id, title: 'renamed project', status: 'closed' }));
     expect((await call(next, 'GET', '/api/categories')).json()).toContainEqual(expect.objectContaining({ id: p.category_id, name: 'renamed category' }));
-    const db = new DatabaseSync(env.TEMPEST_DB_FILE); expect(db.prepare('SELECT name FROM schema_migrations').all()).toHaveLength(1); db.close();
+    const db = new DatabaseSync(env.TEMPEST_DB_FILE); expect(db.prepare('SELECT name FROM schema_migrations').all()).toHaveLength(readdirSync(new URL('../migrations/', import.meta.url)).length); db.close();
   });
   it('serves the SPA and leaves unknown API routes as JSON 404', async () => {
     const root = mkdtempSync(join(tmpdir(), 'tempest-web-')); roots.push(root); mkdirSync(root, { recursive: true }); writeFileSync(join(root, 'index.html'), '<h1>tempest</h1>');

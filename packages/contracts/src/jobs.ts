@@ -1,0 +1,27 @@
+import { z } from 'zod';
+
+export const jobKinds = ['probe', 'thumbs', 'music_analyze', 'proxy', 'scene_detect', 'scene_clip'] as const;
+export const jobKind = z.enum(jobKinds);
+export type JobKind = z.infer<typeof jobKind>;
+export const jobStatus = z.enum(['queued', 'running', 'done', 'failed']);
+
+const key = z.string().min(1);
+const count = z.number().int().min(0);
+export const jobResults = {
+  probe: z.object({
+    duration: z.number().min(0), width: z.number().int().nullable(), height: z.number().int().nullable(), fps_num: z.number().int().nullable(), fps_den: z.number().int().nullable(),
+    vfr: z.boolean().nullable(), frames: count.nullable(), codec: z.string().nullable(), has_audio: z.boolean(), audio_codec: z.string().nullable(), sample_rate: z.number().int().nullable(), pts_key: key.nullable().optional(),
+  }),
+  thumbs: z.object({ prefix: key, count, interval: z.number().positive() }),
+  music_analyze: z.object({ bpm: z.number().positive(), offset: z.number(), beats: z.array(z.number()), bars: z.array(z.number()), beats_per_bar: z.number().int().positive() }),
+  proxy: z.object({ key, width: z.number().int().positive(), height: z.number().int().positive(), fps_num: z.number().int().positive(), fps_den: z.number().int().positive(), frames: count }),
+  scene_detect: z.object({ scenes: z.array(z.object({ in_frame: count, out_frame: count }).refine((s) => s.out_frame > s.in_frame, 'out_frame must follow in_frame')) }),
+  scene_clip: z.object({ key, thumb_key: key, frames: count }),
+} satisfies Record<JobKind, z.ZodType>;
+export type JobResult<K extends JobKind> = z.infer<(typeof jobResults)[K]>;
+
+export const claimRequest = z.object({ worker_id: z.string().min(1), kinds: z.array(jobKind).min(1) });
+export const heartbeatRequest = z.object({ worker_id: z.string().min(1), progress: z.number().min(0).max(1) });
+export const putUrlRequest = z.object({ worker_id: z.string().min(1), key });
+export const completeRequest = z.object({ worker_id: z.string().min(1), result: z.unknown() });
+export const failRequest = z.object({ worker_id: z.string().min(1), error: z.string().max(2000) });

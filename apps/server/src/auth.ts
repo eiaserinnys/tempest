@@ -76,6 +76,7 @@ function identify(request: FastifyRequest, config: Config, db: Database): Princi
 declare module 'fastify' {
   interface FastifyContextConfig {
     roles?: Role[];
+    runner?: boolean;
   }
   interface FastifyRequest {
     principal: Principal | null;
@@ -86,6 +87,11 @@ export function registerAuth(app: FastifyInstance, config: Config, db: Database)
   app.decorateRequest('principal', null);
   app.addHook('preHandler', async (request, reply) => {
     request.principal = identify(request, config, db);
+    if (request.routeOptions.config.runner) {
+      if (!request.principal) return reply.code(401).send({ error: 'Unauthorized' });
+      if ('role' in request.principal) return reply.code(403).send({ error: 'Forbidden' });
+      return;
+    }
     const roles = request.routeOptions.config.roles;
     if (!roles) return;
     if (!request.principal) return reply.code(401).send({ error: 'Unauthorized' });

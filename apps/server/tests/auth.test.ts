@@ -1,4 +1,7 @@
 import { createHmac } from 'node:crypto';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 
@@ -14,9 +17,12 @@ const env = {
   TEMPEST_WORKER_TOKEN: 'runner-token',
 };
 
+const webRoot = mkdtempSync(join(tmpdir(), 'tempest-web-'));
+const indexHtml = '<!doctype html><title>tempest</title>';
+writeFileSync(join(webRoot, 'index.html'), indexHtml);
 const apps: ReturnType<typeof buildApp>[] = [];
 function app() {
-  const instance = buildApp(env);
+  const instance = buildApp(env, { webRoot });
   apps.push(instance);
   return instance;
 }
@@ -78,8 +84,13 @@ describe('Google login', () => {
     vi.stubGlobal('fetch', googleResponses(email, verified));
     const login = await beginLogin(instance);
     const response = await instance.inject({ method: 'GET', url: `/auth/google/callback?code=code&state=${login.state}`, headers: { cookie: login.cookie } });
-    expect(response.statusCode).toBe(403);
+    expect(response.statusCode).toBe(303);
+    expect(response.headers.location).toBe('/auth/denied');
     expect(String(response.headers['set-cookie'] ?? '')).not.toMatch(/tempest_session=/);
+    const denied = await instance.inject({ method: 'GET', url: '/auth/denied' });
+    expect(denied.statusCode).toBe(200);
+    expect(denied.headers['content-type']).toMatch(/^text\/html/);
+    expect(denied.body).toBe(indexHtml);
   });
 
   it.each(['missing', 'different'])('rejects %s state before contacting Google', async (kind) => {
@@ -124,6 +135,13 @@ describe('session and role boundary', () => {
     expect((await instance.inject({ method: 'GET', url: '/director-only', headers: { cookie: worker } })).statusCode).toBe(401);
     expect((await instance.inject({ method: 'GET', url: '/api/jobs/probe', headers: { authorization: 'Bearer runner-token' } })).statusCode).toBe(200);
     expect((await instance.inject({ method: 'GET', url: '/api/me', headers: { authorization: 'Bearer runner-token' } })).statusCode).toBe(401);
+  });
+
+  it('answers an unknown or expired invite link with the web page and 410', async () => {
+    const response = await app().inject({ method: 'GET', url: '/u/no-such-token' });
+    expect(response.statusCode).toBe(410);
+    expect(response.headers['content-type']).toMatch(/^text\/html/);
+    expect(response.body).toBe(indexHtml);
   });
 
   it('refuses dev authentication in production', () => {

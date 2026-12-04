@@ -15,11 +15,11 @@ export const agent: Headers = { authorization: 'Bearer agent-token', 'x-tempest-
 export const runner: Headers = { authorization: 'Bearer worker-token' };
 export const clock = { now: Date.now() };
 
-export function setup() {
+export function setup(options: { webRoot?: string } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'tempest-test-')); roots.push(root);
   const env = { NODE_ENV: 'test', BASE_URL: 'http://tempest.test', GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret', ALLOWED_EMAILS: 'director@example.com', SESSION_SECRET: 'session-secret', TEMPEST_BEARER_TOKEN: 'agent-token', TEMPEST_WORKER_TOKEN: 'worker-token', TEMPEST_DB_FILE: join(root, 'db.sqlite'), TEMPEST_FS_ROOT: join(root, 'objects'), TEMPEST_PART_SIZE: '1048576' };
   clock.now = Date.now();
-  const app = buildApp(env, { now: () => clock.now }); apps.push(app); return app;
+  const app = buildApp(env, { now: () => clock.now, webRoot: options.webRoot }); apps.push(app); return app;
 }
 export async function teardown() {
   await Promise.all(apps.splice(0).map((app) => app.close()));
@@ -53,3 +53,11 @@ export const proxyResult = (m: string, frames = 600) => ({ key: `proxy/${m}.mp4`
 export async function batch(app: App, projectId: string, ops: unknown[], headers = agent, batchId = `b_${Math.random().toString(36).slice(2)}`) {
   return call(app, 'POST', `/api/projects/${projectId}/batch`, { base_version: 0, batch_id: batchId, ops }, headers);
 }
+export async function fail(app: App, job: { id: string }, error = 'boom', worker = 'w1') {
+  return call(app, 'POST', `/api/jobs/${job.id}/fail`, { worker_id: worker, error }, runner);
+}
+export async function finish(app: App, mediaId: string, kind: string, result: unknown) {
+  const job = await claim(app, [kind]); expect(job?.media_id).toBe(mediaId);
+  const done = await complete(app, job, result); expect(done.statusCode).toBe(200); return job;
+}
+export const mediaOf = async (app: App, id: string) => (await call(app, 'GET', `/api/media/${id}`)).json();

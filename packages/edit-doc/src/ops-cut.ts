@@ -1,4 +1,4 @@
-import type { Cut, DocOpArgs, DocOpName, EditDoc, Rational } from '@tempest/contracts';
+import type { Cut, CutLayout, DocOpArgs, DocOpName, EditDoc, Rational } from '@tempest/contracts';
 import { need, OpError, unique, type Handler, type OpContext } from './context.js';
 import { place } from './grid.js';
 import { add, compare, rat, seconds, sub } from './time.js';
@@ -13,16 +13,22 @@ function checkRange(ctx: OpContext, media: string, inT: Rational, outT: Rational
   if (source.duration != null && seconds(outT) > source.duration + 1e-9) throw new OpError('source range ends after the source');
 }
 
-function newCut(doc: EditDoc, args: { id: string; media: string; src_in_t: Rational; src_out_t: Rational; seq_in?: number; slot?: Cut['slot']; speed?: number; scene?: string; origin?: string }, ctx: OpContext) {
+function checkLayoutMedia(ctx: OpContext, layout: CutLayout | null) {
+  if (!layout) return;
+  for (const media of [layout.bg.media, ...layout.panels.map((panel) => panel.media)]) if (media) need(ctx.media(media), `media not found: ${media}`);
+}
+
+type NewCut = Omit<DocOpArgs<'cut.add'>, 'seq_in'> & { seq_in?: number };
+function newCut(doc: EditDoc, args: NewCut, ctx: OpContext) {
   unique(doc.cuts, args.id);
   const end = doc.cuts.reduce((max, cut) => Math.max(max, cut.seq_out), 0);
   const cut: Cut = {
     id: args.id, rev: 0, media: args.media, scene: args.scene ?? null, src_in_t: args.src_in_t, src_out_t: args.src_out_t,
-    seq_in: args.seq_in ?? end, seq_out: 0, speed: args.speed ?? 1, origin: args.origin ?? 'new', slot: args.slot ?? null, layout: null,
-    motion: { scale: 1, pos: [0.5, 0.5] }, opacity: 1, dissolve_in: 0, dissolve_out: 0,
+    seq_in: args.seq_in ?? end, seq_out: 0, speed: args.speed ?? 1, track: args.track ?? 1, origin: args.origin ?? 'new', slot: args.slot ?? null, layout: args.layout ?? null,
+    motion: args.motion ?? { scale: 1, pos: [0.5, 0.5] }, opacity: args.opacity ?? 1, dissolve_in: args.dissolve_in ?? 0, dissolve_out: args.dissolve_out ?? 0,
   };
   if (cut.seq_in < 0) throw new OpError('seq_in must not be negative');
-  place(doc, cut); checkRange(ctx, cut.media, cut.src_in_t, cut.src_out_t);
+  place(doc, cut); checkRange(ctx, cut.media, cut.src_in_t, cut.src_out_t); checkLayoutMedia(ctx, cut.layout);
   return cut;
 }
 
@@ -62,7 +68,7 @@ export const cutHandlers: { [N in Extract<DocOpName, `cut.${string}`>]: Handler<
     const cut = findCut(doc, target); cut.media = args.media; cut.scene = null;
     cut.src_in_t = args.src_in_t ?? cut.src_in_t; cut.src_out_t = args.src_out_t ?? cut.src_out_t; reposition(doc, cut, ctx);
   },
-  'cut.set_layout': (doc, args, target) => { findCut(doc, target).layout = args.layout; },
+  'cut.set_layout': (doc, args, target, ctx) => { const cut = findCut(doc, target); checkLayoutMedia(ctx, args.layout); cut.layout = args.layout; },
   'cut.set_motion': (doc, args, target) => { const cut = findCut(doc, target); cut.motion = { scale: args.scale ?? cut.motion.scale, pos: args.pos ?? cut.motion.pos }; },
   'cut.set_opacity': (doc, args, target) => { findCut(doc, target).opacity = args.opacity; },
   'cut.set_speed': (doc, args, target, ctx) => { const cut = findCut(doc, target); cut.speed = args.speed; reposition(doc, cut, ctx); },

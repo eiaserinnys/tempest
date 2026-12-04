@@ -1,4 +1,4 @@
-import type { DocOpArgs, DocOpName, EditDoc } from '@tempest/contracts';
+import { textSlot, type DocOpArgs, type DocOpName, type EditDoc } from '@tempest/contracts';
 import { defined, need, OpError, unique, type Handler } from './context.js';
 import { reflowSlots } from './grid.js';
 
@@ -37,14 +37,18 @@ export const miscHandlers: { [N in Name]: Handler<DocOpArgs<N>> } = {
   'text.add': (doc, args) => {
     checkSpan(args.seq_in, args.seq_out);
     unique(Object.values(doc.texts).flat(), args.id);
-    (doc.texts[args.lang] ??= []).push({ id: args.id, rev: 0, seq_in: args.seq_in, seq_out: args.seq_out, text: args.text, slot: args.slot ?? null });
+    (doc.texts[args.lang] ??= []).push({ id: args.id, rev: 0, seq_in: args.seq_in, seq_out: args.seq_out, text: args.text, slot: args.slot ?? null, pos: args.pos ?? null, size: args.size ?? null, color: args.color ?? null });
     return { id: args.id };
   },
   'text.update': (doc, args, target) => {
     const { cues, index } = findText(doc, target); const cue = Object.assign(cues[index], defined(args)); checkSpan(cue.seq_in, cue.seq_out);
   },
   'text.remove': (doc, _args, target) => { const { cues, index } = findText(doc, target); cues.splice(index, 1); },
-  'slot.update': (doc, args) => { doc.text_slots[args.name] = { ...(doc.text_slots[args.name] ?? {}), ...args.style }; },
+  'slot.update': (doc, args) => {
+    const style = textSlot.safeParse({ ...(doc.text_slots[args.name] ?? {}), ...args.style });
+    if (!style.success) throw new OpError(style.error.issues.map((issue) => `${issue.path.join('.')} ${issue.message}`).join(', '));
+    doc.text_slots[args.name] = style.data;
+  },
   'audio.set_track': (doc, args) => {
     const track = doc.audio.tracks[args.track];
     doc.audio.tracks[args.track] = { kind: args.kind ?? track?.kind ?? 'music', level_db: args.level_db ?? track?.level_db ?? 0 };
@@ -52,7 +56,7 @@ export const miscHandlers: { [N in Name]: Handler<DocOpArgs<N>> } = {
   'audio.add_clip': (doc, args, _t, ctx) => {
     need(ctx.media(args.media), `media not found: ${args.media}`); unique(doc.audio.clips, args.id); checkSpan(args.seq_in, args.seq_out);
     doc.audio.tracks[args.track] ??= { kind: 'music', level_db: 0 };
-    doc.audio.clips.push({ id: args.id, rev: 0, track: args.track, media: args.media, seq_in: args.seq_in, seq_out: args.seq_out, src_in_t: args.src_in_t ?? { num: 0, den: 1 }, level_db: null, fade_in: 0, fade_out: 0, atempo: 1 });
+    doc.audio.clips.push({ id: args.id, rev: 0, track: args.track, media: args.media, seq_in: args.seq_in, seq_out: args.seq_out, src_in_t: args.src_in_t ?? { num: 0, den: 1 }, level_db: null, fade_in: 0, fade_out: 0, atempo: args.atempo ?? 1 });
     return { id: args.id };
   },
   'audio.set_level': (doc, args, target) => {
@@ -66,7 +70,7 @@ export const miscHandlers: { [N in Name]: Handler<DocOpArgs<N>> } = {
   'output.upsert': (doc, args) => {
     const existing = doc.outputs.find((output) => output.name === args.name);
     if (existing) { Object.assign(existing, defined(args)); return; }
-    doc.outputs.push({ rev: 0, lang: 'KO', w: doc.sequence.w, h: doc.sequence.h, preset: 'x264_crf20_6M', for: 'card', ...defined(args), name: args.name });
+    doc.outputs.push({ rev: 0, lang: 'KO', w: doc.sequence.w, h: doc.sequence.h, preset: 'final', for: 'card', ...defined(args), name: args.name });
   },
   'output.remove': (doc, _args, target) => {
     doc.outputs.splice(doc.outputs.indexOf(need(doc.outputs.find((output) => output.name === target), `output not found: ${target}`)), 1);

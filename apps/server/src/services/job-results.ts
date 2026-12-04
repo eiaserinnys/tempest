@@ -23,6 +23,10 @@ const handlers: { [K in JobKind]: Handler<K> } = {
       writeScene(db, created); enqueueSceneClip(db, now, created, index === 0 ? 4 : 5);
     });
   },
+  render: (db, _now, job, result) => { db.prepare('UPDATE renders SET result = ? WHERE job_id = ?').run(JSON.stringify(result), job.id); },
+  prproj_parse: (db, now, job, result) => {
+    db.prepare('INSERT INTO prproj_parses (media_id, result, parsed_at) VALUES (?, ?, ?) ON CONFLICT(media_id) DO UPDATE SET result = excluded.result, parsed_at = excluded.parsed_at').run(job.media_id, JSON.stringify(result), now);
+  },
   scene_clip: (db, _now, job, result) => {
     const scene = findScene(db, (JSON.parse(job.args) as { scene_id: string }).scene_id);
     if (scene) db.prepare('UPDATE scenes SET clip_key = ?, thumb_key = ? WHERE id = ?').run(result.key, result.thumb_key, scene.id);

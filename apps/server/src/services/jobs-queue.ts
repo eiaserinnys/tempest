@@ -4,7 +4,7 @@ import type { Database } from '../db.js';
 import type { Services } from './context.js';
 
 export const STALE_MS = 5 * 60 * 1000;
-export type JobRow = { id: string; kind: JobKind; media_id: string | null; args: string; depends_on: string | null; priority: number; status: string; progress: number; worker_id: string | null; heartbeat_at: number | null; result: string | null; error: string | null; created_at: number; updated_at: number };
+export type JobRow = { id: string; kind: JobKind; media_id: string | null; project_id: string | null; args: string; depends_on: string | null; priority: number; status: string; progress: number; worker_id: string | null; heartbeat_at: number | null; result: string | null; error: string | null; created_at: number; updated_at: number };
 const defaults: Record<JobKind, { priority: number; args: object }> = {
   probe: { priority: 0, args: {} },
   thumbs: { priority: 1, args: { interval: 1 } },
@@ -12,14 +12,18 @@ const defaults: Record<JobKind, { priority: number; args: object }> = {
   proxy: { priority: 2, args: { height: 720, bitrate: '3M', gop: 15 } },
   scene_detect: { priority: 3, args: { detector: 'content', threshold: 27, min_scene_len: 15 } },
   scene_clip: { priority: 5, args: { height: 360, bitrate: '1M' } },
+  render: { priority: 7, args: {} },
+  prproj_parse: { priority: 1, args: {} },
 };
+const settledBy: Record<string, JobKind[]> = { video: ['probe', 'proxy'], audio: ['probe'], image: ['probe'], prproj: ['prproj_parse'] };
 
 export const findJob = (db: Database, id: string) => db.prepare('SELECT * FROM jobs WHERE id = ?').get(id) as JobRow | undefined;
 export function jobView(db: Database, job: JobRow) {
   const media = job.media_id ? db.prepare('SELECT project_id FROM media WHERE id = ?').get(job.media_id) as { project_id: string } | undefined : undefined;
+  const { doc: _doc, media: _media, ...args } = JSON.parse(job.args) as Record<string, unknown>;
   return {
-    id: job.id, kind: job.kind, status: job.status, progress: job.progress, media_id: job.media_id, project_id: media?.project_id ?? null,
-    priority: job.priority, depends_on: job.depends_on, args: JSON.parse(job.args), error: job.error, result: job.result ? JSON.parse(job.result) : null,
+    id: job.id, kind: job.kind, status: job.status, progress: job.progress, media_id: job.media_id, project_id: job.project_id ?? media?.project_id ?? null,
+    priority: job.priority, depends_on: job.depends_on, args, error: job.error, result: job.result ? JSON.parse(job.result) : null,
     worker_id: job.worker_id, created_at: new Date(job.created_at).toISOString(), updated_at: new Date(job.updated_at).toISOString(),
   };
 }
@@ -28,10 +32,10 @@ export function notifyJob({ db, events }: Services, id: string) {
   const view = jobView(db, job); events.publish(view.project_id, { type: 'job', job: view });
 }
 
-export function enqueue(db: Database, now: number, kind: JobKind, mediaId: string, dependsOn: string | null, overrides: { priority?: number; args?: object } = {}) {
+export function enqueue(db: Database, now: number, kind: JobKind, mediaId: string | null, dependsOn: string | null, overrides: { priority?: number; args?: object; projectId?: string } = {}) {
   const id = randomUUID();
-  db.prepare('INSERT INTO jobs (id, kind, media_id, args, depends_on, priority, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(id, kind, mediaId, JSON.stringify({ ...defaults[kind].args, ...overrides.args }), dependsOn, overrides.priority ?? defaults[kind].priority, 'queued', now, now);
+  db.prepare('INSERT INTO jobs (id, kind, media_id, project_id, args, depends_on, priority, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(id, kind, mediaId, overrides.projectId ?? null, JSON.stringify({ ...defaults[kind].args, ...overrides.args }), dependsOn, overrides.priority ?? defaults[kind].priority, 'queued', now, now);
   return id;
 }
 export function latestJob(db: Database, mediaId: string, kind: JobKind) {
@@ -39,12 +43,20 @@ export function latestJob(db: Database, mediaId: string, kind: JobKind) {
 }
 
 export function createChain(db: Database, now: number, media: { id: string; kind: string }) {
-  if (media.kind === 'prproj') return [];
+  if (media.kind === 'prproj') return [enqueue(db, now, 'prproj_parse', media.id, null)];
   const probe = enqueue(db, now, 'probe', media.id, null);
   if (media.kind === 'audio') return [probe, enqueue(db, now, 'music_analyze', media.id, probe)];
   if (media.kind !== 'video') return [probe];
   const thumbs = enqueue(db, now, 'thumbs', media.id, probe); const proxy = enqueue(db, now, 'proxy', media.id, probe);
   return [probe, thumbs, proxy, enqueue(db, now, 'scene_detect', media.id, proxy)];
+}
+
+export function settleMedia(db: Database, mediaId: string | null) {
+  const media = mediaId ? db.prepare('SELECT kind, status FROM media WHERE id = ?').get(mediaId) as { kind: string; status: string } | undefined : undefined;
+  if (!media || media.status !== 'transcoding') return;
+  const states = settledBy[media.kind].map((kind) => latestJob(db, mediaId!, kind)?.status);
+  const next = states.includes('failed') ? 'failed' : states.every((state) => state === 'done') ? 'ready' : null;
+  if (next) db.prepare('UPDATE media SET status = ? WHERE id = ?').run(next, mediaId);
 }
 
 export function requeueStale(db: Database, now: number) {

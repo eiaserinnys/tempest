@@ -44,6 +44,7 @@ export class FsStore implements ObjectStore {
   }
   async abort(upload: Upload) { rmSync(this.path(`.parts/${upload.uploadId}`), { recursive: true, force: true }); }
   async getUrl(key: string) { return this.signed('GET', key); }
+  async putUrl(key: string) { this.path(key); return this.signed('PUT', key); }
   register(app: FastifyInstance) {
     app.register(async (blob) => {
       blob.removeAllContentTypeParsers();

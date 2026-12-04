@@ -1,0 +1,15 @@
+{
+  "name": "cfr_25",
+  "mode": "cfr",
+  "fps": { "num": 25, "den": 1 },
+  "epsilon": 1e-6,
+  "cases": [
+    { "t": { "num": 0, "den": 1 }, "frame": 0 },
+    { "t": { "num": 39, "den": 1000 }, "frame": 0 },
+    { "t": { "num": 1, "den": 25 }, "frame": 1 },
+    { "t": { "num": 3, "den": 25 }, "frame": 3 },
+    { "t": { "num": 1, "den": 1 }, "frame": 25 },
+    { "t": { "num": 7, "den": 5 }, "frame": 35 },
+    { "t": { "num": 2399, "den": 100 }, "frame": 599 }
+  ]
+}

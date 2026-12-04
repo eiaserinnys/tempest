@@ -1,0 +1,75 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { agent, call, claim, clock, complete, director, probeResult, project, proxyResult, runner, setup, teardown, upload } from './helpers.js';
+
+afterEach(teardown);
+const all = ['probe', 'thumbs', 'music_analyze', 'proxy', 'scene_detect', 'scene_clip'];
+const jobsOf = async (app: ReturnType<typeof setup>, mediaId: string) => (await call(app, 'GET', `/api/media/${mediaId}/jobs`)).json() as { id: string; kind: string; status: string; priority: number; error: string | null }[];
+
+describe('job queue', () => {
+  it('claims only jobs whose dependency is done and orders by priority among them', async () => {
+    const app = setup(); const p = await project(app, 'A');
+    const video = await upload(app, p.id, 'v.mp4', Buffer.alloc(3000, 1));
+    const audio = await upload(app, p.id, 'm.wav', Buffer.alloc(1000, 2));
+    const first = await claim(app, all); const second = await claim(app, all);
+    expect([first.kind, first.media_id, second.kind, second.media_id]).toEqual(['probe', audio.id, 'probe', video.id]);
+    expect(await claim(app, all)).toBeNull();
+    expect((await complete(app, second, probeResult(video.id))).statusCode).toBe(200);
+    const thumbs = await claim(app, all); expect(thumbs.kind).toBe('thumbs');
+    const proxy = await claim(app, all); expect(proxy.kind).toBe('proxy');
+    expect(await claim(app, ['scene_detect'])).toBeNull();
+    expect((await complete(app, proxy, proxyResult(video.id))).statusCode).toBe(200);
+    expect((await claim(app, all)).kind).toBe('scene_detect');
+  });
+
+  it('requeues a job after five minutes without heartbeat and rejects the old worker', async () => {
+    const app = setup(); const p = await project(app, 'A'); await upload(app, p.id, 'v.mp4', Buffer.alloc(10, 1));
+    const job = await claim(app, ['probe'], 'old');
+    expect((await call(app, 'POST', `/api/jobs/${job.id}/heartbeat`, { worker_id: 'old', progress: 0.2 }, runner)).statusCode).toBe(200);
+    clock.now += 4 * 60 * 1000; expect(await claim(app, ['probe'], 'new')).toBeNull();
+    clock.now += 61 * 1000;
+    expect((await claim(app, ['probe'], 'new')).id).toBe(job.id);
+    expect((await call(app, 'POST', `/api/jobs/${job.id}/heartbeat`, { worker_id: 'old', progress: 0.5 }, runner)).statusCode).toBe(409);
+    expect((await call(app, 'POST', `/api/jobs/${job.id}/heartbeat`, { worker_id: 'new', progress: 0.1 }, runner)).statusCode).toBe(200);
+  });
+
+  it('folds the whole chain into failed when a predecessor fails', async () => {
+    const app = setup(); const p = await project(app, 'A'); const video = await upload(app, p.id, 'v.mp4', Buffer.alloc(10, 1));
+    const probe = await claim(app, ['probe']);
+    expect((await call(app, 'POST', `/api/jobs/${probe.id}/fail`, { worker_id: 'w1', error: 'ffprobe exited 1' }, runner)).statusCode).toBe(200);
+    const jobs = await jobsOf(app, video.id);
+    expect(jobs.map((j) => [j.kind, j.status, j.error]).sort()).toEqual([
+      ['probe', 'failed', 'ffprobe exited 1'], ['proxy', 'failed', '선행 작업 실패'], ['scene_detect', 'failed', '선행 작업 실패'], ['thumbs', 'failed', '선행 작업 실패'],
+    ]);
+    expect(await claim(app, all)).toBeNull();
+  });
+
+  it('enforces put-url prefixes and the worker token boundary', async () => {
+    const app = setup(); const p = await project(app, 'A'); const video = await upload(app, p.id, 'v.mp4', Buffer.alloc(10, 1));
+    expect((await call(app, 'POST', '/api/jobs/claim', { worker_id: 'w', kinds: ['probe'] }, director)).statusCode).toBe(403);
+    expect((await call(app, 'POST', '/api/jobs/claim', { worker_id: 'w', kinds: ['probe'] }, agent)).statusCode).toBe(403);
+    expect((await call(app, 'GET', '/api/media', undefined, runner)).statusCode).toBe(401);
+    expect((await call(app, 'GET', `/api/projects/${p.id}/doc`, undefined, runner)).statusCode).toBe(401);
+    const job = await claim(app, ['probe']);
+    expect(job.inputs.source).toMatch(/^http/);
+    expect((await call(app, 'POST', `/api/jobs/${job.id}/put-url`, { worker_id: 'w1', key: `proxy/${video.id}.mp4` }, runner)).statusCode).toBe(400);
+    expect((await call(app, 'POST', `/api/jobs/${job.id}/put-url`, { worker_id: 'w1', key: `pts/${video.id}/../../orig/x` }, runner)).statusCode).toBe(400);
+    const ok = await call(app, 'POST', `/api/jobs/${job.id}/put-url`, { worker_id: 'w1', key: `pts/${video.id}.json` }, runner);
+    expect(ok.statusCode).toBe(200); expect(ok.json()).toMatchObject({ key: `pts/${video.id}.json` });
+    expect((await complete(app, job, { duration: 'long' })).statusCode).toBe(400);
+  });
+
+  it('creates the chain on upload and turns scene_detect results into scenes and scene_clip jobs', async () => {
+    const app = setup(); const p = await project(app, 'A'); const video = await upload(app, p.id, 'v.mp4', Buffer.alloc(10, 1));
+    expect((await jobsOf(app, video.id)).map((j) => [j.kind, j.priority, j.status])).toEqual([['probe', 0, 'queued'], ['thumbs', 1, 'queued'], ['proxy', 2, 'queued'], ['scene_detect', 3, 'queued']]);
+    await complete(app, await claim(app, ['probe']), probeResult(video.id));
+    await complete(app, await claim(app, ['proxy']), proxyResult(video.id));
+    const detect = await claim(app, ['scene_detect']); expect(detect.inputs.proxy).toMatch(/^http/);
+    expect((await complete(app, detect, { scenes: [{ in_frame: 0, out_frame: 120 }, { in_frame: 120, out_frame: 300 }, { in_frame: 300, out_frame: 600 }] })).statusCode).toBe(200);
+    const scenes = (await call(app, 'GET', `/api/media/${video.id}/scenes`)).json();
+    expect(scenes.map((s: { in_t: unknown; out_t: unknown }) => [s.in_t, s.out_t])).toEqual([[{ num: 0, den: 60 }, { num: 120, den: 60 }], [{ num: 120, den: 60 }, { num: 300, den: 60 }], [{ num: 300, den: 60 }, { num: 600, den: 60 }]]);
+    const clips = (await jobsOf(app, video.id)).filter((j) => j.kind === 'scene_clip');
+    expect(clips.map((j) => j.priority)).toEqual([4, 5, 5]);
+    const clip = await claim(app, ['scene_clip']);
+    expect(clip.args).toMatchObject({ scene_id: scenes[0].id, in_frame: 0, out_frame: 120, height: 360, bitrate: '1M' });
+  });
+});

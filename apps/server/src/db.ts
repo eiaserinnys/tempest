@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 export function openDatabase(path: string) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
+  if (path !== ':memory:') db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL');
   db.exec('PRAGMA foreign_keys = ON; CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY)');
   const dir = new URL('../migrations/', import.meta.url);
   for (const name of readdirSync(dir).filter((file) => file.endsWith('.sql')).sort()) {

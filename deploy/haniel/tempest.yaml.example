@@ -20,3 +20,11 @@ services:
       timeout: 900
       post_pull: /home/eias/services/haniel/services/tempest/deploy/haniel/build.sh
     reflect: false
+  tempest-worker:
+    run: "bash -lc 'set -a && source /home/eias/services/tempest/shared/.env && set +a && exec worker/.venv/bin/python -m tempest_worker run'"
+    cwd: /home/eias/services/haniel/services/tempest
+    repo: tempest
+    restart_delay: 10
+    after: [tempest-server]
+    enabled: true
+    reflect: false

@@ -1,0 +1,77 @@
+import type { Cut, DocOpArgs, DocOpName, EditDoc, Rational } from '@tempest/contracts';
+import { need, OpError, unique, type Handler, type OpContext } from './context.js';
+import { place } from './grid.js';
+import { add, compare, rat, seconds, sub } from './time.js';
+
+const zero = rat(0, 1);
+const findCut = (doc: EditDoc, id: string | undefined) => need(doc.cuts.find((cut) => cut.id === id), `cut not found: ${id}`);
+
+function checkRange(ctx: OpContext, media: string, inT: Rational, outT: Rational) {
+  const source = need(ctx.media(media), `media not found: ${media}`);
+  if (compare(outT, inT) <= 0) throw new OpError('src_out_t must follow src_in_t');
+  if (compare(inT, zero) < 0) throw new OpError('source range starts before the source');
+  if (source.duration != null && seconds(outT) > source.duration + 1e-9) throw new OpError('source range ends after the source');
+}
+
+function newCut(doc: EditDoc, args: { id: string; media: string; src_in_t: Rational; src_out_t: Rational; seq_in?: number; slot?: Cut['slot']; speed?: number; scene?: string; origin?: string }, ctx: OpContext) {
+  unique(doc.cuts, args.id);
+  const end = doc.cuts.reduce((max, cut) => Math.max(max, cut.seq_out), 0);
+  const cut: Cut = {
+    id: args.id, rev: 0, media: args.media, scene: args.scene ?? null, src_in_t: args.src_in_t, src_out_t: args.src_out_t,
+    seq_in: args.seq_in ?? end, seq_out: 0, speed: args.speed ?? 1, origin: args.origin ?? 'new', slot: args.slot ?? null, layout: null,
+    motion: { scale: 1, pos: [0.5, 0.5] }, opacity: 1, dissolve_in: 0, dissolve_out: 0,
+  };
+  if (cut.seq_in < 0) throw new OpError('seq_in must not be negative');
+  place(doc, cut); checkRange(ctx, cut.media, cut.src_in_t, cut.src_out_t);
+  return cut;
+}
+
+function reposition(doc: EditDoc, cut: Cut, ctx: OpContext) { place(doc, cut); checkRange(ctx, cut.media, cut.src_in_t, cut.src_out_t); }
+
+export const cutHandlers: { [N in Extract<DocOpName, `cut.${string}`>]: Handler<DocOpArgs<N>> } = {
+  'cut.add': (doc, args, _t, ctx) => { doc.cuts.push(newCut(doc, args, ctx)); return { id: args.id }; },
+  'cut.add_from_scene': (doc, args, _t, ctx) => {
+    const scene = need(ctx.scene(args.scene_id), `scene not found: ${args.scene_id}`);
+    const handles = args.handles_t ?? zero; const duration = ctx.media(scene.media)?.duration;
+    let inT = sub(scene.in_t, handles); let outT = add(scene.out_t, handles);
+    if (compare(inT, zero) < 0) inT = zero;
+    if (duration != null && seconds(outT) > duration) outT = rat(Math.round(duration * 1_000_000), 1_000_000);
+    doc.cuts.push(newCut(doc, { id: args.id, media: scene.media, scene: args.scene_id, src_in_t: inT, src_out_t: outT, seq_in: args.seq_in, slot: args.slot }, ctx));
+    return { id: args.id };
+  },
+  'cut.slip': (doc, args, target, ctx) => {
+    const cut = findCut(doc, target); const inT = add(cut.src_in_t, args.delta_t); const outT = add(cut.src_out_t, args.delta_t);
+    checkRange(ctx, cut.media, inT, outT); cut.src_in_t = inT; cut.src_out_t = outT;
+  },
+  'cut.insert_after': (doc, args, target, ctx) => {
+    const anchor = findCut(doc, target); const cut = newCut(doc, { ...args, seq_in: anchor.seq_out }, ctx); const length = cut.seq_out - cut.seq_in;
+    for (const other of doc.cuts) if (other.seq_in >= anchor.seq_out) { other.seq_in += length; other.seq_out += length; other.slot = null; }
+    doc.cuts.splice(doc.cuts.indexOf(anchor) + 1, 0, cut);
+    return { id: args.id };
+  },
+  'cut.remove': (doc, _args, target) => { doc.cuts.splice(doc.cuts.indexOf(findCut(doc, target)), 1); },
+  'cut.move': (doc, args, target) => {
+    const cut = findCut(doc, target); if (args.seq_in < 0) throw new OpError('seq_in must not be negative');
+    cut.seq_out = args.seq_in + cut.seq_out - cut.seq_in; cut.seq_in = args.seq_in; cut.slot = null;
+  },
+  'cut.trim': (doc, args, target, ctx) => {
+    const cut = findCut(doc, target); cut.slot = null;
+    cut.src_in_t = args.src_in_t ?? cut.src_in_t; cut.src_out_t = args.src_out_t ?? cut.src_out_t; reposition(doc, cut, ctx);
+  },
+  'cut.replace_media': (doc, args, target, ctx) => {
+    const cut = findCut(doc, target); cut.media = args.media; cut.scene = null;
+    cut.src_in_t = args.src_in_t ?? cut.src_in_t; cut.src_out_t = args.src_out_t ?? cut.src_out_t; reposition(doc, cut, ctx);
+  },
+  'cut.set_layout': (doc, args, target) => { findCut(doc, target).layout = args.layout; },
+  'cut.set_motion': (doc, args, target) => { const cut = findCut(doc, target); cut.motion = { scale: args.scale ?? cut.motion.scale, pos: args.pos ?? cut.motion.pos }; },
+  'cut.set_opacity': (doc, args, target) => { findCut(doc, target).opacity = args.opacity; },
+  'cut.set_speed': (doc, args, target, ctx) => { const cut = findCut(doc, target); cut.speed = args.speed; reposition(doc, cut, ctx); },
+  'cut.set_dissolve': (doc, args, target) => {
+    const cut = findCut(doc, target); cut.dissolve_in = args.dissolve_in ?? cut.dissolve_in; cut.dissolve_out = args.dissolve_out ?? cut.dissolve_out;
+  },
+  'cut.ripple': (doc, args) => {
+    const moved = doc.cuts.filter((cut) => cut.seq_in >= args.from_frame);
+    if (moved.some((cut) => cut.seq_in + args.delta < 0)) throw new OpError('ripple would move a cut before frame 0');
+    for (const cut of moved) { cut.seq_in += args.delta; cut.seq_out += args.delta; cut.slot = null; }
+  },
+};

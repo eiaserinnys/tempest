@@ -1,3 +1,5 @@
 import { buildApp } from './app.js';
+import { readConfig } from './config.js';
 
-await buildApp().listen({ port: 3125, host: '0.0.0.0' });
+const config = readConfig();
+await buildApp().listen({ port: config.PORT, host: config.HOST });

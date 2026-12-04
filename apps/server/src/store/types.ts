@@ -8,4 +8,5 @@ export interface ObjectStore {
   abort(upload: Upload): Promise<void>;
   getUrl(key: string, expiresSec?: number): Promise<string>;
   putUrl(key: string): Promise<string>;
+  readLocation(key: string): Promise<string>;
 }

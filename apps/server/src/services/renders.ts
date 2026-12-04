@@ -1,9 +1,9 @@
 import type { EditDoc } from '@tempest/contracts';
-import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { readers, transaction, writers, type Services } from './context.js';
+import { HttpError, readers, transaction, writers } from './context.js';
 import { findProject, loadDoc } from './doc-store.js';
 import { enqueue, notifyJob } from './jobs-queue.js';
+import { ok, operation } from './operation.js';
 import { canSeeProject } from './visibility.js';
 
 const LINK_TTL_SEC = 7 * 24 * 60 * 60;
@@ -24,42 +24,54 @@ const summary = (result: Record<string, unknown> | null) => result && { duration
 const renderView = (row: RenderRow) => ({ job_id: row.job_id, output: row.output, version: row.version, key: row.key, status: row.status, progress: row.progress, error: row.error, created_at: new Date(row.created_at).toISOString() });
 const selectRenders = 'SELECT r.*, j.status, j.progress, j.error FROM renders r JOIN jobs j ON j.id = r.job_id';
 
-export function registerRenders(app: FastifyInstance, services: Services) {
-  const { db, store, now } = services;
-  app.post<{ Params: { id: string } }>('/api/projects/:id/render', { config: writers }, async (request, reply) => {
-    const body = z.object({ outputs: z.array(z.string().min(1)).min(1) }).parse(request.body);
-    const project = findProject(db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Not found' });
-    const { version, doc } = loadDoc(db, project);
-    const outputs = body.outputs.map((name) => doc.outputs.find((output) => output.name === name));
-    const unknown = body.outputs.filter((_, index) => !outputs[index]);
-    if (unknown.length) return reply.code(404).send({ error: 'Output not found', outputs: unknown });
-    const rows = usedMedia(doc).map((id) => ({ id, row: db.prepare('SELECT id, name, kind, status, probe FROM media WHERE id = ?').get(id) as MediaRow | undefined }));
-    const notReady = rows.filter(({ row }) => row?.status !== 'ready').map(({ id, row }) => ({ id, name: row?.name ?? null, status: row?.status ?? null }));
-    if (notReady.length) return reply.code(409).send({ error: 'Media not ready', media: notReady });
-    const media = Object.fromEntries(rows.map(({ row }) => [row!.id, { name: row!.name, kind: row!.kind, probe: row!.probe ? JSON.parse(row!.probe) : null }]));
-    const jobs = transaction(db, () => outputs.map((output) => {
-      const { name, lang, w, h, preset } = output!; const key = `render/${project.id}/${name}__v${version}.mp4`;
-      const id = enqueue(db, now(), 'render', null, null, { projectId: project.id, args: { output: { name, lang, w, h, preset }, version, key, doc, media } });
-      db.prepare('INSERT INTO renders (job_id, project_id, output, version, key, result, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?)').run(id, project.id, name, version, key, now());
-      return { id, output: name, version };
-    }));
-    for (const job of jobs) notifyJob(services, job.id);
-    return { jobs };
-  });
+const id = z.string().min(1);
+const notFound = () => new HttpError(404, { error: 'Not found' });
 
-  app.get<{ Params: { id: string } }>('/api/projects/:id/renders', { config: readers }, async (request, reply) => {
-    if (!findProject(db, request.params.id) || !canSeeProject(db, request.principal!, request.params.id)) return reply.code(404).send({ error: 'Not found' });
-    const rows = db.prepare(`${selectRenders} WHERE r.project_id = ? ORDER BY r.output, r.created_at DESC, j.rowid DESC`).all(request.params.id) as RenderRow[];
-    return { renders: rows.map((row) => ({ ...renderView(row), result: summary(row.result ? JSON.parse(row.result) : null) })) };
-  });
-
-  app.get<{ Params: { job_id: string } }>('/api/renders/:job_id', { config: readers }, async (request, reply) => {
-    const row = db.prepare(`${selectRenders} WHERE r.job_id = ?`).get(request.params.job_id) as RenderRow | undefined;
-    if (!row || !canSeeProject(db, request.principal!, row.project_id)) return reply.code(404).send({ error: 'Not found' });
-    if (!row.result) return reply.code(409).send({ ...renderView(row), error: 'Render has no result yet' });
-    const result = JSON.parse(row.result) as { key: string };
-    const expires_at = new Date(Date.now() + LINK_TTL_SEC * 1000).toISOString();
-    return { ...renderView(row), result, url: await store.getUrl(result.key, LINK_TTL_SEC), expires_at };
-  });
-}
+export const renderOperations = [
+  operation({
+    tool: { name: 'render_start', description: '편집 문서의 출력 이름들을 지금 판으로 렌더하는 작업을 건다.' },
+    route: { method: 'POST', url: '/api/projects/:project_id/render' }, roles: writers.roles, input: z.object({ project_id: id, outputs: z.array(z.string().min(1)).min(1) }),
+    run: (services, _principal, input) => {
+      const { db, now } = services;
+      const project = findProject(db, input.project_id);
+      if (!project) throw notFound();
+      const { version, doc } = loadDoc(db, project);
+      const outputs = input.outputs.map((name) => doc.outputs.find((output) => output.name === name));
+      const unknown = input.outputs.filter((_, index) => !outputs[index]);
+      if (unknown.length) throw new HttpError(404, { error: 'Output not found', outputs: unknown });
+      const rows = usedMedia(doc).map((mediaId) => ({ id: mediaId, row: db.prepare('SELECT id, name, kind, status, probe FROM media WHERE id = ?').get(mediaId) as MediaRow | undefined }));
+      const notReady = rows.filter(({ row }) => row?.status !== 'ready').map(({ id: mediaId, row }) => ({ id: mediaId, name: row?.name ?? null, status: row?.status ?? null }));
+      if (notReady.length) throw new HttpError(409, { error: 'Media not ready', media: notReady });
+      const media = Object.fromEntries(rows.map(({ row }) => [row!.id, { name: row!.name, kind: row!.kind, probe: row!.probe ? JSON.parse(row!.probe) : null }]));
+      const jobs = transaction(db, () => outputs.map((output) => {
+        const { name, lang, w, h, preset } = output!; const key = `render/${project.id}/${name}__v${version}.mp4`;
+        const jobId = enqueue(db, now(), 'render', null, null, { projectId: project.id, args: { output: { name, lang, w, h, preset }, version, key, doc, media } });
+        db.prepare('INSERT INTO renders (job_id, project_id, output, version, key, result, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?)').run(jobId, project.id, name, version, key, now());
+        return { id: jobId, output: name, version };
+      }));
+      for (const job of jobs) notifyJob(services, job.id);
+      return ok({ jobs });
+    },
+  }),
+  operation({
+    tool: { name: 'render_status', description: '프로젝트의 렌더 작업 목록과 상태, 결과 수치를 돌려준다.' },
+    route: { method: 'GET', url: '/api/projects/:project_id/renders' }, roles: readers.roles, input: z.object({ project_id: id }),
+    run: ({ db }, principal, input) => {
+      if (!findProject(db, input.project_id) || !canSeeProject(db, principal, input.project_id)) throw notFound();
+      const rows = db.prepare(`${selectRenders} WHERE r.project_id = ? ORDER BY r.output, r.created_at DESC, j.rowid DESC`).all(input.project_id) as RenderRow[];
+      return ok({ renders: rows.map((row) => ({ ...renderView(row), result: summary(row.result ? JSON.parse(row.result) : null) })) });
+    },
+  }),
+  operation({
+    tool: { name: 'render_result', description: '끝난 렌더 하나의 결과 수치와 7일 서명 링크를 돌려준다.' },
+    route: { method: 'GET', url: '/api/renders/:job_id' }, roles: readers.roles, input: z.object({ job_id: id }),
+    run: async ({ db, store }, principal, input) => {
+      const row = db.prepare(`${selectRenders} WHERE r.job_id = ?`).get(input.job_id) as RenderRow | undefined;
+      if (!row || !canSeeProject(db, principal, row.project_id)) throw notFound();
+      if (!row.result) throw new HttpError(409, { ...renderView(row), error: 'Render has no result yet' });
+      const result = JSON.parse(row.result) as { key: string };
+      const expires_at = new Date(Date.now() + LINK_TTL_SEC * 1000).toISOString();
+      return ok({ ...renderView(row), result, url: await store.getUrl(result.key, LINK_TTL_SEC), expires_at });
+    },
+  }),
+];

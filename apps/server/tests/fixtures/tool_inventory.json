@@ -1,0 +1,267 @@
+[
+  {
+    "name": "batch_apply",
+    "inputs": [
+      "base_version",
+      "batch_id",
+      "ops",
+      "project_id"
+    ]
+  },
+  {
+    "name": "category_create",
+    "inputs": [
+      "name"
+    ]
+  },
+  {
+    "name": "category_list",
+    "inputs": []
+  },
+  {
+    "name": "cut_import_prproj",
+    "inputs": [
+      "base_version",
+      "exclude_tracks",
+      "media_id",
+      "project_id",
+      "sequence"
+    ]
+  },
+  {
+    "name": "doc_get",
+    "inputs": [
+      "project_id"
+    ]
+  },
+  {
+    "name": "history_checkpoint",
+    "inputs": [
+      "name",
+      "project_id"
+    ]
+  },
+  {
+    "name": "history_list",
+    "inputs": [
+      "limit",
+      "project_id"
+    ]
+  },
+  {
+    "name": "history_redo",
+    "inputs": [
+      "project_id"
+    ]
+  },
+  {
+    "name": "history_undo",
+    "inputs": [
+      "batch_id",
+      "confirm",
+      "project_id"
+    ]
+  },
+  {
+    "name": "invite_create",
+    "inputs": [
+      "expires_days",
+      "name",
+      "project_ids"
+    ]
+  },
+  {
+    "name": "job_status",
+    "inputs": [
+      "job_id"
+    ]
+  },
+  {
+    "name": "marker_analyze_music",
+    "inputs": [
+      "media_id"
+    ]
+  },
+  {
+    "name": "media_frame",
+    "inputs": [
+      "frame",
+      "media_id"
+    ]
+  },
+  {
+    "name": "media_get",
+    "inputs": [
+      "media_id"
+    ]
+  },
+  {
+    "name": "media_list",
+    "inputs": [
+      "project_id"
+    ]
+  },
+  {
+    "name": "media_move",
+    "inputs": [
+      "media_id",
+      "project_id"
+    ]
+  },
+  {
+    "name": "media_sheet",
+    "inputs": [
+      "count",
+      "from_frame",
+      "media_id",
+      "to_frame"
+    ]
+  },
+  {
+    "name": "media_strip",
+    "inputs": [
+      "count",
+      "from_frame",
+      "media_id",
+      "to_frame"
+    ]
+  },
+  {
+    "name": "media_upload_complete",
+    "inputs": [
+      "etags",
+      "sha256",
+      "upload_id"
+    ]
+  },
+  {
+    "name": "media_upload_init",
+    "inputs": [
+      "name",
+      "part_size",
+      "project_id",
+      "size"
+    ]
+  },
+  {
+    "name": "media_upload_resume",
+    "inputs": [
+      "upload_id"
+    ]
+  },
+  {
+    "name": "project_create",
+    "inputs": [
+      "category_id",
+      "kind",
+      "title"
+    ]
+  },
+  {
+    "name": "project_get",
+    "inputs": [
+      "project_id"
+    ]
+  },
+  {
+    "name": "project_list",
+    "inputs": [
+      "category_id"
+    ]
+  },
+  {
+    "name": "project_set_hold",
+    "inputs": [
+      "hold",
+      "project_id"
+    ]
+  },
+  {
+    "name": "prproj_bind",
+    "inputs": [
+      "media_id",
+      "prproj_id",
+      "ref_id"
+    ]
+  },
+  {
+    "name": "prproj_map",
+    "inputs": [
+      "prproj_id",
+      "sequence"
+    ]
+  },
+  {
+    "name": "render_result",
+    "inputs": [
+      "job_id"
+    ]
+  },
+  {
+    "name": "render_start",
+    "inputs": [
+      "outputs",
+      "project_id"
+    ]
+  },
+  {
+    "name": "render_status",
+    "inputs": [
+      "project_id"
+    ]
+  },
+  {
+    "name": "scene_detect",
+    "inputs": [
+      "force",
+      "media_id"
+    ]
+  },
+  {
+    "name": "scene_list",
+    "inputs": [
+      "media_id"
+    ]
+  },
+  {
+    "name": "scene_search",
+    "inputs": [
+      "category",
+      "limit",
+      "max_len",
+      "min_len",
+      "project",
+      "source",
+      "tags",
+      "text",
+      "uploaded_by"
+    ]
+  },
+  {
+    "name": "scene_update",
+    "inputs": [
+      "expected_rev",
+      "label",
+      "scene_id",
+      "tags"
+    ]
+  },
+  {
+    "name": "text_export_srt",
+    "inputs": [
+      "lang",
+      "project_id"
+    ]
+  },
+  {
+    "name": "text_import_srt",
+    "inputs": [
+      "base_version",
+      "lang",
+      "offset_frames",
+      "project_id",
+      "slot",
+      "srt"
+    ]
+  }
+]

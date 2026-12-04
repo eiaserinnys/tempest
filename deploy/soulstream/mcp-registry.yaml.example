@@ -1,0 +1,11 @@
+# 각 노드의 소울스트림 MCP 레지스트리 servers 목록에 이 항목을 더한다. 파일을 통째로 바꾸지 않는다.
+# 토큰은 tempest 서버 .env의 TEMPEST_BEARER_TOKEN과 같은 값이다. X-Tempest-Actor는 기록에 남을 이름이다.
+servers:
+  - id: tempest
+    name: Tempest
+    type: streamable_http
+    url: https://tempest.eiaserinnys.me/mcp
+    headers:
+      Authorization: "Bearer <TEMPEST_BEARER_TOKEN>"
+      X-Tempest-Actor: "agent:<에이전트 id>"
+    timeout: 300

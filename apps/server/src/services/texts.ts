@@ -1,30 +1,36 @@
 import { parseSrt, writeSrt } from '@tempest/edit-doc';
-import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { readers, writers, type Services } from './context.js';
+import { HttpError, readers, writers } from './context.js';
 import { findProject, loadDoc, newBatchId } from './doc-store.js';
-import { applyBatch, sendError } from './docs.js';
+import { applyBatch } from './docs.js';
+import { ok, operation } from './operation.js';
 import { canSeeProject } from './visibility.js';
 
-export function registerTexts(app: FastifyInstance, services: Services) {
-  const { db } = services;
-  app.post<{ Params: { id: string } }>('/api/projects/:id/texts/import_srt', { config: writers }, async (request, reply) => {
-    const body = z.object({ lang: z.string().min(1), srt: z.string().min(1), slot: z.string().min(1).optional(), offset_frames: z.number().int().default(0), base_version: z.number().int().min(0) }).parse(request.body);
-    const project = findProject(db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Not found' });
-    try {
-      const cues = parseSrt(body.srt, loadDoc(db, project).doc.sequence.fps, body.offset_frames);
-      if (!cues.length) return reply.code(400).send({ error: 'SRT has no cues' });
-      const ops = cues.map((cue) => ({ op: 'text.add' as const, args: { lang: body.lang, ...cue, ...(body.slot ? { slot: body.slot } : {}) } }));
-      return { ...applyBatch(services, project, request.principal!, newBatchId(), ops), cues: cues.length };
-    } catch (error) { return sendError(reply, error); }
-  });
+const id = z.string().min(1);
 
-  app.get<{ Params: { id: string; lang: string } }>('/api/projects/:id/texts/:lang/srt', { config: readers }, async (request, reply) => {
-    const project = findProject(db, request.params.id);
-    if (!project || !canSeeProject(db, request.principal!, project.id)) return reply.code(404).send({ error: 'Not found' });
-    const { doc } = loadDoc(db, project); const cues = doc.texts[request.params.lang];
-    if (!cues) return reply.code(404).send({ error: 'Language not found' });
-    return reply.type('application/x-subrip; charset=utf-8').send(writeSrt(cues, doc.sequence.fps));
-  });
-}
+export const textOperations = [
+  operation({
+    tool: { name: 'text_import_srt', description: 'SRT 글을 한 언어의 자막 큐로 가져와 묶음 하나로 적용한다.' },
+    route: { method: 'POST', url: '/api/projects/:project_id/texts/import_srt' }, roles: writers.roles,
+    input: z.object({ project_id: id, lang: z.string().min(1), srt: z.string().min(1), slot: z.string().min(1).optional(), offset_frames: z.number().int().default(0), base_version: z.number().int().min(0) }),
+    run: (services, principal, input) => {
+      const project = findProject(services.db, input.project_id);
+      if (!project) throw new HttpError(404, { error: 'Not found' });
+      const cues = parseSrt(input.srt, loadDoc(services.db, project).doc.sequence.fps, input.offset_frames);
+      if (!cues.length) throw new HttpError(400, { error: 'SRT has no cues' });
+      const ops = cues.map((cue) => ({ op: 'text.add' as const, args: { lang: input.lang, ...cue, ...(input.slot ? { slot: input.slot } : {}) } }));
+      return ok({ ...applyBatch(services, project, principal, newBatchId(), ops), cues: cues.length });
+    },
+  }),
+  operation({
+    tool: { name: 'text_export_srt', description: '한 언어의 자막 큐를 SRT 글로 돌려준다.' },
+    route: { method: 'GET', url: '/api/projects/:project_id/texts/:lang/srt' }, roles: readers.roles, input: z.object({ project_id: id, lang: id }),
+    run: ({ db }, principal, input) => {
+      const project = findProject(db, input.project_id);
+      if (!project || !canSeeProject(db, principal, project.id)) throw new HttpError(404, { error: 'Not found' });
+      const { doc } = loadDoc(db, project); const cues = doc.texts[input.lang];
+      if (!cues) throw new HttpError(404, { error: 'Language not found' });
+      return { status: 200, body: writeSrt(cues, doc.sequence.fps), type: 'application/x-subrip; charset=utf-8' };
+    },
+  }),
+];

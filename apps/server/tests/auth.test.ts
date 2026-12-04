@@ -148,3 +148,32 @@ describe('session and role boundary', () => {
     expect(() => buildApp({ ...env, NODE_ENV: 'production', TEMPEST_AUTH: 'dev' })).toThrow();
   });
 });
+
+describe('dev authentication', () => {
+  function devApp() {
+    const instance = buildApp({ ...env, TEMPEST_AUTH: 'dev' }, { webRoot });
+    apps.push(instance);
+    return instance;
+  }
+
+  it('lets the worker token claim jobs', async () => {
+    const response = await devApp().inject({ method: 'POST', url: '/api/jobs/claim', payload: { worker_id: 'w1', kinds: ['probe'] }, headers: { authorization: 'Bearer runner-token' } });
+    expect(response.statusCode).toBe(204);
+  });
+
+  it('treats requests without a Bearer token as the director', async () => {
+    const response = await devApp().inject({ method: 'GET', url: '/api/me' });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ actor: 'dev', role: 'director' });
+  });
+
+  it('rejects an unknown Bearer token', async () => {
+    expect((await devApp().inject({ method: 'GET', url: '/api/me', headers: { authorization: 'Bearer wrong' } })).statusCode).toBe(401);
+  });
+
+  it('identifies the agent token with its actor', async () => {
+    const response = await devApp().inject({ method: 'GET', url: '/api/me', headers: { authorization: 'Bearer agent-token', 'x-tempest-actor': 'agent:utonium' } });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ actor: 'agent:utonium', role: 'agent' });
+  });
+});

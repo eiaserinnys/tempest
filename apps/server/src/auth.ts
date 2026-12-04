@@ -57,7 +57,6 @@ function readSession(token: string | undefined, secret: string, db: Database): P
 }
 
 function identify(request: FastifyRequest, config: Config, db: Database): Principal | null {
-  if (config.TEMPEST_AUTH === 'dev') return { actor: 'dev', role: 'director' };
   const authorization = request.headers.authorization;
   if (authorization !== undefined) {
     if (!authorization.startsWith('Bearer ')) return null;
@@ -71,6 +70,7 @@ function identify(request: FastifyRequest, config: Config, db: Database): Princi
     }
     return null;
   }
+  if (config.TEMPEST_AUTH === 'dev') return { actor: 'dev', role: 'director' };
   return readSession(request.cookies[sessionCookie], config.SESSION_SECRET, db);
 }
 

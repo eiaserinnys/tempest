@@ -19,6 +19,8 @@ corepack pnpm --filter @tempest/server dev
 corepack pnpm --filter @tempest/web dev
 ```
 
+`TEMPEST_AUTH=dev`에서도 Bearer 토큰이 붙은 요청은 운영과 같이 판정하고 토큰이 없는 요청만 디렉터로 봅니다. 같은 서버에 워커를 붙이려면 서버와 같은 `TEMPEST_WORKER_TOKEN`을 주고 `TEMPEST_SERVER_URL=http://127.0.0.1:3125 TEMPEST_WORKER_TOKEN=<값> worker/.venv/bin/python -m tempest_worker run`으로 실행합니다.
+
 서버 상태는 `GET /health`에서 확인합니다. Google 로그인은 `GET /auth/google`, 로그아웃은 `POST /auth/logout`, 현재 주체는 `GET /api/me`입니다. 에이전트는 `Authorization: Bearer <TEMPEST_BEARER_TOKEN>`과 `X-Tempest-Actor` 헤더를 사용합니다. 처리 워커 토큰은 `/api/jobs/` 아래에서만 사용할 수 있습니다.
 
 ## 검증

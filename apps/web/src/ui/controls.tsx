@@ -1,0 +1,48 @@
+import type { ReactNode } from 'react';
+import { CheckIcon, CloseIcon, WarnIcon } from '../icons';
+import type { Notice } from '../doc/types';
+import { personName } from '../people';
+
+export function Check({ checked, onChange, children, count }: { checked: boolean; onChange: (next: boolean) => void; children: ReactNode; count?: number }) {
+  return (
+    <button type="button" role="checkbox" aria-checked={checked} className="check-row" onClick={() => onChange(!checked)}>
+      <span className={checked ? 'box on' : 'box'} aria-hidden="true">{checked && <CheckIcon />}</span>
+      <span className="grow row">{children}</span>
+      {count !== undefined && <span className="meta">{count}</span>}
+    </button>
+  );
+}
+
+export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (next: boolean) => void; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} className="switch-row" onClick={() => onChange(!checked)}>
+      <span className="grow">{label}</span>
+      <span className={checked ? 'switch on' : 'switch'} aria-hidden="true"><i /></span>
+    </button>
+  );
+}
+
+export function Person({ by }: { by: string }) {
+  const name = personName(by);
+  return <span className="person"><span className={by.startsWith('agent') ? 'av agent' : 'av'} aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span><span className="ell">{name}</span></span>;
+}
+
+
+export function NoticeBar({ notice, onClose, children }: { notice: Notice | null; onClose: () => void; children?: ReactNode }) {
+  return (
+    <div className="toast-anchor" role="status">
+      {notice && (
+        <div className={notice.kind === 'agent' ? 'toast agent' : 'toast'}>
+          {notice.kind !== 'agent' && <WarnIcon />}
+          <span className="grow selectable">{notice.text}</span>
+          {children}
+          <button type="button" className="ibtn" aria-label="알림 닫기" title="닫기" onClick={onClose}><CloseIcon /></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Kbd({ children }: { children: ReactNode }) {
+  return <kbd className="kbd">{children}</kbd>;
+}

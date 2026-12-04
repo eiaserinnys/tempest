@@ -1,22 +1,33 @@
 import { useSyncExternalStore, type MouseEvent } from 'react';
 
-export type Route = { name: 'projects' } | { name: 'project'; projectId: string } | { name: 'missing' };
+export type Route =
+  | { name: 'projects' } | { name: 'project'; projectId: string } | { name: 'editor'; projectId: string }
+  | { name: 'library' } | { name: 'source'; mediaId: string } | { name: 'missing' };
 
 export function parseRoute(pathname: string): Route {
   if (pathname === '/') return { name: 'projects' };
+  if (pathname === '/library' || pathname === '/library/') return { name: 'library' };
+  const editor = /^\/p\/([^/]+)\/edit\/?$/.exec(pathname);
+  if (editor) return { name: 'editor', projectId: decodeURIComponent(editor[1]) };
   const project = /^\/p\/([^/]+)\/?$/.exec(pathname);
-  return project ? { name: 'project', projectId: decodeURIComponent(project[1]) } : { name: 'missing' };
+  if (project) return { name: 'project', projectId: decodeURIComponent(project[1]) };
+  const source = /^\/m\/([^/]+)\/?$/.exec(pathname);
+  return source ? { name: 'source', mediaId: decodeURIComponent(source[1]) } : { name: 'missing' };
 }
 
-export function projectPath(projectId: string) {
-  return `/p/${encodeURIComponent(projectId)}`;
-}
+export const projectPath = (projectId: string) => `/p/${encodeURIComponent(projectId)}`;
+export const editorPath = (projectId: string) => `/p/${encodeURIComponent(projectId)}/edit`;
+export const sourcePath = (mediaId: string, sceneId?: string) => `/m/${encodeURIComponent(mediaId)}${sceneId ? `?scene=${encodeURIComponent(sceneId)}` : ''}`;
+export const libraryPath = (params: Record<string, string> = {}) => {
+  const search = new URLSearchParams(params).toString();
+  return `/library${search ? `?${search}` : ''}`;
+};
 
-export function navigate(path: string) {
-  if (path === location.pathname) return;
-  history.pushState(null, '', path);
+export function navigate(path: string, replace = false) {
+  if (path === location.pathname + location.search) return;
+  if (replace) history.replaceState(null, '', path); else history.pushState(null, '', path);
   window.dispatchEvent(new PopStateEvent('popstate'));
-  window.scrollTo(0, 0);
+  if (!replace) window.scrollTo(0, 0);
 }
 
 export function followLink(event: MouseEvent<HTMLAnchorElement>) {
@@ -32,4 +43,8 @@ function subscribe(listener: () => void) {
 
 export function usePathname() {
   return useSyncExternalStore(subscribe, () => location.pathname);
+}
+
+export function useSearch() {
+  return new URLSearchParams(useSyncExternalStore(subscribe, () => location.search));
 }

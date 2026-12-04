@@ -1,4 +1,5 @@
 import type { Media } from '../api';
+import { progressLabel, progressPercent, type JobProgress } from '../library/jobs';
 import { extension, formatBytes, formatLeft, formatRate } from '../format';
 import { CheckIcon, CloseIcon, PauseIcon, PlayIcon, RetryIcon, VideoIcon } from '../icons';
 import type { UploadError, UploadView } from '../upload/uploader';
@@ -38,8 +39,24 @@ function Done() {
   );
 }
 
-export function MediaRow({ media }: { media: Media }) {
-  return <div className="up-row"><FileCell name={media.name} size={media.size} /><Done /></div>;
+const SETTLED: Partial<Record<Media['status'], { label: string; tone: 'warn' | 'ok' | 'err' }>> = {
+  transcoding: { label: '처리 중', tone: 'warn' }, ready: { label: '준비됨', tone: 'ok' }, failed: { label: '처리 실패', tone: 'err' },
+};
+
+export function MediaRow({ media, job }: { media: Media; job: JobProgress | undefined }) {
+  const settled = SETTLED[media.status];
+  if (!settled) return <div className="up-row"><FileCell name={media.name} size={media.size} /><Done /></div>;
+  return (
+    <div className="up-row">
+      <FileCell name={media.name} size={media.size} />
+      <div className="prog">
+        {settled.tone === 'ok' && <div className="bar"><i className="ok" style={{ width: '100%' }} /></div>}
+        {settled.tone === 'warn' && <><div className="bar"><i className="warn" style={{ width: `${job ? progressPercent(job) : 0}%` }} /></div>{job && <div className="meta">{progressLabel(job)}</div>}</>}
+      </div>
+      <div className="up-rate"><span className={`badge ${settled.tone}`}>{settled.tone === 'ok' ? <CheckIcon /> : <span className="dot" />}{settled.label}</span></div>
+      <div className="acts" />
+    </div>
+  );
 }
 
 export function UploadRow({ item, actions }: { item: UploadView; actions: Actions }) {

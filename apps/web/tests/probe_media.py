@@ -1,0 +1,151 @@
+import hashlib
+import json
+import subprocess
+import urllib.request
+from pathlib import Path
+
+FPS = 25
+SCENES = [(0, 50), (50, 95), (95, 160), (160, 220), (220, 300)]
+LABELS = [('보스 등장', ['액션', '보스']), ('보스 돌진', ['액션', '보스', '돌진']), ('검기 세 번', ['액션']), ('방패 막기', ['보스']), ('쓰러짐', [])]
+PROBE = {'duration': 12, 'width': 1280, 'height': 720, 'fps_num': FPS, 'fps_den': 1, 'vfr': False, 'frames': 300, 'codec': 'h264',
+         'has_audio': False, 'audio_codec': None, 'sample_rate': None}
+
+
+def ffmpeg(*args):
+    subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', *args], check=True)
+
+
+def build_fixtures(root):
+    out = Path(root) / 'fixtures'
+    if (out / 'done').exists():
+        return out
+    out.mkdir(parents=True, exist_ok=True)
+    vp9 = ['-c:v', 'libvpx-vp9', '-b:v', '400k', '-deadline', 'realtime', '-cpu-used', '8', '-pix_fmt', 'yuv420p', '-an']
+    ffmpeg('-f', 'lavfi', '-i', f'testsrc2=size=320x180:rate={FPS}:duration=12', *vp9, str(out / 'proxy.webm'))
+    ffmpeg('-i', str(out / 'proxy.webm'), '-vf', 'fps=1,scale=160:90', '-q:v', '5', str(out / 'thumb_%06d.jpg'))
+    for index, (a, b) in enumerate(SCENES):
+        ffmpeg('-ss', str(a / FPS), '-i', str(out / 'proxy.webm'), '-frames:v', str(b - a), *vp9, str(out / f'scene_{index}.webm'))
+        ffmpeg('-ss', str((a + 5) / FPS), '-i', str(out / 'proxy.webm'), '-frames:v', '1', '-q:v', '5', str(out / f'scene_{index}.jpg'))
+    ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=220:duration=30:sample_rate=8000', '-ac', '1', str(out / 'theme.wav'))
+    (out / 'done').write_text('ok')
+    return out
+
+
+class Worker:
+    def __init__(self, server, fixtures):
+        self.server = server
+        self.fixtures = fixtures
+        self.plans = {}
+
+    def call(self, path, body):
+        return self.server.call('POST', path, body, headers={'authorization': 'Bearer probe-worker'})
+
+    def put(self, job, key, path):
+        url = self.call(f'/api/jobs/{job["id"]}/put-url', {'worker_id': 'probe', 'key': key})['url']
+        request = urllib.request.Request(url, data=Path(path).read_bytes(), method='PUT')
+        urllib.request.urlopen(request, timeout=60).read()
+        return key
+
+    def complete(self, job, result):
+        self.call(f'/api/jobs/{job["id"]}/complete', {'worker_id': 'probe', 'result': result})
+
+    def drain(self):
+        held = set()
+        while True:
+            request = urllib.request.Request(f'{self.server.url}/api/jobs/claim', data=json.dumps({'worker_id': 'probe', 'kinds': ['probe', 'thumbs', 'music_analyze', 'proxy', 'scene_detect', 'scene_clip']}).encode(),
+                                             method='POST', headers={'content-type': 'application/json', 'authorization': 'Bearer probe-worker'})
+            with urllib.request.urlopen(request, timeout=60) as response:
+                if response.status == 204:
+                    return
+                job = json.loads(response.read())['job']
+            if job['id'] in held:
+                return
+            self.run(job, held)
+
+    def run(self, job, held):
+        media = job['media_id']
+        plan = self.plans.get(media, 'ready')
+        kind = job['kind']
+        f = self.fixtures
+        if plan == 'failed' and kind == 'probe':
+            self.call(f'/api/jobs/{job["id"]}/fail', {'worker_id': 'probe', 'error': 'ffprobe가 읽지 못함'})
+        elif kind == 'probe':
+            self.complete(job, {**PROBE, 'duration': 30} if plan == 'music' else PROBE)
+        elif kind == 'music_analyze':
+            self.complete(job, {'bpm': 107, 'offset': 0.2, 'beats': [], 'bars': [], 'beats_per_bar': 4})
+        elif kind == 'thumbs':
+            for t in range(12):
+                self.put(job, f'thumb/{media}/{t:06d}.jpg', f / f'thumb_{t + 1:06d}.jpg')
+            self.complete(job, {'prefix': f'thumb/{media}/', 'count': 12, 'interval': 1})
+        elif kind == 'proxy' and plan == 'processing':
+            self.call(f'/api/jobs/{job["id"]}/heartbeat', {'worker_id': 'probe', 'progress': 0.4})
+            held.add(job['id'])
+        elif kind == 'proxy':
+            key = self.put(job, f'proxy/{media}.webm', f / 'proxy.webm')
+            self.complete(job, {'key': key, 'width': 320, 'height': 180, 'fps_num': FPS, 'fps_den': 1, 'frames': 300})
+        elif kind == 'scene_detect':
+            scenes = [] if plan == 'no-scenes' else [{'in_frame': a, 'out_frame': b} for a, b in SCENES]
+            self.complete(job, {'scenes': scenes})
+        elif kind == 'scene_clip':
+            args = job['args']
+            index = next((i for i, (a, _) in enumerate(SCENES) if a >= args['in_frame']), 0)
+            scene = args['scene_id']
+            key = self.put(job, f'scene/{scene}.webm', f / f'scene_{index}.webm')
+            thumb = self.put(job, f'scene/{scene}.jpg', f / f'scene_{index}.jpg')
+            self.complete(job, {'key': key, 'thumb_key': thumb, 'frames': args['out_frame'] - args['in_frame']})
+
+
+def upload(server, project_id, name, data):
+    started = server.call('POST', '/api/media/upload_init', {'project_id': project_id, 'name': name, 'size': len(data)})
+    size = started['part_size']
+    etags = []
+    for part in started['part_urls']:
+        chunk = data[(part['part_number'] - 1) * size:part['part_number'] * size]
+        request = urllib.request.Request(part['url'], data=chunk, method='PUT')
+        with urllib.request.urlopen(request, timeout=60) as response:
+            etags.append({'part_number': part['part_number'], 'etag': response.headers['etag']})
+    return server.call('POST', '/api/media/upload_complete', {'upload_id': started['upload_id'], 'etags': etags, 'sha256': hashlib.sha256(data).hexdigest()})
+
+
+def label_scenes(server, media):
+    scenes = server.call('GET', f'/api/media/{media["id"]}/scenes')
+    version = server.call('GET', f'/api/projects/{media["project_id"]}/doc')['version']
+    ops = [{'op': 'scene.label', 'target_id': s['id'], 'expected_rev': s['rev'], 'args': {'label': label, 'tags': tags}} for s, (label, tags) in zip(scenes, LABELS)]
+    server.call('POST', f'/api/projects/{media["project_id"]}/batch', {'base_version': version, 'batch_id': f'label-{media["id"]}', 'ops': ops})
+    return server.call('GET', f'/api/media/{media["id"]}/scenes')
+
+
+class Seed:
+    def __init__(self, dev, google):
+        self.dev = dev
+        self.google = google
+        self.fixtures = build_fixtures(dev.temp)
+        self.worker = Worker(google, self.fixtures)
+
+    def media(self, project, name, plan='ready', data=None):
+        item = upload(self.dev, project['id'], name, data or f'{name}-{project["id"]}'.encode() * 64)
+        self.worker.plans[item['id']] = plan
+        self.worker.drain()
+        return item
+
+    def library(self, category):
+        main = self.dev.project('파이널 데모', 'trailer', category)
+        other = self.dev.project('얼리 억세스', 'trailer', category)
+        ready = self.media(main, 'boss_rush_take03.mp4')
+        scenes = label_scenes(self.dev, ready)
+        self.media(other, 'field_night_run_05.mp4', 'processing')
+        self.media(other, 'broken_upload_take01.mp4', 'failed')
+        bare = self.media(main, 'town_walk_A_01.mp4', 'no-scenes')
+        return {'main': main, 'other': other, 'ready': ready, 'scenes': scenes, 'bare': bare}
+
+    def timeline(self, project, scenes=None, cuts=0, grid=True):
+        music = self.media(project, 'theme_b_rough_mix.wav', 'music', (self.fixtures / 'theme.wav').read_bytes())
+        ops = []
+        if grid:
+            ops += [{'op': 'audio.add_clip', 'args': {'id': 'a_music', 'track': 'music', 'media': music['id'], 'seq_in': 0, 'seq_out': 30 * 60000 // 1001}},
+                    {'op': 'marker.set_beat_grid', 'args': {'source': music['id']}}]
+        ops += [{'op': 'cut.add_from_scene', 'args': {'id': f'c_seed{i}', 'scene_id': scenes[i]['id'], 'slot': {'from_marker': i * 4, 'to_marker': i * 4 + 4}}} for i in range(cuts)]
+        if ops:
+            version = self.dev.call('GET', f'/api/projects/{project["id"]}/doc')['version']
+            self.dev.call('POST', f'/api/projects/{project["id"]}/batch', {'base_version': version, 'batch_id': f'seed-{project["id"]}', 'ops': ops})
+        return music

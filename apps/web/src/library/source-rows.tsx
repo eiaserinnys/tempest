@@ -1,0 +1,42 @@
+import type { Media } from '../api';
+import { clock, probeOf } from '../doc/time';
+import type { MediaViews, Scene } from '../doc/types';
+import { followLink, sourcePath } from '../router';
+import { Person } from '../ui/controls';
+import type { Use } from './data';
+import { progressLabel, type JobProgress } from './jobs';
+import { isProcessing } from './model';
+import { SceneTile, TileSkeleton } from './scene-tile';
+
+type Props = { sources: Media[]; scenes: Map<string, Scene[]>; views: Map<string, MediaViews>; jobs: Map<string, JobProgress>; uses: Map<string, Use[]>; selected: string | null; onPick: (scene: Scene) => void };
+
+export function SourceRows({ sources, scenes, views, jobs, uses, selected, onPick }: Props) {
+  return (
+    <div className="src-rows">
+      {sources.map((media) => {
+        const list = scenes.get(media.id) ?? [];
+        const probe = probeOf(media.probe); const job = jobs.get(media.id);
+        const busy = isProcessing(media);
+        return (
+          <section key={media.id} className="src-row" aria-label={media.name}>
+            <div className="src-head">
+              <a className="src-name ell" href={sourcePath(media.id)} onClick={followLink} title={media.name}>{media.name}</a>
+              <Person by={media.uploaded_by} />
+              {probe && <span className="meta">{clock(probe.duration, 0)}</span>}
+              {busy && <span className="badge warn"><span className="dot" />처리 중</span>}
+              {busy && job && <span className="meta ell">{progressLabel(job)}</span>}
+              {media.status === 'failed' && <span className="badge err"><span className="dot" />처리 실패</span>}
+              {!busy && media.status !== 'failed' && <span className="badge">씬 {list.length}</span>}
+            </div>
+            <div className="src-strip">
+              {list.map((scene) => <SceneTile key={scene.id} scene={scene} views={views.get(media.id)} selected={scene.id === selected} used={uses.has(scene.id) ? '씀' : null} onPick={() => onPick(scene)} />)}
+              {busy && list.length === 0 && [0, 1, 2, 3].map((n) => <TileSkeleton key={n} />)}
+              {!busy && media.status !== 'failed' && list.length === 0 && <span className="meta strip-note">씬이 없어요</span>}
+              {media.status === 'failed' && <span className="meta strip-note err-text">이 파일을 처리하지 못했어요</span>}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}

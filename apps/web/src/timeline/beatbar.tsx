@@ -1,0 +1,43 @@
+import { useState } from 'react';
+import type { Media } from '../api';
+import type { BeatGrid } from '../doc/types';
+import { MusicIcon, PencilIcon, RetryIcon } from '../icons';
+import { InlineEdit } from '../screens/inline-edit';
+
+type Props = {
+  grid: BeatGrid | null; music: Media[]; analyzing: boolean; canEdit: boolean; hasMusicClip: boolean;
+  onPickMusic: (media: Media) => void; onReanalyze: () => void; onGrid: (args: Record<string, number>) => void;
+};
+
+function Field({ label, value, unit, edit, canEdit, onSave }: { label: string; value: string; unit: string; edit: string; canEdit: boolean; onSave: (value: number) => void }) {
+  const [editing, setEditing] = useState(false);
+  if (editing) return <span className="bfield"><span className="meta">{label}</span><InlineEdit label={edit} initial={value} onSave={async (text) => { const n = Number(text); if (!Number.isFinite(n) || n <= 0 && unit !== 'f') throw new Error('bad'); onSave(n); }} onDone={() => setEditing(false)} /></span>;
+  return (
+    <button type="button" className="bfield" disabled={!canEdit} aria-label={`${edit} 고치기`} onClick={() => setEditing(true)}>
+      <span className="meta">{label}</span><strong>{value}</strong><span className="meta">{unit}</span>{canEdit && <PencilIcon />}
+    </button>
+  );
+}
+
+export function BeatBar({ grid, music, analyzing, canEdit, hasMusicClip, onPickMusic, onReanalyze, onGrid }: Props) {
+  if (!grid) {
+    return (
+      <div className="beatbar none">
+        <MusicIcon />
+        <span className="beat-none">{analyzing ? '박자를 찾는 중이에요' : '박자 격자가 없어요'}</span>
+        {canEdit && !analyzing && !hasMusicClip && music.map((m) => <button key={m.id} type="button" className="btn" disabled={m.status !== 'ready'} onClick={() => onPickMusic(m)}><span className="ell">{m.name}</span></button>)}
+        {canEdit && !analyzing && music.length === 0 && <span className="meta">음악을 올리면 박자를 찾아요</span>}
+        <span className="sp" />
+        {canEdit && <Field label="손으로" value="120" unit="BPM" edit="템포" canEdit={canEdit} onSave={(bpm) => onGrid({ bpm })} />}
+      </div>
+    );
+  }
+  return (
+    <div className="beatbar">
+      <Field label="템포" value={grid.bpm.toFixed(1)} unit="BPM" edit="템포" canEdit={canEdit} onSave={(bpm) => onGrid({ bpm })} />
+      <Field label="첫 박" value={String(grid.offset_frame)} unit="f" edit="첫 박" canEdit={canEdit} onSave={(offset) => onGrid({ offset_frame: Math.round(offset) })} />
+      <Field label="굵은 선" value={String(grid.bars)} unit="비트마다" edit="굵은 선 간격" canEdit={canEdit} onSave={(bars) => onGrid({ bars: Math.round(bars) })} />
+      {grid.source && canEdit && <button type="button" className="btn" disabled={analyzing} onClick={onReanalyze}><RetryIcon />{analyzing ? '분석 중' : '다시 분석'}</button>}
+    </div>
+  );
+}

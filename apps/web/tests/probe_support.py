@@ -19,12 +19,14 @@ LONG_FILE = 'boss_rush_take03_extremely_long_camera_angle_name_for_wrapping_chec
 
 
 class ServerProcess:
-    def __init__(self):
+    def __init__(self, auth='dev', share=None):
         server = ROOT / 'apps/server/dist/index.js'
         web = ROOT / 'apps/web/dist/index.html'
         if not server.exists() or not web.exists():
             raise RuntimeError('apps/server/dist와 apps/web/dist를 먼저 빌드해야 합니다')
-        self.temp = Path(tempfile.mkdtemp(prefix='tempest-probe-'))
+        self.owns_temp = share is None
+        self.temp = share.temp if share else Path(tempfile.mkdtemp(prefix='tempest-probe-'))
+        self.headers = {} if auth == 'dev' else {'authorization': 'Bearer probe-agent'}
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
             self.port = sock.getsockname()[1]
@@ -33,10 +35,10 @@ class ServerProcess:
             **os.environ, 'NODE_ENV': 'test', 'PORT': str(self.port), 'HOST': '127.0.0.1', 'BASE_URL': self.url,
             'GOOGLE_CLIENT_ID': 'probe', 'GOOGLE_CLIENT_SECRET': 'probe', 'ALLOWED_EMAILS': 'probe@example.com',
             'SESSION_SECRET': 'probe-secret', 'TEMPEST_BEARER_TOKEN': 'probe-agent', 'TEMPEST_WORKER_TOKEN': 'probe-worker',
-            'TEMPEST_AUTH': 'dev', 'TEMPEST_STORE': 'fs', 'TEMPEST_DB_FILE': str(self.temp / 'db.sqlite'),
+            'TEMPEST_AUTH': auth, 'TEMPEST_STORE': 'fs', 'TEMPEST_DB_FILE': str(self.temp / 'db.sqlite'),
             'TEMPEST_FS_ROOT': str(self.temp / 'objects'), 'TEMPEST_PART_SIZE': str(MIB),
         }
-        self.log = open(self.temp / 'server.log', 'wb')
+        self.log = open(self.temp / f'server-{auth}.log', 'wb')
         self.process = subprocess.Popen(['node', str(server)], cwd=ROOT / 'apps/server', env=env, stdout=self.log, stderr=subprocess.STDOUT)
         print(f'서버 PID {self.process.pid} {self.url}')
         deadline = time.time() + 30
@@ -46,7 +48,7 @@ class ServerProcess:
                 break
             except (urllib.error.URLError, ConnectionError):
                 if self.process.poll() is not None or time.time() > deadline:
-                    raise RuntimeError((self.temp / 'server.log').read_text(errors='replace'))
+                    raise RuntimeError((self.temp / f'server-{auth}.log').read_text(errors='replace'))
                 time.sleep(0.2)
 
     def shutdown(self):
@@ -59,13 +61,21 @@ class ServerProcess:
         self.log.close()
 
     def server_close(self):
-        shutil.rmtree(self.temp, ignore_errors=True)
+        if self.owns_temp:
+            shutil.rmtree(self.temp, ignore_errors=True)
 
-    def call(self, method, path, body=None):
+    def call(self, method, path, body=None, headers=None):
         data = None if body is None else json.dumps(body).encode()
-        request = urllib.request.Request(f'{self.url}{path}', data=data, method=method, headers={'content-type': 'application/json'})
+        request = urllib.request.Request(f'{self.url}{path}', data=data, method=method, headers={'content-type': 'application/json', **self.headers, **(headers or {})})
         with urllib.request.urlopen(request, timeout=60) as response:
             return json.loads(response.read() or b'null')
+
+    def status(self, method, path, body=None, headers=None):
+        try:
+            self.call(method, path, body, headers)
+            return 200
+        except urllib.error.HTTPError as error:
+            return error.code
 
     def project(self, title, kind='trailer', category='엠버 앤 블레이드'):
         found = [c for c in self.call('GET', '/api/categories') if c['name'] == category]
@@ -155,3 +165,27 @@ def check_radio_keys(page, group, what):
     check(radios.nth(start).get_attribute('aria-checked') == 'true', f'{what}: 왼쪽 화살표가 앞 칸을 고르지 않습니다')
     page.keyboard.press('Tab')
     check(not group.evaluate(inside), f'{what}: 다음 Tab이 묶음을 빠져나가지 않습니다')
+
+
+BOXES = '(sels) => sels.flatMap(s => [...document.querySelectorAll(s)].map(el => { const r = el.getBoundingClientRect(); return {sel: s, x: r.x, y: r.y, w: r.width, h: r.height}; }))'
+
+
+def boxes(page, selectors):
+    return page.evaluate(BOXES, selectors)
+
+
+def check_still(before, after, what):
+    moved = [(a['sel'], b, a) for a, b in zip(after, before) if any(abs(a[k] - b[k]) > 1 for k in ('x', 'y', 'w', 'h'))]
+    check(len(before) == len(after) and not moved, f'{what} 알림이 뜨자 배치가 움직였습니다: {moved or (len(before), len(after))}')
+
+
+def check_toast_clear(page, selectors, what):
+    toast = page.locator('.toast').bounding_box()
+    check(toast is not None, f'{what} 알림이 없습니다')
+    width = page.viewport_size['width']
+    check(toast['x'] >= 0 and toast['x'] + toast['width'] <= width + 1, f'{what} 알림이 화면 폭을 넘습니다: {toast}')
+    hit = [b for b in boxes(page, selectors) if b['w'] and b['h'] and b['x'] < toast['x'] + toast['width'] and toast['x'] < b['x'] + b['w'] and b['y'] < toast['y'] + toast['height'] and toast['y'] < b['y'] + b['h']]
+    check(not hit, f'{what} 알림이 가리면 안 되는 것을 덮습니다: {hit}')
+    for button in page.locator('.toast button').all():
+        box = button.bounding_box()
+        check(box and box['x'] >= 0 and box['x'] + box['width'] <= width + 1, f'{what} 알림 단추가 화면 밖에 있습니다: {box}')

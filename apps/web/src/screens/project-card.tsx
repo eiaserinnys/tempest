@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, type Project } from '../api';
 import { PencilIcon, VideoIcon } from '../icons';
 import { KINDS } from '../kinds';
-import { followLink, projectPath } from '../router';
+import { editorPath, followLink, projectPath } from '../router';
 import { InlineEdit, useRestoringFocus } from './inline-edit';
 
 type Props = { project: Project; files: number; canEdit: boolean; onChanged: () => Promise<void> };
@@ -21,7 +21,7 @@ export function ProjectCard({ project, files, canEdit, onChanged }: Props) {
         <div className="pcard-title">
           {editing
             ? <InlineEdit label="프로젝트 이름" initial={project.title} onSave={async (title) => { await api.renameProject(project.id, title); await onChanged(); }} onDone={() => setEditing(false)} />
-            : <a className="t ell pcard-link" href={projectPath(project.id)} onClick={followLink}>{project.title}</a>}
+            : <a className="t ell pcard-link" href={canEdit ? editorPath(project.id) : projectPath(project.id)} onClick={followLink}>{project.title}</a>}
           {canEdit && !editing && (
             <button ref={rename} type="button" className="ibtn" aria-label="프로젝트 이름 바꾸기" title="이름 바꾸기" onClick={() => setEditing(true)}><PencilIcon /></button>
           )}

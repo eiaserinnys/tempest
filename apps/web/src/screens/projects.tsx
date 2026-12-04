@@ -45,7 +45,7 @@ export function ProjectsScreen({ me, catalog, onRetry, onChanged }: Props) {
         </ProjectsBar>
         <div className="proj-scroll">
           {catalog.status === 'loading' && <ProjectsSkeleton />}
-          {catalog.status === 'error' && <LoadError onRetry={onRetry} />}
+          {catalog.status === 'error' && <LoadError message="프로젝트 목록을 불러오지 못했어요" onRetry={onRetry} />}
           {ready && ready.categories.length === 0 && (
             <div className="empty">
               <span className="t">{canCategory ? '대분류가 없어요' : '초대받은 프로젝트가 없어요'}</span>
@@ -110,11 +110,11 @@ export function ProjectsSkeleton() {
   );
 }
 
-export function LoadError({ onRetry }: { onRetry: () => void }) {
+export function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <div className="load-error" role="alert">
       <WarnIcon large />
-      <span className="grow">목록을 불러오지 못했어요</span>
+      <span className="grow">{message}</span>
       <button type="button" className="btn" onClick={onRetry}>다시 시도</button>
     </div>
   );

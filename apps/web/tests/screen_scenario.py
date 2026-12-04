@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 
@@ -13,6 +14,7 @@ POP_OVER = {'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '열린 
 POP_SHADE = {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 창의 그림자가 덮은 뒤 화면 글자'}
 STATUS_CONSOLE = {'rule': 'console-error', 'selector': 'console', 'why': '/api/me의 401, 403, 410 응답을 브라우저가 기록한 것. 이 상태를 보이려고 일부러 만든 응답'}
 FAILED_CONSOLE = {'rule': 'console-error', 'selector': 'console', 'why': '실패 응답을 일부러 만든 상태'}
+BOXES_JS = '''(sels) => sels.map(s => { const r = document.querySelector(s).getBoundingClientRect(); return {top: r.top, bottom: r.bottom, height: r.height}; })'''
 EDGES_JS = '''() => {
   const rect = (sel) => document.querySelector(sel).getBoundingClientRect();
   const cards = [...document.querySelectorAll('.pcard')].map(c => c.getBoundingClientRect());
@@ -231,6 +233,44 @@ def scenario(probe):
         check(box.count() == 1 and box.input_value() == '저장 실패할 이름', '저장에 실패했는데 칸이 닫히거나 글이 사라집니다')
         page.evaluate('() => window.scrollTo(0, 0)')
 
+    def session_frame(page, ctx):
+        seed()
+        width = ctx['width']
+        lone = server.project(f'혼자인 프로젝트 {width}', 'trailer', f'혼자인 대분류 {width}')
+        pair = seeded['12월 4일 숏츠']
+        worker = {'actor': 'invite:probe', 'role': 'worker', 'inviteId': 'probe'}
+
+        def frames(path, selectors, hold_after, me=None, shot=None):
+            tab = page.context.new_page()
+            held = []
+            tab.route('**/api/me', lambda route: held.append(route))
+            tab.goto(server.url + path)
+            tab.locator(selectors[0]).first.wait_for()
+            tab.wait_for_timeout(300)
+            before = tab.evaluate(BOXES_JS, selectors)
+            if shot:
+                tab.screenshot(path=str(ctx['out'] / f'{shot}-session-{width}-{ctx["theme"]}.png'))
+            tab.route(hold_after, lambda route: None)
+            for route in held:
+                route.fulfill(status=200, content_type='application/json', body=json.dumps(me)) if me else route.continue_()
+            tab.locator('.ptop .who-me').wait_for()
+            tab.wait_for_timeout(300)
+            after = tab.evaluate(BOXES_JS, selectors)
+            if shot:
+                tab.screenshot(path=str(ctx['out'] / f'{shot}-next-{width}-{ctx["theme"]}.png'))
+            tab.close()
+            return before, after
+
+        for who, me in [('감독', None), ('작업자', worker)]:
+            before, after = frames('/', ['.pcard'], '**/api/categories', me, 'list' if me is None else None)
+            check(abs(before[0]['top'] - after[0]['top']) <= 4, f'목록 {who} 보기: 첫 카드가 {before[0]["top"]}에서 {after[0]["top"]}로 튑니다')
+        before, after = frames(f'/p/{pair["id"]}', ['.up-drop', '.up-list'], '**/api/media?*', shot='upload')
+        check(abs(before[0]['height'] - after[0]['height']) <= 1, f'올리기: 끌어 놓을 곳 높이가 {before[0]["height"]}에서 {after[0]["height"]}로 바뀝니다')
+        gap = lambda boxes: boxes[1]['top'] - boxes[0]['bottom']
+        check(abs(gap(before) - gap(after)) <= 1, f'올리기: 끌어 놓을 곳과 목록 사이가 {gap(before)}에서 {gap(after)}로 바뀝니다')
+        before, after = frames(f'/p/{lone["id"]}', ['.up-drop', '.up-list'], '**/api/media?*')
+        check(abs(before[1]['top'] - after[1]['top']) <= 4, f'올리기(올릴 곳 없음): 목록이 {before[1]["top"]}에서 {after[1]["top"]}로 튑니다')
+
     def resize(page, ctx):
         seed()
         open_projects(page)
@@ -251,7 +291,7 @@ def scenario(probe):
         ('projects-loading', loading, ()), ('projects-error', load_error, (FAILED_CONSOLE,)),
         ('projects-empty', empty, ()), ('projects', projects, ()), ('projects-kind-keys', kind_keys, ()), ('projects-worker', worker, ()),
         ('new-project', new_project, (POP_OVER, POP_SHADE)), ('rename-project', rename, (FAILED_CONSOLE,)),
-        ('upload-loading', on_server(upload.loading), ()), ('upload-destination', on_server(upload.destination), ()),
+        ('session-frame', session_frame, ()), ('upload-loading', on_server(upload.loading), ()), ('upload-destination', on_server(upload.destination), ()),
         ('upload-active', on_server(upload.uploading), ()), ('upload-rows', on_server(upload.rows), (FAILED_CONSOLE,)),
         ('upload-speed', on_server(upload.speed), ()), ('upload-failed', on_server(upload.failed), (FAILED_CONSOLE,)),
         ('upload-mismatch', on_server(upload.mismatch), (FAILED_CONSOLE,)), ('upload-resume', on_server(upload.resume), ()),

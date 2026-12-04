@@ -1,24 +1,20 @@
 import { useCallback, useRef, useState } from 'react';
-import { api, type Category, type Me, type Project, type ProjectKind } from '../api';
+import { api, type Category, type Me, type Project } from '../api';
 import type { Catalog } from '../catalog';
-import { ChevronIcon, PencilIcon, PlusIcon, SearchIcon, WarnIcon } from '../icons';
-import { KIND_ORDER, KINDS } from '../kinds';
+import { ChevronIcon, PencilIcon, PlusIcon, WarnIcon } from '../icons';
 import { InlineEdit, useRestoringFocus } from './inline-edit';
 import { NewProjectPop, type Draft } from './new-project';
 import { ProjectCard } from './project-card';
-import { useRadioGroup } from './radio';
-
-const KIND_FILTERS = ['all', ...KIND_ORDER] as const;
+import { ProjectsBar, type KindFilter } from './projects-bar';
 
 type Props = { me: Me; catalog: Catalog; onRetry: () => void; onChanged: () => Promise<void> };
 
 export function ProjectsScreen({ me, catalog, onRetry, onChanged }: Props) {
-  const [kind, setKind] = useState<ProjectKind | 'all'>('all');
+  const [kind, setKind] = useState<KindFilter>('all');
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
-  const kindRadio = useRadioGroup(KIND_FILTERS, kind, setKind);
   const canProject = me.role !== 'worker';
   const canCategory = me.role === 'director';
   const ready = catalog.status === 'ready' ? catalog : null;
@@ -37,22 +33,7 @@ export function ProjectsScreen({ me, catalog, onRetry, onChanged }: Props) {
   return (
     <main className="proj-page">
       <section className="panel proj">
-        <div className="proj-bar">
-          <h1 className="panel-title page-title">프로젝트</h1>
-          <div className="seg-box">
-            <div className="seg wrap" role="radiogroup" aria-label="종류">
-              {KIND_FILTERS.map((key) => (
-                <button key={key} type="button" className={kind === key ? 'on' : undefined} {...kindRadio(key)}>
-                  {key === 'all' ? <>전체{ready && <span className="n">{found.length}</span>}</> : KINDS[key].label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <span className="sp" />
-          <label className="input search">
-            <SearchIcon />
-            <input type="search" aria-label="프로젝트 찾기" placeholder="프로젝트 찾기" value={query} onChange={(event) => setQuery(event.target.value)} />
-          </label>
+        <ProjectsBar kind={kind} onKind={setKind} count={ready ? found.length : null} query={query} onQuery={setQuery}>
           {canProject && (
             <div className="anchor">
               <button ref={opener} type="button" className="btn primary" disabled={!ready?.categories.length} aria-expanded={creating} onClick={() => setCreating((open) => !open)}>
@@ -61,7 +42,7 @@ export function ProjectsScreen({ me, catalog, onRetry, onChanged }: Props) {
               {creating && ready && <NewProjectPop categories={ready.categories} draft={openDraft} onDraft={setDraft} onCreated={onChanged} onClose={closePop} />}
             </div>
           )}
-        </div>
+        </ProjectsBar>
         <div className="proj-scroll">
           {catalog.status === 'loading' && <ProjectsSkeleton />}
           {catalog.status === 'error' && <LoadError onRetry={onRetry} />}

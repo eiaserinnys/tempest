@@ -4,8 +4,10 @@ import { useCatalog } from './catalog';
 import { parseRoute, usePathname } from './router';
 import { Header, type Crumb } from './screens/header';
 import { ProjectsScreen, ProjectsSkeleton } from './screens/projects';
+import { ProjectsBar } from './screens/projects-bar';
 import { StatusScreen, type StatusKind } from './screens/status';
 import { UploadScreen, UploadSkeleton } from './screens/upload';
+import { ChevronIcon, PlusIcon } from './icons';
 import { useUploader } from './upload/use-uploader';
 
 type Session = { status: 'loading' } | { status: 'ready'; me: Me } | { status: 'blocked'; kind: StatusKind };
@@ -39,11 +41,20 @@ export function App() {
         <Header me={null} crumbs={[]} />
         {route.name === 'project'
           ? <UploadSkeleton />
-          : <main className="proj-page"><section className="panel proj"><div className="proj-bar"><h1 className="panel-title page-title">프로젝트</h1></div><div className="proj-scroll"><ProjectsSkeleton /></div></section></main>}
+          : <main className="proj-page"><section className="panel proj"><SessionProjectsBar /><div className="proj-scroll"><ProjectsSkeleton /></div></section></main>}
       </div>
     );
   }
   return <Workspace me={session.me} />;
+}
+
+function SessionProjectsBar() {
+  const idle = () => undefined;
+  return (
+    <ProjectsBar kind="all" onKind={idle} count={null} query="" onQuery={idle} disabled>
+      <button type="button" className="btn primary" disabled><PlusIcon />새 프로젝트<ChevronIcon /></button>
+    </ProjectsBar>
+  );
 }
 
 function Workspace({ me }: { me: Me }) {

@@ -16,12 +16,28 @@ export function UploadRowSkeleton() {
   return <div className="up-row" aria-busy="true"><span className="fico" /><div className="stack g1 up-name"><span className="skeleton line" /><span className="skeleton line short" /></div></div>;
 }
 
+function DropZone({ onPick, onFiles }: { onPick?: () => void; onFiles?: (files: FileList) => void }) {
+  const [dragging, setDragging] = useState(false);
+  const over = (event: DragEvent) => { if (!onFiles) return; event.preventDefault(); setDragging(true); };
+  const drop = (event: DragEvent) => { if (!onFiles) return; event.preventDefault(); setDragging(false); onFiles(event.dataTransfer.files); };
+  return (
+    <div className={dragging ? 'up-drop drag' : 'up-drop'} onDragOver={over} onDragLeave={() => setDragging(false)} onDrop={drop}>
+      <div className="big-ico"><UploadIcon /></div>
+      <div className="grow stack g1">
+        <span className="t">파일을 여기에 끌어 놓으세요</span>
+        <span className="meta">여러 개를 한꺼번에<span className="sep" aria-hidden="true" />큰 파일도 그대로</span>
+      </div>
+      <button type="button" className="btn lg" disabled={!onPick} onClick={onPick}><FolderIcon />파일 고르기</button>
+    </div>
+  );
+}
+
 export function UploadSkeleton() {
   return (
     <main className="pbody">
       <div className="pcol">
         <div className="up-title"><h1 className="ptitle">촬영본 올리기</h1></div>
-        <div className="up-drop"><div className="big-ico" /><div className="grow stack g1"><span className="skeleton line" /><span className="skeleton line short" /></div></div>
+        <DropZone />
         <section className="panel up-list"><div className="up-head"><span className="skeleton line short" /></div><UploadRowSkeleton /></section>
       </div>
     </main>
@@ -30,7 +46,6 @@ export function UploadSkeleton() {
 
 export function UploadScreen({ projectId, catalog, onRetry, uploader, items }: Props) {
   const [media, setMedia] = useState<MediaState>({ status: 'loading' });
-  const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const loadMedia = useCallback(() => {
     setMedia({ status: 'loading' });
@@ -57,19 +72,9 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items }: P
   const left = formatLeft(total - sent, rate);
   const pick = () => picker.current?.click();
   const add = (files: FileList | null) => { if (files?.length) void uploader.add(projectId, [...files]); };
-  const drop = (event: DragEvent) => { event.preventDefault(); setDragging(false); add(event.dataTransfer.files); };
   const actions = { pause: (key: string) => uploader.pause(key), retry: (key: string) => uploader.retry(key), remove: (key: string) => void uploader.remove(key) };
 
-  const dropZone = (
-    <div className={dragging ? 'up-drop drag' : 'up-drop'} onDragOver={(event) => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={drop}>
-      <div className="big-ico"><UploadIcon /></div>
-      <div className="grow stack g1">
-        <span className="t">파일을 여기에 끌어 놓으세요</span>
-        <span className="meta">여러 개를 한꺼번에<span className="sep" aria-hidden="true" />큰 파일도 그대로</span>
-      </div>
-      <button type="button" className="btn lg" onClick={pick}><FolderIcon />파일 고르기</button>
-    </div>
-  );
+  const dropZone = <DropZone onPick={pick} onFiles={add} />;
 
   return (
     <main className="pbody">

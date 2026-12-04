@@ -20,6 +20,16 @@ type PrprojMedia = { id: string; project_id: string; uploaded_by: string; kind: 
 const id = z.string().min(1);
 const trackName = (track: Track) => `${track.kind === 'video' ? 'V' : 'A'}${track.index}`;
 const refKey = (clip: Clip) => clip.ref_id ?? clip.name;
+const TRIM_LIMIT_SECONDS = 1;
+const MEASURE_EPSILON = 1e-9;
+const floorTime = (value: number) => rat(Math.floor(value * 1_000_000), 1_000_000);
+
+function* importedClips(sequence: Sequence, exclude: Set<string>) {
+  for (const track of sequence.tracks) {
+    if (track.muted || exclude.has(trackName(track))) continue;
+    for (const clip of track.clips) if (!clip.disabled) yield { track, clip };
+  }
+}
 
 function parsed(db: Database, mediaId: string) {
   const row = db.prepare('SELECT result FROM prproj_parses WHERE media_id = ?').get(mediaId) as { result: string } | undefined;
@@ -40,12 +50,10 @@ function candidates(db: Database, prproj: PrprojMedia, name: string): Candidate[
 
 export function mapSequence(db: Database, prproj: PrprojMedia, parse: Parse, sequence: Sequence, exclude: Set<string>) {
   const fileClips = new Map<string, Clip[]>(); const generated = new Map<string, { ref_id: string; name: string; clips: number }>();
-  for (const track of sequence.tracks.filter((item) => !exclude.has(trackName(item)))) {
-    for (const clip of track.clips) {
-      const key = refKey(clip);
-      if (clip.ref_kind === 'file') fileClips.set(key, [...(fileClips.get(key) ?? []), clip]);
-      else generated.set(key, { ref_id: key, name: clip.name, clips: (generated.get(key)?.clips ?? 0) + 1 });
-    }
+  for (const { clip } of importedClips(sequence, exclude)) {
+    const key = refKey(clip);
+    if (clip.ref_kind === 'file') fileClips.set(key, [...(fileClips.get(key) ?? []), clip]);
+    else generated.set(key, { ref_id: key, name: clip.name, clips: (generated.get(key)?.clips ?? 0) + 1 });
   }
   const refs = new Map(parse.refs.map((ref) => [ref.ref_id, ref]));
   const stored = new Map((db.prepare('SELECT ref_id, media_id, how FROM prproj_maps WHERE prproj_id = ?').all(prproj.id) as MapRow[]).map((row) => [row.ref_id, row]));
@@ -68,10 +76,25 @@ export function mapSequence(db: Database, prproj: PrprojMedia, parse: Parse, seq
   return { sequence: { id: sequence.id, name: sequence.name }, matched, unmatched, generated: [...generated.values()] };
 }
 
-function importOps(sequence: Sequence, tps: number, mediaOf: Map<string, string>, exclude: Set<string>) {
+type Source = { media_id: string; name: string; duration: number | null };
+
+function tooShort(sequence: Sequence, tps: number, sources: Map<string, Source>, exclude: Set<string>) {
+  const needed = new Map<string, number>();
+  for (const { clip } of importedClips(sequence, exclude)) {
+    if (clip.ref_kind === 'file') needed.set(refKey(clip), Math.max(needed.get(refKey(clip)) ?? 0, clip.out_ticks / tps));
+  }
+  return [...needed].flatMap(([ref_id, seconds]) => {
+    const source = sources.get(ref_id)!;
+    return source.duration !== null && seconds - source.duration > TRIM_LIMIT_SECONDS
+      ? [{ ref_id, name: source.name, media_id: source.media_id, needed_seconds: seconds, actual_seconds: source.duration }] : [];
+  });
+}
+
+function importOps(sequence: Sequence, tps: number, sources: Map<string, Source>, exclude: Set<string>) {
+  const fps = rat(tps, sequence.frame_ticks);
   const frame = (ticks: number) => Math.round(ticks / sequence.frame_ticks); const time = (ticks: number) => rat(ticks, tps);
-  const ops: Op[] = [{ op: 'project.set_sequence', args: { w: sequence.w, h: sequence.h, fps: rat(tps, sequence.frame_ticks), length: frame(sequence.length_ticks) } }];
-  const imported = { cuts: 0, audio_clips: 0 }; const skipped = { generated: 0, disabled: 0, muted: 0, excluded: 0 };
+  const ops: Op[] = [{ op: 'project.set_sequence', args: { w: sequence.w, h: sequence.h, fps, length: frame(sequence.length_ticks) } }];
+  const imported = { cuts: 0, audio_clips: 0 }; const skipped = { generated: 0, disabled: 0, muted: 0, excluded: 0 }; let trimmed = 0;
   for (const track of sequence.tracks) {
     const name = trackName(track);
     if (exclude.has(name)) { skipped.excluded += track.clips.length; continue; }
@@ -80,17 +103,21 @@ function importOps(sequence: Sequence, tps: number, mediaOf: Map<string, string>
     for (const clip of track.clips) {
       if (clip.ref_kind !== 'file') { skipped.generated += 1; continue; }
       if (clip.disabled) { skipped.disabled += 1; continue; }
-      const media = mediaOf.get(refKey(clip))!;
+      const { media_id: media, duration } = sources.get(refKey(clip))!;
+      const over = duration !== null && clip.out_ticks / tps - duration > MEASURE_EPSILON;
+      if (over) trimmed += 1;
+      const seqIn = frame(clip.start_ticks);
       if (track.kind === 'video') {
         imported.cuts += 1;
-        ops.push({ op: 'cut.add', args: { id: `c_${randomUUID().slice(0, 8)}`, media, src_in_t: time(clip.in_ticks), src_out_t: time(clip.out_ticks), seq_in: frame(clip.start_ticks), track: track.index, speed: clip.speed, origin: 'prproj' } });
+        ops.push({ op: 'cut.add', args: { id: `c_${randomUUID().slice(0, 8)}`, media, src_in_t: time(clip.in_ticks), src_out_t: over ? floorTime(duration) : time(clip.out_ticks), seq_in: seqIn, track: track.index, speed: clip.speed, origin: 'prproj' } });
       } else {
         imported.audio_clips += 1;
-        ops.push({ op: 'audio.add_clip', args: { id: `a_${randomUUID().slice(0, 8)}`, track: name, media, seq_in: frame(clip.start_ticks), seq_out: frame(clip.end_ticks), src_in_t: time(clip.in_ticks), atempo: clip.speed } });
+        const seqOut = over ? Math.min(frame(clip.end_ticks), seqIn + Math.floor(((duration - clip.in_ticks / tps) / clip.speed) * (fps.num / fps.den))) : frame(clip.end_ticks);
+        ops.push({ op: 'audio.add_clip', args: { id: `a_${randomUUID().slice(0, 8)}`, track: name, media, seq_in: seqIn, seq_out: seqOut, src_in_t: time(clip.in_ticks), atempo: clip.speed } });
       }
     }
   }
-  return { ops, imported, skipped };
+  return { ops, imported, skipped, trimmed };
 }
 
 export function registerPrproj(app: FastifyInstance, services: Services) {
@@ -130,8 +157,12 @@ export function registerPrproj(app: FastifyInstance, services: Services) {
       const sequence = sequenceOf(parse, body.sequence); const exclude = new Set(body.exclude_tracks);
       const map = mapSequence(db, media, parse, sequence, exclude);
       if (map.unmatched.length) return reply.code(409).send({ error: 'Unmatched references', unmatched: map.unmatched });
-      const { ops, imported, skipped } = importOps(sequence, parse.ticks_per_second, new Map(map.matched.map((item) => [item.ref_id, item.media_id])), exclude);
-      return { ...applyBatch(services, project, request.principal!, newBatchId(), ops), imported, skipped };
+      const duration = db.prepare("SELECT json_extract(probe, '$.duration') AS duration FROM media WHERE id = ?");
+      const sources = new Map(map.matched.map((item) => [item.ref_id, { media_id: item.media_id, name: item.name, duration: (duration.get(item.media_id) as { duration: number | null }).duration }]));
+      const short = tooShort(sequence, parse.ticks_per_second, sources, exclude);
+      if (short.length) return reply.code(409).send({ error: 'Sources shorter than their clips', too_short: short });
+      const { ops, imported, skipped, trimmed } = importOps(sequence, parse.ticks_per_second, sources, exclude);
+      return { ...applyBatch(services, project, request.principal!, newBatchId(), ops), imported, skipped, trimmed };
     } catch (error) { return sendError(reply, error); }
   });
 }

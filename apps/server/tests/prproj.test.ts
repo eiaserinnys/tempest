@@ -88,3 +88,52 @@ describe('.prproj import', () => {
     expect(doc.audio.clips).toEqual([expect.objectContaining({ track: 'A1', media: bgm.id, seq_in: 0, seq_out: 600, src_in_t: { num: 0, den: 1 }, atempo: 1 })]);
   });
 });
+
+describe('.prproj import against measured sources', () => {
+  const raw = (ref_id: string, name: string, start: number, end: number, inTicks: number, outTicks: number, extra: object = {}) =>
+    ({ ref_id, ref_kind: 'file', name, start_ticks: start, end_ticks: end, in_ticks: inTicks, out_ticks: outTicks, speed: 1, disabled: false, ...extra });
+  const sequence = (id: string, tracks: unknown[]) => ({ id, name: id, w: 1920, h: 1080, frame_ticks: F, length_ticks: 600 * F, tracks });
+  const parse = {
+    ticks_per_second: TPS,
+    sequences: [
+      sequence('seq-trim', [
+        { kind: 'video', index: 1, muted: false, clips: [
+          raw('r_c', 'clip.mp4', 0, 120 * F, 10 * TPS - 119 * F, 10 * TPS + F),
+          raw('r_off', 'ghost.mov', 120 * F, 180 * F, 0, 60 * F, { disabled: true }),
+        ] },
+        { kind: 'video', index: 2, muted: true, clips: [raw('r_mute', 'ghost2.mov', 0, 60 * F, 0, 60 * F)] },
+      ]),
+      sequence('seq-short', [{ kind: 'video', index: 1, muted: false, clips: [raw('r_c', 'clip.mp4', 0, 700 * F, 0, 12 * TPS)] }]),
+    ],
+    refs: [
+      { ref_id: 'r_c', ref_kind: 'file', name: 'clip.mp4', path: 'D:/c/clip.mp4' },
+      { ref_id: 'r_off', ref_kind: 'file', name: 'ghost.mov', path: 'D:/c/ghost.mov' },
+      { ref_id: 'r_mute', ref_kind: 'file', name: 'ghost2.mov', path: 'D:/c/ghost2.mov' },
+    ],
+  };
+  async function prepared() {
+    const app = setup(); const p = await project(app, 'Trailer');
+    const media = await source(app, p.id, 'clip.mp4', 10);
+    const prproj = await upload(app, p.id, 'edit.prproj', Buffer.from('gzip-xml'));
+    expect((await complete(app, await claim(app, ['prproj_parse']), parse)).statusCode).toBe(200);
+    return { app, p, media, prproj };
+  }
+
+  it('ignores references used only by disabled clips and muted tracks, and trims a source end one frame past the probe', async () => {
+    const { app, p, media, prproj } = await prepared();
+    const map = (await call(app, 'POST', `/api/media/${prproj.id}/prproj/map`, { sequence: 'seq-trim' })).json();
+    expect(map.unmatched).toEqual([]);
+    const imported = await call(app, 'POST', `/api/projects/${p.id}/import_prproj`, { media_id: prproj.id, sequence: 'seq-trim', base_version: 0 });
+    expect(imported.statusCode).toBe(200);
+    expect(imported.json()).toMatchObject({ trimmed: 1, imported: { cuts: 1 } });
+    const [cut] = (await call(app, 'GET', `/api/projects/${p.id}/doc`)).json().doc.cuts;
+    expect(cut).toMatchObject({ media: media.id, seq_in: 0, seq_out: 119, src_out_t: { num: 10, den: 1 } });
+  });
+
+  it('refuses a source more than a second shorter than the clip', async () => {
+    const { app, p, media, prproj } = await prepared();
+    const refused = await call(app, 'POST', `/api/projects/${p.id}/import_prproj`, { media_id: prproj.id, sequence: 'seq-short', base_version: 0 });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().too_short).toEqual([{ ref_id: 'r_c', name: 'clip.mp4', media_id: media.id, needed_seconds: 12, actual_seconds: 10 }]);
+  });
+});

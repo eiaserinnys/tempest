@@ -53,7 +53,7 @@ bash worker/scripts/test.sh
 | `POST /api/categories`, `PATCH /api/categories/:id` | 쓰기 | 대분류 만들기, 이름 바꾸기 |
 | `GET /api/categories` | 읽기 | 대분류 목록 |
 | `POST /api/projects`, `PATCH /api/projects/:id` | 쓰기 | 프로젝트 만들기(`category_id`, `kind`, `title`), 이름과 상태 바꾸기 |
-| `GET /api/projects` | 읽기 | 프로젝트 목록 |
+| `GET /api/projects`, `GET /api/projects/:id` | 읽기 | 프로젝트 목록과 하나 |
 | `POST /api/invites` | 디렉터 | 작업자 초대(`name`, `project_ids`, `expires_days`) |
 | `POST /api/media/upload_init`, `upload_resume`, `upload_complete` | 읽기 | 멀티파트 올리기. 끝나면 처리 작업 사슬을 만들고 상태가 `transcoding` |
 | `GET /api/media`, `GET /api/media/:id` | 읽기 | 미디어 목록과 상세(서명 URL, 프록시, 썸네일, 씬 클립) |
@@ -77,3 +77,31 @@ bash worker/scripts/test.sh
 | `POST /api/projects/:id/texts/import_srt` | 쓰기 | SRT를 자막 큐로(`lang`, `srt`, `slot`, `offset_frames`, `base_version`) |
 | `GET /api/projects/:id/texts/:lang/srt` | 읽기 | 그 언어 자막을 SRT로 |
 | `POST /api/jobs/claim`, `/api/jobs/:id/heartbeat`, `put-url`, `complete`, `fail` | 처리 워커 | 작업 큐(규약 2판) |
+| `POST /mcp` | 읽기 | MCP streamable HTTP. 아래 「MCP」 |
+
+## MCP
+
+에이전트는 `POST /mcp`(MCP streamable HTTP, 세션 없음)로 tempest를 다룬다. 인증과 역할은 REST와 같다. `Authorization: Bearer <TEMPEST_BEARER_TOKEN>`이 에이전트이고, `X-Tempest-Actor`(예: `agent:utonium`)가 올린 사람과 묶음 기록의 이름이 된다. 토큰이 없거나 틀리면 401이다. 소울스트림에는 `deploy/soulstream/mcp-registry.yaml.example` 항목을 각 노드 레지스트리 `servers`에 더하고, 쓸 에이전트 프로필에 `tempest`를 넣는다.
+
+도구는 같은 이름의 REST 동작과 같은 서비스 함수를 부르고 같은 JSON을 글 내용으로 돌려준다. 오류(400, 403, 404, 409 `conflict`와 `held`)는 REST 응답 본문 그대로에 `isError`가 붙는다. 편집(컷, 자막, 오디오, 마커, 슬레이트, 출력, 씬 op)은 `batch_apply`의 `ops`로 쓴다. 그림 도구 셋은 그 미디어의 프록시에서 서버 PATH의 `ffmpeg`로 뽑은 PNG(`image/png`)를 돌려주며, 프레임 번호는 프록시 PTS 표의 순서이고 칸 하나의 긴 변은 480px이다. 프록시가 없으면 409다.
+
+| 도구 | REST | 입력 |
+|---|---|---|
+| `category_list`, `category_create` | `GET`, `POST /api/categories` | `name` |
+| `project_list`, `project_get`, `project_create` | `GET /api/projects`, `GET /api/projects/:id`, `POST /api/projects` | `category_id`, `project_id`, `kind`, `title` |
+| `project_set_hold` | `POST /api/projects/:id/hold` | `project_id`, `hold` |
+| `invite_create` | `POST /api/invites`(디렉터만) | `name`, `project_ids`, `expires_days` |
+| `media_upload_init`, `media_upload_resume`, `media_upload_complete` | `POST /api/media/upload_*` | `project_id`, `name`, `size`, `part_size`, `upload_id`, `etags`, `sha256` |
+| `media_list`, `media_get`, `media_move` | `GET /api/media`, `GET /api/media/:id`, `POST /api/media/:id/move` | `project_id`, `media_id` |
+| `media_frame`, `media_sheet`, `media_strip` | 없음(MCP 그림) | `media_id`, `frame` 또는 `from_frame`, `to_frame`, `count`(격자 기본 12장 4열, 띠 기본 8장 한 줄) |
+| `job_status` | `GET /api/jobs/:id` | `job_id` |
+| `scene_detect`, `scene_list`, `scene_search` | `POST /api/media/:id/scene_detect`, `GET /api/media/:id/scenes`, `GET /api/scenes` | `media_id`, `force`, 검색 칸(`tags`는 쉼표 구분) |
+| `scene_update` | 없음(`scene.label` op 묶음) | `scene_id`, `label`, `tags`, `expected_rev` |
+| `marker_analyze_music` | `POST /api/media/:id/analyze_music` | `media_id` |
+| `doc_get`, `batch_apply` | `GET /api/projects/:id/doc`, `POST /api/projects/:id/batch` | `project_id`, `base_version`, `batch_id`, `ops` |
+| `history_list`, `history_undo`, `history_redo`, `history_checkpoint` | `/api/projects/:id/history/*` | `project_id`, `limit`, `batch_id`, `confirm`, `name` |
+| `prproj_map`, `prproj_bind`, `cut_import_prproj` | `POST /api/media/:id/prproj/map`, `.../bind`, `POST /api/projects/:id/import_prproj` | `prproj_id`, `sequence`, `ref_id`, `media_id`, `exclude_tracks`, `base_version` |
+| `text_import_srt`, `text_export_srt` | `POST .../texts/import_srt`, `GET .../texts/:lang/srt` | `project_id`, `lang`, `srt`, `slot`, `offset_frames`, `base_version` |
+| `render_start`, `render_status`, `render_result` | `POST /api/projects/:id/render`, `GET /api/projects/:id/renders`, `GET /api/renders/:job_id` | `project_id`, `outputs`, `job_id` |
+
+도구 이름과 입력 칸은 `apps/server/tests/fixtures/tool_inventory.json`과 시험으로 대조한다. 도구를 의도적으로 바꿨으면 `TEMPEST_UPDATE_TOOL_INVENTORY=1 corepack pnpm -C apps/server exec vitest run tests/mcp.test.ts`로 갱신하고 차이를 PR에서 확인한다.

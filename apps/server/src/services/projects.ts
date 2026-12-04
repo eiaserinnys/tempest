@@ -1,54 +1,90 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { projectKind } from '@tempest/contracts';
-import { writers, readers, type Services } from './context.js';
+import type { Principal } from '../auth.js';
+import { HttpError, writers, readers } from './context.js';
 import { findProject, loadDoc } from './doc-store.js';
-import { actorOf, invitedProjects } from './visibility.js';
+import { ok, operation } from './operation.js';
+import { actorOf, canSeeProject, invitedProjects } from './visibility.js';
 
 const name = z.string().trim().min(1);
-export function registerProjects(app: FastifyInstance, { db, config }: Services) {
-  app.post('/api/categories', { config: writers }, async (request, reply) => {
-    const body = z.object({ name }).parse(request.body); const id = randomUUID();
-    db.prepare('INSERT INTO categories VALUES (?, ?, ?)').run(id, body.name, actorOf(request.principal!));
-    return reply.code(201).send(db.prepare('SELECT * FROM categories WHERE id = ?').get(id));
-  });
-  app.get('/api/categories', { config: readers }, async (request) => {
-    if ('role' in request.principal! && request.principal.role === 'worker') {
-      const ids = new Set(invitedProjects(db, request.principal));
-      return db.prepare('SELECT DISTINCT categories.* FROM categories JOIN projects ON projects.category_id = categories.id').all().filter((category) =>
-        (db.prepare('SELECT id FROM projects WHERE category_id = ?').all(category.id as string) as { id: string }[]).some((project) => ids.has(project.id)));
-    }
-    return db.prepare('SELECT * FROM categories').all();
-  });
-  app.patch<{ Params: { id: string } }>('/api/categories/:id', { config: writers }, async (request, reply) => {
-    const body = z.object({ name }).parse(request.body);
-    if (!db.prepare('UPDATE categories SET name = ? WHERE id = ?').run(body.name, request.params.id).changes) return reply.code(404).send({ error: 'Not found' });
-    return db.prepare('SELECT * FROM categories WHERE id = ?').get(request.params.id);
-  });
-  app.post('/api/projects', { config: writers }, async (request, reply) => {
-    const body = z.object({ category_id: name, kind: projectKind, title: name }).parse(request.body);
-    if (!db.prepare('SELECT id FROM categories WHERE id = ?').get(body.category_id)) return reply.code(404).send({ error: 'Category not found' });
-    const id = randomUUID(); db.prepare('INSERT INTO projects (id, category_id, kind, title, status) VALUES (?, ?, ?, ?, ?)').run(id, body.category_id, body.kind, body.title, 'open');
-    loadDoc(db, findProject(db, id)!);
-    return reply.code(201).send(db.prepare('SELECT * FROM projects WHERE id = ?').get(id));
-  });
-  app.get<{ Querystring: { category_id?: string } }>('/api/projects', { config: readers }, async (request) => {
-    const allowed = invitedProjects(db, request.principal!);
-    return db.prepare('SELECT * FROM projects').all().filter((project) => (!request.query.category_id || project.category_id === request.query.category_id) && (!('role' in request.principal!) || request.principal.role !== 'worker' || allowed.includes(project.id as string)));
-  });
-  app.patch<{ Params: { id: string } }>('/api/projects/:id', { config: writers }, async (request, reply) => {
-    const body = z.object({ title: name.optional(), status: z.enum(['open', 'closed']).optional() }).refine((v) => v.title !== undefined || v.status !== undefined).parse(request.body);
-    const old = db.prepare('SELECT * FROM projects WHERE id = ?').get(request.params.id);
-    if (!old) return reply.code(404).send({ error: 'Not found' });
-    db.prepare('UPDATE projects SET title = ?, status = ? WHERE id = ?').run(body.title ?? old.title as string, body.status ?? old.status as string, request.params.id);
-    return db.prepare('SELECT * FROM projects WHERE id = ?').get(request.params.id);
-  });
-  app.post('/api/invites', { config: { roles: ['director'] } }, async (request, reply) => {
-    const body = z.object({ name, project_ids: z.array(name).min(1), expires_days: z.number().int().positive().default(30) }).parse(request.body);
-    if (body.project_ids.some((id) => !db.prepare('SELECT id FROM projects WHERE id = ?').get(id))) return reply.code(404).send({ error: 'Project not found' });
-    const id = randomUUID(); const token = randomBytes(32).toString('base64url'); const expires_at = Math.floor(Date.now() / 1000) + body.expires_days * 86400;
-    db.prepare('INSERT INTO invites VALUES (?, ?, ?, ?, ?)').run(id, token, body.name, JSON.stringify(body.project_ids), expires_at);
-    return reply.code(201).send({ id, name: body.name, project_ids: body.project_ids, expires_at, url: new URL(`/u/${token}`, config.BASE_URL).toString() });
-  });
-}
+const id = z.string().min(1);
+const isWorker = (principal: Principal) => 'role' in principal && principal.role === 'worker';
+
+export const projectOperations = [
+  operation({
+    tool: { name: 'category_create', description: '대분류를 새로 만든다.' },
+    route: { method: 'POST', url: '/api/categories' }, roles: writers.roles, input: z.object({ name }),
+    run: ({ db }, principal, input) => {
+      const categoryId = randomUUID();
+      db.prepare('INSERT INTO categories VALUES (?, ?, ?)').run(categoryId, input.name, actorOf(principal));
+      return ok(db.prepare('SELECT * FROM categories WHERE id = ?').get(categoryId), 201);
+    },
+  }),
+  operation({
+    tool: { name: 'category_list', description: '보이는 대분류 목록을 돌려준다.' },
+    route: { method: 'GET', url: '/api/categories' }, roles: readers.roles, input: z.object({}),
+    run: ({ db }, principal) => {
+      if (!isWorker(principal)) return ok(db.prepare('SELECT * FROM categories').all());
+      const ids = new Set(invitedProjects(db, principal));
+      return ok(db.prepare('SELECT DISTINCT categories.* FROM categories JOIN projects ON projects.category_id = categories.id').all().filter((category) =>
+        (db.prepare('SELECT id FROM projects WHERE category_id = ?').all(category.id as string) as { id: string }[]).some((project) => ids.has(project.id))));
+    },
+  }),
+  operation({
+    route: { method: 'PATCH', url: '/api/categories/:category_id' }, roles: writers.roles, input: z.object({ category_id: id, name }),
+    run: ({ db }, _principal, input) => {
+      if (!db.prepare('UPDATE categories SET name = ? WHERE id = ?').run(input.name, input.category_id).changes) throw new HttpError(404, { error: 'Not found' });
+      return ok(db.prepare('SELECT * FROM categories WHERE id = ?').get(input.category_id));
+    },
+  }),
+  operation({
+    tool: { name: 'project_create', description: '대분류 아래에 프로젝트를 만든다. kind가 시퀀스 규격을 정한다.' },
+    route: { method: 'POST', url: '/api/projects' }, roles: writers.roles, input: z.object({ category_id: name, kind: projectKind, title: name }),
+    run: ({ db }, _principal, input) => {
+      if (!db.prepare('SELECT id FROM categories WHERE id = ?').get(input.category_id)) throw new HttpError(404, { error: 'Category not found' });
+      const projectId = randomUUID();
+      db.prepare('INSERT INTO projects (id, category_id, kind, title, status) VALUES (?, ?, ?, ?, ?)').run(projectId, input.category_id, input.kind, input.title, 'open');
+      loadDoc(db, findProject(db, projectId)!);
+      return ok(db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId), 201);
+    },
+  }),
+  operation({
+    tool: { name: 'project_list', description: '보이는 프로젝트 목록을 돌려준다. category_id로 좁힐 수 있다.' },
+    route: { method: 'GET', url: '/api/projects' }, roles: readers.roles, input: z.object({ category_id: z.string().optional() }),
+    run: ({ db }, principal, input) => {
+      const allowed = invitedProjects(db, principal);
+      return ok(db.prepare('SELECT * FROM projects').all().filter((project) => (!input.category_id || project.category_id === input.category_id) && (!isWorker(principal) || allowed.includes(project.id as string))));
+    },
+  }),
+  operation({
+    tool: { name: 'project_get', description: '프로젝트 하나의 정보를 돌려준다.' },
+    route: { method: 'GET', url: '/api/projects/:project_id' }, roles: readers.roles, input: z.object({ project_id: id }),
+    run: ({ db }, principal, input) => {
+      const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(input.project_id);
+      if (!project || !canSeeProject(db, principal, input.project_id)) throw new HttpError(404, { error: 'Not found' });
+      return ok(project);
+    },
+  }),
+  operation({
+    route: { method: 'PATCH', url: '/api/projects/:project_id' }, roles: writers.roles,
+    input: z.object({ project_id: id, title: name.optional(), status: z.enum(['open', 'closed']).optional() }).refine((v) => v.title !== undefined || v.status !== undefined),
+    run: ({ db }, _principal, input) => {
+      const old = db.prepare('SELECT * FROM projects WHERE id = ?').get(input.project_id);
+      if (!old) throw new HttpError(404, { error: 'Not found' });
+      db.prepare('UPDATE projects SET title = ?, status = ? WHERE id = ?').run(input.title ?? old.title as string, input.status ?? old.status as string, input.project_id);
+      return ok(db.prepare('SELECT * FROM projects WHERE id = ?').get(input.project_id));
+    },
+  }),
+  operation({
+    tool: { name: 'invite_create', description: '작업자 초대 링크를 만든다. 디렉터만 쓸 수 있다.' },
+    route: { method: 'POST', url: '/api/invites' }, roles: ['director'],
+    input: z.object({ name, project_ids: z.array(name).min(1), expires_days: z.number().int().positive().default(30) }),
+    run: ({ db, config }, _principal, input) => {
+      if (input.project_ids.some((projectId) => !db.prepare('SELECT id FROM projects WHERE id = ?').get(projectId))) throw new HttpError(404, { error: 'Project not found' });
+      const inviteId = randomUUID(); const token = randomBytes(32).toString('base64url'); const expires_at = Math.floor(Date.now() / 1000) + input.expires_days * 86400;
+      db.prepare('INSERT INTO invites VALUES (?, ?, ?, ?, ?)').run(inviteId, token, input.name, JSON.stringify(input.project_ids), expires_at);
+      return ok({ id: inviteId, name: input.name, project_ids: input.project_ids, expires_at, url: new URL(`/u/${token}`, config.BASE_URL).toString() }, 201);
+    },
+  }),
+];

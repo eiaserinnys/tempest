@@ -1,7 +1,9 @@
 import { claimRequest, completeRequest, failRequest, heartbeatRequest, jobResults, putUrlRequest, type JobKind } from '@tempest/contracts';
 import type { FastifyInstance } from 'fastify';
-import { readers, transaction, writers, type Services } from './context.js';
+import { z } from 'zod';
+import { HttpError, readers, transaction, writers, type Services } from './context.js';
 import { applyJobResult } from './job-results.js';
+import { ok, operation } from './operation.js';
 import { claimNext, enqueue, failChain, findJob, jobView, latestJob, notifyJob, ownedJob, requeueStale, settleMedia, type JobRow } from './jobs-queue.js';
 import { canSeeProject, visibleMedia } from './visibility.js';
 
@@ -44,20 +46,20 @@ export function registerJobs(app: FastifyInstance, services: Services) {
     notifyJob(services, job.id); const view = jobView(db, job);
     return { job: { id: job.id, kind: job.kind, media_id: job.media_id, project_id: view.project_id, args: JSON.parse(job.args), inputs: await inputs(job) } };
   });
-  app.post<{ Params: { id: string } }>('/api/jobs/:id/heartbeat', { config: runner }, async (request, reply) => {
+  app.post<{ Params: { job_id: string } }>('/api/jobs/:job_id/heartbeat', { config: runner }, async (request, reply) => {
     const body = heartbeatRequest.parse(request.body); sweep();
-    if (!ownedJob(db, request.params.id, body.worker_id)) return reply.code(409).send({ error: 'Job is not held by this worker' });
-    db.prepare('UPDATE jobs SET heartbeat_at = ?, progress = ?, updated_at = ? WHERE id = ?').run(now(), body.progress, now(), request.params.id);
-    notifyJob(services, request.params.id); return { ok: true };
+    if (!ownedJob(db, request.params.job_id, body.worker_id)) return reply.code(409).send({ error: 'Job is not held by this worker' });
+    db.prepare('UPDATE jobs SET heartbeat_at = ?, progress = ?, updated_at = ? WHERE id = ?').run(now(), body.progress, now(), request.params.job_id);
+    notifyJob(services, request.params.job_id); return { ok: true };
   });
-  app.post<{ Params: { id: string } }>('/api/jobs/:id/put-url', { config: runner }, async (request, reply) => {
-    const body = putUrlRequest.parse(request.body); const job = ownedJob(db, request.params.id, body.worker_id);
+  app.post<{ Params: { job_id: string } }>('/api/jobs/:job_id/put-url', { config: runner }, async (request, reply) => {
+    const body = putUrlRequest.parse(request.body); const job = ownedJob(db, request.params.job_id, body.worker_id);
     if (!job) return reply.code(409).send({ error: 'Job is not held by this worker' });
     if (!allowedKey(job, body.key)) return reply.code(400).send({ error: 'Key outside the prefix allowed for this job kind' });
     return { url: await store.putUrl(body.key), key: body.key };
   });
-  app.post<{ Params: { id: string } }>('/api/jobs/:id/complete', { config: runner, bodyLimit: COMPLETE_BODY_LIMIT }, async (request, reply) => {
-    const body = completeRequest.parse(request.body); const job = ownedJob(db, request.params.id, body.worker_id);
+  app.post<{ Params: { job_id: string } }>('/api/jobs/:job_id/complete', { config: runner, bodyLimit: COMPLETE_BODY_LIMIT }, async (request, reply) => {
+    const body = completeRequest.parse(request.body); const job = ownedJob(db, request.params.job_id, body.worker_id);
     if (!job) return reply.code(409).send({ error: 'Job is not held by this worker' });
     const result = jobResults[job.kind].safeParse(body.result);
     if (!result.success) return reply.code(400).send({ error: 'Invalid result', details: result.error.issues });
@@ -68,34 +70,52 @@ export function registerJobs(app: FastifyInstance, services: Services) {
     });
     notifyJob(services, job.id); return { ok: true };
   });
-  app.post<{ Params: { id: string } }>('/api/jobs/:id/fail', { config: runner }, async (request, reply) => {
+  app.post<{ Params: { job_id: string } }>('/api/jobs/:job_id/fail', { config: runner }, async (request, reply) => {
     const body = failRequest.parse(request.body);
-    const job = ownedJob(db, request.params.id, body.worker_id);
+    const job = ownedJob(db, request.params.job_id, body.worker_id);
     if (!job) return reply.code(409).send({ error: 'Job is not held by this worker' });
     const folded = transaction(db, () => { const rows = failChain(db, now(), job.id, body.error); settleMedia(db, job.media_id); return rows; });
-    for (const id of [request.params.id, ...folded.map((row) => row.id)]) notifyJob(services, id);
+    for (const id of [request.params.job_id, ...folded.map((row) => row.id)]) notifyJob(services, id);
     return { ok: true };
   });
 
-  app.get<{ Params: { id: string } }>('/api/jobs/:id', { config: readers }, async (request, reply) => {
-    const job = findJob(db, request.params.id);
-    const visible = job && (job.media_id ? visibleMedia(db, request.principal!, job.media_id) : job.project_id && canSeeProject(db, request.principal!, job.project_id));
-    if (!job || !visible) return reply.code(404).send({ error: 'Not found' });
-    return jobView(db, job);
-  });
-  app.get<{ Params: { id: string } }>('/api/media/:id/jobs', { config: readers }, async (request, reply) => {
-    if (!visibleMedia(db, request.principal!, request.params.id)) return reply.code(404).send({ error: 'Not found' });
-    return (db.prepare('SELECT * FROM jobs WHERE media_id = ? ORDER BY rowid').all(request.params.id) as JobRow[]).map((job) => jobView(db, job));
-  });
-  app.post<{ Params: { id: string } }>('/api/media/:id/analyze_music', { config: writers }, async (request, reply) => {
-    const media = visibleMedia<MediaRow>(db, request.principal!, request.params.id);
-    if (!media) return reply.code(404).send({ error: 'Not found' });
-    if (media.music) return { result: JSON.parse(media.music) };
-    const pending = latestJob(db, media.id, 'music_analyze');
-    if (pending && (pending.status === 'queued' || pending.status === 'running')) return reply.code(202).send({ job: jobView(db, pending) });
-    const probe = latestJob(db, media.id, 'probe');
-    if (!probe) return reply.code(409).send({ error: 'Media has no probe job' });
-    const id = enqueue(db, now(), 'music_analyze', media.id, probe.id); notifyJob(services, id);
-    return reply.code(202).send({ job: jobView(db, findJob(db, id)!) });
-  });
 }
+
+const id = z.string().min(1);
+const notFound = () => new HttpError(404, { error: 'Not found' });
+
+export const jobOperations = [
+  operation({
+    tool: { name: 'job_status', description: '작업 하나의 상태, 진행률, 오류를 돌려준다.' },
+    route: { method: 'GET', url: '/api/jobs/:job_id' }, roles: readers.roles, input: z.object({ job_id: id }),
+    run: ({ db }, principal, input) => {
+      const job = findJob(db, input.job_id);
+      const visible = job && (job.media_id ? visibleMedia(db, principal, job.media_id) : job.project_id && canSeeProject(db, principal, job.project_id));
+      if (!job || !visible) throw notFound();
+      return ok(jobView(db, job));
+    },
+  }),
+  operation({
+    route: { method: 'GET', url: '/api/media/:media_id/jobs' }, roles: readers.roles, input: z.object({ media_id: id }),
+    run: ({ db }, principal, input) => {
+      if (!visibleMedia(db, principal, input.media_id)) throw notFound();
+      return ok((db.prepare('SELECT * FROM jobs WHERE media_id = ? ORDER BY rowid').all(input.media_id) as JobRow[]).map((job) => jobView(db, job)));
+    },
+  }),
+  operation({
+    tool: { name: 'marker_analyze_music', description: '음악 미디어의 BPM과 첫 박 오프셋을 돌려준다. 아직 없으면 분석 작업을 건다.' },
+    route: { method: 'POST', url: '/api/media/:media_id/analyze_music' }, roles: writers.roles, input: z.object({ media_id: id }),
+    run: (services, principal, input) => {
+      const { db, now } = services;
+      const media = visibleMedia<MediaRow>(db, principal, input.media_id);
+      if (!media) throw notFound();
+      if (media.music) return ok({ result: JSON.parse(media.music) });
+      const pending = latestJob(db, media.id, 'music_analyze');
+      if (pending && (pending.status === 'queued' || pending.status === 'running')) return ok({ job: jobView(db, pending) }, 202);
+      const probe = latestJob(db, media.id, 'probe');
+      if (!probe) throw new HttpError(409, { error: 'Media has no probe job' });
+      const jobId = enqueue(db, now(), 'music_analyze', media.id, probe.id); notifyJob(services, jobId);
+      return ok({ job: jobView(db, findJob(db, jobId)!) }, 202);
+    },
+  }),
+];

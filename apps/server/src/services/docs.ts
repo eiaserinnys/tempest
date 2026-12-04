@@ -1,23 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { batchRequest, isSceneOp, type Op } from '@tempest/contracts';
 import { applyOps, checkRevs, OpError } from '@tempest/edit-doc';
-import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import type { Principal } from '../auth.js';
 import { HttpError, readers, transaction, writers, type Services } from './context.js';
 import { docView, findProject, loadDoc, opContext, recordBatch, saveDoc, type BatchRow, type ProjectRow, type StoredInverse } from './doc-store.js';
 import { notifyJob } from './jobs-queue.js';
+import { ok, operation } from './operation.js';
 import { applySceneOps, checkSceneRevs } from './scene-store.js';
 import { actorOf, canSeeProject } from './visibility.js';
 
 const idPrefix: Record<string, string> = { 'cut.add': 'c', 'cut.add_from_scene': 'c', 'cut.insert_after': 'c', 'slate.add': 'sl', 'text.add': 't', 'audio.add_clip': 'a', 'marker.add': 'mk' };
 function withIds(ops: Op[]) {
   return ops.map((op) => (idPrefix[op.op] && !(op.args as { id?: string } | undefined)?.id ? { ...op, args: { ...op.args, id: `${idPrefix[op.op]}_${randomUUID().slice(0, 8)}` } } : op));
-}
-export function sendError(reply: FastifyReply, error: unknown) {
-  if (error instanceof HttpError) return reply.code(error.status).send(error.body);
-  if (error instanceof OpError) return reply.code(400).send({ error: error.message, op_index: error.opIndex ?? null });
-  throw error;
 }
 const jobIdsSince = (services: Services, rowid: number) => (services.db.prepare('SELECT id FROM jobs WHERE rowid > ?').all(rowid) as { id: string }[]).map((row) => row.id);
 export const lastJobRowid = (services: Services) => (services.db.prepare('SELECT COALESCE(MAX(rowid), 0) AS n FROM jobs').get() as { n: number }).n;
@@ -48,24 +43,35 @@ export function applyBatch(services: Services, project: ProjectRow, principal: P
   return result;
 }
 
-export function registerDocs(app: FastifyInstance, services: Services) {
-  const { db, events } = services;
-  app.get<{ Params: { id: string } }>('/api/projects/:id/doc', { config: readers }, async (request, reply) => {
-    const project = findProject(db, request.params.id);
-    if (!project || !canSeeProject(db, request.principal!, project.id)) return reply.code(404).send({ error: 'Not found' });
-    const { version, doc } = loadDoc(db, project); return docView(project, version, doc);
-  });
+const id = z.string().min(1);
+const notFound = () => new HttpError(404, { error: 'Not found' });
 
-  app.post<{ Params: { id: string } }>('/api/projects/:id/batch', { config: writers }, async (request, reply) => {
-    const body = batchRequest.parse(request.body); const project = findProject(db, request.params.id);
-    if (!project) return reply.code(404).send({ error: 'Not found' });
-    try { return applyBatch(services, project, request.principal!, body.batch_id, body.ops); } catch (error) { return sendError(reply, error); }
-  });
-
-  app.post<{ Params: { id: string } }>('/api/projects/:id/hold', { config: writers }, async (request, reply) => {
-    const body = z.object({ hold: z.boolean() }).parse(request.body); const principal = request.principal!;
-    if (!body.hold && 'role' in principal && principal.role !== 'director') return reply.code(403).send({ error: 'Only the director can release a hold' });
-    if (!db.prepare('UPDATE projects SET hold = ? WHERE id = ?').run(body.hold ? 1 : 0, request.params.id).changes) return reply.code(404).send({ error: 'Not found' });
-    events.publish(request.params.id, { type: 'hold', hold: body.hold }); return { hold: body.hold };
-  });
-}
+export const docOperations = [
+  operation({
+    tool: { name: 'doc_get', description: '프로젝트의 편집 문서와 판 번호, 보류 상태를 돌려준다.' },
+    route: { method: 'GET', url: '/api/projects/:project_id/doc' }, roles: readers.roles, input: z.object({ project_id: id }),
+    run: ({ db }, principal, input) => {
+      const project = findProject(db, input.project_id);
+      if (!project || !canSeeProject(db, principal, project.id)) throw notFound();
+      const { version, doc } = loadDoc(db, project); return ok(docView(project, version, doc));
+    },
+  }),
+  operation({
+    tool: { name: 'batch_apply', description: '편집 op 묶음을 한 번에 적용한다. expected_rev가 어긋나면 conflict, 보류 중이면 held로 전체를 거절한다.' },
+    route: { method: 'POST', url: '/api/projects/:project_id/batch' }, roles: writers.roles, input: batchRequest.extend({ project_id: id }),
+    run: (services, principal, input) => {
+      const project = findProject(services.db, input.project_id);
+      if (!project) throw notFound();
+      return ok(applyBatch(services, project, principal, input.batch_id, input.ops));
+    },
+  }),
+  operation({
+    tool: { name: 'project_set_hold', description: '프로젝트의 에이전트 쓰기 보류를 켜거나 끈다. 끄기는 디렉터만 한다.' },
+    route: { method: 'POST', url: '/api/projects/:project_id/hold' }, roles: writers.roles, input: z.object({ project_id: id, hold: z.boolean() }),
+    run: ({ db, events }, principal, input) => {
+      if (!input.hold && 'role' in principal && principal.role !== 'director') throw new HttpError(403, { error: 'Only the director can release a hold' });
+      if (!db.prepare('UPDATE projects SET hold = ? WHERE id = ?').run(input.hold ? 1 : 0, input.project_id).changes) throw notFound();
+      events.publish(input.project_id, { type: 'hold', hold: input.hold }); return ok({ hold: input.hold });
+    },
+  }),
+];

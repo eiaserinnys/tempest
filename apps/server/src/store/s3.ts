@@ -32,5 +32,6 @@ export class S3Store implements ObjectStore {
   }
   async abort(upload: Upload) { await this.client.send(new AbortMultipartUploadCommand({ Bucket: this.config.R2_BUCKET, Key: upload.key, UploadId: upload.uploadId })); }
   async putUrl(key: string) { return this.presign(this.client as S3Client, new PutObjectCommand({ Bucket: this.config.R2_BUCKET, Key: key }), { expiresIn: 3600 }); }
+  async readLocation(key: string) { return this.getUrl(key); }
   async getUrl(key: string, expiresSec = 3600) { return this.presign(this.client as S3Client, new GetObjectCommand({ Bucket: this.config.R2_BUCKET, Key: key }), { expiresIn: expiresSec }); }
 }

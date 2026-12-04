@@ -6,7 +6,7 @@ import type { Database } from './db.js';
 import type { SendIndex } from './web.js';
 
 const roleSchema = z.enum(['director', 'agent', 'worker']);
-type Role = z.infer<typeof roleSchema>;
+export type Role = z.infer<typeof roleSchema>;
 export type Principal = { email: string; role: Role } | { actor: string; role: Role; inviteId?: string } | { actor: 'job_runner' };
 
 const sessionSchema = z.object({
@@ -74,9 +74,15 @@ function identify(request: FastifyRequest, config: Config, db: Database): Princi
   return readSession(request.cookies[sessionCookie], config.SESSION_SECRET, db);
 }
 
+export function authorize(principal: Principal | null, roles: readonly Role[]) {
+  if (!principal) return { status: 401, body: { error: 'Unauthorized' } };
+  if ('role' in principal && !roles.includes(principal.role)) return { status: 403, body: { error: 'Forbidden' } };
+  return null;
+}
+
 declare module 'fastify' {
   interface FastifyContextConfig {
-    roles?: Role[];
+    roles?: readonly Role[];
     runner?: boolean;
   }
   interface FastifyRequest {
@@ -95,10 +101,8 @@ export function registerAuth(app: FastifyInstance, config: Config, db: Database,
     }
     const roles = request.routeOptions.config.roles;
     if (!roles) return;
-    if (!request.principal) return reply.code(401).send({ error: 'Unauthorized' });
-    if ('role' in request.principal && !roles.includes(request.principal.role)) {
-      return reply.code(403).send({ error: 'Forbidden' });
-    }
+    const denied = authorize(request.principal, roles);
+    if (denied) return reply.code(denied.status).send(denied.body);
   });
 
   app.get('/auth/google', async (_request, reply) => {

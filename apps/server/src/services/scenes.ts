@@ -1,53 +1,79 @@
-import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { readers, writers, type Services } from './context.js';
+import { HttpError, readers, writers } from './context.js';
+import { applyBatch } from './docs.js';
+import { findProject, newBatchId } from './doc-store.js';
 import { enqueue, findJob, jobView, latestJob, notifyJob } from './jobs-queue.js';
-import { sceneView, type SceneRow } from './scene-store.js';
+import { ok, operation } from './operation.js';
+import { findScene, sceneView, type SceneRow } from './scene-store.js';
 import { canSeeMedia, visibleMedia } from './visibility.js';
 
+const id = z.string().min(1);
 const list = z.string().optional().transform((value) => (value ? value.split(',').map((item) => item.trim()).filter(Boolean) : []));
 const searchQuery = z.object({
   category: z.string().optional(), project: z.string().optional(), tags: list, text: z.string().optional(), min_len: z.coerce.number().optional(), max_len: z.coerce.number().optional(),
   source: z.string().optional(), uploaded_by: z.string().optional(), limit: z.coerce.number().int().positive().max(5000).default(1000),
 });
+const notFound = () => new HttpError(404, { error: 'Not found' });
 
-export function registerScenes(app: FastifyInstance, services: Services) {
-  const { db, now } = services;
-  app.get<{ Params: { id: string } }>('/api/media/:id/scenes', { config: readers }, async (request, reply) => {
-    if (!visibleMedia(db, request.principal!, request.params.id)) return reply.code(404).send({ error: 'Not found' });
-    return (db.prepare('SELECT * FROM scenes WHERE media_id = ? ORDER BY in_sec').all(request.params.id) as SceneRow[]).map(sceneView);
-  });
-
-  app.get('/api/scenes', { config: readers }, async (request) => {
-    const q = searchQuery.parse(request.query); const where: string[] = []; const params: (string | number)[] = [];
-    const add = (clause: string, ...values: (string | number)[]) => { where.push(clause); params.push(...values); };
-    if (q.category) add('p.category_id = ?', q.category);
-    if (q.project) add('m.project_id = ?', q.project);
-    if (q.source) add('s.media_id = ?', q.source);
-    if (q.uploaded_by) add('m.uploaded_by = ?', q.uploaded_by);
-    if (q.min_len !== undefined) add('s.len_sec >= ?', q.min_len);
-    if (q.max_len !== undefined) add('s.len_sec <= ?', q.max_len);
-    for (const tag of q.tags) add('EXISTS (SELECT 1 FROM json_each(s.tags) WHERE value = ?)', tag);
-    if (q.text) add("(s.label LIKE ? ESCAPE '\\' OR s.tags LIKE ? ESCAPE '\\')", ...Array(2).fill(`%${q.text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`));
-    const rows = db.prepare(`SELECT s.*, m.project_id AS m_project_id, m.uploaded_by AS m_uploaded_by FROM scenes s JOIN media m ON m.id = s.media_id JOIN projects p ON p.id = m.project_id
-      ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY s.media_id, s.in_sec LIMIT ?`).all(...params, q.limit) as (SceneRow & { m_project_id: string; m_uploaded_by: string })[];
-    const seen = new Map<string, boolean>();
-    const visible = (row: (typeof rows)[number]) => {
-      if (!seen.has(row.media_id)) seen.set(row.media_id, canSeeMedia(db, request.principal!, { id: row.media_id, project_id: row.m_project_id, uploaded_by: row.m_uploaded_by }));
-      return seen.get(row.media_id)!;
-    };
-    return rows.filter(visible).map(sceneView);
-  });
-
-  app.post<{ Params: { id: string } }>('/api/media/:id/scene_detect', { config: writers }, async (request, reply) => {
-    const body = z.object({ force: z.boolean().default(false) }).parse(request.body ?? {});
-    const media = visibleMedia(db, request.principal!, request.params.id);
-    if (!media) return reply.code(404).send({ error: 'Not found' });
-    const kept = db.prepare("SELECT COUNT(*) AS n FROM scenes WHERE media_id = ? AND (label IS NOT NULL OR tags != '[]' OR by != 'detector')").get(media.id) as { n: number };
-    if (kept.n > 0 && !body.force) return reply.code(409).send({ error: 'Media has labelled or edited scenes; send force to replace them', scenes: kept.n });
-    const proxy = latestJob(db, media.id, 'proxy');
-    if (!proxy) return reply.code(409).send({ error: 'Media has no proxy job' });
-    const id = enqueue(db, now(), 'scene_detect', media.id, proxy.id); notifyJob(services, id);
-    return reply.code(202).send({ job: jobView(db, findJob(db, id)!) });
-  });
-}
+export const sceneOperations = [
+  operation({
+    tool: { name: 'scene_list', description: '미디어 하나의 씬 목록을 시작 순서로 돌려준다.' },
+    route: { method: 'GET', url: '/api/media/:media_id/scenes' }, roles: readers.roles, input: z.object({ media_id: id }),
+    run: ({ db }, principal, input) => {
+      if (!visibleMedia(db, principal, input.media_id)) throw notFound();
+      return ok((db.prepare('SELECT * FROM scenes WHERE media_id = ? ORDER BY in_sec').all(input.media_id) as SceneRow[]).map(sceneView));
+    },
+  }),
+  operation({
+    tool: { name: 'scene_search', description: '대분류, 프로젝트, 태그(쉼표 구분), 글, 길이(초), 소스, 올린 사람으로 씬을 찾는다.' },
+    route: { method: 'GET', url: '/api/scenes' }, roles: readers.roles, input: searchQuery,
+    run: ({ db }, principal, q) => {
+      const where: string[] = []; const params: (string | number)[] = [];
+      const add = (clause: string, ...values: (string | number)[]) => { where.push(clause); params.push(...values); };
+      if (q.category) add('p.category_id = ?', q.category);
+      if (q.project) add('m.project_id = ?', q.project);
+      if (q.source) add('s.media_id = ?', q.source);
+      if (q.uploaded_by) add('m.uploaded_by = ?', q.uploaded_by);
+      if (q.min_len !== undefined) add('s.len_sec >= ?', q.min_len);
+      if (q.max_len !== undefined) add('s.len_sec <= ?', q.max_len);
+      for (const tag of q.tags) add('EXISTS (SELECT 1 FROM json_each(s.tags) WHERE value = ?)', tag);
+      if (q.text) add("(s.label LIKE ? ESCAPE '\\' OR s.tags LIKE ? ESCAPE '\\')", ...Array(2).fill(`%${q.text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`));
+      const rows = db.prepare(`SELECT s.*, m.project_id AS m_project_id, m.uploaded_by AS m_uploaded_by FROM scenes s JOIN media m ON m.id = s.media_id JOIN projects p ON p.id = m.project_id
+        ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY s.media_id, s.in_sec LIMIT ?`).all(...params, q.limit) as (SceneRow & { m_project_id: string; m_uploaded_by: string })[];
+      const seen = new Map<string, boolean>();
+      const visible = (row: (typeof rows)[number]) => {
+        if (!seen.has(row.media_id)) seen.set(row.media_id, canSeeMedia(db, principal, { id: row.media_id, project_id: row.m_project_id, uploaded_by: row.m_uploaded_by }));
+        return seen.get(row.media_id)!;
+      };
+      return ok(rows.filter(visible).map(sceneView));
+    },
+  }),
+  operation({
+    tool: { name: 'scene_detect', description: '프록시에서 씬 탐지 작업을 건다. 라벨이나 태그를 단 씬이 있으면 force가 있어야 덮어쓴다.' },
+    route: { method: 'POST', url: '/api/media/:media_id/scene_detect' }, roles: writers.roles, input: z.object({ media_id: id, force: z.boolean().default(false) }),
+    run: (services, principal, input) => {
+      const { db, now } = services;
+      const media = visibleMedia(db, principal, input.media_id);
+      if (!media) throw notFound();
+      const kept = db.prepare("SELECT COUNT(*) AS n FROM scenes WHERE media_id = ? AND (label IS NOT NULL OR tags != '[]' OR by != 'detector')").get(media.id) as { n: number };
+      if (kept.n > 0 && !input.force) throw new HttpError(409, { error: 'Media has labelled or edited scenes; send force to replace them', scenes: kept.n });
+      const proxy = latestJob(db, media.id, 'proxy');
+      if (!proxy) throw new HttpError(409, { error: 'Media has no proxy job' });
+      const jobId = enqueue(db, now(), 'scene_detect', media.id, proxy.id); notifyJob(services, jobId);
+      return ok({ job: jobView(db, findJob(db, jobId)!) }, 202);
+    },
+  }),
+  operation({
+    tool: { name: 'scene_update', description: '씬의 라벨과 태그를 고친다. 그 미디어가 속한 프로젝트에 scene.label 묶음 하나로 적용한다.' },
+    roles: writers.roles,
+    input: z.object({ scene_id: id, label: z.string().nullable().optional(), tags: z.array(z.string()).optional(), expected_rev: z.number().int().optional() }),
+    run: (services, principal, input) => {
+      const scene = findScene(services.db, input.scene_id);
+      const media = scene && visibleMedia(services.db, principal, scene.media_id);
+      if (!scene || !media) throw notFound();
+      const args = { ...(input.label !== undefined ? { label: input.label } : {}), ...(input.tags ? { tags: input.tags } : {}) };
+      const op = { op: 'scene.label' as const, target_id: scene.id, args, ...(input.expected_rev !== undefined ? { expected_rev: input.expected_rev } : {}) };
+      return ok(applyBatch(services, findProject(services.db, media.project_id)!, principal, newBatchId(), [op]));
+    },
+  }),
+];

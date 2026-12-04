@@ -1,0 +1,85 @@
+import type { MouseEvent, ReactNode } from 'react';
+import { clock } from '../doc/time';
+import type { Cut, EditDoc } from '../doc/types';
+import { MusicIcon, TextIcon, VideoIcon } from '../icons';
+import { fpsValue, type Geometry } from '../timeline/layout';
+import { cuesOf, isTitle, type Cue } from './local-ops';
+import { trackKind } from './summary';
+
+type Props = {
+  doc: EditDoc; geo: Geometry; frame: number; lang: string; langs: string[]; selectedCut: string | null; selectedCue: string | null; snap: boolean; onSnap: (on: boolean) => void;
+  onSeek: (frame: number) => void; onCut: (cut: Cut) => void; onCue: (lang: string, cue: Cue) => void; marks: (key: string) => string; label: (cut: Cut) => string;
+};
+
+export function lengthOf(doc: EditDoc, geo: Geometry) {
+  const cues = Object.values(cuesOf(doc)).flat();
+  return Math.max(geo.end(), ...cues.map((cue) => cue.seq_out), ...doc.audio.clips.map((clip) => clip.seq_out), 0);
+}
+
+function Lane({ head, icon, split, children }: { head: string; icon: ReactNode; split?: boolean; children: ReactNode }) {
+  return <><div className={split ? 'lh split' : 'lh'}>{icon}<span className="ell">{head}</span></div><div className={split ? 'lane split' : 'lane'}>{children}</div></>;
+}
+
+function packRows(cues: Cue[]) {
+  const rows = new Map<string, number>(); const ends = [0, 0];
+  for (const cue of [...cues].sort((a, b) => a.seq_in - b.seq_in)) {
+    const row = cue.seq_in >= ends[0] ? 0 : 1;
+    rows.set(cue.id, row); ends[row] = Math.max(ends[row], cue.seq_out);
+  }
+  return { rows, split: [...rows.values()].includes(1) };
+}
+
+export function Lanes(p: Props) {
+  const fps = fpsValue(p.doc.sequence.fps);
+  const length = lengthOf(p.doc, p.geo);
+  const total = Math.max(length, Math.round(fps * 10));
+  const at = (frame: number) => `${(frame / total) * 100}%`;
+  const span = (from: number, to: number) => ({ left: at(from), width: at(to - from) });
+  const step = total / fps > 40 ? 10 : 5;
+  const ticks = Array.from({ length: Math.floor(total / fps / step) + 1 }, (_, i) => i * step).filter((t) => t * fps <= total * 0.92);
+  const cues = cuesOf(p.doc);
+  const bounds = [...new Set(p.geo.items.flatMap((item) => [item.start, item.end]))];
+  const seek = (event: MouseEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const frame = Math.round(((event.clientX - rect.left) / rect.width) * total);
+    const near = p.snap ? bounds.find((b) => Math.abs(b - frame) <= fps / 4) : undefined;
+    p.onSeek(Math.max(0, Math.min(length, near ?? frame)));
+  };
+  const cueLane = (head: string, lang: string, list: Cue[]) => {
+    const { rows, split } = packRows(list);
+    return <Lane key={head} head={head} icon={<TextIcon />} split={split}>{list.map((cue) => cueClip(lang, cue, rows.get(cue.id) ?? 0))}</Lane>;
+  };
+  const cueClip = (lang: string, cue: Cue, row: number) => (
+    <button key={cue.id} type="button" className={`clip cue row${row}${cue.id === p.selectedCue ? ' on' : ''}${p.marks(`text:${cue.id}`)}`} style={span(cue.seq_in, cue.seq_out)} title={cue.text} onClick={() => p.onCue(lang, cue)}>
+      <span className="cl">{cue.text}</span>
+    </button>
+  );
+  const sound = (kind: string) => p.doc.audio.clips.filter((clip) => trackKind(p.doc, clip.track) === kind).map((clip) => (
+    <span key={clip.id} className={`clip aud${p.marks(`clip:${clip.id}`)}`} style={span(clip.seq_in, clip.seq_out)}><span className="cl">{clip.atempo !== 1 ? `배속 ${clip.atempo}×` : ''}</span></span>
+  ));
+  return (
+    <section className="panel short-tl" aria-label="타임라인">
+      <div className="tl-bar">
+        <button type="button" className={p.snap ? 'chip on' : 'chip'} aria-pressed={p.snap} onClick={() => p.onSnap(!p.snap)}>컷 경계에 붙기</button>
+        <span className="vsep" />
+        <span className="meta ell">{clock(p.frame / fps, 2)} / {clock(length / fps, 2)}<span className="sep" aria-hidden="true" />{length}프레임</span>
+      </div>
+      <div className="stl">
+        <div className="lh ruler">{Math.round(fps * 100) / 100} fps</div>
+        <div className="lane ruler" onClick={seek}>{ticks.map((t) => <span key={t} className="rk" style={{ left: at(t * fps) }}>{t}초</span>)}</div>
+        <Lane head="영상" icon={<VideoIcon />}>
+          {p.geo.items.map((item) => item.kind === 'cut' && (
+            <button key={item.id} type="button" className={`clip v${item.id === p.selectedCut ? ' on' : ''}${p.marks(`cut:${item.id}`)}`} style={span(item.start, item.end)} title={p.label(item.cut)} onClick={() => p.onCut(item.cut)}>
+              <span className="cl">{p.label(item.cut)}</span>
+            </button>
+          ))}
+        </Lane>
+        {cueLane('상단 제목', p.lang, (cues[p.lang] ?? []).filter((cue) => isTitle(p.doc, cue)))}
+        {p.langs.map((lang) => cueLane(`자막 ${lang}`, lang, (cues[lang] ?? []).filter((cue) => !isTitle(p.doc, cue))))}
+        <Lane head="내레이션" icon={<MusicIcon />}>{sound('narration')}</Lane>
+        <Lane head="음악" icon={<MusicIcon />}>{sound('music')}</Lane>
+        <span className="playhead" style={{ left: `calc(var(--tl-head-w) + (100% - var(--tl-head-w)) * ${p.frame / total})` }} aria-hidden="true" />
+      </div>
+    </section>
+  );
+}

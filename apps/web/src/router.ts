@@ -3,7 +3,7 @@ import { useSyncExternalStore, type MouseEvent } from 'react';
 export type Route =
   | { name: 'projects' } | { name: 'project'; projectId: string } | { name: 'editor'; projectId: string }
   | { name: 'library' } | { name: 'source'; mediaId: string } | { name: 'missing' }
-  | { name: 'prproj'; projectId: string };
+  | { name: 'prproj'; projectId: string } | { name: 'final'; projectId: string };
 
 export function parseRoute(pathname: string): Route {
   if (pathname === '/') return { name: 'projects' };
@@ -12,6 +12,8 @@ export function parseRoute(pathname: string): Route {
   if (editor) return { name: 'editor', projectId: decodeURIComponent(editor[1]) };
   const prproj = /^\/p\/([^/]+)\/import\/?$/.exec(pathname);
   if (prproj) return { name: 'prproj', projectId: decodeURIComponent(prproj[1]) };
+  const final = /^\/p\/([^/]+)\/final\/?$/.exec(pathname);
+  if (final) return { name: 'final', projectId: decodeURIComponent(final[1]) };
   const project = /^\/p\/([^/]+)\/?$/.exec(pathname);
   if (project) return { name: 'project', projectId: decodeURIComponent(project[1]) };
   const source = /^\/m\/([^/]+)\/?$/.exec(pathname);
@@ -21,6 +23,7 @@ export function parseRoute(pathname: string): Route {
 export const projectPath = (projectId: string) => `/p/${encodeURIComponent(projectId)}`;
 export const editorPath = (projectId: string) => `/p/${encodeURIComponent(projectId)}/edit`;
 export const importPath = (projectId: string) => `/p/${encodeURIComponent(projectId)}/import`;
+export const finalPath = (projectId: string, render = false) => `/p/${encodeURIComponent(projectId)}/final${render ? '?render=1' : ''}`;
 export const sourcePath = (mediaId: string, sceneId?: string) => `/m/${encodeURIComponent(mediaId)}${sceneId ? `?scene=${encodeURIComponent(sceneId)}` : ''}`;
 export const libraryPath = (params: Record<string, string> = {}) => {
   const search = new URLSearchParams(params).toString();

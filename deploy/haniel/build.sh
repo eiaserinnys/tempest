@@ -9,4 +9,6 @@ ROOT="$(dirname "$(dirname "$(dirname "$(realpath "$0")")")")"
   cd "$ROOT"
   corepack pnpm install --frozen-lockfile
   corepack pnpm -r run build
+  if [ ! -d worker/.venv ]; then python3 -m venv worker/.venv; fi
+  worker/.venv/bin/python -m pip install -e worker
 )

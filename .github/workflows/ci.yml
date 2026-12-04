@@ -20,4 +20,5 @@ jobs:
       - run: corepack pnpm -r run typecheck
       - run: corepack pnpm -r run test
       - run: corepack pnpm -r run build
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: bash worker/scripts/test.sh

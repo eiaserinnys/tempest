@@ -1,0 +1,73 @@
+import json
+import subprocess
+
+import pytest
+
+from conftest import ffmpeg, frame_numbers
+
+
+def finish(server, run_worker):
+    run_worker()
+    action, payload = server.wait()
+    assert action == 'complete', payload
+    return payload['result']
+
+
+@pytest.mark.parametrize('vfr', [False, True])
+def test_proxy_preserves_each_numbered_frame(server, run_worker, numbered, tmp_path, vfr):
+    source = numbered(vfr)
+    source_url = server.add_blob('source.mp4', source)
+    pts_url = server.add_blob('pts.json', b'{"time_base_num":1,"time_base_den":60000,"pts":[]}')
+    server.job('proxy', {'source': source_url, 'pts': pts_url}, {'height': 72, 'bitrate': '3M', 'gop': 15})
+    result = finish(server, run_worker)
+    proxy = tmp_path / 'proxy.mp4'
+    proxy.write_bytes(server.blobs[result['key']])
+    originals = frame_numbers(source)
+    assert originals == list(range(90))
+    assert frame_numbers(proxy) == originals
+    assert result['frames'] == len(originals)
+
+
+def test_vfr_pts_table_matches_ffprobe_frame_count(server, run_worker, numbered):
+    source = numbered(True)
+    source_url = server.add_blob('source.mp4', source)
+    server.job('probe', {'source': source_url})
+    result = finish(server, run_worker)
+    table = json.loads(server.blobs[result['pts_key']])
+    count = int(subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+        '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', str(source)]))
+    assert result['vfr'] is True
+    assert len(table['pts']) == result['frames'] == count == 90
+    assert table['pts'] == sorted(table['pts'])
+
+
+def test_four_hard_cuts(server, run_worker, tmp_path):
+    source = tmp_path / 'scenes.mp4'
+    # Five distinct solid colours, each exactly 30 frames at 30 fps.
+    ffmpeg('-f', 'lavfi', '-i', 'color=red:s=128x72:r=30:d=1',
+           '-f', 'lavfi', '-i', 'color=green:s=128x72:r=30:d=1',
+           '-f', 'lavfi', '-i', 'color=blue:s=128x72:r=30:d=1',
+           '-f', 'lavfi', '-i', 'color=white:s=128x72:r=30:d=1',
+           '-f', 'lavfi', '-i', 'color=black:s=128x72:r=30:d=1',
+           '-filter_complex', '[0:v][1:v][2:v][3:v][4:v]concat=n=5:v=1:a=0[v]',
+           '-map', '[v]', '-c:v', 'libx264', source)
+    server.job('scene_detect', {'proxy': server.add_blob('scenes.mp4', source)},
+               {'detector': 'content', 'threshold': 27, 'min_scene_len': 15})
+    scenes = finish(server, run_worker)['scenes']
+    assert len(scenes) == 5
+    assert scenes[0]['in_frame'] == 0 and scenes[-1]['out_frame'] == 150
+    assert all(abs(scene['in_frame'] - expected) <= 1 for scene, expected in zip(scenes[1:], [30, 60, 90, 120]))
+    assert all(a['out_frame'] == b['in_frame'] for a, b in zip(scenes, scenes[1:]))
+
+
+def test_107_bpm_and_first_beat(server, run_worker, tmp_path):
+    source = tmp_path / 'click.wav'
+    # A 10 ms 1 kHz click every 60/107 seconds, starting at 0.25 seconds.
+    expr = "if(gte(t,0.25)*lt(mod(t-0.25,60/107),0.01),0.8*sin(2*PI*1000*t),0)"
+    ffmpeg('-f', 'lavfi', '-i', f"aevalsrc='{expr}':s=22050:d=8", source)
+    server.job('music_analyze', {'source': server.add_blob('click.wav', source)})
+    result = finish(server, run_worker)
+    assert abs(result['bpm'] - 107) <= 0.5
+    assert abs(result['offset'] - 0.25) <= 1 / 60
+    assert abs(result['beats'][0] - 0.25) <= 1 / 60
+    assert result['bars'] == result['beats'][::result['beats_per_bar']]

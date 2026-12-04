@@ -18,7 +18,7 @@ export const prprojSequence = z.object({ id: z.string(), name: z.string(), w: si
 export const prprojRef = z.object({ ref_id: z.string(), ref_kind: z.enum(['file', 'generated']), name: z.string(), path: z.string().nullable() });
 export const jobResults = {
   probe: z.object({
-    duration: z.number().min(0), width: z.number().int().nullable(), height: z.number().int().nullable(), fps_num: z.number().int().nullable(), fps_den: z.number().int().nullable(),
+    duration: z.number().min(0).nullable(), width: z.number().int().nullable(), height: z.number().int().nullable(), fps_num: z.number().int().nullable(), fps_den: z.number().int().nullable(),
     vfr: z.boolean().nullable(), frames: count.nullable(), codec: z.string().nullable(), has_audio: z.boolean(), audio_codec: z.string().nullable(), sample_rate: z.number().int().nullable(), pts_key: key.nullable().optional(),
   }),
   thumbs: z.object({ prefix: key, count, interval: z.number().positive() }),

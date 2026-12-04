@@ -131,6 +131,19 @@ def scene_detect(ctx):
                        for start, end in manager.get_scene_list(start_in_scene=True)]}
 
 
+def nearest_frame_clip(ctx, url, start_time, frame_time, height, output, thumb):
+    seek = max(0.0, start_time - 1.0)
+    still = ctx.directory / 'nearest.png'
+    ctx.execute(['-hide_banner', '-loglevel', 'error', '-y', '-ss', f'{seek:.12f}', '-i', url,
+                 '-t', f'{start_time - seek + frame_time / 2:.12f}', '-map', '0:v:0',
+                 '-vf', f'scale=-2:{height}', '-vsync', '0', '-update', '1', still])
+    if not still.exists():
+        return
+    ctx.execute(['-hide_banner', '-loglevel', 'error', '-y', '-i', still, '-frames:v', '1',
+                 '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', output])
+    ctx.execute(['-hide_banner', '-loglevel', 'error', '-y', '-i', still, '-frames:v', '1', '-q:v', '3', thumb])
+
+
 def scene_clip(ctx):
     args = ctx.job['args']
     start, end = int(args['in_frame']), int(args['out_frame'])
@@ -138,17 +151,27 @@ def scene_clip(ctx):
         raise ValueError('invalid scene frame range')
     url = ctx.job['inputs']['proxy']
     output, thumb = ctx.directory / 'scene.mp4', ctx.directory / 'scene.jpg'
+    height = args.get('height', 360)
     video, _ = streams(info(ctx, url))
     num, den = rate(video)
     start_time, duration = start * den / num, (end - start) * den / num
-    ctx.execute(['-hide_banner', '-loglevel', 'error', '-y', '-ss', f'{start_time:.12f}',
-                 '-i', url, '-t', f'{duration:.12f}', '-map', '0:v:0', '-map', '0:a:0?',
-                 '-vf', f"setpts=PTS-STARTPTS,scale=-2:{args.get('height', 360)}",
-                 '-frames:v', str(end - start), '-vsync', '0', '-c:v', 'libx264', '-preset', 'veryfast',
-                 '-b:v', args.get('bitrate', '1M'), '-c:a', 'aac', '-movflags', '+faststart', output])
-    mid = (end - start) // 2
-    ctx.execute(['-hide_banner', '-loglevel', 'error', '-y', '-i', output, '-vf', f"select='eq(n,{mid})'",
-                 '-vsync', '0', '-frames:v', '1', '-q:v', '3', thumb])
+    failure = ''
+    try:
+        ctx.execute(['-hide_banner', '-loglevel', 'error', '-y', '-ss', f'{start_time:.12f}',
+                     '-i', url, '-t', f'{duration:.12f}', '-map', '0:v:0', '-map', '0:a:0?',
+                     '-vf', f"setpts=PTS-STARTPTS,scale=-2:{height}",
+                     '-frames:v', str(end - start), '-vsync', '0', '-c:v', 'libx264', '-preset', 'veryfast',
+                     '-b:v', args.get('bitrate', '1M'), '-c:a', 'aac', '-movflags', '+faststart', output])
+        mid = (end - start) // 2
+        ctx.execute(['-hide_banner', '-loglevel', 'error', '-y', '-i', output, '-vf', f"select='eq(n,{mid})'",
+                     '-vsync', '0', '-frames:v', '1', '-q:v', '3', thumb])
+    except RuntimeError as error:
+        failure = f' after {error}'
+    if not thumb.exists():
+        nearest_frame_clip(ctx, url, start_time, den / num, height, output, thumb)
+    missing = [path.name for path in (output, thumb) if not path.exists()]
+    if missing:
+        raise ValueError(f"scene_clip produced no {' or '.join(missing)} for frames [{start}, {end}){failure}")
     video = dimensions(ctx, output)
     frames = int(video.get('nb_read_frames') or video['nb_frames'])
     ctx.progress = 0.9

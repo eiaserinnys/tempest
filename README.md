@@ -63,6 +63,7 @@ bash worker/scripts/test.sh
 | `POST /api/media/:id/move` | 쓰기 | 다른 프로젝트로 옮기기 |
 | `GET /api/media/:id/jobs`, `GET /api/jobs/:id` | 읽기 | 처리 작업 상태 |
 | `POST /api/media/:id/analyze_music` | 쓰기 | 박자 분석 결과나 작업 |
+| `POST /api/media/:id/retry` | 쓰기 | `failed` 미디어의 처리 작업 사슬을 새로 걸어 `transcoding`으로 되돌림. 다른 상태면 409 |
 | `POST /api/media/:id/scene_detect` | 쓰기 | 씬 다시 탐지. 라벨, 태그가 있거나 사람이 만든 씬이 있으면 `{force: true}` 없이 409 |
 | `GET /api/media/:id/scenes`, `GET /api/scenes` | 읽기 | 미디어의 씬, 씬 검색(`category`, `project`, `tags`, `text`, `min_len`, `max_len`, `source`, `uploaded_by`) |
 | `GET /api/projects/:id/doc` | 읽기 | 편집 문서(`edit/3`)와 판 |
@@ -100,6 +101,7 @@ bash worker/scripts/test.sh
 | `scene_detect`, `scene_list`, `scene_search` | `POST /api/media/:id/scene_detect`, `GET /api/media/:id/scenes`, `GET /api/scenes` | `media_id`, `force`, 검색 칸(`tags`는 쉼표 구분) |
 | `scene_update` | 없음(`scene.label` op 묶음) | `scene_id`, `label`, `tags`, `expected_rev` |
 | `marker_analyze_music` | `POST /api/media/:id/analyze_music` | `media_id` |
+| `media_retry` | `POST /api/media/:id/retry` | `media_id` |
 | `doc_get`, `batch_apply` | `GET /api/projects/:id/doc`, `POST /api/projects/:id/batch` | `project_id`, `base_version`, `batch_id`, `ops` |
 | `history_list`, `history_undo`, `history_redo`, `history_checkpoint` | `/api/projects/:id/history/*` | `project_id`, `limit`, `batch_id`, `confirm`, `name` |
 | `prproj_map`, `prproj_bind`, `cut_import_prproj` | `POST /api/media/:id/prproj/map`, `.../bind`, `POST /api/projects/:id/import_prproj` | `prproj_id`, `sequence`, `ref_id`, `media_id`, `exclude_tracks`, `base_version` |

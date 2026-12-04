@@ -71,3 +71,26 @@ def test_107_bpm_and_first_beat(server, run_worker, tmp_path):
     assert abs(result['offset'] - 0.25) <= 1 / 60
     assert abs(result['beats'][0] - 0.25) <= 1 / 60
     assert result['bars'] == result['beats'][::result['beats_per_bar']]
+
+
+@pytest.fixture
+def ntsc_proxy(tmp_path):
+    output = tmp_path / 'ntsc.mp4'
+    ffmpeg('-f', 'lavfi', '-i', 'testsrc=s=128x72:r=30000/1001:d=1', '-vf', 'settb=1/30000,setpts=N*1001',
+           '-vsync', '0', '-enc_time_base', '1:30000', '-c:v', 'libx264', '-preset', 'veryfast',
+           '-video_track_timescale', '30000', '-movflags', '+faststart', output)
+    frames = int(subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-count_frames',
+        '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', str(output)]))
+    return output, frames
+
+
+@pytest.mark.parametrize('offset', [-1, 0], ids=['last_frame', 'past_end'])
+def test_one_frame_scene_at_proxy_end_gets_a_clip_and_thumbnail(server, run_worker, ntsc_proxy, offset):
+    proxy, frames = ntsc_proxy
+    start = frames + offset
+    server.job('scene_clip', {'proxy': server.add_blob('proxy.mp4', proxy)},
+               {'scene_id': 's_end', 'in_frame': start, 'out_frame': start + 1, 'height': 72, 'bitrate': '1M'})
+    result = finish(server, run_worker)
+    assert result['frames'] == 1
+    assert server.blobs[result['thumb_key']][:2] == b'\xff\xd8'
+    assert result['key'] == 'scene/s_end.mp4' and server.blobs[result['key']]

@@ -1,4 +1,4 @@
-from probe_support import check
+from probe_support import boxes, check, check_still, check_toast_clear
 
 TRANSPORT = '.src-left .transport'
 
@@ -63,8 +63,11 @@ def conflict(env, page, ctx):
     env.google.call('POST', f'/api/projects/{media["project_id"]}/batch', {'base_version': version, 'batch_id': f'agent-{media["id"]}', 'ops': [
         {'op': 'scene.label', 'target_id': first['id'], 'expected_rev': first['rev'], 'args': {'label': '에이전트가 고친 라벨'}}]}, headers={'x-tempest-actor': 'agent:blossom'})
     page.get_by_role('slider', name='씬 1, 2 경계').focus()
+    layout = boxes(page, ['.src-body'])
     page.keyboard.press('ArrowRight')
     page.get_by_text('다른 곳에서 먼저 고쳐서 새로 불러왔어요').wait_for()
+    check_still(layout, boxes(page, ['.src-body']), '씬 경계 충돌')
+    check_toast_clear(page, ['.transport button'], '씬 경계 충돌')
     shown = page.locator('.srow').first.inner_text()
     check('에이전트가 고친 라벨' in shown, f'충돌 뒤 화면의 씬이 서버와 다릅니다: {shown}')
     server = server_scenes(env, media)
@@ -85,6 +88,12 @@ def detect(env, page, ctx):
     button = page.get_by_role('button', name='씬 다시 찾기')
     button.click()
     page.get_by_text('고친 씬 5개가 바뀌어요').wait_for()
+    focused = page.evaluate('() => document.activeElement.textContent.trim()')
+    check(focused == '취소', f'확인 줄이 열렸는데 초점이 「취소」에 없습니다: {focused}')
+    page.keyboard.press('Escape')
+    check(page.get_by_text('고친 씬 5개가 바뀌어요').count() == 0, 'Esc로 확인 줄이 닫히지 않습니다')
+    check(button.evaluate('el => el === document.activeElement'), '확인 줄을 닫은 뒤 초점이 「씬 다시 찾기」로 돌아가지 않습니다')
+    button.click()
     page.get_by_role('button', name='취소').click()
     check(button.count() == 1 and len(server_scenes(env, lib['ready'])) == 5, '취소했는데 씬이 바뀌었습니다')
 
@@ -98,6 +107,6 @@ def loading(env, page, ctx):
 
 
 STATES = [
-    ('source', browse, ()), ('source-boundary', boundary, ()), ('source-conflict', conflict, ('conflict',)), ('source-zero', zero, ()),
+    ('source', browse, ()), ('source-boundary', boundary, ()), ('source-conflict', conflict, ('conflict', 'toast')), ('source-zero', zero, ()),
     ('source-detect', detect, ('conflict',)), ('source-loading', loading, ()),
 ]

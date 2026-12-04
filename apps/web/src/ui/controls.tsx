@@ -29,13 +29,16 @@ export function Person({ by }: { by: string }) {
 
 
 export function NoticeBar({ notice, onClose, children }: { notice: Notice | null; onClose: () => void; children?: ReactNode }) {
-  if (!notice) return null;
   return (
-    <div className={notice.kind === 'agent' ? 'toast agent' : 'toast'} role="status">
-      {notice.kind !== 'agent' && <WarnIcon />}
-      <span className="grow selectable">{notice.text}</span>
-      {children}
-      <button type="button" className="ibtn" aria-label="알림 닫기" title="닫기" onClick={onClose}><CloseIcon /></button>
+    <div className="toast-anchor" role="status">
+      {notice && (
+        <div className={notice.kind === 'agent' ? 'toast agent' : 'toast'}>
+          {notice.kind !== 'agent' && <WarnIcon />}
+          <span className="grow selectable">{notice.text}</span>
+          {children}
+          <button type="button" className="ibtn" aria-label="알림 닫기" title="닫기" onClick={onClose}><CloseIcon /></button>
+        </div>
+      )}
     </div>
   );
 }

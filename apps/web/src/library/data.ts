@@ -3,15 +3,11 @@ import { api, type Media, type Project } from '../api';
 import { batchId, readFailure } from '../doc/batch';
 import { sec } from '../doc/time';
 import type { EditDoc, MediaViews, Notice, Scene } from '../doc/types';
-import { useProjectEvents, type ProjectEvent } from '../hooks';
-import { isProcessing } from './model';
-
-const MAX_STREAMS = 3;
+import { useJobProgress } from './jobs';
 export type Use = { projectId: string; title: string; from: number; to: number };
-export type JobProgress = { kind: string; progress: number; status: string };
 export type LibraryData = {
   status: 'loading' | 'error' | 'ready'; media: Media[]; scenes: Scene[]; views: Map<string, MediaViews>;
-  uses: Map<string, Use[]>; jobs: Map<string, JobProgress>; notice: Notice | null;
+  uses: Map<string, Use[]>; notice: Notice | null;
 };
 
 function usesOf(projects: Project[], docs: (EditDoc | null)[]) {
@@ -29,7 +25,7 @@ function usesOf(projects: Project[], docs: (EditDoc | null)[]) {
 }
 
 export function useLibraryData(categoryId: string | null, projects: Project[]) {
-  const [data, setData] = useState<LibraryData>({ status: 'loading', media: [], scenes: [], views: new Map(), uses: new Map(), jobs: new Map(), notice: null });
+  const [data, setData] = useState<LibraryData>({ status: 'loading', media: [], scenes: [], views: new Map(), uses: new Map(), notice: null });
   const projectIds = useMemo(() => projects.map((p) => p.id), [projects]);
   const generation = useRef(0);
   const load = useCallback(async () => {
@@ -43,14 +39,8 @@ export function useLibraryData(categoryId: string | null, projects: Project[]) {
       const media = all.filter((m) => projectIds.includes(m.project_id));
       const shown = media.filter((m) => m.kind === 'video' && m.status !== 'uploading');
       const details = await Promise.all(shown.map((m) => api.mediaDetail(m.id).then((d) => [m.id, d.views] as const, () => null)));
-      const pending = await Promise.all(media.filter(isProcessing).map((m) => api.mediaJobs(m.id).then((jobs) => [m.id, jobs] as const, () => null)));
       if (mine !== generation.current) return;
-      const jobs = new Map<string, JobProgress>();
-      for (const entry of pending) {
-        const running = entry?.[1].find((job) => job.status === 'running') ?? entry?.[1].find((job) => job.status === 'queued');
-        if (entry && running) jobs.set(entry[0], { kind: running.kind, progress: running.progress, status: running.status });
-      }
-      setData((old) => ({ ...old, status: 'ready', media, scenes, views: new Map(details.filter((d) => d !== null)), uses: usesOf(projects, docs), jobs }));
+      setData((old) => ({ ...old, status: 'ready', media, scenes, views: new Map(details.filter((d) => d !== null)), uses: usesOf(projects, docs) }));
     } catch {
       if (mine === generation.current) setData((old) => (old.status === 'ready' ? old : { ...old, status: 'error' }));
     }
@@ -58,15 +48,7 @@ export function useLibraryData(categoryId: string | null, projects: Project[]) {
 
   useEffect(() => { setData((old) => ({ ...old, status: 'loading' })); void load(); }, [load]);
 
-  const timer = useRef<number | undefined>(undefined);
-  const onEvent = useCallback((event: ProjectEvent) => {
-    if (event.type !== 'job' || !event.job.media_id) return;
-    const job = event.job; const mediaId = job.media_id!;
-    setData((old) => { const jobs = new Map(old.jobs); jobs.set(mediaId, { kind: job.kind, progress: job.progress, status: job.status }); return { ...old, jobs }; });
-    if (job.status === 'done' || job.status === 'failed') { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => void load(), 300); }
-  }, [load]);
-  const watched = useMemo(() => [...new Set(data.media.filter(isProcessing).map((m) => m.project_id))].slice(0, MAX_STREAMS), [data.media]);
-  useProjectEvents(watched, onEvent);
+  const jobs = useJobProgress(data.media, () => void load());
 
   const editScene = useCallback(async (scene: Scene, args: Record<string, unknown>) => {
     const media = data.media.find((m) => m.id === scene.media);
@@ -83,7 +65,7 @@ export function useLibraryData(categoryId: string | null, projects: Project[]) {
     }
   }, [data.media, load]);
 
-  return { data, retry: () => { setData((old) => ({ ...old, status: 'loading' })); void load(); }, editScene, dismiss: () => setData((old) => ({ ...old, notice: null })) };
+  return { data, jobs, retry: () => { setData((old) => ({ ...old, status: 'loading' })); void load(); }, editScene, dismiss: () => setData((old) => ({ ...old, notice: null })) };
 }
 
 export const sceneLength = (scene: Scene) => sec(scene.out_t) - sec(scene.in_t);

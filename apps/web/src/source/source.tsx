@@ -28,7 +28,7 @@ export function SourceSkeleton() {
 export function SourceScreen({ me, mediaId, catalog }: { me: Me; mediaId: string; catalog: Catalog }) {
   const detail = useAsync(() => api.mediaDetail(mediaId), [mediaId]);
   if (detail.state.status === 'loading') return <SourceSkeleton />;
-  if (detail.state.status === 'error') return <main className="src-page"><div className="panel src-frame"><LoadError onRetry={detail.retry} /></div></main>;
+  if (detail.state.status === 'error') return <main className="src-page"><div className="panel src-frame"><LoadError message="소스를 불러오지 못했어요" onRetry={detail.retry} /></div></main>;
   return <Source me={me} media={detail.state.value} catalog={catalog} onReload={detail.reload} />;
 }
 
@@ -40,6 +40,9 @@ function Source({ me, media, catalog, onReload }: { me: Me; media: MediaDetail; 
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [detect, setDetect] = useState<{ ask: number } | 'running' | null>(null);
+  const detectButton = useRef<HTMLButtonElement>(null);
+  const askClosed = useRef(false);
+  useEffect(() => { if (detect === null && askClosed.current) { askClosed.current = false; detectButton.current?.focus(); } }, [detect]);
   const probe = probeOf(media.probe); const proxy = proxyOf(media.proxy);
   const fps = fpsOf(probe, proxy) ?? { num: 30, den: 1 };
   const frameSec = fps.den / fps.num;
@@ -65,10 +68,12 @@ function Source({ me, media, catalog, onReload }: { me: Me; media: MediaDetail; 
   const splitHere = () => { if (current && canEdit) void store.split(current.id, rat(proxyFrame(time, fps) * fps.den, fps.num)); };
   const merge = () => { if (current && index > 0 && canEdit) void store.mergeWithPrevious(current.id); };
 
+  const reload = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(reload.current), []);
   const onEvent = useCallback((event: ProjectEvent) => {
     if (event.type !== 'job' || event.job.media_id !== media.id) return;
     if (event.job.kind === 'scene_detect' && event.job.status !== 'running' && event.job.status !== 'queued') { setDetect(null); void store.load(); }
-    if (event.job.kind === 'scene_clip' && event.job.status === 'done') onReload();
+    if (event.job.kind === 'scene_clip' && event.job.status === 'done') { window.clearTimeout(reload.current); reload.current = window.setTimeout(onReload, 300); }
   }, [media.id, store, onReload]);
   useProjectEvents([media.project_id], onEvent);
 
@@ -107,17 +112,11 @@ function Source({ me, media, catalog, onReload }: { me: Me; media: MediaDetail; 
           <span className="meta src-facts">{clock(duration, 2)}{probe?.width && <><span className="sep" aria-hidden="true" />{probe.width}×{probe.height}</>}<span className="sep" aria-hidden="true" />{(fps.num / fps.den).toFixed(2).replace(/\.00$/, '')}</span>
           <span className="badge">씬 {scenes.length}</span>
           <span className="sp" />
-          {canEdit && detect !== null && typeof detect === 'object' && (
-            <span className="ask row">
-              <span className="meta">고친 씬 {detect.ask}개가 바뀌어요</span>
-              <button type="button" className="btn" onClick={() => void runDetect(true)}>그래도 찾기</button>
-              <button type="button" className="btn ghost" onClick={() => setDetect(null)}>취소</button>
-            </span>
-          )}
-          {canEdit && detect === null && <button type="button" className="btn" onClick={() => void runDetect(false)}><RetryIcon />씬 다시 찾기</button>}
+          {canEdit && detect !== null && typeof detect === 'object' && <DetectAsk count={detect.ask} onConfirm={() => void runDetect(true)} onCancel={() => { askClosed.current = true; setDetect(null); }} />}
+          {canEdit && detect === null && <button ref={detectButton} type="button" className="btn" onClick={() => void runDetect(false)}><RetryIcon />씬 다시 찾기</button>}
           {detect === 'running' && <span className="badge warn"><span className="dot" />씬 찾는 중</span>}
+          <NoticeBar notice={state.notice} onClose={store.dismiss} />
         </div>
-        <NoticeBar notice={state.notice} onClose={store.dismiss} />
         <div className="src-body">
           <div className="stack src-left">
             <ProxyPlayer ref={player} url={media.views.proxy_url} fps={fps} onTime={onTime} badge={proxy ? `프록시 ${proxy.height}p` : undefined} />
@@ -134,7 +133,7 @@ function Source({ me, media, catalog, onReload }: { me: Me; media: MediaDetail; 
           <div className="slist-wrap" aria-label="씬 목록">
             <div className="section-label">씬 {scenes.length}</div>
             {state.status === 'loading' && <span className="skeleton line" />}
-            {state.status === 'error' && <LoadError onRetry={store.retry} />}
+            {state.status === 'error' && <LoadError message="씬 목록을 불러오지 못했어요" onRetry={store.retry} />}
             {state.status === 'ready' && scenes.length === 0 && <div className="empty"><SparkIcon large /><span className="meta">{detect === 'running' ? '씬을 찾고 있어요' : '나뉜 씬이 없어요'}</span></div>}
             <SceneList scenes={scenes} views={media.views} selected={current?.id ?? null} canEdit={canEdit} onPick={pick} onLabel={async (scene, label, tags) => { if (await store.label(scene.id, label, tags) !== 'ok') throw new Error('not saved'); }} />
           </div>
@@ -150,5 +149,17 @@ function Source({ me, media, catalog, onReload }: { me: Me; media: MediaDetail; 
           onMove={(left, right, at) => void store.moveBoundary(left.id, right.id, rat(Math.round(at / frameSec) * fps.den, fps.num))} />
       </div>
     </main>
+  );
+}
+
+function DetectAsk({ count, onConfirm, onCancel }: { count: number; onConfirm: () => void; onCancel: () => void }) {
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => { cancel.current?.focus(); }, []);
+  return (
+    <span className="ask row" role="group" aria-label="씬 다시 찾기 확인" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onCancel(); } }}>
+      <span className="meta">고친 씬 {count}개가 바뀌어요</span>
+      <button type="button" className="btn" onClick={onConfirm}>그래도 찾기</button>
+      <button ref={cancel} type="button" className="btn ghost" onClick={onCancel}>취소</button>
+    </span>
   );
 }

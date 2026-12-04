@@ -1,4 +1,4 @@
-import type { Batch, BatchResult, DocView, MediaDetail, Scene, SceneQuery, UndoResult } from './doc/types';
+import type { Batch, BatchResult, DocView, HistoryBatch, MediaDetail, Scene, SceneQuery, UndoResult } from './doc/types';
 
 export type Role = 'director' | 'agent' | 'worker';
 export type Me = { role: Role; email?: string; actor?: string };
@@ -62,6 +62,7 @@ export const api = {
   analyzeMusic: (mediaId: string) => request<{ result?: unknown; job?: JobView }>('POST', `/api/media/${id(mediaId)}/analyze_music`, {}),
   doc: (projectId: string) => request<DocView>('GET', `/api/projects/${id(projectId)}/doc`),
   batch: (projectId: string, body: Batch) => request<BatchResult>('POST', `/api/projects/${id(projectId)}/batch`, body),
+  history: (projectId: string) => request<{ batches: HistoryBatch[] }>('GET', `/api/projects/${id(projectId)}/history?limit=200`),
   undo: (projectId: string, body: { batch_id?: string; confirm?: boolean }) => request<UndoResult>('POST', `/api/projects/${id(projectId)}/history/undo`, body),
   redo: (projectId: string) => request<UndoResult>('POST', `/api/projects/${id(projectId)}/history/redo`, {}),
   setHold: (projectId: string, hold: boolean) => request<{ hold: boolean }>('POST', `/api/projects/${id(projectId)}/hold`, { hold }),

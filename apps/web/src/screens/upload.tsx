@@ -5,6 +5,7 @@ import { formatBytes, formatLeft, formatRate } from '../format';
 import { FolderIcon, InfoIcon, UploadIcon, WarnIcon } from '../icons';
 import { followLink, projectPath } from '../router';
 import type { Uploader, UploadView } from '../upload/uploader';
+import { useJobProgress } from '../library/jobs';
 import { isSource } from '../library/model';
 import { LoadError } from './projects';
 import { MediaRow, UploadRow } from './upload-row';
@@ -53,8 +54,10 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items }: P
     api.media(projectId).then((list) => setMedia({ status: 'ready', media: list }), () => setMedia({ status: 'error' }));
   }, [projectId]);
   useEffect(() => { loadMedia(); void uploader.load(projectId); }, [loadMedia, uploader, projectId]);
+  const refreshMedia = useCallback(() => { api.media(projectId).then((list) => setMedia({ status: 'ready', media: list }), () => undefined); }, [projectId]);
+  const jobs = useJobProgress(media.status === 'ready' ? media.media : [], refreshMedia);
 
-  if (catalog.status === 'error') return <main className="pbody"><div className="pcol"><LoadError onRetry={onRetry} /></div></main>;
+  if (catalog.status === 'error') return <main className="pbody"><div className="pcol"><LoadError message="프로젝트 목록을 불러오지 못했어요" onRetry={onRetry} /></div></main>;
   const project = catalog.status === 'ready' ? catalog.projects.find((p) => p.id === projectId) : undefined;
   if (catalog.status === 'ready' && !project) {
     return <main className="pbody"><div className="pcol"><div className="empty"><span className="t">프로젝트를 찾을 수 없어요</span><a className="btn" href="/" onClick={followLink}>프로젝트 목록</a></div></div></main>;
@@ -120,9 +123,9 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items }: P
             )}
           </div>
           {media.status === 'loading' && <UploadRowSkeleton />}
-          {media.status === 'error' && <LoadError onRetry={loadMedia} />}
+          {media.status === 'error' && <LoadError message="올린 파일 목록을 불러오지 못했어요" onRetry={loadMedia} />}
           {mine.map((item) => <UploadRow key={item.key} item={item} actions={actions} />)}
-          {uploaded.map((m) => <MediaRow key={m.id} media={m} />)}
+          {uploaded.map((m) => <MediaRow key={m.id} media={m} job={jobs.get(m.id)} />)}
           {media.status === 'ready' && mine.length + uploaded.length === 0 && <p className="meta up-empty">아직 올린 파일이 없어요</p>}
           {active.length > 0 && (
             <div className="up-note meta"><InfoIcon /><span>창을 닫으면 멈춰요. 다시 열고 같은 파일을 고르면 남은 조각부터 올려요.</span></div>

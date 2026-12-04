@@ -40,7 +40,7 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
   const category = search.get('scope') ?? ready?.categories.find((c) => ready.projects.some((p) => p.category_id === c.id))?.id ?? ready?.categories[0]?.id ?? null;
   const view: View = search.get('view') === 'scenes' ? 'scenes' : 'sources';
   const projects = useMemo(() => ready?.projects.filter((p) => p.category_id === category) ?? [], [ready, category]);
-  const { data, retry, editScene, dismiss } = useLibraryData(category, projects);
+  const { data, jobs, retry, editScene, dismiss } = useLibraryData(category, projects);
   const [unchecked, setUnchecked] = useState<Set<string>>(new Set());
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [length, setLength] = useState<LengthBand>('all');
@@ -84,7 +84,7 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
   ];
   const single = checked.size === 1 ? [...checked][0] : null;
 
-  if (catalog.status === 'error') return <main className="lib solo"><section className="panel lib-main"><LoadError onRetry={onRetry} /></section></main>;
+  if (catalog.status === 'error') return <main className="lib solo"><section className="panel lib-main"><LoadError message="프로젝트 목록을 불러오지 못했어요" onRetry={onRetry} /></section></main>;
   if (!ready || !category) return ready ? <main className="lib solo"><section className="panel lib-main"><div className="empty"><span className="t">대분류가 없어요</span></div></section></main> : <LibrarySkeleton />;
 
   return (
@@ -105,18 +105,18 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
             <input type="search" aria-label="라벨, 태그, 파일 찾기" placeholder="라벨, 태그, 파일" value={text} onChange={(e) => setText(e.target.value)} />
           </label>
           <div className="seg" role="radiogroup" aria-label="보기">
-            <button type="button" className={view === 'sources' ? 'on' : undefined} {...viewRadio('sources')}><RowsIcon />소스별<span className="n">{rows.length}</span></button>
-            <button type="button" className={view === 'scenes' ? 'on' : undefined} {...viewRadio('scenes')}><GridIcon />씬 격자<span className="n">{view === 'scenes' ? gridScenes.length : shownScenes.length}</span></button>
+            <button type="button" className={view === 'sources' ? 'on' : undefined} {...viewRadio('sources')}><RowsIcon />소스별{data.status === 'ready' && <span className="n">{rows.length}</span>}</button>
+            <button type="button" className={view === 'scenes' ? 'on' : undefined} {...viewRadio('scenes')}><GridIcon />씬 격자{data.status === 'ready' && <span className="n">{view === 'scenes' ? gridScenes.length : shownScenes.length}</span>}</button>
           </div>
           <span className="sp" />
           {single && me.role !== 'worker' && <a className="btn" href={projectPath(single)} onClick={followLink}><UploadIcon />올리기</a>}
+          <NoticeBar notice={data.notice} onClose={dismiss} />
         </div>
-        <NoticeBar notice={data.notice} onClose={dismiss} />
         <div className="lib-scroll">
           {data.status === 'loading' && <div className="src-rows"><div className="src-row"><div className="src-head"><span className="skeleton line short" /></div><div className="src-strip">{[0, 1, 2, 3].map((n) => <TileSkeleton key={n} />)}</div></div></div>}
-          {data.status === 'error' && <LoadError onRetry={retry} />}
+          {data.status === 'error' && <LoadError message="소스와 씬을 불러오지 못했어요" onRetry={retry} />}
           {data.status === 'ready' && rows.length === 0 && view === 'sources' && <div className="empty"><span className="t">{filtering ? '맞는 소스가 없어요' : '아직 올린 소스가 없어요'}</span>{single && !filtering && <a className="btn" href={projectPath(single)} onClick={followLink}><UploadIcon />올리기</a>}</div>}
-          {data.status === 'ready' && view === 'sources' && <SourceRows sources={rows} scenes={byMedia} views={data.views} jobs={data.jobs} uses={data.uses} selected={selectedId} onPick={(s) => setSelectedId(s.id)} />}
+          {data.status === 'ready' && view === 'sources' && <SourceRows sources={rows} scenes={byMedia} views={data.views} jobs={jobs} uses={data.uses} selected={selectedId} onPick={(s) => setSelectedId(s.id)} />}
           {data.status === 'ready' && view === 'scenes' && <SceneGrid scenes={gridScenes} media={mediaById} views={data.views} uses={data.uses} selected={selectedId} onPick={(s) => setSelectedId(s.id)} conditions={conditions} onClearAll={() => { setText(''); setTags([]); setLength('all'); }} />}
         </div>
       </section>

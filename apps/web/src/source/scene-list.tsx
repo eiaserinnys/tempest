@@ -22,12 +22,16 @@ function Row({ scene, index, views, selected, canEdit, onPick, onLabel }: Omit<P
         {editing === 'tags' && <InlineEdit label="태그, 쉼표로 나눔" initial={scene.tags.join(', ')} onSave={(text) => onLabel(scene, scene.label, [...new Set(text.split(',').map((t) => t.trim()).filter(Boolean))])} onDone={() => setEditing(null)} />}
         {editing === null && (
           <div className="row">
-            <span className={scene.label ? 'ell' : 'ell dim'}>{scene.label ?? '라벨 없음'}</span>
+            <span className={scene.label ? 'slabel' : 'slabel dim'}>{scene.label ?? '라벨 없음'}</span>
             {canEdit && <button ref={pencil} type="button" className="ibtn sm" aria-label={`씬 ${index + 1} 라벨 고치기`} title="라벨 고치기" onClick={() => setEditing('label')}><PencilIcon /></button>}
-            {canEdit && selected && <button type="button" className="chip add" onClick={() => setEditing('tags')}><TagIcon />태그</button>}
           </div>
         )}
-        {editing === null && scene.tags.length > 0 && <div className="chips">{scene.tags.map((tag) => <span key={tag} className="chip sm"><span className="ell">{tag}</span></span>)}</div>}
+        {editing === null && (scene.tags.length > 0 || (canEdit && selected)) && (
+          <div className="chips">
+            {scene.tags.map((tag) => <span key={tag} className="chip sm"><span className="ell">{tag}</span></span>)}
+            {canEdit && selected && <button type="button" className="chip sm add" onClick={() => setEditing('tags')}><TagIcon />태그</button>}
+          </div>
+        )}
       </div>
       <span className="stack g1 send meta"><span>{lengthLabel(length)}</span><span>{clock(sec(scene.in_t), 2)}</span></span>
     </li>

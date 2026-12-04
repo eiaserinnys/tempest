@@ -24,6 +24,8 @@ ALLOW = {
     'conflict': ({'rule': 'console-error', 'selector': 'console', 'why': '다른 쪽이 먼저 고친 뒤 보낸 묶음이 받은 409. 충돌 처리를 보이려고 일부러 만든 응답'},),
     'rejected': ({'rule': 'console-error', 'selector': 'console', 'why': '원본 밖으로 슬립한 묶음이 받은 400. 서버 거절 안내를 보이려고 일부러 만든 응답'},),
     'status': ({'rule': 'console-error', 'selector': 'console', 'why': '만료된 초대의 410 문서와 끊긴 작업자 세션의 401. 이 상태를 보이려고 시험 서버가 실제로 돌려준 응답'},),
+    'toast': ({'rule': 'overlap', 'selector': ':not(.toast, .toast *)', 'why': '떠 있는 알림이 화면 흐름 밖에서 아래 판을 덮는 것은 의도한 겹침'},
+              {'rule': 'contrast', 'selector': ':not(.toast, .toast *)', 'why': '떠 있는 알림의 그림자가 덮은 아래 판 글자'}),
     'menu': ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '열린 빈 칸 메뉴가 뒤 트랙을 덮는 것은 의도한 겹침'},
              {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 메뉴의 그림자가 덮은 뒤 트랙 글자'}),
 }

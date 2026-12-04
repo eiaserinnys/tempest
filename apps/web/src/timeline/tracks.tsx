@@ -63,12 +63,47 @@ export function Tracks(props: Props) {
     else props.onTrim(g.item.cut, g.kind, { slot: target.slot, delta: 'delta' in target ? target.delta ?? 0 : 0 });
   };
   const ghost = gesture?.moved ? targetOf(gesture) : null;
+  const lane: ({ kind: 'slot'; start: number; bar: Bar } | { kind: 'item'; start: number; item: Item })[] = [
+    ...(grid ? geo.bars.filter((bar) => bar.empty).map((bar) => ({ kind: 'slot' as const, start: bar.start, bar })) : []),
+    ...geo.items.map((item) => ({ kind: 'item' as const, start: item.start, item })),
+  ].sort((a, b) => a.start - b.start);
 
   const accepts = (event: DragEvent) => event.dataTransfer.types.includes(SCENE_DRAG);
   const dropOn = (slot: Slot | null) => (event: DragEvent) => {
     if (!accepts(event)) return;
     event.preventDefault(); event.stopPropagation(); setHover(null);
     props.onDropScene(event.dataTransfer.getData(SCENE_DRAG), slot);
+  };
+
+  const renderSlot = (bar: Bar) => (
+    <div
+      key={bar.index} className={hover === bar.index ? 'slot-empty over' : 'slot-empty'} style={{ left: geo.x(bar.start), width: geo.x(bar.end) - geo.x(bar.start) }}
+      data-slot={`${bar.slot.from_marker}-${bar.slot.to_marker}`}
+      onDragOver={(e) => { if (accepts(e)) { e.preventDefault(); setHover(bar.index); } }} onDragLeave={() => setHover(null)} onDrop={dropOn(bar.slot)}
+    >
+      <button type="button" className="ibtn sm" data-start={bar.start} aria-label={`비트 ${bar.slot.from_marker + 1}–${bar.slot.to_marker + 1} 빈 칸`} aria-haspopup="menu" onClick={(e) => props.onSlotMenu(bar, e.currentTarget)}><PlusIcon /></button>
+    </div>
+  );
+  const renderItem = (item: Item) => {
+    const left = geo.x(item.start); const width = Math.max(4, geo.x(item.end) - left);
+    const lifted = gesture?.moved && gesture.item.id === item.id;
+    if (item.kind === 'slate') {
+      return (
+        <button key={item.id} type="button" className={`clip slate${selected === item.id ? ' on' : ''}`} style={{ left, width }} data-start={item.start} aria-pressed={selected === item.id} aria-label={`슬레이트 ${lengthLabel((item.end - item.start) / fpsValue(geo.fps))}`} onClick={() => props.onSelect(item.id)}>
+          <span className="clip-t ell"><TextIcon />슬레이트</span><span className="clip-d">{lengthLabel((item.end - item.start) / fpsValue(geo.fps))}</span>
+        </button>
+      );
+    }
+    const src = thumb(item.cut);
+    return (
+      <div key={item.id} className={`clip cut${selected === item.id ? ' on' : ''}${lifted ? ' lifted' : ''}`} style={{ left, width }} data-cut={item.id}>
+        {src && <img src={src} alt="" draggable={false} />}
+        <button type="button" className="clip-body" data-start={item.start} aria-pressed={selected === item.id} aria-label={`${label(item.cut)} ${lengthLabel((item.end - item.start) / fpsValue(geo.fps))}`} onPointerDown={down('move', item)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); props.onSelect(item.id); } }}>
+          <span className="clip-t ell">{label(item.cut)}</span><span className="clip-d">{lengthLabel((item.end - item.start) / fpsValue(geo.fps))}</span>
+        </button>
+        {selected === item.id && <><span className="edge in" aria-hidden="true" onPointerDown={down('in', item)} /><span className="edge out" aria-hidden="true" onPointerDown={down('out', item)} /></>}
+      </div>
+    );
   };
 
   return (
@@ -88,36 +123,7 @@ export function Tracks(props: Props) {
             ))}
           </div>
           <div className={grid ? 'tl-lane v1' : `tl-lane v1 free${hover === -1 ? ' over' : ''}`} onDragOver={(e) => { if (!grid && accepts(e)) { e.preventDefault(); setHover(-1); } }} onDragLeave={() => setHover(null)} onDrop={grid ? undefined : dropOn(null)}>
-            {grid && geo.bars.filter((bar) => bar.empty).map((bar) => (
-              <div
-                key={bar.index} className={hover === bar.index ? 'slot-empty over' : 'slot-empty'} style={{ left: geo.x(bar.start), width: geo.x(bar.end) - geo.x(bar.start) }}
-                data-slot={`${bar.slot.from_marker}-${bar.slot.to_marker}`}
-                onDragOver={(e) => { if (accepts(e)) { e.preventDefault(); setHover(bar.index); } }} onDragLeave={() => setHover(null)} onDrop={dropOn(bar.slot)}
-              >
-                <button type="button" className="ibtn sm" aria-label={`비트 ${bar.slot.from_marker + 1}–${bar.slot.to_marker + 1} 빈 칸`} aria-haspopup="menu" onClick={(e) => props.onSlotMenu(bar, e.currentTarget)}><PlusIcon /></button>
-              </div>
-            ))}
-            {geo.items.map((item) => {
-              const left = geo.x(item.start); const width = Math.max(4, geo.x(item.end) - left);
-              const lifted = gesture?.moved && gesture.item.id === item.id;
-              if (item.kind === 'slate') {
-                return (
-                  <button key={item.id} type="button" className={`clip slate${selected === item.id ? ' on' : ''}`} style={{ left, width }} aria-pressed={selected === item.id} aria-label={`슬레이트 ${lengthLabel((item.end - item.start) / fpsValue(geo.fps))}`} onClick={() => props.onSelect(item.id)}>
-                    <span className="clip-t ell"><TextIcon />슬레이트</span><span className="clip-d">{lengthLabel((item.end - item.start) / fpsValue(geo.fps))}</span>
-                  </button>
-                );
-              }
-              const src = thumb(item.cut);
-              return (
-                <div key={item.id} className={`clip cut${selected === item.id ? ' on' : ''}${lifted ? ' lifted' : ''}`} style={{ left, width }} data-cut={item.id}>
-                  {src && <img src={src} alt="" draggable={false} />}
-                  <button type="button" className="clip-body" aria-pressed={selected === item.id} aria-label={`${label(item.cut)} ${lengthLabel((item.end - item.start) / fpsValue(geo.fps))}`} onPointerDown={down('move', item)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); props.onSelect(item.id); } }}>
-                    <span className="clip-t ell">{label(item.cut)}</span><span className="clip-d">{lengthLabel((item.end - item.start) / fpsValue(geo.fps))}</span>
-                  </button>
-                  {selected === item.id && <><span className="edge in" aria-hidden="true" onPointerDown={down('in', item)} /><span className="edge out" aria-hidden="true" onPointerDown={down('out', item)} /></>}
-                </div>
-              );
-            })}
+            {lane.map((entry) => (entry.kind === 'slot' ? renderSlot(entry.bar) : renderItem(entry.item)))}
             {ghost && <i className="clip-ghost" style={{ left: geo.x(ghost.seqIn), width: geo.x(ghost.end) - geo.x(ghost.seqIn) }} />}
           </div>
           <div className="tl-lane a">

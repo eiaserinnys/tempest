@@ -1,5 +1,7 @@
 import time
 
+import re
+
 from probe_support import check, json_route
 
 NO_OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
@@ -162,7 +164,22 @@ def scene_error(env, page, ctx):
     page.get_by_role('button', name='다시 시도').wait_for()
 
 
+
+def upload_processing(env, page, ctx):
+    lib = open_library(env, page)
+    row = page.locator('.src-row', has_text='field_night_run_05.mp4')
+    row.get_by_text(re.compile(r'\d+%')).wait_for()
+    shown = re.search(r'\d+%', row.inner_text()).group(0)
+    page.goto(f'{env.dev.url}/p/{lib["other"]["id"]}')
+    upload = page.locator('.up-row', has_text='field_night_run_05.mp4')
+    upload.get_by_text(re.compile(r'\d+%')).wait_for(timeout=5000)
+    listed = re.search(r'\d+%', upload.inner_text()).group(0)
+    check(listed == shown, f'올리기 목록의 처리 중 진행률({listed})이 라이브러리({shown})와 다릅니다')
+    failed = page.locator('.up-row', has_text='broken_upload_take01.mp4')
+    check(failed.locator('.bar i').count() == 0, '처리 실패 줄에 가득 찬 막대가 그려집니다')
+
 STATES = [
+    ('upload-processing', upload_processing, ()),
     ('library-sources', sources, ()), ('library-grid', grid, ()), ('library-grid-none', grid_none, ()), ('library-empty', empty, ()),
     ('library-loading', loading, ()), ('library-error', error, ('failed',)), ('library-label', label, ()), ('source-error', scene_error, ('failed',)),
 ]

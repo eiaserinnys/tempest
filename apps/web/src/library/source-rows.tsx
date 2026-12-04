@@ -3,11 +3,10 @@ import { clock, probeOf } from '../doc/time';
 import type { MediaViews, Scene } from '../doc/types';
 import { followLink, sourcePath } from '../router';
 import { Person } from '../ui/controls';
-import type { JobProgress, Use } from './data';
+import type { Use } from './data';
+import { progressLabel, type JobProgress } from './jobs';
 import { isProcessing } from './model';
 import { SceneTile, TileSkeleton } from './scene-tile';
-
-const STAGE: Record<string, string> = { probe: '살펴보는 중', thumbs: '썸네일 만드는 중', proxy: '저해상도본 만드는 중', scene_detect: '씬 찾는 중', scene_clip: '씬 클립 만드는 중' };
 
 type Props = { sources: Media[]; scenes: Map<string, Scene[]>; views: Map<string, MediaViews>; jobs: Map<string, JobProgress>; uses: Map<string, Use[]>; selected: string | null; onPick: (scene: Scene) => void };
 
@@ -25,7 +24,7 @@ export function SourceRows({ sources, scenes, views, jobs, uses, selected, onPic
               <Person by={media.uploaded_by} />
               {probe && <span className="meta">{clock(probe.duration, 0)}</span>}
               {busy && <span className="badge warn"><span className="dot" />처리 중</span>}
-              {busy && job && <span className="meta ell">{STAGE[job.kind] ?? job.kind} {Math.round(job.progress * 100)}%</span>}
+              {busy && job && <span className="meta ell">{progressLabel(job)}</span>}
               {media.status === 'failed' && <span className="badge err"><span className="dot" />처리 실패</span>}
               {!busy && media.status !== 'failed' && <span className="badge">씬 {list.length}</span>}
             </div>

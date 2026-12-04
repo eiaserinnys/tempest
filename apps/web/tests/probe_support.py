@@ -165,3 +165,27 @@ def check_radio_keys(page, group, what):
     check(radios.nth(start).get_attribute('aria-checked') == 'true', f'{what}: 왼쪽 화살표가 앞 칸을 고르지 않습니다')
     page.keyboard.press('Tab')
     check(not group.evaluate(inside), f'{what}: 다음 Tab이 묶음을 빠져나가지 않습니다')
+
+
+BOXES = '(sels) => sels.flatMap(s => [...document.querySelectorAll(s)].map(el => { const r = el.getBoundingClientRect(); return {sel: s, x: r.x, y: r.y, w: r.width, h: r.height}; }))'
+
+
+def boxes(page, selectors):
+    return page.evaluate(BOXES, selectors)
+
+
+def check_still(before, after, what):
+    moved = [(a['sel'], b, a) for a, b in zip(after, before) if any(abs(a[k] - b[k]) > 1 for k in ('x', 'y', 'w', 'h'))]
+    check(len(before) == len(after) and not moved, f'{what} 알림이 뜨자 배치가 움직였습니다: {moved or (len(before), len(after))}')
+
+
+def check_toast_clear(page, selectors, what):
+    toast = page.locator('.toast').bounding_box()
+    check(toast is not None, f'{what} 알림이 없습니다')
+    width = page.viewport_size['width']
+    check(toast['x'] >= 0 and toast['x'] + toast['width'] <= width + 1, f'{what} 알림이 화면 폭을 넘습니다: {toast}')
+    hit = [b for b in boxes(page, selectors) if b['w'] and b['h'] and b['x'] < toast['x'] + toast['width'] and toast['x'] < b['x'] + b['w'] and b['y'] < toast['y'] + toast['height'] and toast['y'] < b['y'] + b['h']]
+    check(not hit, f'{what} 알림이 가리면 안 되는 것을 덮습니다: {hit}')
+    for button in page.locator('.toast button').all():
+        box = button.bounding_box()
+        check(box and box['x'] >= 0 and box['x'] + box['width'] <= width + 1, f'{what} 알림 단추가 화면 밖에 있습니다: {box}')

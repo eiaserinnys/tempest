@@ -1,9 +1,18 @@
 import time
 
-from probe_support import check
+import re
+
+from probe_support import boxes, check, check_still, check_toast_clear
 
 NO_OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
 FRAME = {'num': 1001, 'den': 60000}
+LAYOUT = ['.ed-main > .drawer-slot', '.ed-main > .pv', '.ed-main > .insp', '.ed-tl']
+KEEP_CLEAR = ['.stepper button', '.transport button', '.clip.cut']
+FIRST_TAB_JS = '''() => {
+  const all = [...document.querySelectorAll('button, a[href], input, [tabindex]:not([tabindex="-1"])')].filter(el => !el.disabled && el.getClientRects().length);
+  const first = all.findIndex(el => el.closest('.tl'));
+  all[first - 1].focus();
+}'''
 
 
 def project(env, ctx, name, cuts=0, grid=True):
@@ -80,6 +89,22 @@ def slot_menu(env, page, ctx):
     target = project(env, ctx, '빈 칸 메뉴', cuts=1)
     open_editor(env, page, target)
     plus = page.get_by_role('button', name='비트 5–9 빈 칸')
+    if ctx['width'] >= 1024:
+        for height in (1000, 800):
+            page.set_viewport_size({'width': ctx['width'], 'height': height})
+            page.wait_for_timeout(100)
+            plus.click()
+            box = page.get_by_role('menu', name='빈 칸').bounding_box()
+            frame = page.locator('.ed-tl').bounding_box()
+            inside = box['x'] >= frame['x'] - 1 and box['y'] >= frame['y'] - 1 and box['x'] + box['width'] <= frame['x'] + frame['width'] + 1 and box['y'] + box['height'] <= frame['y'] + frame['height'] + 1
+            check(inside, f'{ctx["width"]}x{height}에서 빈 칸 메뉴가 타임라인 틀 밖으로 나갑니다: 메뉴 {box}, 틀 {frame}')
+            page.keyboard.press('Escape')
+        page.set_viewport_size({'width': ctx['width'], 'height': 1000})
+        page.wait_for_timeout(100)
+    page.evaluate(FIRST_TAB_JS)
+    page.keyboard.press('Tab')
+    first = page.evaluate('() => document.activeElement.closest("[data-cut]")?.dataset.cut ?? document.activeElement.getAttribute("aria-label")')
+    check(first == doc(env, target)['cuts'][0]['id'], f'타임라인의 첫 Tab이 박자 1–5 컷에 닿지 않습니다: {first}')
     plus.click()
     menu = page.get_by_role('menu', name='빈 칸')
     check(menu.get_by_role('menuitem').first.evaluate('el => el === document.activeElement'), '빈 칸 메뉴의 첫 초점이 첫 항목이 아닙니다')
@@ -113,8 +138,11 @@ def slip(env, page, ctx):
     before = doc(env, target)['cuts'][0]
     check(before['src_in_t']['num'] * 60000 == before['src_in_t']['den'] * 1001, f'1프레임 슬립이 저장되지 않았습니다: {before["src_in_t"]}')
     check((before['seq_in'], before['seq_out']) == (initial['seq_in'], initial['seq_out']), '슬립이 시퀀스 위치를 바꿨습니다')
+    layout = boxes(page, LAYOUT)
     page.keyboard.press('Shift+Comma')
     page.get_by_text('원본 끝을 넘어서 옮기지 않았어요').wait_for()
+    check_still(layout, boxes(page, LAYOUT), '슬립 거절')
+    check_toast_clear(page, KEEP_CLEAR, '슬립 거절')
     after = doc(env, target)['cuts'][0]
     check(after['src_in_t'] == before['src_in_t'] and after['src_out_t'] == before['src_out_t'], '거절된 슬립이 원본 구간을 바꿨습니다')
     check(step.inner_text() == '+1f', '거절 뒤 화면의 슬립 값이 바뀌었습니다')
@@ -140,11 +168,15 @@ def agent(env, page, ctx):
     page.context.set_extra_http_headers({'authorization': 'Bearer probe-agent'})
     open_editor(env, page, target, env.google.url)
     page.wait_for_timeout(500)
+    layout = boxes(page, LAYOUT)
     version = env.google.call('GET', f'/api/projects/{target["id"]}/doc')['version']
     lib = env.library()
     env.google.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': version, 'batch_id': f'blossom-{target["id"]}', 'ops': [
         {'op': 'cut.add_from_scene', 'args': {'id': 'c_agent', 'scene_id': lib['scenes'][2]['id'], 'slot': {'from_marker': 8, 'to_marker': 12}}}]}, headers={'x-tempest-actor': 'agent:blossom'})
-    page.get_by_text(f'blossom 님이 고쳤어요 · 판 {version + 1}').wait_for()
+    page.get_by_text(re.compile(f'blossom 님이 컷 1개를 바꿨어요.*판 {version + 1}')).wait_for()
+    check_still(layout, boxes(page, LAYOUT), '에이전트 변경')
+    check_toast_clear(page, KEEP_CLEAR, '에이전트 변경')
+    check(page.locator('.toast').get_by_role('button', name='되돌리기').is_visible(), '에이전트 알림에 되돌리기 단추가 보이지 않습니다')
     check(page.locator('.clip.cut').count() == 2, '에이전트가 넣은 컷이 화면에 없습니다')
     check(page.get_by_role('radiogroup', name='에이전트 쓰기').count() == 0, '디렉터가 아닌데 보류 스위치가 보입니다')
 
@@ -217,6 +249,6 @@ def resize(env, page, ctx):
 
 STATES = [
     ('editor-empty', empty, ()), ('editor-music', music, ()), ('editor-drop', drop, ()), ('editor-slot-menu', slot_menu, ('menu',)),
-    ('editor-slip', slip, ('rejected',)), ('editor-conflict', conflict, ('conflict',)), ('editor-agent', agent, ()), ('editor-hold', hold, ()),
+    ('editor-slip', slip, ('rejected', 'toast')), ('editor-conflict', conflict, ('conflict', 'toast')), ('editor-agent', agent, ('toast',)), ('editor-hold', hold, ()),
     ('editor-play', play, ()), ('editor-loading', loading, ()), ('editor-error', error, ('failed',)),
 ]

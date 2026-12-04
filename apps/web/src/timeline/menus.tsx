@@ -1,10 +1,25 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Overwrite } from '../doc/types';
 import { SearchIcon, TextIcon } from '../icons';
 import { personName } from '../people';
 
-export function SlotMenu({ x, onFind, onSlate, onClose }: { x: number; onFind: () => void; onSlate: () => void; onClose: () => void }) {
+const GAP = 4;
+
+export function SlotMenu({ anchor, onFind, onSlate, onClose }: { anchor: HTMLElement; onFind: () => void; onSlate: () => void; onClose: () => void }) {
   const menu = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const node = menu.current!;
+    const wrap = (node.offsetParent ?? document.body).getBoundingClientRect();
+    const frame = anchor.closest('.ed-tl')!.getBoundingClientRect();
+    const at = anchor.getBoundingClientRect();
+    const floor = Math.min(frame.bottom, window.innerHeight) - GAP;
+    const below = at.bottom + GAP;
+    const top = below + node.offsetHeight <= floor ? below : at.top - GAP - node.offsetHeight;
+    const clampedTop = Math.max(frame.top + GAP, Math.min(top, floor - node.offsetHeight));
+    const left = Math.max(frame.left + GAP, Math.min(at.left, frame.right - GAP - node.offsetWidth));
+    setPlace({ left: left - wrap.left, top: clampedTop - wrap.top });
+  }, [anchor]);
   useEffect(() => {
     menu.current?.querySelector<HTMLButtonElement>('[role=menuitem]')?.focus();
     const outside = (event: PointerEvent) => { if (!menu.current?.contains(event.target as Node)) onClose(); };
@@ -19,7 +34,7 @@ export function SlotMenu({ x, onFind, onSlate, onClose }: { x: number; onFind: (
     if (event.key === 'Tab') { event.preventDefault(); onClose(); }
   };
   return (
-    <div ref={menu} className="pop slot-menu" role="menu" aria-label="빈 칸" style={{ left: x }} onKeyDown={keys}>
+    <div ref={menu} className="pop slot-menu" role="menu" aria-label="빈 칸" style={{ left: place?.left ?? 0, top: place?.top ?? 0 }} onKeyDown={keys}>
       <button type="button" role="menuitem" className="menu-item" onClick={onFind}><SearchIcon />이 칸에 맞는 씬 찾기</button>
       <button type="button" role="menuitem" className="menu-item" onClick={onSlate}><TextIcon />슬레이트 넣기</button>
     </div>

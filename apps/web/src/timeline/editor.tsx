@@ -35,13 +35,14 @@ export function EditorSkeleton() {
 }
 
 export function EditorScreen({ me, projectId, catalog, onRetry }: Props) {
-  const store = useMemo(() => new EditorStore(projectId), [projectId]);
+  const actor = me.email ?? me.actor ?? '';
+  const store = useMemo(() => new EditorStore(projectId, actor), [projectId, actor]);
   const state = useStore(store);
   useEffect(() => { void store.load(); }, [store]);
   const project = catalog.status === 'ready' ? catalog.projects.find((p) => p.id === projectId) : undefined;
-  if (catalog.status === 'error') return <main className="ed solo"><LoadError onRetry={onRetry} /></main>;
+  if (catalog.status === 'error') return <main className="ed solo"><LoadError message="프로젝트 목록을 불러오지 못했어요" onRetry={onRetry} /></main>;
   if (catalog.status === 'ready' && !project) return <main className="ed solo"><div className="empty"><span className="t">프로젝트를 찾을 수 없어요</span><a className="btn" href="/" onClick={followLink}>프로젝트 목록</a></div></main>;
-  if (state.status === 'error') return <main className="ed solo"><LoadError onRetry={store.retry} /></main>;
+  if (state.status === 'error') return <main className="ed solo"><LoadError message="타임라인을 불러오지 못했어요" onRetry={store.retry} /></main>;
   if (state.status === 'loading' || !state.doc || !project) return <EditorSkeleton />;
   return <Editor me={me} store={store} categoryId={project.category_id} />;
 }
@@ -58,12 +59,12 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const [tag, setTag] = useState<string | null>(null);
   const [showUsed, setShowUsed] = useState(true);
   const [fit, setFit] = useState<number | null>(null);
-  const [menu, setMenu] = useState<{ bar: Bar; anchor: HTMLElement; x: number } | null>(null);
+  const [menu, setMenu] = useState<{ bar: Bar; anchor: HTMLElement } | null>(null);
+  const [refocus, setRefocus] = useState<number | null>(null);
   const [analyzing, setAnalyzing] = useState<string | null>(null);
   const search = useRef<HTMLDivElement>(null);
   const canEdit = me.role !== 'worker';
   const director = me.role === 'director';
-  const actor = me.email ?? me.actor ?? '';
   const fps = doc.sequence.fps;
   const kind = KINDS[doc.project.kind as keyof typeof KINDS];
   const langs = Object.keys(doc.texts).length ? Object.keys(doc.texts) : ['EN', 'KO'];
@@ -88,7 +89,16 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const place = (scene: Scene, slot: Slot | null) => { const { id, ops } = dropScene(scene.id, slot, slot ? null : geo.end()); void apply(ops, id); };
   const placeNext = (scene: Scene) => place(scene, geo.grid ? geo.firstEmpty()?.slot ?? null : null);
   const slipBy = (frames: number) => { if (item?.kind === 'cut' && canEdit) void apply([slip(item.cut, frames, fps)]); };
-  const remove = () => { if (item && canEdit) void apply([removeItem(item.kind, item.kind === 'cut' ? item.cut : item.slate)], null); };
+  const remove = async () => {
+    if (!item || !canEdit) return;
+    if (await apply([removeItem(item.kind, item.kind === 'cut' ? item.cut : item.slate)], null) === 'ok') setRefocus(item.start);
+  };
+  useEffect(() => {
+    if (refocus === null) return;
+    const near = [...document.querySelectorAll<HTMLElement>('.tl-lane.v1 button[data-start]')].sort((a, b) => Math.abs(Number(a.dataset.start) - refocus) - Math.abs(Number(b.dataset.start) - refocus));
+    near[0]?.focus();
+    setRefocus(null);
+  }, [refocus, geo]);
   const setGrid = (args: Record<string, unknown>) => void apply([{ op: 'marker.set_beat_grid', args }]);
 
   const analyze = async (target: Media | string) => {
@@ -104,8 +114,10 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     if (await store.apply([{ op: 'audio.add_clip', args: { id: newId('a'), track: 'music', media: m.id, seq_in: 0, seq_out: Math.max(1, Math.round(duration * fpsValue(fps))) } }]) === 'ok') await analyze(m);
   };
 
+  const settle = useRef<{ timer?: number; media: Set<string> }>({ media: new Set() });
+  useEffect(() => () => window.clearTimeout(settle.current.timer), []);
   const onEvent = useCallback((event: ProjectEvent) => {
-    if (event.type === 'doc') void store.remote(event, actor);
+    if (event.type === 'doc') void store.remote(event);
     if (event.type === 'hold') store.holdChanged(event.hold);
     if (event.type === 'job' && event.job.media_id) {
       const job = event.job;
@@ -113,9 +125,14 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
         setAnalyzing(null);
         if (job.status === 'done') void store.apply([{ op: 'marker.set_beat_grid', args: { source: job.media_id } }]);
       }
-      if (job.status === 'done' && (job.kind === 'scene_clip' || job.kind === 'proxy')) { refreshDetail(job.media_id!); void reloadLists(); }
+      if (job.status === 'done' && (job.kind === 'scene_clip' || job.kind === 'proxy')) {
+        const pending = settle.current;
+        pending.media.add(job.media_id!);
+        window.clearTimeout(pending.timer);
+        pending.timer = window.setTimeout(() => { for (const id of pending.media) refreshDetail(id); pending.media.clear(); void reloadLists(); }, 300);
+      }
     }
-  }, [store, actor, analyzing, refreshDetail, reloadLists]);
+  }, [store, analyzing, refreshDetail, reloadLists]);
   useProjectEvents([doc.project.id], onEvent);
 
   const holdRadio = useRadioGroup(HOLD, state.hold ? 'held' : 'open', (next) => void store.setHold(next === 'held'));
@@ -123,11 +140,11 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     const target = event.target as HTMLElement;
     if (target.closest('input, textarea, [role=menu], [role=alertdialog]')) return;
     const mod = event.metaKey || event.ctrlKey;
-    if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); void (event.shiftKey ? store.redo() : store.undo()); return; }
+    if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); void (event.shiftKey ? store.redo() : store.undoMine()); return; }
     if (mod && event.key.toLowerCase() === 'y') { event.preventDefault(); void store.redo(); return; }
     if (mod || event.altKey) return;
     if (event.code === 'Comma' || event.code === 'Period') { event.preventDefault(); slipBy((event.code === 'Comma' ? -1 : 1) * (event.shiftKey ? 10 : 1)); return; }
-    if ((event.key === 'Delete' || event.key === 'Backspace') && item) { event.preventDefault(); remove(); return; }
+    if ((event.key === 'Delete' || event.key === 'Backspace') && item) { event.preventDefault(); void remove(); return; }
     if (event.key === ' ' && !target.closest('button, a')) { event.preventDefault(); setPlaying((p) => !p); return; }
     if (event.key === 'Escape' && selected) setSelected(null);
   };
@@ -162,14 +179,14 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
             </span>
           </span>
         )}
-        {canEdit && <button type="button" className="ibtn" aria-label="되돌리기" title="되돌리기 (Ctrl+Z)" onClick={() => void store.undo()}><UndoIcon /></button>}
+        {canEdit && <button type="button" className="ibtn" aria-label="되돌리기" title="되돌리기 (Ctrl+Z)" disabled={!state.mine} onClick={() => void store.undoMine()}><UndoIcon /></button>}
         {canEdit && <button type="button" className="ibtn" aria-label="다시 하기" title="다시 하기 (Ctrl+Shift+Z)" onClick={() => void store.redo()}><RedoIcon /></button>}
         <a className="btn" href={projectPath(doc.project.id)} onClick={followLink}><UploadIcon />올리기</a>
         {state.pendingUndo && <UndoConfirm overwrites={state.pendingUndo.overwrites} onConfirm={() => void store.undo(state.pendingUndo!.batchId, true)} onCancel={store.cancelUndo} />}
+        <NoticeBar notice={state.notice} onClose={store.dismiss}>
+          {state.notice?.kind === 'agent' && state.notice.batchId && canEdit && <button type="button" className="btn" onClick={() => void store.undo(state.notice!.batchId)}><UndoIcon />되돌리기</button>}
+        </NoticeBar>
       </div>
-      <NoticeBar notice={state.notice} onClose={store.dismiss}>
-        {state.notice?.kind === 'agent' && state.notice.batchId && canEdit && <button type="button" className="btn" onClick={() => void store.undo(state.notice!.batchId)}><UndoIcon />되돌리기</button>}
-      </NoticeBar>
       <div className="ed-main">
         <div ref={search} className="drawer-slot">
           <SceneDrawer scenes={scenes} views={views} used={used} text={text} onText={setText} tags={tags} picked={tag} onTag={setTag} showUsed={showUsed} onShowUsed={setShowUsed}
@@ -187,8 +204,8 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
             <span className="meta ell">{geo.itemAt(frame)?.kind === 'cut' ? labelOf((geo.itemAt(frame) as { cut: Cut }).cut) : geo.itemAt(frame)?.kind === 'slate' ? '슬레이트' : ''}</span>
           </div>
         </section>
-        {item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} canEdit={canEdit} onSlip={slipBy} onRemove={remove} />}
-        {item?.kind === 'slate' && <SlateInspector slate={item.slate} fps={fps} lengthFrames={item.end - item.start} langs={langs} canEdit={canEdit} onText={(t) => void apply([updateSlate(item.slate, t)])} onRemove={remove} />}
+        {item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} canEdit={canEdit} onSlip={slipBy} onRemove={() => void remove()} />}
+        {item?.kind === 'slate' && <SlateInspector slate={item.slate} fps={fps} lengthFrames={item.end - item.start} langs={langs} canEdit={canEdit} onText={(t) => void apply([updateSlate(item.slate, t)])} onRemove={() => void remove()} />}
         {!item && <EmptyInspector />}
       </div>
       <section className="panel ed-tl">
@@ -204,9 +221,9 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
               if (target.slot && cut.slot) { const { id, ops } = trimSlot(cut, target.slot, (b) => gridFrame(geo.grid!, b, fps), fps); void apply(ops, id); }
               else if (target.delta) void apply(trimFree(cut, edge, target.delta, fps));
             }}
-            onSlotMenu={(bar, anchor) => { const wrap = anchor.closest('.tl-wrap')!.getBoundingClientRect(); const at = anchor.getBoundingClientRect(); setMenu({ bar, anchor, x: Math.max(0, Math.min(at.left - wrap.left, wrap.width - 264)) }); }} />
+            onSlotMenu={(bar, anchor) => setMenu({ bar, anchor })} />
           {menu && (
-            <SlotMenu x={menu.x} onClose={() => { const anchor = menu.anchor; setMenu(null); anchor.focus(); }}
+            <SlotMenu anchor={menu.anchor} onClose={() => { const anchor = menu.anchor; setMenu(null); anchor.focus(); }}
               onFind={() => { setFit((menu.bar.end - menu.bar.start) / fpsValue(fps)); setMenu(null); search.current?.querySelector<HTMLInputElement>('input')?.focus(); }}
               onSlate={() => { const { id, ops } = addSlate(menu.bar.slot, langs); setMenu(null); void apply(ops, id); }} />
           )}

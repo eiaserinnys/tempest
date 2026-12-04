@@ -19,6 +19,7 @@ export type DocView = { version: number; hold: boolean; doc: EditDoc };
 export type Op = { op: string; target_id?: string; expected_rev?: number; args?: Record<string, unknown> };
 export type Batch = { base_version: number; batch_id: string; ops: Op[] };
 export type BatchResult = { version: number; batch_id: string; applied: unknown[]; duplicate?: boolean };
+export type HistoryBatch = { batch_id: string; kind: 'apply' | 'undo' | 'redo' | 'checkpoint'; name: string | null; version: number; by: string; at: string; op_count: number; undoable: boolean; undo_of: string | null; undone_by: string | null };
 export type Overwrite = { batch_id: string; kind: string; by: string; at: string; touched: string[] };
 export type UndoResult = { version: number; batch_id: string } | { needs_confirm: true; batch_id: string; overwrites: Overwrite[] };
 export type Scene = { id: string; media: string; rev: number; in_t: Rational; out_t: Rational; label: string | null; tags: string[]; by: string; clip_key: string | null; thumb_key: string | null; detected_by: string | null };

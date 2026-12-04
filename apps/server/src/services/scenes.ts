@@ -40,8 +40,11 @@ export function registerScenes(app: FastifyInstance, services: Services) {
   });
 
   app.post<{ Params: { id: string } }>('/api/media/:id/scene_detect', { config: writers }, async (request, reply) => {
+    const body = z.object({ force: z.boolean().default(false) }).parse(request.body ?? {});
     const media = visibleMedia(db, request.principal!, request.params.id);
     if (!media) return reply.code(404).send({ error: 'Not found' });
+    const kept = db.prepare("SELECT COUNT(*) AS n FROM scenes WHERE media_id = ? AND (label IS NOT NULL OR tags != '[]' OR by != 'detector')").get(media.id) as { n: number };
+    if (kept.n > 0 && !body.force) return reply.code(409).send({ error: 'Media has labelled or edited scenes; send force to replace them', scenes: kept.n });
     const proxy = latestJob(db, media.id, 'proxy');
     if (!proxy) return reply.code(409).send({ error: 'Media has no proxy job' });
     const id = enqueue(db, now(), 'scene_detect', media.id, proxy.id); notifyJob(services, id);

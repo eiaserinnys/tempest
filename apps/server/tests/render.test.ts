@@ -1,0 +1,63 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { batch, call, claim, complete, finish, probeResult, project, proxyResult, runner, setup, teardown, upload } from './helpers.js';
+
+afterEach(teardown);
+const t = (num: number, den = 1) => ({ num, den });
+const renderResult = (key: string) => ({ key, duration: 4, frames: 100, w: 1080, h: 1920, fps_num: 25, fps_den: 1, lufs: -14.1, peak_dbtp: -1.6, size: 123456, max_rss_mb: 812, elapsed_sec: 3.5, warnings: [] });
+
+describe('render jobs', () => {
+  it('creates one render job per output from the current document and keeps the result', async () => {
+    const app = setup(); const p = await project(app, 'Shorts', 'ssy_shorts');
+    const video = await upload(app, p.id, 'voice.mp4', Buffer.from('video'));
+    const audio = await upload(app, p.id, 'bgm.wav', Buffer.from('audio-bytes'));
+    const edit = await batch(app, p.id, [
+      { op: 'cut.add', args: { id: 'c1', media: video.id, src_in_t: t(0), src_out_t: t(4), seq_in: 0 } },
+      { op: 'audio.add_clip', args: { id: 'a1', track: 'A1', media: audio.id, seq_in: 0, seq_out: 100 } },
+      { op: 'output.upsert', args: { name: 'final', lang: 'KO', w: 1080, h: 1920, preset: 'final' } },
+      { op: 'output.upsert', args: { name: 'review', lang: 'KO', w: 540, h: 960, preset: 'review' } },
+    ]);
+    expect(edit.statusCode).toBe(200); const version = edit.json().version;
+
+    const blocked = await call(app, 'POST', `/api/projects/${p.id}/render`, { outputs: ['final'] });
+    expect(blocked.statusCode).toBe(409);
+    expect(blocked.json().media.map((m: { id: string }) => m.id).sort()).toEqual([video.id, audio.id].sort());
+
+    await finish(app, video.id, 'probe', probeResult(video.id, 10));
+    await finish(app, audio.id, 'probe', { ...probeResult(audio.id, 30), width: null, height: null, fps_num: null, fps_den: null, vfr: null, frames: null, codec: null, pts_key: null });
+    await finish(app, video.id, 'proxy', proxyResult(video.id));
+
+    const started = await call(app, 'POST', `/api/projects/${p.id}/render`, { outputs: ['final', 'review'] });
+    expect(started.statusCode).toBe(200);
+    expect(started.json().jobs.map((j: { output: string; version: number }) => [j.output, j.version])).toEqual([['final', version], ['review', version]]);
+
+    const job = await claim(app, ['render']);
+    expect(job).toMatchObject({ kind: 'render', media_id: null, project_id: p.id });
+    expect(job.args).toMatchObject({ output: { name: 'final', lang: 'KO', w: 1080, h: 1920, preset: 'final' }, version, key: `render/${p.id}/final__v${version}.mp4` });
+    expect(job.args.doc).toMatchObject({ schema: 'edit/3', cuts: [{ id: 'c1', media: video.id, track: 1 }] });
+    expect(job.args.media[video.id]).toMatchObject({ name: 'voice.mp4', kind: 'video', probe: { duration: 10 } });
+    expect(job.args.media[audio.id]).toMatchObject({ name: 'bgm.wav', kind: 'audio' });
+    expect(Object.keys(job.inputs).sort()).toEqual([`src:${audio.id}`, `src:${video.id}`].sort());
+    expect(job.inputs[`src:${video.id}`]).toMatch(/^http/);
+
+    expect((await call(app, 'POST', `/api/jobs/${job.id}/put-url`, { worker_id: 'w1', key: `render/other/final__v${version}.mp4` }, runner)).statusCode).toBe(400);
+    expect((await call(app, 'POST', `/api/jobs/${job.id}/put-url`, { worker_id: 'w1', key: `proxy/${video.id}.mp4` }, runner)).statusCode).toBe(400);
+    const put = await call(app, 'POST', `/api/jobs/${job.id}/put-url`, { worker_id: 'w1', key: job.args.key }, runner);
+    expect(put.statusCode).toBe(200); expect(put.json()).toMatchObject({ key: job.args.key });
+    expect((await complete(app, job, { key: job.args.key })).statusCode).toBe(400);
+    expect((await complete(app, job, renderResult(job.args.key))).statusCode).toBe(200);
+
+    const list = await call(app, 'GET', `/api/projects/${p.id}/renders`);
+    expect(list.statusCode).toBe(200);
+    const final = list.json().renders.find((r: { output: string }) => r.output === 'final');
+    expect(final).toMatchObject({ job_id: job.id, output: 'final', version, status: 'done', result: { duration: 4, frames: 100, lufs: -14.1 } });
+    expect(list.json().renders.find((r: { output: string }) => r.output === 'review')).toMatchObject({ status: 'queued', result: null });
+
+    const before = Date.now();
+    const detail = await call(app, 'GET', `/api/renders/${job.id}`);
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json()).toMatchObject({ job_id: job.id, output: 'final', version, result: renderResult(job.args.key) });
+    expect(detail.json().url).toMatch(/^http/);
+    const expires = Date.parse(detail.json().expires_at) - before;
+    expect(expires).toBeGreaterThan(7 * 86400_000 - 60_000); expect(expires).toBeLessThan(7 * 86400_000 + 60_000);
+  });
+});

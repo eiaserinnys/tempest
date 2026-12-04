@@ -53,7 +53,7 @@ describe('storage and upload HTTP contract', () => {
     const wrong = await call(app, 'POST', '/api/media/upload_complete', { upload_id: started.upload_id, etags: [], sha256: '0'.repeat(64) });
     expect(wrong.statusCode).toBe(409);
     const done = await call(app, 'POST', '/api/media/upload_complete', { upload_id: started.upload_id, etags: [], sha256: digest(data) });
-    expect(done.statusCode).toBe(200); expect(done.json()).toMatchObject({ status: 'uploaded', sha256: digest(data) });
+    expect(done.statusCode).toBe(200); expect(done.json()).toMatchObject({ status: 'transcoding', sha256: digest(data) });
     const get = (await call(app, 'GET', `/api/media/${done.json().id}`)).json();
     const blob = await call(app, 'GET', urlPath(get.url), undefined, {});
     expect(digest(blob.rawPayload)).toBe(digest(data));

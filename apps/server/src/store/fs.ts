@@ -14,8 +14,8 @@ export class FsStore implements ObjectStore {
     if (!path.startsWith(root + sep)) throw new Error('Invalid object key');
     return path;
   }
-  private signed(method: string, key: string) {
-    const expires = Math.floor(Date.now() / 1000) + 3600;
+  private signed(method: string, key: string, ttl = 3600) {
+    const expires = Math.floor(Date.now() / 1000) + ttl;
     const token = createHmac('sha256', this.secret).update(`${method}\n${key}\n${expires}`).digest('base64url');
     const url = new URL('/blob/object', this.baseUrl);
     url.search = new URLSearchParams({ key, expires: String(expires), token }).toString();
@@ -43,7 +43,7 @@ export class FsStore implements ObjectStore {
     await rename(temp, path); rmSync(this.path(`.parts/${upload.uploadId}`), { recursive: true, force: true }); return true;
   }
   async abort(upload: Upload) { rmSync(this.path(`.parts/${upload.uploadId}`), { recursive: true, force: true }); }
-  async getUrl(key: string) { return this.signed('GET', key); }
+  async getUrl(key: string, expiresSec = 3600) { return this.signed('GET', key, expiresSec); }
   async putUrl(key: string) { this.path(key); return this.signed('PUT', key); }
   register(app: FastifyInstance) {
     app.register(async (blob) => {

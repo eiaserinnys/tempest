@@ -37,3 +37,43 @@ bash worker/scripts/test.sh
 서버 설정은 `apps/server/.env.example`을 따른다. 기본 저장소는 로컬 파일이고 `TEMPEST_STORE=s3`은 R2의 S3 호환 멀티파트 API를 쓴다. 프로젝트와 대분류는 `/api/categories`, `/api/projects`에서 만들고 조회하며 각 `/:id`에 PATCH로 이름을 바꾼다.
 
 `POST /api/media/upload_init`에 `project_id`, `name`, `size`와 선택적 `part_size`를 보내고 응답 `part_urls`에 순서대로 PUT한다. 중단되면 `POST /api/media/upload_resume`에 `upload_id`를 보내 남은 URL을 받는다. `POST /api/media/upload_complete`에는 `upload_id`, SHA-256 `sha256`, `{part_number, etag}` 배열 `etags`를 보낸다. 목록은 `GET /api/media?project_id=...`, 상세와 서명 URL은 `GET /api/media/:id`, 이동은 `POST /api/media/:id/move`에 `project_id`를 보낸다. 디렉터는 `POST /api/invites`에 `name`, `project_ids`를 보내 작업자 초대를 만든다.
+
+## API 경로
+
+역할은 디렉터(`director`, Google 로그인), 에이전트(`agent`, Bearer 토큰), 작업자(`worker`, 초대 링크), 처리 워커(`job_runner`, 워커 토큰)다. 「읽기」는 디렉터, 에이전트, 작업자(초대받은 프로젝트와 그 타임라인이 쓰는 미디어만), 「쓰기」는 디렉터와 에이전트다.
+
+| 경로 | 역할 | 내용 |
+|---|---|---|
+| `GET /health` | 누구나 | 상태와 판 |
+| `GET /auth/google`, `GET /auth/google/callback` | 누구나 | Google 로그인. 허용 목록 밖 계정은 `/auth/denied`로 303 |
+| `GET /auth/denied` | 누구나 | 들어갈 수 없는 계정 화면(웹 `index.html`) |
+| `POST /auth/logout` | 누구나 | 세션 지우기 |
+| `GET /u/:token` | 누구나 | 초대 링크로 작업자 세션. 없거나 만료면 웹 `index.html`을 410으로 |
+| `GET /api/me` | 읽기 | 현재 주체 |
+| `POST /api/categories`, `PATCH /api/categories/:id` | 쓰기 | 대분류 만들기, 이름 바꾸기 |
+| `GET /api/categories` | 읽기 | 대분류 목록 |
+| `POST /api/projects`, `PATCH /api/projects/:id` | 쓰기 | 프로젝트 만들기(`category_id`, `kind`, `title`), 이름과 상태 바꾸기 |
+| `GET /api/projects` | 읽기 | 프로젝트 목록 |
+| `POST /api/invites` | 디렉터 | 작업자 초대(`name`, `project_ids`, `expires_days`) |
+| `POST /api/media/upload_init`, `upload_resume`, `upload_complete` | 읽기 | 멀티파트 올리기. 끝나면 처리 작업 사슬을 만들고 상태가 `transcoding` |
+| `GET /api/media`, `GET /api/media/:id` | 읽기 | 미디어 목록과 상세(서명 URL, 프록시, 썸네일, 씬 클립) |
+| `POST /api/media/:id/url` | 읽기 | 원본 서명 URL |
+| `POST /api/media/:id/move` | 쓰기 | 다른 프로젝트로 옮기기 |
+| `GET /api/media/:id/jobs`, `GET /api/jobs/:id` | 읽기 | 처리 작업 상태 |
+| `POST /api/media/:id/analyze_music` | 쓰기 | 박자 분석 결과나 작업 |
+| `POST /api/media/:id/scene_detect` | 쓰기 | 씬 다시 탐지. 라벨, 태그가 있거나 사람이 만든 씬이 있으면 `{force: true}` 없이 409 |
+| `GET /api/media/:id/scenes`, `GET /api/scenes` | 읽기 | 미디어의 씬, 씬 검색(`category`, `project`, `tags`, `text`, `min_len`, `max_len`, `source`, `uploaded_by`) |
+| `GET /api/projects/:id/doc` | 읽기 | 편집 문서(`edit/3`)와 판 |
+| `POST /api/projects/:id/batch` | 쓰기 | op 묶음 적용(`base_version`, `batch_id`, `ops`) |
+| `POST /api/projects/:id/hold` | 쓰기 | 에이전트 쓰기 보류 걸기. 풀기(`hold: false`)는 디렉터만 |
+| `GET /api/projects/:id/history`, `POST .../history/undo`, `.../history/redo`, `.../history/checkpoint` | 읽기, 쓰기 | 묶음 이력과 되돌리기 |
+| `GET /api/projects/:id/events` | 읽기 | 문서, 작업, 보류 변경 SSE |
+| `POST /api/projects/:id/render` | 쓰기 | 지금 문서를 출력마다 렌더(`outputs: [이름]`). 쓰는 미디어가 `ready`가 아니면 409 |
+| `GET /api/projects/:id/renders` | 읽기 | 출력별 렌더 목록(상태, 진행률, 판, 결과 요약) |
+| `GET /api/renders/:job_id` | 읽기 | 렌더 결과와 7일 서명 링크(`url`, `expires_at`) |
+| `POST /api/media/:id/prproj/map` | 쓰기 | `.prproj` 시퀀스(`sequence`: id나 이름)의 참조 대응표 |
+| `POST /api/media/:id/prproj/bind` | 쓰기 | 참조를 미디어에 직접 잇기(`ref_id`, `media_id`) |
+| `POST /api/projects/:id/import_prproj` | 쓰기 | 시퀀스를 묶음 하나로 가져오기(`media_id`, `sequence`, `exclude_tracks`, `base_version`). 남은 `unmatched`가 있으면 409 |
+| `POST /api/projects/:id/texts/import_srt` | 쓰기 | SRT를 자막 큐로(`lang`, `srt`, `slot`, `offset_frames`, `base_version`) |
+| `GET /api/projects/:id/texts/:lang/srt` | 읽기 | 그 언어 자막을 SRT로 |
+| `POST /api/jobs/claim`, `/api/jobs/:id/heartbeat`, `put-url`, `complete`, `fail` | 처리 워커 | 작업 큐(규약 2판) |

@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Config } from './config.js';
 import type { Database } from './db.js';
+import type { SendIndex } from './web.js';
 
 const roleSchema = z.enum(['director', 'agent', 'worker']);
 type Role = z.infer<typeof roleSchema>;
@@ -83,7 +84,7 @@ declare module 'fastify' {
   }
 }
 
-export function registerAuth(app: FastifyInstance, config: Config, db: Database) {
+export function registerAuth(app: FastifyInstance, config: Config, db: Database, sendIndex: SendIndex) {
   app.decorateRequest('principal', null);
   app.addHook('preHandler', async (request, reply) => {
     request.principal = identify(request, config, db);
@@ -139,18 +140,19 @@ export function registerAuth(app: FastifyInstance, config: Config, db: Database)
     });
     if (!userResponse.ok) return reply.code(502).send({ error: 'Google user info request failed' });
     const user = z.object({ email: z.email(), email_verified: z.boolean() }).safeParse(await userResponse.json());
-    if (!user.success || !user.data.email_verified || !config.ALLOWED_EMAILS.includes(user.data.email.toLowerCase())) {
-      return reply.code(403).send({ error: 'Forbidden' });
-    }
+    if (!user.success) return reply.code(502).send({ error: 'Invalid Google user info response' });
+    if (!user.data.email_verified || !config.ALLOWED_EMAILS.includes(user.data.email.toLowerCase())) return reply.redirect('/auth/denied', 303);
     return reply.setCookie(sessionCookie, sessionToken({ email: user.data.email, role: 'director', exp: Math.floor(Date.now() / 1000) + sessionLifetime }, config.SESSION_SECRET), { ...cookieOptions, maxAge: sessionLifetime }).redirect('/');
   });
 
   app.get<{ Params: { token: string } }>('/u/:token', async (request, reply) => {
     const invite = db.prepare('SELECT id, expires_at FROM invites WHERE token = ? AND expires_at > ?').get(request.params.token, Math.floor(Date.now() / 1000)) as { id: string; expires_at: number } | undefined;
-    if (!invite) return reply.code(410).send({ error: 'Invite expired or not found' });
+    if (!invite) return sendIndex(reply, 410);
     const token = sessionToken({ actor: `invite:${invite.id}`, role: 'worker', inviteId: invite.id, exp: invite.expires_at }, config.SESSION_SECRET);
     return reply.setCookie(sessionCookie, token, { ...cookieOptions, expires: new Date(invite.expires_at * 1000) }).redirect('/');
   });
+
+  app.get('/auth/denied', async (_request, reply) => sendIndex(reply, 200));
 
   app.post('/auth/logout', async (_request, reply) => {
     return reply.clearCookie(sessionCookie, cookieOptions).code(204).send();

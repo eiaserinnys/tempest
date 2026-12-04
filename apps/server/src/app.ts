@@ -15,22 +15,28 @@ import { Events, registerEvents } from './services/events.js';
 import { registerHistory } from './services/history.js';
 import { registerJobs } from './services/jobs.js';
 import { registerMedia } from './services/media.js';
+import { registerPrproj } from './services/prproj.js';
 import { registerProjects } from './services/projects.js';
+import { registerRenders } from './services/renders.js';
 import { registerScenes } from './services/scenes.js';
+import { registerTexts } from './services/texts.js';
 import { FsStore } from './store/fs.js';
 import { S3Store } from './store/s3.js';
+import { webIndex } from './web.js';
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
 type AppOptions = { webRoot?: string; s3Client?: Pick<S3Client, 'send'>; presign?: typeof getSignedUrl; now?: () => number };
 export function buildApp(env: NodeJS.ProcessEnv = process.env, options: AppOptions = {}) {
   const config = readConfig(env); const app = Fastify(); const db = openDatabase(config.TEMPEST_DB_FILE);
   const store = config.TEMPEST_STORE === 'fs' ? new FsStore(config.TEMPEST_FS_ROOT, config.BASE_URL, config.SESSION_SECRET) : new S3Store(config, options.s3Client, options.presign);
+  const root = resolve(options.webRoot ?? fileURLToPath(new URL('../../web/dist/', import.meta.url)));
   app.register(cookie);
-  registerAuth(app, config, db);
+  registerAuth(app, config, db, webIndex(root));
   if (store instanceof FsStore) store.register(app);
   const services: Services = { db, store, config, events: new Events(), now: options.now ?? Date.now };
   registerProjects(app, services); registerMedia(app, services); registerJobs(app, services); registerScenes(app, services);
   registerDocs(app, services); registerHistory(app, services); registerEvents(app, services);
+  registerRenders(app, services); registerPrproj(app, services); registerTexts(app, services);
   app.addHook('preClose', async () => { services.events.closeAll(); });
   app.addHook('onClose', async () => { db.close(); });
   app.setErrorHandler((error, _request, reply) => {
@@ -38,7 +44,6 @@ export function buildApp(env: NodeJS.ProcessEnv = process.env, options: AppOptio
     return reply.send(error);
   });
   app.get('/health', async () => ({ ok: true, version }));
-  const root = resolve(options.webRoot ?? fileURLToPath(new URL('../../web/dist/', import.meta.url)));
   const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
   app.setNotFoundHandler(async (request, reply) => {
     const pathname = new URL(request.url, config.BASE_URL).pathname;

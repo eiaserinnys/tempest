@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { sequencePresets, type EditDoc, type ProjectKind } from '@tempest/contracts';
+import { editDoc, sequencePresets, type EditDoc, type ProjectKind } from '@tempest/contracts';
 import type { Inverse, OpContext } from '@tempest/edit-doc';
 import type { Database } from '../db.js';
 import { HttpError } from './context.js';
@@ -22,7 +22,7 @@ export function emptyDoc(kind: ProjectKind): EditDoc {
 
 export function loadDoc(db: Database, project: ProjectRow) {
   const row = db.prepare('SELECT version, json FROM edit_docs WHERE project_id = ?').get(project.id) as { version: number; json: string } | undefined;
-  if (row) return { version: row.version, doc: JSON.parse(row.json) as EditDoc };
+  if (row) return { version: row.version, doc: editDoc.parse(JSON.parse(row.json)) };
   const doc = emptyDoc(project.kind);
   db.prepare('INSERT INTO edit_docs (project_id, version, json) VALUES (?, 0, ?)').run(project.id, JSON.stringify(doc));
   return { version: 0, doc };

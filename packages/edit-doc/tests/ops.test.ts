@@ -35,7 +35,7 @@ const every: Op[] = [
   { op: 'cut.move', target_id: 'c2', args: { seq_in: 500 } },
   { op: 'cut.trim', target_id: 'c1', args: { src_out_t: t(3, 2) } },
   { op: 'cut.replace_media', target_id: 'c1', args: { media: 'm2' } },
-  { op: 'cut.set_layout', target_id: 'c1', args: { layout: { track: 'V2' } } },
+  { op: 'cut.set_layout', target_id: 'c1', args: { layout: { preset: 'full', bg: { kind: 'none' }, panels: [{ rect: [0, 0, 1920, 1080], crop: { cx: 0.5, cy: 0.5, h: 1 } }] } } },
   { op: 'cut.set_motion', target_id: 'c1', args: { scale: 1.2 } },
   { op: 'cut.set_opacity', target_id: 'c1', args: { opacity: 0.5 } },
   { op: 'cut.set_speed', target_id: 'c1', args: { speed: 2 } },
@@ -56,7 +56,7 @@ const every: Op[] = [
   { op: 'audio.mute_range', args: { track: 'A1', from: 10, to: 20 } },
   { op: 'audio.set_narration', target_id: 'a1', args: { atempo: 1.1 } },
   { op: 'audio.set_target', args: { lufs: -16 } },
-  { op: 'output.upsert', args: { name: 'new', lang: 'KO', w: 1280, h: 720, preset: 'x264' } },
+  { op: 'output.upsert', args: { name: 'new', lang: 'KO', w: 1280, h: 720, preset: 'review' } },
   { op: 'output.remove', target_id: 'o1', args: {} },
 ];
 

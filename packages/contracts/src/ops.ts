@@ -1,17 +1,22 @@
 import { z } from 'zod';
-import { fps, rational, slot } from './doc.js';
+import { cutLayout, fps, hexColor, motion, outputPreset, rational, slot } from './doc.js';
 
 const id = z.string().min(1);
 const frame = z.number().int();
 const none = z.object({});
 const record = z.record(z.string(), z.unknown());
+const point = z.tuple([z.number(), z.number()]);
 
 export const docOpArgs = {
   'project.set_sequence': z.object({ w: z.number().int().positive().optional(), h: z.number().int().positive().optional(), fps: fps.optional(), length: z.number().int().min(0).optional() }),
   'marker.set_beat_grid': z.object({ bpm: z.number().positive().optional(), offset_frame: frame.optional(), bars: z.number().int().positive().optional(), source: id.optional() }).refine((v) => v.bpm !== undefined || v.source !== undefined, 'bpm or source is required'),
   'marker.add': z.object({ id, frame, label: z.string().optional() }),
   'marker.remove': none,
-  'cut.add': z.object({ id, media: id, src_in_t: rational, src_out_t: rational, seq_in: frame.optional(), slot: slot.optional(), speed: z.number().positive().optional(), scene: id.optional(), origin: z.string().optional() }),
+  'cut.add': z.object({
+    id, media: id, src_in_t: rational, src_out_t: rational, seq_in: frame.optional(), slot: slot.optional(), speed: z.number().positive().optional(), scene: id.optional(), origin: z.string().optional(),
+    track: z.number().int().min(1).optional(), layout: cutLayout.nullable().optional(), motion: motion.optional(), opacity: z.number().min(0).max(1).optional(),
+    dissolve_in: z.number().int().min(0).optional(), dissolve_out: z.number().int().min(0).optional(),
+  }),
   'cut.add_from_scene': z.object({ id, scene_id: id, seq_in: frame.optional(), slot: slot.optional(), handles_t: rational.optional() }),
   'cut.slip': z.object({ delta_t: rational }),
   'cut.insert_after': z.object({ id, media: id, src_in_t: rational, src_out_t: rational, speed: z.number().positive().optional(), scene: id.optional() }),
@@ -19,7 +24,7 @@ export const docOpArgs = {
   'cut.move': z.object({ seq_in: frame }),
   'cut.trim': z.object({ src_in_t: rational.optional(), src_out_t: rational.optional() }),
   'cut.replace_media': z.object({ media: id, src_in_t: rational.optional(), src_out_t: rational.optional() }),
-  'cut.set_layout': z.object({ layout: record.nullable() }),
+  'cut.set_layout': z.object({ layout: cutLayout.nullable() }),
   'cut.set_motion': z.object({ scale: z.number().positive().optional(), pos: z.tuple([z.number(), z.number()]).optional() }),
   'cut.set_opacity': z.object({ opacity: z.number().min(0).max(1) }),
   'cut.set_speed': z.object({ speed: z.number().positive() }),
@@ -28,18 +33,18 @@ export const docOpArgs = {
   'slate.add': z.object({ id, bg: z.string(), slot, text: z.record(z.string(), z.string()), preset: z.string().optional() }),
   'slate.update': z.object({ bg: z.string().optional(), slot: slot.optional(), text: z.record(z.string(), z.string()).optional(), preset: z.string().optional() }),
   'slate.remove': none,
-  'text.add': z.object({ id, lang: id, seq_in: frame, seq_out: frame, text: z.string(), slot: z.string().optional() }),
-  'text.update': z.object({ seq_in: frame.optional(), seq_out: frame.optional(), text: z.string().optional(), slot: z.string().nullable().optional() }),
+  'text.add': z.object({ id, lang: id, seq_in: frame, seq_out: frame, text: z.string(), slot: z.string().optional(), pos: point.nullable().optional(), size: z.number().positive().nullable().optional(), color: hexColor.nullable().optional() }),
+  'text.update': z.object({ seq_in: frame.optional(), seq_out: frame.optional(), text: z.string().optional(), slot: z.string().nullable().optional(), pos: point.nullable().optional(), size: z.number().positive().nullable().optional(), color: hexColor.nullable().optional() }),
   'text.remove': none,
   'slot.update': z.object({ name: id, style: record }),
   'audio.set_track': z.object({ track: id, kind: z.string().optional(), level_db: z.number().optional() }),
-  'audio.add_clip': z.object({ id, track: id, media: id, seq_in: frame, seq_out: frame, src_in_t: rational.optional() }),
+  'audio.add_clip': z.object({ id, track: id, media: id, seq_in: frame, seq_out: frame, src_in_t: rational.optional(), atempo: z.number().positive().optional() }),
   'audio.set_level': z.object({ track: id.optional(), level_db: z.number() }),
   'audio.set_fade': z.object({ fade_in: z.number().int().min(0).optional(), fade_out: z.number().int().min(0).optional() }),
   'audio.mute_range': z.object({ track: id, from: frame, to: frame }),
   'audio.set_narration': z.object({ atempo: z.number().positive() }),
   'audio.set_target': z.object({ lufs: z.number().optional(), tp: z.number().optional() }),
-  'output.upsert': z.object({ name: id, lang: z.string().optional(), w: z.number().int().positive().optional(), h: z.number().int().positive().optional(), preset: z.string().optional(), for: z.string().optional() }),
+  'output.upsert': z.object({ name: id, lang: z.string().optional(), w: z.number().int().positive().optional(), h: z.number().int().positive().optional(), preset: outputPreset.optional(), for: z.string().optional() }),
   'output.remove': none,
 } as const;
 

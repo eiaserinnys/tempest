@@ -69,8 +69,9 @@ export function registerMedia(app: FastifyInstance, services: Services) {
     if (!await store.complete(item.upload, parts, body.sha256)) return reply.code(409).send({ error: 'Checksum or size mismatch' });
     const jobs = transaction(db, () => {
       db.prepare('UPDATE uploads SET parts = ? WHERE upload_id = ?').run(JSON.stringify(parts), item.row.upload_id);
-      db.prepare('UPDATE media SET status = ?, sha256 = ? WHERE id = ?').run('uploaded', body.sha256, item.media.id);
-      return createChain(db, now(), item.media);
+      const created = createChain(db, now(), item.media);
+      db.prepare('UPDATE media SET status = ?, sha256 = ? WHERE id = ?').run(created.length ? 'transcoding' : 'uploaded', body.sha256, item.media.id);
+      return created;
     });
     for (const jobId of jobs) notifyJob(services, jobId);
     return find(item.media.id);
@@ -82,12 +83,12 @@ export function registerMedia(app: FastifyInstance, services: Services) {
   app.get<{ Params: { id: string } }>('/api/media/:id', { config: readers }, async (request, reply) => {
     const media = visible(request, request.params.id);
     if (!media) return reply.code(404).send({ error: 'Not found' });
-    return { ...media, url: media.status === 'uploaded' ? await store.getUrl(media.storage_key) : null, views: await mediaViews(db, store, media) };
+    return { ...media, url: media.status === 'uploading' ? null : await store.getUrl(media.storage_key), views: await mediaViews(db, store, media) };
   });
   app.post<{ Params: { id: string } }>('/api/media/:id/url', { config: readers }, async (request, reply) => {
     const media = visible(request, request.params.id);
     if (!media) return reply.code(404).send({ error: 'Not found' });
-    if (media.status !== 'uploaded') return reply.code(409).send({ error: 'Upload incomplete' });
+    if (media.status === 'uploading') return reply.code(409).send({ error: 'Upload incomplete' });
     return { url: await store.getUrl(media.storage_key) };
   });
   app.post<{ Params: { id: string } }>('/api/media/:id/move', { config: { roles: ['director', 'agent'] } }, async (request, reply) => {

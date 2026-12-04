@@ -1,12 +1,21 @@
 import { z } from 'zod';
 
-export const jobKinds = ['probe', 'thumbs', 'music_analyze', 'proxy', 'scene_detect', 'scene_clip'] as const;
+export const jobKinds = ['probe', 'thumbs', 'music_analyze', 'proxy', 'scene_detect', 'scene_clip', 'render', 'prproj_parse'] as const;
 export const jobKind = z.enum(jobKinds);
 export type JobKind = z.infer<typeof jobKind>;
 export const jobStatus = z.enum(['queued', 'running', 'done', 'failed']);
 
 const key = z.string().min(1);
 const count = z.number().int().min(0);
+const size = z.number().int().positive();
+const tick = z.number().int();
+export const prprojClip = z.object({
+  ref_id: z.string().nullable(), ref_kind: z.enum(['file', 'generated', 'sequence']), name: z.string(),
+  start_ticks: tick, end_ticks: tick, in_ticks: tick, out_ticks: tick, speed: z.number(), disabled: z.boolean(),
+});
+export const prprojTrack = z.object({ kind: z.enum(['video', 'audio']), index: z.number().int().min(1), muted: z.boolean(), clips: z.array(prprojClip) });
+export const prprojSequence = z.object({ id: z.string(), name: z.string(), w: size, h: size, frame_ticks: size, length_ticks: count, tracks: z.array(prprojTrack) });
+export const prprojRef = z.object({ ref_id: z.string(), ref_kind: z.enum(['file', 'generated']), name: z.string(), path: z.string().nullable() });
 export const jobResults = {
   probe: z.object({
     duration: z.number().min(0), width: z.number().int().nullable(), height: z.number().int().nullable(), fps_num: z.number().int().nullable(), fps_den: z.number().int().nullable(),
@@ -17,6 +26,11 @@ export const jobResults = {
   proxy: z.object({ key, width: z.number().int().positive(), height: z.number().int().positive(), fps_num: z.number().int().positive(), fps_den: z.number().int().positive(), frames: count }),
   scene_detect: z.object({ scenes: z.array(z.object({ in_frame: count, out_frame: count }).refine((s) => s.out_frame > s.in_frame, 'out_frame must follow in_frame')) }),
   scene_clip: z.object({ key, thumb_key: key, frames: count }),
+  render: z.object({
+    key, duration: z.number().min(0), frames: count, w: size, h: size, fps_num: size, fps_den: size, lufs: z.number(), peak_dbtp: z.number(),
+    size: count, max_rss_mb: z.number().min(0), elapsed_sec: z.number().min(0), warnings: z.array(z.string()),
+  }),
+  prproj_parse: z.object({ ticks_per_second: size, sequences: z.array(prprojSequence), refs: z.array(prprojRef) }),
 } satisfies Record<JobKind, z.ZodType>;
 export type JobResult<K extends JobKind> = z.infer<(typeof jobResults)[K]>;
 

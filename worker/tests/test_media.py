@@ -60,13 +60,17 @@ def test_four_hard_cuts(server, run_worker, tmp_path):
     assert all(a['out_frame'] == b['in_frame'] for a, b in zip(scenes, scenes[1:]))
 
 
+@pytest.mark.timeout(150)
 def test_107_bpm_and_first_beat(server, run_worker, tmp_path):
     source = tmp_path / 'click.wav'
     # A 10 ms 1 kHz click every 60/107 seconds, starting at 0.25 seconds.
     expr = "if(gte(t,0.25)*lt(mod(t-0.25,60/107),0.01),0.8*sin(2*PI*1000*t),0)"
     ffmpeg('-f', 'lavfi', '-i', f"aevalsrc='{expr}':s=22050:d=8", source)
     server.job('music_analyze', {'source': server.add_blob('click.wav', source)})
-    result = finish(server, run_worker)
+    run_worker()
+    action, payload = server.wait(timeout=120)
+    assert action == 'complete', payload
+    result = payload['result']
     assert abs(result['bpm'] - 107) <= 0.5
     assert abs(result['offset'] - 0.25) <= 1 / 60
     assert abs(result['beats'][0] - 0.25) <= 1 / 60

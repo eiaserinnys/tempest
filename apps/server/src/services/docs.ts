@@ -10,9 +10,10 @@ import { ok, operation } from './operation.js';
 import { applySceneOps, checkSceneRevs } from './scene-store.js';
 import { actorOf, canSeeProject } from './visibility.js';
 
-const idPrefix: Record<string, string> = { 'cut.add': 'c', 'cut.add_from_scene': 'c', 'cut.insert_after': 'c', 'slate.add': 'sl', 'text.add': 't', 'audio.add_clip': 'a', 'marker.add': 'mk' };
+const short = (prefix: string) => () => `${prefix}_${randomUUID().slice(0, 8)}`;
+const newId: Record<string, () => string> = { 'cut.add': short('c'), 'cut.add_from_scene': short('c'), 'cut.insert_after': short('c'), 'slate.add': short('sl'), 'text.add': short('t'), 'audio.add_clip': short('a'), 'marker.add': short('mk'), 'scene.create': () => `s_${randomUUID()}` };
 function withIds(ops: Op[]) {
-  return ops.map((op) => (idPrefix[op.op] && !(op.args as { id?: string } | undefined)?.id ? { ...op, args: { ...op.args, id: `${idPrefix[op.op]}_${randomUUID().slice(0, 8)}` } } : op));
+  return ops.map((op) => (newId[op.op] && !(op.args as { id?: string } | undefined)?.id ? { ...op, args: { ...op.args, id: newId[op.op]() } } : op));
 }
 const jobIdsSince = (services: Services, rowid: number) => (services.db.prepare('SELECT id FROM jobs WHERE rowid > ?').all(rowid) as { id: string }[]).map((row) => row.id);
 export const lastJobRowid = (services: Services) => (services.db.prepare('SELECT COALESCE(MAX(rowid), 0) AS n FROM jobs').get() as { n: number }).n;

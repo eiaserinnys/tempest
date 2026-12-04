@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type DragEvent, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent } from 'react';
 import { lengthLabel } from '../doc/time';
 import type { AudioClip, Cut, Slot } from '../doc/types';
 import { MusicIcon, PlusIcon, TextIcon, VideoIcon } from '../icons';
 import { SCENE_DRAG } from '../library/scene-tile';
 import { fpsValue, type Bar, type Geometry, type Item } from './layout';
+import { trackRows } from './track-rows';
 
 type Gesture = { kind: 'move' | 'in' | 'out'; item: Item; x0: number; moved: boolean; frame: number } | null;
 export type TrackActions = {
@@ -20,6 +21,7 @@ export function Tracks(props: Props) {
   const [hover, setHover] = useState<number | null>(null);
   const grid = geo.grid;
   const seconds = Math.ceil(geo.frames / fpsValue(geo.fps));
+  const rows = useMemo(() => trackRows(geo.doc), [geo]);
 
   useEffect(() => {
     const node = scroll.current; if (!node || !playing) return;
@@ -31,19 +33,19 @@ export function Tracks(props: Props) {
     const item = g.item; if (item.kind !== 'cut') return null;
     const cut = item.cut;
     if (g.kind === 'move') {
-      if (grid) { const bar = geo.bars.find((b) => b.start <= g.frame && g.frame < b.end); return bar && geo.free(bar.start, bar.end, cut.id) ? { slot: bar.slot, seqIn: bar.start, end: bar.end } : null; }
+      if (grid) { const bar = geo.bars.find((b) => b.start <= g.frame && g.frame < b.end); return bar && geo.free(bar.start, bar.end, cut.id, item.track) ? { slot: bar.slot, seqIn: bar.start, end: bar.end } : null; }
       const seqIn = Math.max(0, g.frame - Math.round((cut.seq_out - cut.seq_in) / 2));
-      return geo.free(seqIn, seqIn + cut.seq_out - cut.seq_in, cut.id) ? { slot: null, seqIn, end: seqIn + cut.seq_out - cut.seq_in } : null;
+      return geo.free(seqIn, seqIn + cut.seq_out - cut.seq_in, cut.id, item.track) ? { slot: null, seqIn, end: seqIn + cut.seq_out - cut.seq_in } : null;
     }
     if (grid && cut.slot) {
       const beat = geo.nearestBeat(g.frame);
       const slot = g.kind === 'in' ? { from_marker: Math.min(beat, cut.slot.to_marker - 1), to_marker: cut.slot.to_marker } : { from_marker: cut.slot.from_marker, to_marker: Math.max(beat, cut.slot.from_marker + 1) };
       const start = geo.beatFrame(slot.from_marker); const end = geo.beatFrame(slot.to_marker);
-      return geo.free(start, end, cut.id) ? { slot, seqIn: start, end, delta: 0 } : null;
+      return geo.free(start, end, cut.id, item.track) ? { slot, seqIn: start, end, delta: 0 } : null;
     }
     const delta = g.kind === 'in' ? Math.min(g.frame, cut.seq_out - 1) - cut.seq_in : Math.max(g.frame, cut.seq_in + 1) - cut.seq_out;
     const start = g.kind === 'in' ? cut.seq_in + delta : cut.seq_in; const end = g.kind === 'out' ? cut.seq_out + delta : cut.seq_out;
-    return geo.free(start, end, cut.id) ? { slot: null, seqIn: start, end, delta } : null;
+    return geo.free(start, end, cut.id, item.track) ? { slot: null, seqIn: start, end, delta } : null;
   };
 
   const frameOf = (clientX: number) => { const box = scroll.current!.getBoundingClientRect(); return geo.frameAt(clientX - box.left + scroll.current!.scrollLeft); };
@@ -106,12 +108,17 @@ export function Tracks(props: Props) {
     );
   };
 
+  const ghostOn = (track: number) => ghost && gesture?.item.track === track ? <i className="clip-ghost" style={{ left: geo.x(ghost.seqIn), width: geo.x(ghost.end) - geo.x(ghost.seqIn) }} /> : null;
+
   return (
     <section className="tl" aria-label="타임라인">
       <div className="tl-heads">
         <span className="tl-head ruler-head meta">{grid ? '비트' : '초'}</span>
-        <span className="tl-head v1-head"><VideoIcon />V1 컷</span>
-        <span className="tl-head a-head"><MusicIcon />음악</span>
+        {rows.map((row) => (
+          <span key={`${row.kind}:${row.track}`} className={row.kind === 'video' ? 'tl-head' : 'tl-head a'} data-track={row.kind === 'video' ? row.label : row.track}>
+            {row.kind === 'video' ? <VideoIcon /> : <MusicIcon />}<span className="ell">{row.label}</span>
+          </span>
+        ))}
       </div>
       <div ref={scroll} className="tl-scroll" onPointerMove={move} onPointerUp={up} onPointerCancel={() => setGesture(null)}>
         <div className="tl-canvas" style={{ width: geo.width() }}>
@@ -122,15 +129,26 @@ export function Tracks(props: Props) {
               <span key={s} className={s % 5 === 0 ? 'tick major' : 'tick'} style={{ left: geo.x(s * fpsValue(geo.fps)) }}>{s % 5 === 0 && <span className="tick-n">{s}s</span>}</span>
             ))}
           </div>
-          <div className={grid ? 'tl-lane v1' : `tl-lane v1 free${hover === -1 ? ' over' : ''}`} onDragOver={(e) => { if (!grid && accepts(e)) { e.preventDefault(); setHover(-1); } }} onDragLeave={() => setHover(null)} onDrop={grid ? undefined : dropOn(null)}>
-            {lane.map((entry) => (entry.kind === 'slot' ? renderSlot(entry.bar) : renderItem(entry.item)))}
-            {ghost && <i className="clip-ghost" style={{ left: geo.x(ghost.seqIn), width: geo.x(ghost.end) - geo.x(ghost.seqIn) }} />}
-          </div>
-          <div className="tl-lane a">
-            {clips.map((clip) => (
-              <span key={clip.id} className="clip aud" style={{ left: geo.x(clip.seq_in), width: Math.max(4, geo.x(clip.seq_out) - geo.x(clip.seq_in)) }}><span className="ell">{mediaName(clip.media)}</span></span>
-            ))}
-          </div>
+          {rows.map((row) => {
+            if (row.kind === 'audio') {
+              return (
+                <div key={`a:${row.track}`} className="tl-lane a" data-track={row.track}>
+                  {clips.filter((clip) => clip.track === row.track).map((clip) => (
+                    <span key={clip.id} className="clip aud" style={{ left: geo.x(clip.seq_in), width: Math.max(4, geo.x(clip.seq_out) - geo.x(clip.seq_in)) }}><span className="ell">{mediaName(clip.media)}</span></span>
+                  ))}
+                </div>
+              );
+            }
+            if (row.track !== 1) {
+              return <div key={`v:${row.track}`} className="tl-lane" data-track={row.label}>{geo.lane(row.track).map(renderItem)}{ghostOn(row.track)}</div>;
+            }
+            return (
+              <div key="v:1" data-track="V1" className={grid ? 'tl-lane v1' : `tl-lane v1 free${hover === -1 ? ' over' : ''}`} onDragOver={(e) => { if (!grid && accepts(e)) { e.preventDefault(); setHover(-1); } }} onDragLeave={() => setHover(null)} onDrop={grid ? undefined : dropOn(null)}>
+                {lane.map((entry) => (entry.kind === 'slot' ? renderSlot(entry.bar) : renderItem(entry.item)))}
+                {ghostOn(1)}
+              </div>
+            );
+          })}
           <i className="tl-playhead" style={{ left: geo.x(frame) }} />
         </div>
       </div>

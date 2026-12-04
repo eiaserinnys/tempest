@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
-import { api, type Media } from '../api';
+import { api, ApiError, type Me, type Media } from '../api';
 import type { Catalog } from '../catalog';
 import { formatBytes, formatLeft, formatRate } from '../format';
 import { FolderIcon, InfoIcon, UploadIcon, WarnIcon } from '../icons';
@@ -10,7 +10,7 @@ import { isSource } from '../library/model';
 import { LoadError } from './projects';
 import { MediaRow, UploadRow } from './upload-row';
 
-type Props = { projectId: string; catalog: Catalog; onRetry: () => void; uploader: Uploader; items: UploadView[] };
+type Props = { projectId: string; catalog: Catalog; onRetry: () => void; uploader: Uploader; items: UploadView[]; me: Me };
 const MAX_DEST = 4;
 type MediaState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; media: Media[] };
 
@@ -46,7 +46,7 @@ export function UploadSkeleton() {
   );
 }
 
-export function UploadScreen({ projectId, catalog, onRetry, uploader, items }: Props) {
+export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me }: Props) {
   const [media, setMedia] = useState<MediaState>({ status: 'loading' });
   const picker = useRef<HTMLInputElement>(null);
   const loadMedia = useCallback(() => {
@@ -56,6 +56,16 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items }: P
   useEffect(() => { loadMedia(); void uploader.load(projectId); }, [loadMedia, uploader, projectId]);
   const refreshMedia = useCallback(() => { api.media(projectId).then((list) => setMedia({ status: 'ready', media: list }), () => undefined); }, [projectId]);
   const jobs = useJobProgress(media.status === 'ready' ? media.media : [], refreshMedia);
+  const [notes, setNotes] = useState<Map<string, string>>(new Map());
+  const reprocess = async (target: Media) => {
+    try {
+      await api.retryMedia(target.id);
+      setMedia((old) => (old.status === 'ready' ? { ...old, media: old.media.map((m) => (m.id === target.id ? { ...m, status: 'transcoding' } : m)) } : old));
+    } catch (error) {
+      setNotes((old) => new Map(old).set(target.id, error instanceof ApiError && error.status === 409 ? '이미 처리 중이에요' : '다시 처리하지 못했어요'));
+    }
+    refreshMedia();
+  };
 
   if (catalog.status === 'error') return <main className="pbody"><div className="pcol"><LoadError message="프로젝트 목록을 불러오지 못했어요" onRetry={onRetry} /></div></main>;
   const project = catalog.status === 'ready' ? catalog.projects.find((p) => p.id === projectId) : undefined;
@@ -125,7 +135,7 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items }: P
           {media.status === 'loading' && <UploadRowSkeleton />}
           {media.status === 'error' && <LoadError message="올린 파일 목록을 불러오지 못했어요" onRetry={loadMedia} />}
           {mine.map((item) => <UploadRow key={item.key} item={item} actions={actions} />)}
-          {uploaded.map((m) => <MediaRow key={m.id} media={m} job={jobs.get(m.id)} />)}
+          {uploaded.map((m) => <MediaRow key={m.id} media={m} job={jobs.get(m.id)} note={notes.get(m.id) ?? null} onReprocess={me.role === 'worker' ? null : () => void reprocess(m)} />)}
           {media.status === 'ready' && mine.length + uploaded.length === 0 && <p className="meta up-empty">아직 올린 파일이 없어요</p>}
           {active.length > 0 && (
             <div className="up-note meta"><InfoIcon /><span>창을 닫으면 멈춰요. 다시 열고 같은 파일을 고르면 남은 조각부터 올려요.</span></div>

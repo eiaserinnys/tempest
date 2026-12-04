@@ -40,7 +40,7 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
   const category = search.get('scope') ?? ready?.categories.find((c) => ready.projects.some((p) => p.category_id === c.id))?.id ?? ready?.categories[0]?.id ?? null;
   const view: View = search.get('view') === 'scenes' ? 'scenes' : 'sources';
   const projects = useMemo(() => ready?.projects.filter((p) => p.category_id === category) ?? [], [ready, category]);
-  const { data, jobs, retry, editScene, dismiss } = useLibraryData(category, projects);
+  const { data, jobs, retry, editScene, reprocess, dismiss } = useLibraryData(category, projects);
   const [unchecked, setUnchecked] = useState<Set<string>>(new Set());
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [length, setLength] = useState<LengthBand>('all');
@@ -116,7 +116,7 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
           {data.status === 'loading' && <div className="src-rows"><div className="src-row"><div className="src-head"><span className="skeleton line short" /></div><div className="src-strip">{[0, 1, 2, 3].map((n) => <TileSkeleton key={n} />)}</div></div></div>}
           {data.status === 'error' && <LoadError message="소스와 씬을 불러오지 못했어요" onRetry={retry} />}
           {data.status === 'ready' && rows.length === 0 && view === 'sources' && <div className="empty"><span className="t">{filtering ? '맞는 소스가 없어요' : '아직 올린 소스가 없어요'}</span>{single && !filtering && <a className="btn" href={projectPath(single)} onClick={followLink}><UploadIcon />올리기</a>}</div>}
-          {data.status === 'ready' && view === 'sources' && <SourceRows sources={rows} scenes={byMedia} views={data.views} jobs={jobs} uses={data.uses} selected={selectedId} onPick={(s) => setSelectedId(s.id)} />}
+          {data.status === 'ready' && view === 'sources' && <SourceRows sources={rows} scenes={byMedia} views={data.views} jobs={jobs} uses={data.uses} selected={selectedId} onPick={(s) => setSelectedId(s.id)} onReprocess={me.role === 'worker' ? null : (m) => void reprocess(m.id)} />}
           {data.status === 'ready' && view === 'scenes' && <SceneGrid scenes={gridScenes} media={mediaById} views={data.views} uses={data.uses} selected={selectedId} onPick={(s) => setSelectedId(s.id)} conditions={conditions} onClearAll={() => { setText(''); setTags([]); setLength('all'); }} />}
         </div>
       </section>

@@ -13,6 +13,17 @@ export type StartedUpload = UploadSession & { media_id: string };
 export type PartEtag = { part_number: number; etag: string };
 export type JobView = { id: string; kind: string; status: 'queued' | 'running' | 'done' | 'failed'; progress: number; media_id: string | null; project_id: string | null; error: string | null; result: unknown };
 
+export type PrprojClip = { ref_id: string | null; ref_kind: 'file' | 'generated' | 'sequence'; name: string; start_ticks: number; end_ticks: number; in_ticks: number; out_ticks: number; speed: number; disabled: boolean };
+export type PrprojTrack = { kind: 'video' | 'audio'; index: number; muted: boolean; clips: PrprojClip[] };
+export type PrprojSequence = { id: string; name: string; w: number; h: number; frame_ticks: number; length_ticks: number; tracks: PrprojTrack[] };
+export type PrprojParse = { ticks_per_second: number; sequences: PrprojSequence[]; refs: { ref_id: string; ref_kind: 'file' | 'generated'; name: string; path: string | null }[] };
+export type PrprojCandidate = { media_id: string; name: string; project_id: string; duration: number | null };
+export type PrprojMap = {
+  sequence: { id: string; name: string }; matched: { ref_id: string; name: string; media_id: string; how: string }[];
+  unmatched: { ref_id: string; name: string; path: string | null; candidates: PrprojCandidate[] }[]; generated: { ref_id: string; name: string; clips: number }[];
+};
+export type PrprojImport = { version: number; batch_id: string; imported: { cuts: number; audio_clips: number }; trimmed: number };
+
 export class ApiError extends Error {
   constructor(readonly status: number, message: string, readonly body: Record<string, unknown> = {}) { super(message); }
 }
@@ -66,4 +77,8 @@ export const api = {
   undo: (projectId: string, body: { batch_id?: string; confirm?: boolean }) => request<UndoResult>('POST', `/api/projects/${id(projectId)}/history/undo`, body),
   redo: (projectId: string) => request<UndoResult>('POST', `/api/projects/${id(projectId)}/history/redo`, {}),
   setHold: (projectId: string, hold: boolean) => request<{ hold: boolean }>('POST', `/api/projects/${id(projectId)}/hold`, { hold }),
+  retryMedia: (mediaId: string) => request<{ media_id: string; status: MediaStatus }>('POST', `/api/media/${id(mediaId)}/retry`, {}),
+  prprojMap: (prprojId: string, sequence: string) => request<PrprojMap>('POST', `/api/media/${id(prprojId)}/prproj/map`, { sequence }),
+  prprojBind: (prprojId: string, refId: string, mediaId: string) => request<{ ref_id: string; media_id: string }>('POST', `/api/media/${id(prprojId)}/prproj/bind`, { ref_id: refId, media_id: mediaId }),
+  importPrproj: (projectId: string, body: { media_id: string; sequence: string; exclude_tracks: string[]; base_version: number }) => request<PrprojImport>('POST', `/api/projects/${id(projectId)}/import_prproj`, body),
 };

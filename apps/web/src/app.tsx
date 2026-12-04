@@ -3,6 +3,7 @@ import { api, ApiError, UNAUTHORIZED_EVENT, type Me } from './api';
 import { useCatalog } from './catalog';
 import { ChevronIcon, PlusIcon } from './icons';
 import { LibraryScreen, LibrarySkeleton } from './library/library';
+import { PrprojScreen, PrprojSkeleton } from './prproj/screen';
 import { parseRoute, usePathname } from './router';
 import { Header, type Crumb } from './screens/header';
 import { ProjectsScreen, ProjectsSkeleton } from './screens/projects';
@@ -35,6 +36,7 @@ export function App() {
         <Header me={null} crumbs={[]} />
         {route.name === 'project' && <UploadSkeleton />}
         {route.name === 'editor' && <EditorSkeleton />}
+        {route.name === 'prproj' && <PrprojSkeleton />}
         {route.name === 'library' && <LibrarySkeleton />}
         {route.name === 'source' && <SourceSkeleton />}
         {(route.name === 'projects' || route.name === 'missing') && <main className="proj-page"><section className="panel proj"><SessionProjectsBar /><div className="proj-scroll"><ProjectsSkeleton /></div></section></main>}
@@ -58,7 +60,7 @@ function Workspace({ me }: { me: Me }) {
   const { catalog, reload, retry } = useCatalog();
   const { uploader, items } = useUploader();
   const crumbs: Crumb[] = [];
-  const projectId = route.name === 'project' || route.name === 'editor' ? route.projectId : null;
+  const projectId = route.name === 'project' || route.name === 'editor' || route.name === 'prproj' ? route.projectId : null;
   if (projectId && catalog.status === 'ready') {
     const project = catalog.projects.find((p) => p.id === projectId);
     const category = project && catalog.categories.find((c) => c.id === project.category_id);
@@ -69,8 +71,9 @@ function Workspace({ me }: { me: Me }) {
   return (
     <div className={fill ? 'shell fill' : 'shell'}>
       <Header me={me} crumbs={crumbs} />
-      {route.name === 'project' && <UploadScreen key={route.projectId} projectId={route.projectId} catalog={catalog} onRetry={retry} uploader={uploader} items={items} />}
+      {route.name === 'project' && <UploadScreen key={route.projectId} me={me} projectId={route.projectId} catalog={catalog} onRetry={retry} uploader={uploader} items={items} />}
       {route.name === 'editor' && <EditorScreen key={route.projectId} me={me} projectId={route.projectId} catalog={catalog} onRetry={retry} />}
+      {route.name === 'prproj' && <PrprojScreen key={route.projectId} me={me} projectId={route.projectId} catalog={catalog} onRetry={retry} uploader={uploader} items={items} />}
       {route.name === 'library' && <LibraryScreen me={me} catalog={catalog} onRetry={retry} />}
       {route.name === 'source' && <SourceScreen key={route.mediaId} me={me} mediaId={route.mediaId} catalog={catalog} />}
       {(route.name === 'projects' || route.name === 'missing') && <ProjectsScreen me={me} catalog={catalog} onRetry={retry} onChanged={reload} />}

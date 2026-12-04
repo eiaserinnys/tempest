@@ -43,7 +43,7 @@ const SETTLED: Partial<Record<Media['status'], { label: string; tone: 'warn' | '
   transcoding: { label: '처리 중', tone: 'warn' }, ready: { label: '준비됨', tone: 'ok' }, failed: { label: '처리 실패', tone: 'err' },
 };
 
-export function MediaRow({ media, job }: { media: Media; job: JobProgress | undefined }) {
+export function MediaRow({ media, job, note, onReprocess }: { media: Media; job: JobProgress | undefined; note: string | null; onReprocess: (() => void) | null }) {
   const settled = SETTLED[media.status];
   if (!settled) return <div className="up-row"><FileCell name={media.name} size={media.size} /><Done /></div>;
   return (
@@ -52,9 +52,10 @@ export function MediaRow({ media, job }: { media: Media; job: JobProgress | unde
       <div className="prog">
         {settled.tone === 'ok' && <div className="bar"><i className="ok" style={{ width: '100%' }} /></div>}
         {settled.tone === 'warn' && <><div className="bar"><i className="warn" style={{ width: `${job ? progressPercent(job) : 0}%` }} /></div>{job && <div className="meta">{progressLabel(job)}</div>}</>}
+        {note && <div className="meta">{note}</div>}
       </div>
       <div className="up-rate"><span className={`badge ${settled.tone}`}>{settled.tone === 'ok' ? <CheckIcon /> : <span className="dot" />}{settled.label}</span></div>
-      <div className="acts" />
+      <div className="acts">{media.status === 'failed' && onReprocess && <button type="button" className="ibtn" aria-label="다시 처리" title="다시 처리" onClick={onReprocess}><RetryIcon /></button>}</div>
     </div>
   );
 }

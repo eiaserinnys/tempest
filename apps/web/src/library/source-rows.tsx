@@ -2,15 +2,19 @@ import type { Media } from '../api';
 import { clock, probeOf } from '../doc/time';
 import type { MediaViews, Scene } from '../doc/types';
 import { followLink, sourcePath } from '../router';
+import { RetryIcon } from '../icons';
 import { Person } from '../ui/controls';
 import type { Use } from './data';
 import { progressLabel, type JobProgress } from './jobs';
 import { isProcessing } from './model';
 import { SceneTile, TileSkeleton } from './scene-tile';
 
-type Props = { sources: Media[]; scenes: Map<string, Scene[]>; views: Map<string, MediaViews>; jobs: Map<string, JobProgress>; uses: Map<string, Use[]>; selected: string | null; onPick: (scene: Scene) => void };
+type Props = {
+  sources: Media[]; scenes: Map<string, Scene[]>; views: Map<string, MediaViews>; jobs: Map<string, JobProgress>; uses: Map<string, Use[]>; selected: string | null; onPick: (scene: Scene) => void;
+  onReprocess: ((media: Media) => void) | null;
+};
 
-export function SourceRows({ sources, scenes, views, jobs, uses, selected, onPick }: Props) {
+export function SourceRows({ sources, scenes, views, jobs, uses, selected, onPick, onReprocess }: Props) {
   return (
     <div className="src-rows">
       {sources.map((media) => {
@@ -26,6 +30,7 @@ export function SourceRows({ sources, scenes, views, jobs, uses, selected, onPic
               {busy && <span className="badge warn"><span className="dot" />처리 중</span>}
               {busy && job && <span className="meta ell">{progressLabel(job)}</span>}
               {media.status === 'failed' && <span className="badge err"><span className="dot" />처리 실패</span>}
+              {media.status === 'failed' && onReprocess && <button type="button" className="btn" onClick={() => onReprocess(media)}><RetryIcon />다시 처리</button>}
               {!busy && media.status !== 'failed' && <span className="badge">씬 {list.length}</span>}
             </div>
             <div className="src-strip">

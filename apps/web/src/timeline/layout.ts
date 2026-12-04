@@ -4,19 +4,39 @@ import type { BeatGrid, Cut, EditDoc, Rational, Slate, Slot } from '../doc/types
 export const PX_PER_BEAT = 28;
 export const PX_PER_SECOND = 56;
 
-export type Item = { kind: 'cut'; id: string; cut: Cut; start: number; end: number } | { kind: 'slate'; id: string; slate: Slate; start: number; end: number };
+export type Item = { kind: 'cut'; id: string; cut: Cut; start: number; end: number; track: number } | { kind: 'slate'; id: string; slate: Slate; start: number; end: number; track: number };
 export type Bar = { index: number; slot: Slot; start: number; end: number; empty: boolean };
 
 export function fpsValue(fps: Rational) { return fps.num / fps.den; }
 
+function topmost(items: Item[]): Item[] {
+  const edges = [...new Set(items.flatMap((item) => [item.start, item.end]))].sort((a, b) => a - b);
+  const pieces: Item[] = [];
+  let owner: Item | null = null;
+  for (let k = 0; k < edges.length - 1; k++) {
+    const start = edges[k]; const end = edges[k + 1];
+    let top: Item | null = null;
+    for (const item of items) if (item.start <= start && start < item.end && (!top || item.track > top.track)) top = item;
+    if (!top) { owner = null; continue; }
+    if (top === owner) { pieces[pieces.length - 1] = { ...pieces[pieces.length - 1], end }; continue; }
+    owner = top;
+    pieces.push({ ...top, id: start === top.start ? top.id : `${top.id}@${start}`, start, end });
+  }
+  return pieces;
+}
+
 export class Geometry {
-  readonly fps: Rational; readonly grid: BeatGrid | null; readonly items: Item[]; readonly bars: Bar[]; readonly frames: number; readonly beats: number;
+  readonly fps: Rational; readonly grid: BeatGrid | null; readonly all: Item[]; readonly items: Item[]; readonly shown: Item[]; readonly bars: Bar[]; readonly frames: number; readonly beats: number;
+  private readonly lanes = new Map<number, Item[]>();
   constructor(readonly doc: EditDoc) {
     this.fps = doc.sequence.fps; this.grid = doc.markers.beat_grid;
-    const slateItems: Item[] = this.grid ? doc.slates.map((slate) => ({ kind: 'slate', id: slate.id, slate, start: this.beatFrame(slate.slot.from_marker), end: this.beatFrame(slate.slot.to_marker) })) : [];
-    const cutItems: Item[] = doc.cuts.filter((cut) => (cut.track ?? 1) === 1).map((cut) => ({ kind: 'cut', id: cut.id, cut, start: cut.seq_in, end: cut.seq_out }));
-    this.items = [...cutItems, ...slateItems].sort((a, b) => a.start - b.start);
-    const content = Math.max(0, ...this.items.map((item) => item.end), ...doc.audio.clips.map((clip) => clip.seq_out));
+    const slateItems: Item[] = this.grid ? doc.slates.map((slate) => ({ kind: 'slate', id: slate.id, slate, start: this.beatFrame(slate.slot.from_marker), end: this.beatFrame(slate.slot.to_marker), track: 1 })) : [];
+    const cutItems: Item[] = doc.cuts.map((cut) => ({ kind: 'cut', id: cut.id, cut, start: cut.seq_in, end: cut.seq_out, track: cut.track ?? 1 }));
+    this.all = [...cutItems, ...slateItems].sort((a, b) => a.start - b.start);
+    for (const item of this.all) { const lane = this.lanes.get(item.track); if (lane) lane.push(item); else this.lanes.set(item.track, [item]); }
+    this.items = this.lane(1);
+    this.shown = topmost(this.all);
+    const content = Math.max(0, ...this.all.map((item) => item.end), ...doc.audio.clips.map((clip) => clip.seq_out));
     const minimum = this.grid ? this.beatFrame(this.grid.bars * 8) : Math.round(fpsValue(this.fps) * 30);
     const tail = this.grid ? this.beatFrame(this.grid.bars * 2) - this.beatFrame(0) : Math.round(fpsValue(this.fps) * 4);
     this.frames = Math.max(minimum, content + tail);
@@ -40,10 +60,11 @@ export class Geometry {
   width() { return this.x(this.frames); }
   nearestBeat(frame: number) { return this.grid ? Math.max(0, Math.round((frame - this.grid.offset_frame) / this.framesPerBeat())) : 0; }
   beatAt(frame: number) { return this.grid ? Math.floor((frame - this.grid.offset_frame) / this.framesPerBeat()) : -1; }
-  free(start: number, end: number, except?: string) { return this.items.every((item) => item.id === except || item.end <= start || item.start >= end); }
-  itemAt(frame: number) { return this.items.find((item) => item.start <= frame && frame < item.end) ?? null; }
+  lane(track: number) { return this.lanes.get(track) ?? []; }
+  free(start: number, end: number, except?: string, track = 1) { return this.lane(track).every((item) => item.id === except || item.end <= start || item.start >= end); }
+  itemAt(frame: number) { return this.shown.find((item) => item.start <= frame && frame < item.end) ?? null; }
   firstEmpty() { return this.bars.find((bar) => bar.empty) ?? null; }
-  end() { return Math.max(0, ...this.items.map((item) => item.end)); }
+  end() { return Math.max(0, ...this.all.map((item) => item.end)); }
 }
 
 export function slotLabel(slot: Slot | null) { return slot ? `비트 ${slot.from_marker + 1}–${slot.to_marker + 1}` : null; }

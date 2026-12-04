@@ -3,7 +3,7 @@ import { proxyFrame, proxyFrameTime, sec } from '../doc/time';
 import type { Cut, Rational } from '../doc/types';
 import { fpsValue, type Item } from './layout';
 
-export type Source = { url: string | null; fps: Rational | null };
+export type Source = { url: string | null; fps: Rational | null; still: string | null };
 type Props = {
   items: Item[]; frame: number; playing: boolean; fps: Rational; sources: Map<string, Source>; lang: string; end: number;
   music: { url: string | null; startFrame: number; offset: number } | null;
@@ -36,13 +36,13 @@ export function Preview({ items, frame, playing, fps, sources, lang, end, music,
     videos.forEach((ref, i) => ref.current?.classList.toggle('on', i === index));
   };
   const preloadAfter = (item: Item) => {
-    const next = items.find((other) => other.start >= item.end && other.kind === 'cut');
+    const next = items.find((other) => other.start >= item.end && other.kind === 'cut' && !sources.get(other.cut.media)?.still);
     const spare = videos[1 - active.current].current;
     if (next?.kind === 'cut' && spare) { load(spare, next.cut, next.start); spare.pause(); }
   };
   const enter = (item: Item | null, f: number, play: boolean) => {
     shown.current = item?.id ?? null;
-    if (item?.kind !== 'cut') { videos.forEach((ref) => ref.current?.pause()); show(null); return; }
+    if (item?.kind !== 'cut' || sources.get(item.cut.media)?.still) { videos.forEach((ref) => ref.current?.pause()); show(null); return; }
     const spare = videos[1 - active.current].current;
     const reuse = spare && spare.dataset.media === item.cut.media && Math.abs(spare.currentTime - sourceTime(item.cut, f, fps)) < 0.25;
     const index = reuse ? 1 - active.current : active.current;
@@ -64,7 +64,7 @@ export function Preview({ items, frame, playing, fps, sources, lang, end, music,
   useEffect(() => {
     if (playing) return;
     const item = itemAt(frame);
-    if (item?.kind === 'cut') {
+    if (item?.kind === 'cut' && !sources.get(item.cut.media)?.still) {
       if (shown.current !== item.id) enter(item, frame, false);
       else { const v = videos[active.current].current; if (v) load(v, item.cut, frame); }
     } else enter(item, frame, false);
@@ -91,6 +91,7 @@ export function Preview({ items, frame, playing, fps, sources, lang, end, music,
   }, [playing]);
 
   const slate = current?.kind === 'slate' ? current.slate : null;
+  const still = current?.kind === 'cut' ? sources.get(current.cut.media)?.still ?? null : null;
   const text = slate ? (slate.text[lang] || Object.values(slate.text).find(Boolean) || '') : '';
   return (
     <div ref={stage} className="pv-stage" data-item={current?.id ?? ''}>
@@ -98,6 +99,7 @@ export function Preview({ items, frame, playing, fps, sources, lang, end, music,
       <video ref={videos[1]} className="pv-video" muted playsInline preload="auto" />
       {music?.url && <audio ref={audio} src={music.url} preload="auto" />}
       {slate && <div className="pv-slate"><span className="selectable">{text}</span></div>}
+      {still && <img className="pv-still" src={still} alt="" />}
       {!current && <div className="pv-gap" />}
     </div>
   );

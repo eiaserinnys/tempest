@@ -119,6 +119,86 @@ def shorts_phone(env, page, ctx):
     page.evaluate('() => window.scrollTo(0, 0)')
 
 
+HEIGHT = {360: 740, 768: 1024, 834: 1194, 1024: 768}
+BLOSSOM = {'authorization': 'Bearer probe-agent', 'x-tempest-actor': 'agent:blossom'}
+HIDDEN_POINTS_JS = '''([el, shape]) => {
+  const b = el.getBoundingClientRect();
+  const mid = b.top + b.height / 2;
+  const points = shape === 'corners' ? [[b.left + 24, b.top + 4], [b.right - 24, b.top + 4]] : [[b.left + 2, mid], [b.left + b.width / 2, mid], [b.right - 2, mid]];
+  if (shape === 'five') points.push([b.left + b.width / 2, b.top + 2], [b.left + b.width / 2, b.bottom - 2]);
+  return points.filter(([x, y]) => !el.contains(document.elementFromPoint(x, y))).length;
+}'''
+BAR_PARTS = '.ed-title, .kind-badge, .saved, button, a.btn'
+
+
+def phone_size(page, ctx):
+    page.set_viewport_size({'width': ctx['width'], 'height': HEIGHT[ctx['width']]})
+
+
+def check_bar_clear(page, what):
+    page.evaluate('() => window.scrollTo(0, 0)')
+    page.wait_for_timeout(100)
+    bar = page.locator('.ed-bar').first
+    toast = page.locator('.toast').bounding_box()
+    bottom = bar.bounding_box()
+    check(toast['y'] >= bottom['y'] + bottom['height'] - 0.5, f'{what} 알림(top {toast["y"]:.0f})이 편집 바(bottom {bottom["y"] + bottom["height"]:.0f})를 덮습니다')
+    for part in bar.locator(BAR_PARTS).all():
+        if not part.is_visible():
+            continue
+        hidden = page.evaluate(HIDDEN_POINTS_JS, [part.element_handle(), 'five'])
+        name = part.get_attribute('aria-label') or part.inner_text().strip()
+        check(hidden == 0, f'{what} 알림이 뜬 채 편집 바의 {name!r}이 다섯 점 중 {hidden}점에서 가려집니다')
+
+
+def agent_slip(env, target, cut, frames):
+    version = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['version']
+    env.dev.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': version, 'batch_id': f'slip-{target["id"]}-{version}', 'ops': [
+        {'op': 'cut.slip', 'target_id': cut['id'], 'expected_rev': cut['rev'], 'args': {'delta_t': {'num': frames * 1001, 'den': 60000}}}]}, headers=BLOSSOM)
+
+
+def editor_agent_cover(env, page, ctx):
+    phone_size(page, ctx)
+    target = editor.project(env, ctx, '바 위 에이전트 알림', cuts=1)
+    page.set_default_timeout(10000)
+    editor.open_editor(env, page, target)
+    agent_slip(env, target, editor.doc(env, target)['cuts'][0], 3)
+    page.get_by_text(re.compile('blossom 님이')).wait_for()
+    check_bar_clear(page, 'S4 에이전트')
+
+
+def shorts_conflict_cover(env, page, ctx):
+    phone_size(page, ctx)
+    target = Shorts(env).project(ctx, '바 위 충돌 알림')
+    shorts.open_shorts(env, page, target)
+    page.locator('.cut-row').nth(1).click()
+    page.route('**/api/projects/*/batch', json_route(409, shorts.CONFLICT))
+    shorts.radio(page, '배치', '정사각')
+    page.locator('.toast').wait_for()
+    check_bar_clear(page, '숏츠 충돌')
+
+
+def editor_cross(env, page, ctx, scrolled):
+    phone_size(page, ctx)
+    target = editor.project(env, ctx, '알림에서 되돌리기 확인', cuts=1)
+    page.set_default_timeout(10000)
+    editor.open_editor(env, page, target)
+    agent_slip(env, target, editor.doc(env, target)['cuts'][0], 3)
+    page.get_by_text(re.compile('blossom 님이')).wait_for()
+    editor.select_cut(page)
+    page.wait_for_function('() => document.querySelector(".step-v").textContent === "+3f"')
+    page.keyboard.press('Period')
+    page.wait_for_function('() => document.querySelector(".step-v").textContent === "+4f"')
+    page.evaluate('() => window.scrollTo(0, document.documentElement.scrollHeight)' if scrolled else '() => window.scrollTo(0, 0)')
+    page.locator('.toast').get_by_role('button', name='되돌리기').click()
+    confirm = page.get_by_role('alertdialog', name='되돌리기 확인')
+    confirm.wait_for()
+    parts = (('문장', confirm.locator('p').first, 'three'), ('취소', confirm.get_by_role('button', name='취소'), 'three'),
+             ('그래도 되돌리기', confirm.get_by_role('button', name='그래도 되돌리기'), 'three'), ('위 모서리', confirm, 'corners'))
+    for name, part, shape in parts:
+        hidden = page.evaluate(HIDDEN_POINTS_JS, [part.element_handle(), shape])
+        check(hidden == 0, f'알림에서 연 되돌리기 확인 창({name})이 {hidden}점에서 가려집니다')
+
+
 def scenario(probe):
     server = ServerProcess()
     google = ServerProcess('google', server)
@@ -140,4 +220,8 @@ def scenario(probe):
     probe.state('shorts-toast-scrolled', lambda page, ctx: shorts_toast_scrolled(env, page, ctx), widths=[360], themes=THEMES, allow=scrolled_failure)
     probe.state('editor-toast-scrolled', lambda page, ctx: editor_toast_scrolled(env, page, ctx), widths=[360], themes=THEMES, allow=scrolled_failure)
     probe.state('editor-agent-scrolled', lambda page, ctx: editor_agent_scrolled(env, page, ctx), widths=[360], themes=THEMES, allow=ALLOW['toast'])
+    for name, fn, allow in (('editor-agent-cover', editor_agent_cover, ALLOW['toast']), ('shorts-conflict-cover', shorts_conflict_cover, ALLOW['conflict'] + ALLOW['toast'])):
+        probe.state(name, (lambda fn: lambda page, ctx: fn(env, page, ctx))(fn), widths=list(HEIGHT), themes=THEMES, allow=allow)
+    for label, scrolled in (('top', False), ('bottom', True)):
+        probe.state(f'editor-cross-{label}', (lambda scrolled: lambda page, ctx: editor_cross(env, page, ctx, scrolled))(scrolled), widths=[360, 1024], themes=THEMES, allow=ALLOW['dialog'] + ALLOW['toast'])
     probe.state('shorts-phone-740', lambda page, ctx: shorts_phone(env, page, ctx), widths=[360], themes=THEMES)

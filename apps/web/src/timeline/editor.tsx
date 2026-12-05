@@ -189,10 +189,10 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
         {canEdit && <button type="button" className="ibtn" aria-label="다시 하기" title="다시 하기 (Ctrl+Shift+Z)" onClick={() => void store.redo()}><RedoIcon /></button>}
         <a className="btn" href={projectPath(doc.project.id)} onClick={followLink}><UploadIcon />올리기</a>
         {state.pendingUndo && <UndoConfirm overwrites={state.pendingUndo.overwrites} onConfirm={() => void store.undo(state.pendingUndo!.batchId, true)} onCancel={store.cancelUndo} />}
-        <NoticeBar notice={state.notice} onClose={store.dismiss}>
-          {state.notice?.kind === 'agent' && state.notice.batchId && canEdit && <button type="button" className="btn" onClick={() => void store.undo(state.notice!.batchId)}><UndoIcon />되돌리기</button>}
-        </NoticeBar>
       </div>
+      <NoticeBar notice={state.notice} onClose={store.dismiss}>
+        {state.notice?.kind === 'agent' && state.notice.batchId && canEdit && <button type="button" className="btn" onClick={() => void store.undo(state.notice!.batchId)}><UndoIcon />되돌리기</button>}
+      </NoticeBar>
       <div className="ed-main">
         <div ref={search} className="drawer-slot">
           <SceneDrawer scenes={scenes} views={views} used={used} text={text} onText={setText} tags={tags} picked={tag} onTag={setTag} showUsed={showUsed} onShowUsed={setShowUsed}

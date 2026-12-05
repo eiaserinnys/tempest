@@ -25,7 +25,8 @@
       "exclude_tracks",
       "media_id",
       "project_id",
-      "sequence"
+      "sequence",
+      "text_lang"
     ]
   },
   {

@@ -6,8 +6,13 @@ from xml.sax.saxutils import escape
 BUNDLED_FONTS = Path(__file__).with_name('fonts')
 
 
-def font_environment(ctx, ass, warnings):
-    directories = [BUNDLED_FONTS, *(Path(folder) for folder in ctx.config.font_dirs)]
+def alias(name, families):
+    preferred = ''.join(f'<family>{escape(family)}</family>' for family in families)
+    return f'<alias><family>{escape(name)}</family><prefer>{preferred}</prefer></alias>'
+
+
+def font_environment(ctx, ass, warnings, project_folders=()):
+    directories = [*project_folders, BUNDLED_FONTS, *(Path(folder) for folder in ctx.config.font_dirs)]
     fonts = []
     aliases = []
     for directory in directories:
@@ -16,19 +21,22 @@ def font_environment(ctx, ass, warnings):
         for path in sorted(directory.iterdir()):
             if path.suffix.lower() not in ('.ttf', '.otf'):
                 continue
-            data = ctx.execute_program('fc-query', ['--format', '%{family}\n%{charset}\n', path]).decode().splitlines()
-            if len(data) < 2:
+            data = ctx.execute_program('fc-query', ['--format', '%{family}\n%{fullname}\n%{postscriptname}\n%{charset}\n', path]).decode().splitlines()
+            if len(data) < 4:
                 continue
             families = data[0].split(',')
+            full_names = [name for name in data[1].split(',') if name]
             ranges = []
-            for item in data[1].split():
+            for item in data[3].split():
                 parts = item.split('-')
                 ranges.append((int(parts[0], 16), int(parts[-1], 16)))
-            fonts.append((path.stem, families, ranges))
-            aliases.append(f'<alias><family>{escape(path.stem)}</family><prefer><family>{escape(families[-1])}</family></prefer></alias>')
+            other_names = [name for name in dict.fromkeys([*full_names, data[2]]) if name and name not in families]
+            fonts.append((path.stem, [*families, *other_names], ranges))
+            aliases.append(alias(path.stem, [families[-1]]))
+            aliases.extend(alias(name, [*full_names[:1], families[-1]]) for name in other_names if name != path.stem)
     missing = warn_fonts(ass, fonts, warnings)
     for name in missing:
-        aliases.append(f'<alias><family>{escape(name)}</family><prefer><family>Pretendard Black</family></prefer></alias>')
+        aliases.append(alias(name, ['Pretendard Black']))
     config = ctx.directory / 'fonts.conf'
     dirs = ''.join(f'<dir>{escape(str(path.resolve()))}</dir>' for path in directories if path.is_dir())
     cache = ctx.directory / 'font-cache'

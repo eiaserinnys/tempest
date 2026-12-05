@@ -17,6 +17,7 @@ function kind(name: string) {
   const ext = extname(name).toLowerCase();
   if (['.mp3', '.wav', '.aac', '.m4a', '.flac', '.ogg'].includes(ext)) return 'audio';
   if (['.png', '.jpg', '.jpeg', '.webp', '.gif'].includes(ext)) return 'image';
+  if (['.ttf', '.otf'].includes(ext)) return 'font';
   return ext === '.prproj' ? 'prproj' : 'video';
 }
 const notFound = () => new HttpError(404, { error: 'Not found' });

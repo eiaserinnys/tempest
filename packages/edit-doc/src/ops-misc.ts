@@ -1,6 +1,7 @@
 import { textCue, textSlot, type DocOpArgs, type DocOpName, type EditDoc } from '@tempest/contracts';
 import { defined, need, OpError, unique, type Handler } from './context.js';
 import { reflowSlots } from './grid.js';
+import { PRPROJ_AUDIO_PREFIX, PRPROJ_CUE_PREFIX, PRPROJ_SLOT_PREFIX } from './titles.js';
 
 type Name = Exclude<DocOpName, `cut.${string}`>;
 const findSlate = (doc: EditDoc, id: string | undefined) => need(doc.slates.find((slate) => slate.id === id), `slate not found: ${id}`);
@@ -92,5 +93,12 @@ export const miscHandlers: { [N in Name]: Handler<DocOpArgs<N>> } = {
   },
   'output.remove': (doc, _args, target) => {
     doc.outputs.splice(doc.outputs.indexOf(need(doc.outputs.find((output) => output.name === target), `output not found: ${target}`)), 1);
+  },
+  'prproj.clear': (doc, args) => {
+    doc.cuts = doc.cuts.filter((cut) => cut.origin !== 'prproj');
+    doc.audio.clips = doc.audio.clips.filter((clip) => !clip.id.startsWith(PRPROJ_AUDIO_PREFIX) && !args.audio_ids.includes(clip.id));
+    for (const [lang, cues] of Object.entries(doc.texts)) doc.texts[lang] = cues.filter((cue) => !cue.id.startsWith(PRPROJ_CUE_PREFIX));
+    const used = new Set(Object.values(doc.texts).flat().map((cue) => cue.slot));
+    for (const name of Object.keys(doc.text_slots)) if (name.startsWith(PRPROJ_SLOT_PREFIX) && !used.has(name)) delete doc.text_slots[name];
   },
 };

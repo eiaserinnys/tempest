@@ -9,6 +9,7 @@ const media = (db: Database, column: string, value: string | null, id: string | 
 
 const handlers: { [K in JobKind]: Handler<K> } = {
   probe: (db, _now, job, result) => { media(db, 'probe', JSON.stringify(result), job.media_id); media(db, 'pts_table_key', result.pts_key ?? null, job.media_id); },
+  font_probe: (db, _now, job, result) => { media(db, 'probe', JSON.stringify(result), job.media_id); },
   thumbs: (db, _now, job, result) => { media(db, 'thumbs_prefix', result.prefix, job.media_id); media(db, 'thumbs', JSON.stringify(result), job.media_id); },
   music_analyze: (db, _now, job, result) => { media(db, 'music', JSON.stringify(result), job.media_id); },
   proxy: (db, _now, job, result) => { media(db, 'proxy', JSON.stringify(result), job.media_id); },

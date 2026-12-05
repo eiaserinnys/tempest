@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 from conftest import ffmpeg
 
@@ -62,7 +62,7 @@ def media_info(path, kind):
 
 @pytest.fixture
 def render(server, run_worker, tmp_path):
-    def run(doc, sources, w=None, h=None, preset='review', ass=None):
+    def run(doc, sources, w=None, h=None, preset='review', ass=None, fonts=None):
         w, h = w or doc['sequence']['w'], h or doc['sequence']['h']
         key = 'render/project-1/main__v3.mp4'
         inputs = {f'src:{name}': server.add_blob(path.name, path) for name, (path, _) in sources.items()}
@@ -70,8 +70,11 @@ def render(server, run_worker, tmp_path):
         if ass is None:
             ass = subprocess.check_output(['node', str(Path(__file__).with_name('generate-ass.mjs'))],
                                           input=json.dumps(doc, ensure_ascii=False).encode()).decode()
+        fonts = fonts or {}
+        inputs.update({f'font:{name}': server.add_blob(path.name, path) for name, path in fonts.items()})
         server.job('render', inputs, {'output': {'name': 'main', 'lang': 'ko', 'w': w, 'h': h, 'preset': preset},
-                                      'version': 3, 'key': key, 'doc': doc, 'media': media, 'ass': ass})
+                                      'version': 3, 'key': key, 'doc': doc, 'media': media, 'ass': ass,
+                                      'fonts': [{'id': name, 'name': path.name} for name, path in fonts.items()]})
         run_worker()
         action, payload = server.wait(timeout=220)
         assert action == 'complete', payload
@@ -349,3 +352,68 @@ def test_synthetic_ass_roundtrip_matches_every_frame(tmp_path):
     for frame in frames:
         value = re.search(r'psnr_avg:([\d.]+|inf)', frame)
         assert value and (value.group(1) == 'inf' or float(value.group(1)) >= 50), frame
+
+
+def ink_box(pixels):
+    rows, columns = np.nonzero(pixels > 128)
+    assert rows.size, 'no text pixels'
+    return np.array([columns.min(), rows.min(), columns.max(), rows.max()])
+
+
+def test_imported_titles_sit_where_premiere_puts_them(render):
+    from tempest_worker.fontinfo import read_font
+
+    path = FONTS / 'Mongdol-Black.ttf'
+    info = read_font(path)
+    width, height, em, leading = 1280, 720, 96, -20
+    layers = [{'text': text, 'font': info['postscript_name'], 'size': em, 'align': align, 'leading': leading, 'pos': pos}
+              for text, align, pos in (('Left Title', 0, [0.05, 0.3]), ('Center Title', 2, [0.5, 0.5]),
+                                       ('Right Title', 1, [0.95, 0.7]), ('Onward,\nEvery Door', 2, [0.5, 0.55]))]
+    titles = [{'layer': layer, 'seq_in': 10 * index, 'seq_out': 10 * index + 10} for index, layer in enumerate(layers)]
+    sequence = {'w': width, 'h': height, 'fps': {'num': FPS, 'den': 1}, 'length': 40}
+    ass = subprocess.check_output(['node', str(Path(__file__).with_name('generate-titles.mjs'))],
+                                  input=json.dumps({'sequence': sequence, 'metrics': info, 'titles': titles}).encode()).decode()
+    doc = document(width, height)
+    doc['sequence']['length'] = 40
+    result, output = render(doc, {}, ass=ass, fonts={'brand': path})
+    assert not [warning for warning in result['warnings'] if 'font' in warning]
+    face = ImageFont.truetype(str(path), em)
+    for index, layer in enumerate(layers):
+        expected = Image.new('L', (width, height), 0)
+        draw = ImageDraw.Draw(expected)
+        lines = layer['text'].split('\n')
+        gap = 1.2 * em + leading
+        for line, text in enumerate(lines):
+            baseline = layer['pos'][1] * height + (line - (len(lines) - 1) / 2) * gap
+            draw.text((layer['pos'][0] * width, baseline), text, font=face, fill=255,
+                      anchor=('ls', 'rs', 'ms')[layer['align']])
+        shown = picture(output, 10 * index + 5).mean(axis=2)
+        difference = np.abs(ink_box(shown) - ink_box(np.asarray(expected)))
+        assert difference.max() <= 3, (layer['text'], ink_box(shown), ink_box(np.asarray(expected)))
+
+
+def renamed_font(path):
+    data = (FONTS / 'Pretendard-Black.ttf').read_bytes()
+    for encoding in ('utf-16-be', 'ascii'):
+        data = data.replace('Pretendard'.encode(encoding), 'Faketitles'.encode(encoding))
+    path.write_bytes(data)
+    return path
+
+
+def test_font_probe_reads_names_and_metrics(server, run_worker, tmp_path):
+    server.job('font_probe', {'source': server.add_blob('upload.ttf', renamed_font(tmp_path / 'upload.ttf'))})
+    run_worker()
+    action, payload = server.wait()
+    assert action == 'complete', payload
+    result = payload['result']
+    assert result['postscript_name'] == 'Faketitles-Black' and result['full_name'] == 'Faketitles Black'
+    assert 'Faketitles Black' in result['families'] and 'Faketitles' in result['families']
+    assert (result['units_per_em'], result['win_ascent'], result['win_descent']) == (2048, 1950, 494)
+
+
+def test_project_font_is_found_by_its_postscript_name(render, tmp_path):
+    slot = {'font': 'Faketitles-Black', 'size': 60, 'color': '#FFFFFF', 'pos': [320, 180], 'bold': 0}
+    doc = document(640, 360, text_slots={'brand': slot}, texts={'ko': [cue('t', 0, 10, 'Brand', 'brand')]})
+    doc['sequence']['length'] = 10
+    result, _ = render(doc, {}, fonts={'brand': renamed_font(tmp_path / 'upload.ttf')})
+    assert not [warning for warning in result['warnings'] if 'font not found' in warning]

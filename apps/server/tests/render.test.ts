@@ -76,3 +76,27 @@ it('렌더 작업에 글자와 슬레이트 ASS를 싣는다', async () => {
   expect(job.args.ass).toContain('가짜 자막');
   expect(job.args.ass).toContain('가짜 슬레이트');
 });
+
+it('글꼴을 올리면 이름과 계측값을 남기고 그 프로젝트 렌더 입력에 싣는다', async () => {
+  const app = setup(); const p = await project(app, '글꼴', 'ssy_shorts'); const other = await project(app, '다른', 'ssy_shorts');
+  const font = await upload(app, p.id, 'Brand.ttf', Buffer.from('font-bytes'));
+  expect(font).toMatchObject({ kind: 'font', status: 'transcoding' });
+  expect((await call(app, 'GET', `/api/media/${font.id}/jobs`)).json().map((j: { kind: string }) => j.kind)).toEqual(['font_probe']);
+  const info = { families: ['Brand'], full_name: 'Brand Bold', postscript_name: 'Brand-Bold', units_per_em: 1000, win_ascent: 900, win_descent: 300 };
+  await finish(app, font.id, 'font_probe', info);
+  const stored = (await call(app, 'GET', `/api/media/${font.id}`)).json();
+  expect(stored.status).toBe('ready'); expect(JSON.parse(stored.probe)).toEqual(info);
+  const elsewhere = await upload(app, other.id, 'Other.otf', Buffer.from('other-font'));
+  await finish(app, elsewhere.id, 'font_probe', info);
+  const pending = await upload(app, p.id, 'Pending.otf', Buffer.from('pending-font'));
+  expect(pending.kind).toBe('font');
+  expect((await batch(app, p.id, [
+    { op: 'text.add', args: { id: 't', lang: 'KO', seq_in: 0, seq_out: 50, text: '글자' } },
+    { op: 'output.upsert', args: { name: 'main', lang: 'KO' } },
+  ])).statusCode).toBe(200);
+  expect((await call(app, 'POST', `/api/projects/${p.id}/render`, { outputs: ['main'] })).statusCode).toBe(200);
+  const job = await claim(app, ['render']);
+  expect(job.args.fonts).toEqual([{ id: font.id, name: 'Brand.ttf' }]);
+  expect(Object.keys(job.inputs)).toEqual([`font:${font.id}`]);
+  expect(job.inputs[`font:${font.id}`]).toMatch(/^http/);
+});

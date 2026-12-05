@@ -170,8 +170,9 @@
 .drawer-preview .clip-bar > .btn { margin-left: auto; }
 @media (min-width: 1025px) {
   .lib, .ed-main { grid-template-rows: minmax(0, 1fr); }
-  .drawer:has(> .drawer-preview) > .drawer-grid { --tile-h: calc((100cqi - var(--sp-2)) / 2 * 9 / 16 + var(--sp-1) + var(--type-meta) * 1.5); flex: 1 1 calc(var(--tile-h) * 2 + var(--sp-3)); min-height: var(--tile-h); }
-  .drawer > .drawer-preview { flex-shrink: 1000; }
+  .drawer:has(> .drawer-preview) > .drawer-grid { flex: 1 1 calc(var(--tile-h) * var(--tile-rows) + var(--sp-3) * (var(--tile-rows) - 1)); min-height: var(--tile-h); }
+  .drawer > .drawer-preview { flex-shrink: 1000; max-width: none; }
+  .drawer-preview .clip-bar { padding-right: 0; }
 }
 .pv { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); min-height: 0; min-width: 0; }
 .pv .transport { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }

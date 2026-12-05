@@ -34,6 +34,39 @@ def check_layout(page, what, want, fixed=False):
     return got
 
 
+WIDE_JS = '''() => {
+  const grid = document.querySelector('.drawer-grid'); const g = grid.getBoundingClientRect(); const preview = document.querySelector('.drawer-preview'); const p = preview.getBoundingClientRect();
+  const v = preview.querySelector('video, .thumb-blank').getBoundingClientRect(); const add = preview.querySelector('.clip-bar > .btn').getBoundingClientRect();
+  return { cols: getComputedStyle(grid).gridTemplateColumns.split(' ').length, video: v.height, left: Math.abs(p.left - g.left), right: Math.abs(p.right - g.right), add: Math.abs(add.right - g.right),
+    center: Math.abs((v.left + v.right) / 2 - (p.left + p.right) / 2) };
+}'''
+
+
+def widened(page, out, what, separator, name):
+    handle = page.get_by_role('separator', name=separator)
+    for dx in (0, 160, 320, 2000):
+        handle.dblclick()
+        if dx:
+            box = handle.bounding_box()
+            x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x + dx, y, steps=8)
+            page.mouse.up()
+        if insert.preview(page).count() == 0:
+            insert.thumb(page, name).click()
+        insert.preview(page).wait_for()
+        page.mouse.move(4, 4)
+        page.wait_for_timeout(300)
+        label = f'{what} 칸 +{dx}'
+        got = page.evaluate(WIDE_JS)
+        check(got['video'] >= 48, f'{label}: 미리보기 영상 높이가 {got["video"]:.0f}px입니다(열 {got["cols"]})')
+        check_layout(page, label, got['cols'] * 2)
+        check(max(got['left'], got['right'], got['add'], got['center']) <= 1, f'{label}: 미리보기 끝선이 격자와 어긋납니다 {got}')
+        page.screenshot(path=str(out / f'wide-{what}-{dx}.png'))
+    handle.dblclick()
+
+
 def preview_layout(env, page, ctx):
     lib = insert.library(env)
     page.set_default_timeout(10000)
@@ -51,6 +84,8 @@ def preview_layout(env, page, ctx):
         else:
             check_layout(page, f'숏츠 {width}x{height}', want)
         page.screenshot(path=str(ctx['out'] / f'layout-shorts-{width}x{height}.png'))
+        if (width, height) == (1440, 900):
+            widened(page, ctx['out'], 'shorts', '숏츠 목록 크기', '보스 돌진')
     for height, want, fixed in ((900, 4, False), (720, 1, True)):
         page.set_viewport_size({'width': 1440, 'height': height})
         target = env.dev.project(f'미리보기 편집 {height} {time.time_ns() % 100000}', 'trailer', insert.CATEGORY)
@@ -60,6 +95,8 @@ def preview_layout(env, page, ctx):
         insert.thumb(page, '보스 돌진').click()
         check_layout(page, f'편집기 1440x{height}', want, fixed)
         page.screenshot(path=str(ctx['out'] / f'layout-editor-1440x{height}.png'))
+        if height == 900:
+            widened(page, ctx['out'], 'editor', '편집 씬 목록 크기', '보스 돌진')
     insert.thumb(page, '쓰러짐', 3).click()
     check_layout(page, '아래쪽 타일 고르기', 1, True)
 

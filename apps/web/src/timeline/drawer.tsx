@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { sec } from '../doc/time';
 import type { MediaViews, Scene } from '../doc/types';
 import { PlusIcon, SearchIcon, VideoIcon, WarnIcon } from '../icons';
@@ -45,6 +45,19 @@ export function SceneDrawer(p: Props) {
   const list = drawerScenes(p.scenes ?? [], { text: p.text, tag: p.picked, source: p.source, used: p.used, showUsed: p.showUsed, fit: p.fit });
   const current = p.scenes?.find((s) => s.id === chosen) ?? null;
   const failed = p.failed && p.scenes === null;
+  const grid = useRef<HTMLDivElement>(null);
+  const firstId = list[0]?.id;
+  useLayoutEffect(() => {
+    const el = grid.current;
+    const tile = el?.querySelector('.scene-tile');
+    if (!el || !tile) return;
+    const watch = new ResizeObserver(() => {
+      el.style.setProperty('--tile-h', `${tile.getBoundingClientRect().height}px`);
+      el.style.setProperty('--tile-rows', getComputedStyle(el).gridTemplateColumns.split(' ').length > 1 ? '2' : '1');
+    });
+    watch.observe(tile);
+    return () => watch.disconnect();
+  }, [firstId]);
   const retry = (event: MouseEvent) => { event.currentTarget.closest('.drawer')?.querySelector<HTMLElement>('.picker-btn')?.focus(); p.onRetry(); };
   const key = (scene: Scene) => (event: KeyboardEvent) => { if (event.key === 'Enter' && p.canEdit) { event.preventDefault(); p.onPlace(scene); } };
   const pick = (scene: Scene) => (event: MouseEvent) => {
@@ -76,7 +89,7 @@ export function SceneDrawer(p: Props) {
         <span className="sp" />
         <Switch checked={p.showUsed} onChange={p.onShowUsed} label="쓴 씬 표시" />
       </div>
-      <div className="drawer-grid">
+      <div ref={grid} className="drawer-grid">
         {failed && <div className="pv-feedback" role="alert"><span className="badge"><WarnIcon />씬을 불러오지 못했어요</span><button type="button" className="btn" onClick={retry}>다시 시도</button></div>}
         {p.scenes === null && !failed && [0, 1, 2, 3].map((n) => <TileSkeleton key={n} />)}
         {p.scenes !== null && list.length === 0 && <span className="meta drawer-empty">맞는 씬이 없어요</span>}

@@ -7,10 +7,21 @@ export type Cut = {
 export type Slate = { id: string; rev: number; bg: string; slot: Slot; text: Record<string, string>; preset: string };
 export type BeatGrid = { bpm: number; offset_frame: number; bars: number; source: string | null };
 export type AudioClip = { id: string; rev: number; track: string; media: string; seq_in: number; seq_out: number; src_in_t: Rational; level_db: number | null; fade_in: number; fade_out: number; atempo: number; muted?: boolean };
+export type TextSlot = {
+  font: string; size?: number; color: string; pos?: [number, number]; anchor: 'center' | 'top' | 'bottom'; max_width?: number; line_gap: number;
+  anim_in: { type: 'none' | 'fade' | 'pop' | 'slide'; dur: number }; anim_out: { type: 'none' | 'fade'; dur: number };
+  outline: { color: string; width: number } | null; shadow: boolean; pill: { bg: string; fg: string } | null;
+  bold?: number; primary_alpha?: number; outline_alpha?: number; back_color?: string; back_alpha?: number; border_style?: 1 | 3; shadow_depth?: number;
+  alignment?: number; margin_l?: number; margin_r?: number; margin_v?: number;
+};
+export type TextCue = {
+  id: string; rev: number; seq_in: number; seq_out: number; text: string; slot: string | null;
+  pos: [number, number] | null; size: number | null; color: string | null; layer?: number; alignment?: number; ass_overrides?: unknown[];
+};
 export type EditDoc = {
   schema: 'edit/3'; sequence: { w: number; h: number; fps: Rational; length: number };
   markers: { beat_grid: BeatGrid | null; list: { id: string; rev: number; frame: number; label: string | null }[] };
-  cuts: Cut[]; slates: Slate[]; text_slots: Record<string, unknown>; texts: Record<string, unknown[]>;
+  cuts: Cut[]; slates: Slate[]; wrap_style?: number; kerning?: boolean; text_slots: Record<string, unknown>; texts: Record<string, unknown[]>;
   audio: { tracks: Record<string, { kind: string; level_db: number }>; clips: AudioClip[]; mutes: { track: string; from: number; to: number }[]; target: { lufs: number; tp: number } };
   outputs: unknown[];
   project: { id: string; category: string; kind: string; title: string; version: number; hold: boolean };

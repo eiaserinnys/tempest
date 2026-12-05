@@ -93,8 +93,8 @@ def proxy(ctx):
     height, bitrate, gop = args.get('height', 720), args.get('bitrate', '3M'), args.get('gop', 15)
     ctx.execute(['-hide_banner', '-loglevel', 'error', '-y', '-i', url,
                  '-map', '0:v:0', '-map', '0:a:0?', '-vf',
-                 f'scale=-2:{height},settb=1/{num},setpts=N*{den}',
-                 '-vsync', '0', '-enc_time_base', f'1:{num}', '-c:v', 'libx264', '-preset', 'veryfast',
+                 f'scale=-2:{height},settb={den}/{num},setpts=N',
+                 '-vsync', '0', '-enc_time_base', f'{den}:{num}', '-c:v', 'libx264', '-preset', 'veryfast',
                  '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-b:v', bitrate, '-g', str(gop),
                  '-c:a', 'aac', '-video_track_timescale', str(num),
                  '-movflags', '+faststart', output])
@@ -167,7 +167,8 @@ def scene_clip(ctx):
         ctx.execute(['-hide_banner', '-loglevel', 'error', '-y', '-ss', f'{start_time:.12f}',
                      '-i', url, '-t', f'{duration:.12f}', '-map', '0:v:0', '-map', '0:a:0?',
                      '-vf', f"setpts=PTS-STARTPTS,scale=-2:{height}",
-                     '-frames:v', str(end - start), '-vsync', '0', '-c:v', 'libx264', '-preset', 'veryfast',
+                     '-frames:v', str(end - start), '-vsync', '0', '-enc_time_base', f'{den}:{num}',
+                     '-c:v', 'libx264', '-preset', 'veryfast',
                      '-b:v', args.get('bitrate', '1M'), '-c:a', 'aac', '-movflags', '+faststart', output])
         mid = (end - start) // 2
         ctx.execute(['-hide_banner', '-loglevel', 'error', '-y', '-i', output, '-vf', f"select='eq(n,{mid})'",

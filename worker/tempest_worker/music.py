@@ -6,6 +6,26 @@ import numpy as np
 import librosa
 
 
+def select_tempo(onset, tempo, sr, hop):
+    window = round(0.07 * sr / hop)
+    smoothed = np.convolve(onset, np.ones(2 * window + 1) / (2 * window + 1), mode='same')
+    frames = np.arange(len(smoothed))
+    scores = []
+    for factor in (0.5, 2 / 3, 0.75, 1, 4 / 3, 1.5, 2):
+        candidate = tempo * factor
+        if factor != 1 and not 60 <= candidate <= 200:
+            continue
+        period = 60 / candidate * sr / hop
+        phases = np.arange(96)[:, None] * period / 96
+        positions = phases + np.arange(max(1, int(len(onset) / period) - 1))[None, :] * period
+        beats = np.interp(positions, frames, smoothed, left=0, right=0).mean(axis=1)
+        between = np.interp(positions + period / 2, frames, smoothed, left=0, right=0).mean(axis=1)
+        scores.append((candidate, float(np.max(beats - between))))
+    original_score = next(score for candidate, score in scores if candidate == tempo)
+    candidate, score = max(scores, key=lambda item: item[1])
+    return candidate if score > original_score * 1.05 else tempo
+
+
 def analyze(ctx):
     path = ctx.directory / 'audio.wav'
     ctx.execute(['-hide_banner', '-loglevel', 'error', '-y', '-i', ctx.job['inputs']['source'],
@@ -25,7 +45,7 @@ def analyze_file(path):
     onsets = librosa.onset.onset_detect(onset_envelope=onset, sr=sr, hop_length=hop)
     if not len(beat_frames) or not len(onsets) or tempo <= 0:
         raise ValueError('audio has no detectable beats')
-    # Refine the onset times in the waveform, then fit the regular beat grid.
+    tempo = select_tempo(onset, tempo, sr, hop)
     peaks = []
     threshold = max(float(np.max(np.abs(samples))) * 0.025, 1e-5)
     for frame in onsets:

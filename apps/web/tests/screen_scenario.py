@@ -31,7 +31,7 @@ ALLOW = {
              {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 메뉴의 그림자가 덮은 뒤 트랙 글자'}),
     'list': ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '펼친 시퀀스 목록이 아래 대응표를 덮는 것은 의도한 겹침'},
              {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '펼친 목록의 그림자가 덮은 아래 대응표 글자'}),
-    'sticky': ({'rule': 'overlap', 'selector': ':not(.tl-canvas *)', 'why': '초점을 받은 컷으로 타임라인이 가로로 밀려 왼쪽에 붙은 트랙 머리가 그 아래 다른 줄 컷을 덮는 것은 의도한 겹침'},),
+    'sticky': ({'rule': 'overlap', 'selector': '.tl-canvas *', 'why': '초점을 받은 컷으로 타임라인이 가로로 밀려 왼쪽에 붙은 트랙 머리가 그 아래 다른 줄 컷을 덮는 것은 의도한 겹침'},),
 }
 BOXES_JS = '''(sels) => sels.map(s => { const r = document.querySelector(s).getBoundingClientRect(); return {top: r.top, bottom: r.bottom, height: r.height}; })'''
 EDGES_JS = '''() => {

@@ -60,7 +60,7 @@ export function usePreviewAudio(props: Props) {
   const sync = (frame: number, playing: boolean) => {
     const p = latest.current;
     for (const track of new Set(p.audio.clips.map((clip) => clip.track))) {
-      const clips = p.audio.clips.filter((clip) => clip.track === track && !failed.current.has(clip.id)).sort((a, b) => a.seq_in - b.seq_in);
+      const clips = p.audio.clips.filter((clip) => clip.track === track && !clip.muted && !failed.current.has(clip.id)).sort((a, b) => a.seq_in - b.seq_in);
       const current = clips.filter((clip) => clip.seq_in <= frame && frame < clip.seq_out);
       const next = clips.find((clip) => clip.seq_in > frame);
       const wanted = next ? [...current, next] : current;

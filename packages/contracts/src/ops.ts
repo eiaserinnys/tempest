@@ -42,7 +42,10 @@ export const docOpArgs = {
   'text.set_kerning': z.object({ kerning: z.boolean() }),
   'slot.update': z.object({ name: id, style: record }),
   'audio.set_track': z.object({ track: id, kind: z.string().optional(), level_db: z.number().optional() }),
-  'audio.add_clip': z.object({ id, track: id, media: id, seq_in: frame, seq_out: frame, src_in_t: rational.optional(), atempo: z.number().positive().optional() }),
+  'audio.add_clip': z.object({
+    id, track: id, media: id, seq_in: frame, seq_out: frame, src_in_t: rational.optional(), atempo: z.number().positive().optional(),
+    level_db: z.number().nullable().optional(), fade_in: z.number().int().min(0).optional(), fade_out: z.number().int().min(0).optional(), muted: z.boolean().optional(),
+  }),
   'audio.set_level': z.object({ track: id.optional(), level_db: z.number() }),
   'audio.set_fade': z.object({ fade_in: z.number().int().min(0).optional(), fade_out: z.number().int().min(0).optional() }),
   'audio.mute_range': z.object({ track: id, from: frame, to: frame }),

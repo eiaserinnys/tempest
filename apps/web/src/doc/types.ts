@@ -6,7 +6,7 @@ export type Cut = {
 };
 export type Slate = { id: string; rev: number; bg: string; slot: Slot; text: Record<string, string>; preset: string };
 export type BeatGrid = { bpm: number; offset_frame: number; bars: number; source: string | null };
-export type AudioClip = { id: string; rev: number; track: string; media: string; seq_in: number; seq_out: number; src_in_t: Rational; level_db: number | null; fade_in: number; fade_out: number; atempo: number };
+export type AudioClip = { id: string; rev: number; track: string; media: string; seq_in: number; seq_out: number; src_in_t: Rational; level_db: number | null; fade_in: number; fade_out: number; atempo: number; muted?: boolean };
 export type EditDoc = {
   schema: 'edit/3'; sequence: { w: number; h: number; fps: Rational; length: number };
   markers: { beat_grid: BeatGrid | null; list: { id: string; rev: number; frame: number; label: string | null }[] };

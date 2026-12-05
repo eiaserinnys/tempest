@@ -2,6 +2,8 @@ import base64
 import gzip
 import struct
 
+import pytest
+
 TICK = 254016000000
 FRAME = 4237833600
 
@@ -94,7 +96,8 @@ def test_project_file_is_parsed_into_sequences_and_references(server, run_worker
                 clip('m-two', 'file', 'a.mp4', 1, 2, 3, 5, speed=2),
                 clip('m-made', 'generated', '조정 레이어', 2, 3, 0, 1, disabled=True)]},
             {'kind': 'video', 'index': 2, 'muted': True, 'clips': [clip('m-one', 'file', 'a.mp4', 1, 4, 1, 4)]},
-            {'kind': 'audio', 'index': 1, 'muted': False, 'clips': [clip('m-one', 'file', 'a.mp4', 0, 1, 1, 2)]}]},
+            {'kind': 'audio', 'index': 1, 'muted': False, 'clips': [
+                {**clip('m-one', 'file', 'a.mp4', 0, 1, 1, 2), 'level_db': None, 'muted': False}]}]},
         {'id': 'seq-outer', 'name': '바깥', 'w': 1080, 'h': 1920, 'frame_ticks': TICK // 25, 'length_ticks': 3 * TICK, 'tracks': [
             {'kind': 'video', 'index': 1, 'muted': False, 'clips': [
                 clip('seq-main', 'sequence', '본편', 0, 2, 0, 2),
@@ -231,3 +234,62 @@ def test_titles_motion_and_dissolves_are_read(server, run_worker):
         {'text': '첫 줄\n둘째 줄', 'font': 'Fake-Bold', 'size': 200.0, 'align': 2, 'leading': -33.0, 'pos': [0.5, 0.25]},
         {'text': '해시로 찾은 글자', 'font': 'Other-Regular', 'size': 80.0, 'align': 0, 'leading': 0.0, 'pos': [0.25, 0.75]},
     ]
+
+
+def volume(number, gain, muted=False):
+    def param(identifier, name, stored):
+        keyframe = f'<StartKeyframe>-91445760000000000,{stored},0,0,0,0,0,0</StartKeyframe>' if stored else ''
+        current = f'<CurrentValue>{stored}</CurrentValue>' if stored else ''
+        return (f'<AudioComponentParam ObjectID="{identifier}">{keyframe}{current}'
+                f'<IsTimeVarying>false</IsTimeVarying><Name>{name}</Name></AudioComponentParam>')
+
+    return (f'<AudioFilterComponent ObjectID="{number}"><AudioComponent><Component><Params>'
+            f'<Param Index="0" ObjectRef="{number + 1}"/><Param Index="1" ObjectRef="{number + 2}"/>'
+            '</Params></Component></AudioComponent><FilterMatchName>Internal Volume Stereo</FilterMatchName>'
+            '</AudioFilterComponent>'
+            + param(number + 1, 'Mute', 'true' if muted else None) + param(number + 2, 'Level', gain))
+
+
+def mixed_project():
+    def sound(number, start, end, component, transition_side=None):
+        extra = f'<ComponentOwner>{reference("Components", component)}</ComponentOwner>'
+        if transition_side:
+            extra += reference(transition_side, 900)
+        return dressed(item(number, 500, 'a.wav', start, end, 0, end - start, kind='Audio'), number, extra)
+
+    def audio_chain(number, component):
+        return (f'<AudioComponentChain ObjectID="{number}"><ComponentChain><Components>'
+                f'<Component Index="0" ObjectRef="{component}"/></Components></ComponentChain></AudioComponentChain>')
+
+    cut = 100 * FRAME
+    body = [
+        sequence('seq', '소리', (10, 11)),
+        group(10, (), FRAME, rect='<FrameRect>0,0,2560,1440</FrameRect>'),
+        group(11, ('a1',), 5292000, kind='Audio'),
+        track('a1', (100, 110, 120), kind='Audio'),
+        sound(100, 0, cut, 200, 'TailTransition'), sound(110, cut, 2 * cut, 210, 'HeadTransition'),
+        sound(120, 2 * cut, 3 * cut, 220),
+        audio_chain(200, 300), audio_chain(210, 310), audio_chain(220, 320),
+        volume(300, 10 ** ((-8.39 - 15) / 20)), volume(310, 0.17782793939113617, muted=True),
+        volume(320, 0.17782793939113617),
+        f'<AudioTransitionTrackItem ObjectID="900"><TransitionTrackItem><TrackItem><Start>{cut - 4 * FRAME}</Start>'
+        f'<End>{cut + 6 * FRAME}</End></TrackItem></TransitionTrackItem></AudioTransitionTrackItem>',
+        media_source(500, 'm-sound', 'Audio'), media('m-sound', 'D:\\one\\a.wav', 'a.wav'),
+    ]
+    return gzip.compress(f'<?xml version="1.0" encoding="UTF-8"?><PremiereData Version="3">{"".join(body)}</PremiereData>'.encode())
+
+
+def test_sound_levels_mutes_and_transitions_are_read(server, run_worker):
+    server.job('prproj_parse', {'source': server.add_blob('sound.prproj', mixed_project())})
+    run_worker()
+    action, payload = server.wait()
+    assert action == 'complete', payload
+    assert payload['result']['parser_version'] == 2
+    track, = payload['result']['sequences'][0]['tracks']
+    lowered, silenced, untouched = track['clips']
+    assert lowered['level_db'] == pytest.approx(-8.39, abs=0.01) and lowered['muted'] is False
+    assert silenced['level_db'] is None and silenced['muted'] is True
+    assert untouched['level_db'] is None and untouched['muted'] is False
+    assert lowered['tail_ticks'] == 4 * FRAME and 'head_ticks' not in lowered
+    assert silenced['head_ticks'] == 6 * FRAME and 'tail_ticks' not in silenced
+    assert 'head_ticks' not in untouched and 'tail_ticks' not in untouched

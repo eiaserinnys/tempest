@@ -6,6 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import probe_editor as editor  # noqa: E402
 import probe_final as final  # noqa: E402
+import probe_insert as insert  # noqa: E402
 import probe_library as library  # noqa: E402
 import probe_shorts as shorts  # noqa: E402
 from probe_media import Seed  # noqa: E402
@@ -300,6 +301,8 @@ def scenario(probe):
         for name, fn, tags in module.STATES:
             probe.state(name, with_env(fn), widths=WIDTHS, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     probe.state('shorts-resize', with_env(shorts.resize), widths=[1440], themes=THEMES)
+    for name, fn, widths, _, tags in insert.STATES:
+        probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     scrolled_failure = ALLOW['failed'] + ALLOW['toast']
     probe.state('shorts-toast-scrolled', lambda page, ctx: shorts_toast_scrolled(env, page, ctx), widths=[360], themes=THEMES, allow=scrolled_failure)
     probe.state('editor-toast-scrolled', lambda page, ctx: editor_toast_scrolled(env, page, ctx), widths=[360], themes=THEMES, allow=scrolled_failure)

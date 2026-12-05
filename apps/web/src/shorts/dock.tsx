@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { lengthLabel } from '../doc/time';
-import type { Cut, EditDoc, MediaViews, Scene } from '../doc/types';
+import type { Cut, EditDoc } from '../doc/types';
 import { VideoIcon } from '../icons';
 import { useRadioGroup } from '../screens/radio';
 import { SceneDrawer } from '../timeline/drawer';
@@ -75,7 +75,7 @@ function ChangeList({ doc, agent, label, onCut, onCue }: ChangesProps) {
 type Props = {
   tab: DockTab; onTab: (tab: DockTab) => void; doc: EditDoc; agent: AgentDraft | null; selected: string | null; marks: Marks;
   onCut: (cut: Cut) => void; onCue: (lang: string, id: string) => void; label: (cut: Cut) => string; thumb: (cut: Cut) => string | null;
-  library: { scenes: Scene[] | null; views: Map<string, MediaViews>; used: Map<string, number>; text: string; onText: (text: string) => void; tags: string[]; picked: string | null; onTag: (tag: string | null) => void; showUsed: boolean; onShowUsed: (on: boolean) => void; onPlace: (scene: Scene) => void; canEdit: boolean };
+  library: Omit<ComponentProps<typeof SceneDrawer>, 'fit' | 'onClearFit'>;
 };
 
 export function Dock(p: Props) {
@@ -94,10 +94,7 @@ export function Dock(p: Props) {
       </div>
       {tab === 'cuts' && <CutList doc={p.doc} selected={p.selected} onSelect={p.onCut} label={p.label} thumb={p.thumb} marks={p.marks} />}
       {tab === 'changes' && p.agent && <ChangeList doc={p.doc} agent={p.agent} label={p.label} onCut={p.onCut} onCue={p.onCue} />}
-      {tab === 'library' && (
-        <SceneDrawer scenes={p.library.scenes} views={p.library.views} used={p.library.used} text={p.library.text} onText={p.library.onText} tags={p.library.tags} picked={p.library.picked} onTag={p.library.onTag}
-          showUsed={p.library.showUsed} onShowUsed={p.library.onShowUsed} fit={null} onClearFit={() => undefined} selected={null} onPick={() => undefined} onPlace={p.library.onPlace} canEdit={p.library.canEdit} />
-      )}
+      {tab === 'library' && <SceneDrawer {...p.library} fit={null} onClearFit={() => undefined} />}
     </aside>
   );
 }

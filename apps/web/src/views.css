@@ -152,7 +152,7 @@
 .undo-confirm ul { margin: 0; padding-left: var(--sp-5); }
 .ed-main { position: relative; min-height: 0; display: grid; grid-template-columns: var(--split-left, var(--side-w)) minmax(0, 1fr) var(--split-right, var(--side-w)); gap: var(--frame-gap); }
 .drawer-slot { min-height: 0; display: flex; }
-.drawer { flex: 1 1 auto; padding: var(--sp-4) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; min-width: 0; }
+.drawer { flex: 1 1 auto; padding: var(--sp-4) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; min-width: 0; overflow-y: auto; }
 .drawer > .input, .drawer > .chips, .drawer-meta { flex: none; }
 .drawer-meta { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .drawer-meta .switch-row { width: auto; flex: none; padding: 0 var(--sp-1); }
@@ -160,6 +160,16 @@
 .drawer-grid .scene-tile { width: auto; }
 .drawer-grid .thumb[draggable=true] { cursor: grab; }
 .drawer-empty { grid-column: 1 / -1; padding: var(--sp-4) 0; text-align: center; }
+.drawer:has(> .drawer-preview) > .drawer-grid { min-height: calc(var(--sp-12) * 2); }
+.drawer-preview { display: flex; flex-direction: column; gap: var(--sp-2); flex: 0 1 auto; min-height: calc(var(--sp-12) + var(--ctl-h-lg) + var(--ctl-h) + var(--sp-2)); }
+.drawer-preview .clip-player { flex: 1 1 auto; min-height: 0; }
+.drawer-preview .clip-player video, .drawer-preview .clip-player .thumb-blank { flex: 1 1 auto; min-height: 0; max-height: calc(var(--sp-12) * 4); }
+.drawer-preview .clip-bar, .drawer-preview > .row { flex: none; }
+.drawer-name { font-weight: var(--w-medium); }
+@media (min-width: 1025px) {
+  .lib, .ed-main { grid-template-rows: minmax(0, 1fr); }
+  .drawer:has(> .drawer-preview) > .drawer-grid { flex: 1 1 0; }
+}
 .pv { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); min-height: 0; min-width: 0; }
 .pv .transport { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
 .playback-buttons { display: flex; align-items: center; gap: var(--sp-2); }

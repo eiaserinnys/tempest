@@ -9,7 +9,7 @@ import { finalPath, navigate } from '../router';
 import { LoadError } from '../screens/projects';
 import { cutThumb, useEditorData } from '../timeline/data';
 import { Geometry } from '../timeline/layout';
-import { dropScene } from '../timeline/ops';
+import { dropAt, insertScene, sceneFrames } from '../timeline/ops';
 import type { PreviewControls, Source } from '../timeline/preview';
 import { AgentBar, ShortsBar } from './bar';
 import { CaptionPanel } from './captions';
@@ -84,6 +84,11 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
   const [text, setText] = useState('');
   const [tag, setTag] = useState<string | null>(null);
   const [showUsed, setShowUsed] = useState(true);
+  const [source, setSource] = useState<string | null>(null);
+  const [dragged, setDragged] = useState<Scene | null>(null);
+  const anchor = useRef(selectedCut);
+  anchor.current = selectedCut;
+  const placing = useRef<Promise<unknown>>(Promise.resolve());
 
   const cutScenes = useCutScenes(doc.cuts);
   const sceneById = useMemo(() => new Map([...(scenes ?? []), ...cutScenes].map((s) => [s.id, s])), [scenes, cutScenes]);
@@ -102,7 +107,28 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
 
   const pickCut = (picked: Cut) => { setSelectedCut(picked.id); setPlaying(false); setFrame(picked.seq_in); if (tab === 'captions') setTab('layout'); };
   const pickCue = (cueLang: string, cue: Pick<Cue, 'id' | 'seq_in'>, focus: boolean) => { setLang(cueLang); setSelectedCue({ id: cue.id, focus }); setTab('captions'); setPlaying(false); setFrame(cue.seq_in); };
-  const place = (scene: Scene) => { const { id, ops } = dropScene(scene.id, null, geo.end()); edit(ops); setSelectedCut(id); };
+  const durationOf = (scene: Scene) => probeOf(details.get(scene.media)?.probe ?? null)?.duration ?? null;
+  const put = (build: (now: Geometry) => ReturnType<typeof insertScene>) => {
+    if (!canEdit) return;
+    placing.current = placing.current.then(async () => {
+      await store.settled();
+      const { id, ops } = build(new Geometry(store.state.doc!));
+      const previous = anchor.current;
+      edit(ops);
+      anchor.current = id;
+      setSelectedCut(id);
+      await store.settled();
+      if (store.state.doc!.cuts.some((c) => c.id === id)) return;
+      if (anchor.current === id) anchor.current = previous;
+      setSelectedCut((current) => (current === id ? previous : current));
+    });
+  };
+  const place = (scene: Scene) => put((now) => insertScene(now, now.doc.cuts.find((c) => c.id === anchor.current) ?? null, scene, durationOf(scene)));
+  const dropOn = (sceneId: string, at: number) => {
+    const scene = sceneById.get(sceneId);
+    setDragged(null);
+    if (scene) put((now) => dropAt(now, at, scene, durationOf(scene)));
+  };
   const render = async () => { await store.settled(); navigate(finalPath(doc.project.id, true)); };
   const jump = (dir: 1 | -1) => {
     const starts = geo.items.map((i) => i.start);
@@ -150,7 +176,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
       <div className="short-main">
         <Dock tab={dockTab} onTab={setDockTab} doc={doc} agent={state.agent} selected={selectedCut} marks={marks} label={label} thumb={thumb}
           onCut={pickCut} onCue={(cueLang, id) => { const found = doc.texts[cueLang] as Cue[] | undefined; const cue = found?.find((c) => c.id === id); if (cue) pickCue(cueLang, cue, false); }}
-          library={{ scenes, views, used, text, onText: setText, tags, picked: tag, onTag: setTag, showUsed, onShowUsed: setShowUsed, onPlace: place, canEdit }} />
+          library={{ scenes, views, used, text, onText: setText, tags, picked: tag, onTag: setTag, showUsed, onShowUsed: setShowUsed, source, onSource: setSource, nameOf, onPlace: place, onDrag: setDragged, canEdit }} />
         <Splitter screen="shorts" name="left" label="숏츠 목록 크기" target=".dock" neighbor=".mon" variable="--split-left" edge="end" min={220} neighborMin={440} />
         <Monitor previewRef={preview} doc={doc} geo={geo} frame={frame} playing={playing} sources={sources} refreshDetail={refreshDetail} lang={lang} langs={langs} onLang={setLang} mask={mask} onMask={setMask} label={label}
           details={details}
@@ -164,7 +190,8 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
       <Splitter screen="shorts" name="bottom" label="숏츠 타임라인 높이" target=".short-tl" neighbor=".short-main" variable="--split-timeline" axis="y" edge="start" min={160} neighborMin={440} />
       <Lanes doc={doc} geo={geo} frame={frame} lang={lang} langs={langs} selectedCut={selectedCut} selectedCue={selectedCue?.id ?? null} snap={snap} onSnap={setSnap} marks={mark} label={label}
         onSeek={setFrame} onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
-        onCut={pickCut} onCue={(cueLang, cue) => pickCue(cueLang, cue, false)} />
+        onCut={pickCut} onCue={(cueLang, cue) => pickCue(cueLang, cue, false)}
+        dragLength={dragged && canEdit ? sceneFrames(dragged, doc.sequence.fps, durationOf(dragged)) : null} onDropScene={dropOn} />
     </main>
   );
 }

@@ -1,16 +1,16 @@
-import { useState, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react';
+import { useState, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { clock, lengthLabel, sec } from '../doc/time';
 import type { MediaViews, Scene } from '../doc/types';
 import { VideoIcon } from '../icons';
 
 type Props = {
   scene: Scene; views: MediaViews | undefined; selected: boolean; used?: string | null; size?: 'sm' | 'lg';
-  caption?: React.ReactNode; onPick: () => void; onDragStart?: (event: DragEvent) => void; onKeyDown?: (event: KeyboardEvent) => void;
+  caption?: React.ReactNode; onPick: (event: MouseEvent) => void; onDragStart?: (event: DragEvent) => void; onDragEnd?: () => void; onKeyDown?: (event: KeyboardEvent) => void;
 };
 
 export const SCENE_DRAG = 'application/x-tempest-scene';
 
-export function SceneTile({ scene, views, selected, used, size = 'sm', caption, onPick, onDragStart, onKeyDown }: Props) {
+export function SceneTile({ scene, views, selected, used, size = 'sm', caption, onPick, onDragStart, onDragEnd, onKeyDown }: Props) {
   const [scrub, setScrub] = useState<number | null>(null);
   const inSec = sec(scene.in_t); const length = sec(scene.out_t) - inSec;
   const thumb = views?.scenes.find((s) => s.id === scene.id)?.thumb_url ?? null;
@@ -26,7 +26,7 @@ export function SceneTile({ scene, views, selected, used, size = 'sm', caption, 
     <div className={`scene-tile ${size}${selected ? ' on' : ''}${used ? ' used' : ''}`}>
       <button
         type="button" className="thumb" aria-label={`${label} ${lengthLabel(length)}`} aria-pressed={selected}
-        draggable={Boolean(onDragStart)} onDragStart={onDragStart} onClick={onPick} onKeyDown={onKeyDown}
+        draggable={Boolean(onDragStart)} onDragStart={onDragStart} onDragEnd={onDragEnd} onClick={onPick} onKeyDown={onKeyDown}
         onPointerMove={strip.length ? move : undefined} onPointerLeave={() => setScrub(null)}
       >
         {frame ? <img src={frame.url} alt="" draggable={false} /> : thumb ? <img src={thumb} alt="" draggable={false} /> : <span className="thumb-blank"><VideoIcon /></span>}

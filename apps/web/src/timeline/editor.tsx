@@ -18,7 +18,7 @@ import { SceneDrawer } from './drawer';
 import { CutInspector, EmptyInspector, SlateInspector } from './inspector';
 import { fpsValue, Geometry, type Bar } from './layout';
 import { SlotMenu, UndoConfirm } from './menus';
-import { addSlate, dropScene, newId, removeItem, replaceCut, slip, trimFree, trimSlot, updateSlate } from './ops';
+import { addSlate, dropScene, insertScene, newId, removeItem, replaceCut, slip, trimFree, trimSlot, updateSlate } from './ops';
 import { Preview, type PreviewControls, type Source } from './preview';
 import { Tracks } from './tracks';
 
@@ -61,6 +61,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const [tag, setTag] = useState<string | null>(null);
   const [showUsed, setShowUsed] = useState(true);
   const [fit, setFit] = useState<number | null>(null);
+  const [source, setSource] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ bar: Bar; anchor: HTMLElement } | null>(null);
   const [refocus, setRefocus] = useState<{ start: number; track: number } | null>(null);
   const [analyzing, setAnalyzing] = useState<string | null>(null);
@@ -84,6 +85,9 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const musicClip = [...(musicClips.length ? musicClips : doc.audio.clips)].sort((a, b) => (b.seq_out - b.seq_in) - (a.seq_out - a.seq_in))[0] ?? null;
   const resumeScrub = useRef(false);
   const item = geo.all.find((i) => i.id === selected) ?? null;
+  const anchor = useRef(selected);
+  anchor.current = selected;
+  const placing = useRef<Promise<unknown>>(Promise.resolve());
 
   const apply = useCallback(async (ops: Parameters<EditorStore['apply']>[0], select?: string | null) => {
     const outcome = await store.apply(ops);
@@ -91,7 +95,14 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     return outcome;
   }, [store]);
   const place = (scene: Scene, slot: Slot | null) => { const { id, ops } = dropScene(scene.id, slot, slot ? null : geo.end()); void apply(ops, id); };
-  const placeNext = (scene: Scene) => place(scene, geo.grid ? geo.firstEmpty()?.slot ?? null : null);
+  const insert = (scene: Scene) => {
+    placing.current = placing.current.then(async () => {
+      const now = new Geometry(store.state.doc!);
+      const at = now.all.find((i) => i.id === anchor.current);
+      const { id, ops } = insertScene(now, at?.kind === 'cut' ? at.cut : null, scene, probeOf(details.get(scene.media)?.probe ?? null)?.duration ?? null);
+      if (await apply(ops, id) === 'ok') anchor.current = id;
+    });
+  };
   const slipBy = (frames: number) => { if (item?.kind === 'cut' && canEdit) void apply([slip(item.cut, frames, fps)]); };
   const remove = async () => {
     if (!item || !canEdit) return;
@@ -202,7 +213,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
       <div className="ed-main">
         <div ref={search} className="drawer-slot">
           <SceneDrawer scenes={scenes} views={views} used={used} text={text} onText={setText} tags={tags} picked={tag} onTag={setTag} showUsed={showUsed} onShowUsed={setShowUsed}
-            fit={fit} onClearFit={() => setFit(null)} selected={null} onPick={() => undefined} onPlace={placeNext} canEdit={canEdit} />
+            source={source} onSource={setSource} nameOf={nameOf} fit={fit} onClearFit={() => setFit(null)} onPlace={insert} canEdit={canEdit} />
         </div>
         <Splitter screen="editor" name="left" label="편집 씬 목록 크기" target=".drawer-slot" neighbor=".pv" variable="--split-left" edge="end" min={220} neighborMin={360} />
         <section className="panel pv" aria-label="미리보기">

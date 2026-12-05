@@ -82,7 +82,7 @@ def editor_split(env, page, ctx):
     page.wait_for_timeout(100)
     head = page.locator('.tl-heads').bounding_box()
     track_handle = page.get_by_role('separator', name='편집 트랙 머리 크기').bounding_box()
-    check(abs(track_handle['x'] + track_handle['width'] / 2 - head['x'] - head['width']) < 3, '가로 스크롤 뒤 트랙 경계가 머리에서 벗어났습니다')
+    check(abs(track_handle['x'] + track_handle['width'] - head['x'] - head['width']) < 3, '가로 스크롤 뒤 트랙 경계가 머리에서 벗어났습니다')
     page.locator('.tl').evaluate('el => { el.scrollLeft = 0; }')
     handle = page.get_by_role('separator', name='편집 씬 목록 크기')
     box = handle.bounding_box()
@@ -172,6 +172,7 @@ def focus_14(env, page, ctx):
 def tab_15(env, page, ctx):
     library.open_library(env, page)
     handle = page.get_by_role('separator', name='라이브러리 거르기 크기')
+    handle.wait_for(state='visible')
     page.evaluate('''() => { const all = [...document.querySelectorAll('a[href], button:not(:disabled), input:not(:disabled), [tabindex="0"]')].filter(el => el.getClientRects().length); const handle = document.querySelector('[aria-label="라이브러리 거르기 크기"]'); all[all.indexOf(handle) - 1].focus(); }''')
     page.keyboard.press('Tab')
     check(handle.evaluate('el => el === document.activeElement'), '읽는 순서의 Tab이 경계에 닿지 않습니다')

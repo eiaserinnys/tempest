@@ -426,6 +426,7 @@ def resize(env, page, ctx):
 
 def scenario(probe):
     from probe_player_controls import audio_tracks, centered, fullscreen, fullscreen_layout, ruler_drag
+    from probe_preview_layers import OPERATIONS as LAYER_OPERATIONS, STATES as LAYER_STATES
 
     server = ServerProcess()
     google = ServerProcess('google', server)
@@ -453,6 +454,10 @@ def scenario(probe):
         for how, width in (('button', 1440), ('space', 1440), ('tap', 390)):
             probe.state(f'pause-{kind}-{how}', lambda page, ctx, kind=kind, how=how: pause(env, page, ctx, kind, how), widths=[width], themes=['dark'])
         probe.state(f'thumbnail-{kind}', lambda page, ctx, kind=kind: thumbnail(env, page, ctx, kind), widths=[1440], themes=['dark'])
+    for name, fn in LAYER_STATES:
+        probe.state(name, lambda page, ctx, fn=fn: fn(env, page, ctx), widths=[1440], themes=['dark'])
+    for name, fn, width, allow in LAYER_OPERATIONS:
+        probe.state(name, lambda page, ctx, fn=fn: fn(env, page, ctx), widths=[width], themes=['dark'], allow=allow)
     probe.state('slow', lambda page, ctx: slow(env, page, ctx), widths=[1440, 390, 360], themes=['dark'])
     probe.state('still-slow', lambda page, ctx: still_slow(env, page, ctx), widths=[1440, 390], themes=['dark'])
     probe.state('still-preload', lambda page, ctx: still_preload(env, page, ctx), widths=[1440], themes=['dark'])

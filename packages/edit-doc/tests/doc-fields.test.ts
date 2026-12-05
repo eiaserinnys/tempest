@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cutLayout, editDoc, layoutPresetNames, type EditDoc } from '@tempest/contracts';
-import { applyOps, layoutPreset, OpError, type OpContext } from '../src/index.js';
+import { applyInverse, applyOps, layoutPreset, OpError, type OpContext } from '../src/index.js';
 
 const t = (num: number, den = 1) => ({ num, den });
 const oldDoc = {
@@ -43,6 +43,13 @@ describe('edit document fields', () => {
       { op: 'text.update', target_id: 'x1', args: { color: '#FFFFFF' } },
     ], ctx);
     expect(next.texts.KO).toEqual([expect.objectContaining({ id: 'x1', color: '#FFFFFF' }), expect.objectContaining({ id: 'x2', pos: [540, 300], size: 80, color: '#FFD400' })]);
+  });
+
+  it('turns kerning on with text.set_kerning and undoes it back to an absent field', () => {
+    const doc = editDoc.parse(oldDoc) as EditDoc;
+    const { doc: next, inverse } = applyOps(doc, [{ op: 'text.set_kerning', args: { kerning: true } }], ctx);
+    expect(next.kerning).toBe(true);
+    expect(applyInverse(next, inverse)).not.toHaveProperty('kerning');
   });
 
   it.each(layoutPresetNames)('builds the %s preset with panels inside the sequence', (preset) => {

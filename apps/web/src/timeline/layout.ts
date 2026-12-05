@@ -25,6 +25,49 @@ function topmost(items: Item[]): Item[] {
   return pieces;
 }
 
+export function layerAlpha(cut: Cut, frame: number) {
+  const fadeIn = cut.dissolve_in ? (frame - cut.seq_in) / cut.dissolve_in : 1;
+  const fadeOut = cut.dissolve_out ? 1 - (frame - cut.seq_in - Math.max(0, cut.seq_out - cut.seq_in - cut.dissolve_out)) / cut.dissolve_out : 1;
+  return cut.opacity * Math.min(1, Math.max(0, fadeIn)) * Math.min(1, Math.max(0, fadeOut));
+}
+
+function covers(item: Item, frame: number) {
+  if (item.kind === 'slate' || item.cut.layout) return true;
+  const { scale, pos } = item.cut.motion;
+  return scale >= 1 && pos[0] === 0.5 && pos[1] === 0.5 && layerAlpha(item.cut, frame) >= 1;
+}
+
+export function layersAt(items: Item[], frame: number): Item[] {
+  const tracks = new Map<number, Item>();
+  for (const item of items) if (item.start <= frame && frame < item.end) tracks.set(item.track, item);
+  const layers = [...tracks.values()].sort((a, b) => a.track - b.track);
+  let bottom = layers.length - 1;
+  while (bottom > 0 && !covers(layers[bottom], frame)) bottom -= 1;
+  return layers.slice(Math.max(0, bottom));
+}
+
+export function layerEdges(items: Item[]) {
+  const edges = items.flatMap((item) => item.kind === 'slate' ? [item.start, item.end] : [
+    item.start, item.end,
+    ...(item.cut.dissolve_in ? [item.cut.seq_in + item.cut.dissolve_in] : []),
+    ...(item.cut.dissolve_out ? [item.cut.seq_out - item.cut.dissolve_out + 1] : []),
+  ]);
+  return [...new Set(edges)].sort((a, b) => a - b);
+}
+
+export function layersAhead(items: Item[], edges: number[], frame: number, until: number) {
+  let before = layersAt(items, frame);
+  const wanted = before.map((item) => ({ item, at: frame, now: true }));
+  for (const edge of edges) {
+    if (edge <= frame) continue;
+    if (edge > until) break;
+    const next = layersAt(items, edge);
+    for (const item of next) if (!before.some((other) => other.id === item.id)) wanted.push({ item, at: edge, now: false });
+    before = next;
+  }
+  return wanted;
+}
+
 export class Geometry {
   readonly fps: Rational; readonly grid: BeatGrid | null; readonly all: Item[]; readonly items: Item[]; readonly shown: Item[]; readonly bars: Bar[]; readonly frames: number; readonly beats: number;
   private readonly lanes = new Map<number, Item[]>();

@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import type { Readable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import type { ObjectStore, Part, Upload } from './types.js';
-import { contentType } from './content-type.js';
+import { attachment, contentType } from './content-type.js';
 
 export class FsStore implements ObjectStore {
   constructor(private root: string, private baseUrl: string, private secret: string) {}
@@ -15,11 +15,13 @@ export class FsStore implements ObjectStore {
     if (!path.startsWith(root + sep)) throw new Error('Invalid object key');
     return path;
   }
-  private signed(method: string, key: string, ttl = 3600) {
-    const expires = Math.floor(Date.now() / 1000) + ttl;
-    const token = createHmac('sha256', this.secret).update(`${method}\n${key}\n${expires}`).digest('base64url');
+  private token(method: string, key: string, expires: string, name?: string) {
+    return createHmac('sha256', this.secret).update(`${method}\n${key}\n${expires}${name ? `\n${name}` : ''}`).digest('base64url');
+  }
+  private signed(method: string, key: string, ttl = 3600, name?: string) {
+    const expires = String(Math.floor(Date.now() / 1000) + ttl);
     const url = new URL('/blob/object', this.baseUrl);
-    url.search = new URLSearchParams({ key, expires: String(expires), token }).toString();
+    url.search = new URLSearchParams({ key, expires, token: this.token(method, key, expires, name), ...(name ? { name } : {}) }).toString();
     return url.toString();
   }
   async init(key: string, partSize: number, size: number): Promise<Upload> { return { key, partSize, size, uploadId: randomUUID() }; }
@@ -44,19 +46,18 @@ export class FsStore implements ObjectStore {
     await rename(temp, path); rmSync(this.path(`.parts/${upload.uploadId}`), { recursive: true, force: true }); return true;
   }
   async abort(upload: Upload) { rmSync(this.path(`.parts/${upload.uploadId}`), { recursive: true, force: true }); }
-  async getUrl(key: string, expiresSec = 3600) { return this.signed('GET', key, expiresSec); }
+  async getUrl(key: string, expiresSec = 3600, downloadName?: string) { return this.signed('GET', key, expiresSec, downloadName); }
   async putUrl(key: string) { this.path(key); return this.signed('PUT', key); }
   async readLocation(key: string) { return this.path(key); }
   register(app: FastifyInstance) {
     app.register(async (blob) => {
       blob.removeAllContentTypeParsers();
       blob.addContentTypeParser('*', (_request, payload, done) => done(null, payload));
-      blob.route<{ Querystring: { key?: string; expires?: string; token?: string } }>({
+      blob.route<{ Querystring: { key?: string; expires?: string; token?: string; name?: string } }>({
         method: ['PUT', 'GET'], url: '/blob/object', handler: async (request, reply) => {
-          const { key, expires, token } = request.query;
+          const { key, expires, token, name } = request.query;
           if (!key || !expires || !token || Number(expires) <= Math.floor(Date.now() / 1000)) return reply.code(403).send({ error: 'Invalid signature' });
-          const expected = createHmac('sha256', this.secret).update(`${request.method}\n${key}\n${expires}`).digest('base64url');
-          const a = Buffer.from(token); const b = Buffer.from(expected);
+          const a = Buffer.from(token); const b = Buffer.from(this.token(request.method, key, expires, name));
           if (a.length !== b.length || !timingSafeEqual(a, b)) return reply.code(403).send({ error: 'Invalid signature' });
           const path = this.path(key);
           if (request.method === 'PUT') {
@@ -70,6 +71,7 @@ export class FsStore implements ObjectStore {
           if (!existsSync(path)) return reply.code(404).send({ error: 'Not found' });
           const size = statSync(path).size; const range = request.headers.range;
           const type = contentType(key);
+          if (name) reply.header('content-disposition', attachment(name));
           if (range) {
             const match = /^bytes=(\d*)-(\d*)$/.exec(range);
             if (!match || (!match[1] && !match[2])) return reply.code(416).header('content-range', `bytes */${size}`).send();

@@ -18,8 +18,10 @@ import { SceneDrawer } from './drawer';
 import { CutInspector, EmptyInspector, SlateInspector } from './inspector';
 import { fpsValue, Geometry, type Bar } from './layout';
 import { SlotMenu, UndoConfirm } from './menus';
+import { langsOf } from '../shorts/local-ops';
 import { addSlate, dropScene, insertScene, newId, removeItem, replaceCut, slip, trimFree, trimSlot, updateSlate } from './ops';
 import { Preview, type PreviewControls, type Source } from './preview';
+import { TextLayer } from './text-layer';
 import { Tracks } from './tracks';
 
 type Props = { me: Me; projectId: string; catalog: Catalog; onRetry: () => void };
@@ -71,6 +73,10 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const fps = doc.sequence.fps;
   const kind = KINDS[doc.project.kind as keyof typeof KINDS];
   const langs = Object.keys(doc.texts).length ? Object.keys(doc.texts) : ['EN', 'KO'];
+  const cueLangs = langsOf(doc).filter((lang) => doc.texts[lang]?.length);
+  const [pickedLang, setPickedLang] = useState<string | null>(null);
+  const previewLang = pickedLang && cueLangs.includes(pickedLang) ? pickedLang : cueLangs[0] ?? langs[0];
+  const langRadio = useRadioGroup(cueLangs, previewLang, setPickedLang);
 
   const sceneById = useMemo(() => new Map((scenes ?? []).map((s) => [s.id, s])), [scenes]);
   const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media]);
@@ -217,10 +223,21 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
         </div>
         <Splitter screen="editor" name="left" label="편집 씬 목록 크기" target=".drawer-slot" neighbor=".pv" variable="--split-left" edge="end" min={220} neighborMin={360} />
         <section className="panel pv" aria-label="미리보기">
-          <div className="pv-head"><span className="sp" />{beat !== null && beat > 0 && <span className="meta">비트 {beat}</span>}<span className="tc">{timecode(frame, fps)}</span></div>
-          <Preview ref={preview} items={geo.shown} frame={frame} playing={playing} fps={fps} sources={sources} lang={langs[0]} end={Math.max(geo.end(), 1)}
+          <div className="pv-head">
+            {cueLangs.length > 1 && (
+              <span className="seg" role="radiogroup" aria-label="미리보기 언어">
+                {cueLangs.map((lang) => <button key={lang} type="button" className={lang === previewLang ? 'on' : undefined} {...langRadio(lang)}>{lang}</button>)}
+              </span>
+            )}
+            <span className="sp" />
+            {beat !== null && beat > 0 && <span className="meta">비트 {beat}</span>}
+            <span className="tc">{timecode(frame, fps)}</span>
+          </div>
+          <Preview ref={preview} items={geo.all} sequence={doc.sequence} frame={frame} playing={playing} fps={fps} sources={sources} lang={previewLang} end={Math.max(geo.end(), 1)}
             audio={doc.audio} details={details}
-            refreshDetail={refreshDetail} onFrame={setFrame} onStop={() => setPlaying(false)} />
+            refreshDetail={refreshDetail} onFrame={setFrame} onStop={() => setPlaying(false)}>
+            <TextLayer doc={doc} lang={previewLang} frame={frame} media={media} />
+          </Preview>
           <div className="transport">
             <span />
             <div className="playback-buttons">

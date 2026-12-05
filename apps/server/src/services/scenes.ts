@@ -1,19 +1,26 @@
+import { compare } from '@tempest/edit-doc';
 import { z } from 'zod';
+import type { Database } from '../db.js';
 import { HttpError, readers, writers } from './context.js';
 import { applyBatch } from './docs.js';
 import { findProject, newBatchId } from './doc-store.js';
 import { enqueue, findJob, jobView, latestJob, notifyJob } from './jobs-queue.js';
 import { ok, operation } from './operation.js';
-import { findScene, sceneView, type SceneRow } from './scene-store.js';
+import { findScene, inT, outT, sceneView, type SceneRow } from './scene-store.js';
 import { canSeeMedia, visibleMedia } from './visibility.js';
 
 const id = z.string().min(1);
 const list = z.string().optional().transform((value) => (value ? value.split(',').map((item) => item.trim()).filter(Boolean) : []));
 const searchQuery = z.object({
-  category: z.string().optional(), project: z.string().optional(), tags: list, text: z.string().optional(), min_len: z.coerce.number().optional(), max_len: z.coerce.number().optional(),
+  category: z.string().optional(), project: z.string().optional(), library: z.string().optional(), tags: list, text: z.string().optional(), min_len: z.coerce.number().optional(), max_len: z.coerce.number().optional(),
   source: z.string().optional(), uploaded_by: z.string().optional(), limit: z.coerce.number().int().positive().max(5000).default(1000),
 });
 const notFound = () => new HttpError(404, { error: 'Not found' });
+
+function hasSceneGap(db: Database, mediaId: string) {
+  const rows = db.prepare('SELECT * FROM scenes WHERE media_id = ? ORDER BY in_sec').all(mediaId) as SceneRow[];
+  return rows.some((row, index) => compare(inT(row), index ? outT(rows[index - 1]) : { num: 0, den: 1 }) > 0);
+}
 
 export const sceneOperations = [
   operation({
@@ -25,13 +32,14 @@ export const sceneOperations = [
     },
   }),
   operation({
-    tool: { name: 'scene_search', description: '대분류, 프로젝트, 태그(쉼표 구분), 글, 길이(초), 소스, 올린 사람으로 씬을 찾는다.' },
+    tool: { name: 'scene_search', description: '대분류, 프로젝트, 프로젝트 라이브러리, 태그(쉼표 구분), 글, 길이(초), 소스, 올린 사람으로 씬을 찾는다.' },
     route: { method: 'GET', url: '/api/scenes' }, roles: readers.roles, input: searchQuery,
     run: ({ db }, principal, q) => {
       const where: string[] = []; const params: (string | number)[] = [];
       const add = (clause: string, ...values: (string | number)[]) => { where.push(clause); params.push(...values); };
       if (q.category) add('p.category_id = ?', q.category);
       if (q.project) add('m.project_id = ?', q.project);
+      if (q.library) add('s.media_id IN (SELECT media_id FROM project_media WHERE project_id = ?)', q.library);
       if (q.source) add('s.media_id = ?', q.source);
       if (q.uploaded_by) add('m.uploaded_by = ?', q.uploaded_by);
       if (q.min_len !== undefined) add('s.len_sec >= ?', q.min_len);
@@ -49,17 +57,30 @@ export const sceneOperations = [
     },
   }),
   operation({
-    tool: { name: 'scene_detect', description: '프록시에서 씬 탐지 작업을 건다. 라벨이나 태그를 단 씬이 있으면 force가 있어야 덮어쓴다.' },
-    route: { method: 'POST', url: '/api/media/:media_id/scene_detect' }, roles: writers.roles, input: z.object({ media_id: id, force: z.boolean().default(false) }),
+    tool: {
+      name: 'scene_detect',
+      description: [
+        '프록시에서 씬 탐지 작업을 건다. 라벨이나 태그를 단 씬이 있으면 force가 있어야 덮어쓴다.',
+        'adaptive_threshold(1~10): 낮을수록 더 많이 자른다.',
+        'min_scene_len(1~600 정수, 프록시 프레임): 이보다 짧은 씬은 앞 씬에 붙는다.',
+        'same_picture(0.3~0.95): 효과가 지나간 뒤 같은 화면으로 볼 상관 문턱. 낮을수록 더 많이 버린다(덜 자른다).',
+      ].join('\n'),
+    },
+    route: { method: 'POST', url: '/api/media/:media_id/scene_detect' }, roles: writers.roles,
+    input: z.object({
+      media_id: id, force: z.boolean().default(false), adaptive_threshold: z.number().min(1).max(10).optional(),
+      min_scene_len: z.number().int().min(1).max(600).optional(), same_picture: z.number().min(0.3).max(0.95).optional(),
+    }),
     run: (services, principal, input) => {
       const { db, now } = services;
       const media = visibleMedia(db, principal, input.media_id);
       if (!media) throw notFound();
       const kept = db.prepare("SELECT COUNT(*) AS n FROM scenes WHERE media_id = ? AND (label IS NOT NULL OR tags != '[]' OR by != 'detector')").get(media.id) as { n: number };
-      if (kept.n > 0 && !input.force) throw new HttpError(409, { error: 'Media has labelled or edited scenes; send force to replace them', scenes: kept.n });
+      if ((kept.n > 0 || hasSceneGap(db, media.id)) && !input.force) throw new HttpError(409, { error: 'Media has labelled or edited scenes; send force to replace them', scenes: kept.n });
       const proxy = latestJob(db, media.id, 'proxy');
       if (!proxy) throw new HttpError(409, { error: 'Media has no proxy job' });
-      const jobId = enqueue(db, now(), 'scene_detect', media.id, proxy.id); notifyJob(services, jobId);
+      const { media_id: _media, force: _force, ...args } = input;
+      const jobId = enqueue(db, now(), 'scene_detect', media.id, proxy.id, { args }); notifyJob(services, jobId);
       return ok({ job: jobView(db, findJob(db, jobId)!) }, 202);
     },
   }),

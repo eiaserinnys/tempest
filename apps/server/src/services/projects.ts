@@ -2,14 +2,23 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { projectKind } from '@tempest/contracts';
 import type { Principal } from '../auth.js';
+import type { Config } from '../config.js';
 import { HttpError, writers, readers } from './context.js';
 import { findProject, loadDoc } from './doc-store.js';
 import { ok, operation } from './operation.js';
+import { posterUrl } from './project-media.js';
 import { actorOf, canSeeProject, invitedProjects } from './visibility.js';
 
 const name = z.string().trim().min(1);
 const id = z.string().min(1);
 const isWorker = (principal: Principal) => 'role' in principal && principal.role === 'worker';
+type InviteRow = { id: string; token: string; name: string; project_ids: string; expires_at: number };
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+const inviteUrl = (config: Config, token: string) => new URL(`/u/${token}`, config.BASE_URL).toString();
+const inviteView = (config: Config, row: InviteRow) => ({
+  id: row.id, name: row.name, project_ids: JSON.parse(row.project_ids) as string[], expires_at: row.expires_at,
+  url: inviteUrl(config, row.token), ended: row.expires_at <= nowSeconds(),
+});
 
 export const projectOperations = [
   operation({
@@ -52,9 +61,10 @@ export const projectOperations = [
   operation({
     tool: { name: 'project_list', description: '보이는 프로젝트 목록을 돌려준다. category_id로 좁힐 수 있다.' },
     route: { method: 'GET', url: '/api/projects' }, roles: readers.roles, input: z.object({ category_id: z.string().optional() }),
-    run: ({ db }, principal, input) => {
+    run: async ({ db, store }, principal, input) => {
       const allowed = invitedProjects(db, principal);
-      return ok(db.prepare('SELECT * FROM projects').all().filter((project) => (!input.category_id || project.category_id === input.category_id) && (!isWorker(principal) || allowed.includes(project.id as string))));
+      const visible = db.prepare('SELECT * FROM projects').all().filter((project) => (!input.category_id || project.category_id === input.category_id) && (!isWorker(principal) || allowed.includes(project.id as string)));
+      return ok(await Promise.all(visible.map(async (project) => ({ ...project, poster_url: await posterUrl(db, store, project.id as string) }))));
     },
   }),
   operation({
@@ -82,9 +92,22 @@ export const projectOperations = [
     input: z.object({ name, project_ids: z.array(name).min(1), expires_days: z.number().int().positive().default(30) }),
     run: ({ db, config }, _principal, input) => {
       if (input.project_ids.some((projectId) => !db.prepare('SELECT id FROM projects WHERE id = ?').get(projectId))) throw new HttpError(404, { error: 'Project not found' });
-      const inviteId = randomUUID(); const token = randomBytes(32).toString('base64url'); const expires_at = Math.floor(Date.now() / 1000) + input.expires_days * 86400;
+      const inviteId = randomUUID(); const token = randomBytes(32).toString('base64url'); const expires_at = nowSeconds() + input.expires_days * 86400;
       db.prepare('INSERT INTO invites VALUES (?, ?, ?, ?, ?)').run(inviteId, token, input.name, JSON.stringify(input.project_ids), expires_at);
-      return ok({ id: inviteId, name: input.name, project_ids: input.project_ids, expires_at, url: new URL(`/u/${token}`, config.BASE_URL).toString() }, 201);
+      return ok({ id: inviteId, name: input.name, project_ids: input.project_ids, expires_at, url: inviteUrl(config, token) }, 201);
+    },
+  }),
+  operation({
+    tool: { name: 'invite_list', description: '끝난 것까지 작업자 초대를 모두 돌려준다. 디렉터만 쓸 수 있다.' },
+    route: { method: 'GET', url: '/api/invites' }, roles: ['director'], input: z.object({}),
+    run: ({ db, config }) => ok((db.prepare('SELECT * FROM invites ORDER BY rowid').all() as InviteRow[]).map((row) => inviteView(config, row))),
+  }),
+  operation({
+    tool: { name: 'invite_revoke', description: '작업자 초대를 지금 끝낸다. 링크와 그 세션이 바로 막히고 초대 기록은 남는다. 디렉터만 쓸 수 있다.' },
+    route: { method: 'DELETE', url: '/api/invites/:invite_id' }, roles: ['director'], input: z.object({ invite_id: id }),
+    run: ({ db, config }, _principal, input) => {
+      if (!db.prepare('UPDATE invites SET expires_at = ? WHERE id = ?').run(nowSeconds(), input.invite_id).changes) throw new HttpError(404, { error: 'Not found' });
+      return ok(inviteView(config, db.prepare('SELECT * FROM invites WHERE id = ?').get(input.invite_id) as InviteRow));
     },
   }),
 ];

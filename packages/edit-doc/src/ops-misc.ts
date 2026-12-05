@@ -63,6 +63,7 @@ export const miscHandlers: { [N in Name]: Handler<DocOpArgs<N>> } = {
     }
     doc.wrap_style = args.wrap_style;
   },
+  'text.set_kerning': (doc, args) => { doc.kerning = args.kerning; },
   'slot.update': (doc, args) => {
     const style = textSlot.safeParse({ ...(doc.text_slots[args.name] ?? {}), ...args.style });
     if (!style.success) throw new OpError(style.error.issues.map((issue) => `${issue.path.join('.')} ${issue.message}`).join(', '));
@@ -75,7 +76,7 @@ export const miscHandlers: { [N in Name]: Handler<DocOpArgs<N>> } = {
   'audio.add_clip': (doc, args, _t, ctx) => {
     need(ctx.media(args.media), `media not found: ${args.media}`); unique(doc.audio.clips, args.id); checkSpan(args.seq_in, args.seq_out);
     doc.audio.tracks[args.track] ??= { kind: 'music', level_db: 0 };
-    doc.audio.clips.push({ id: args.id, rev: 0, track: args.track, media: args.media, seq_in: args.seq_in, seq_out: args.seq_out, src_in_t: args.src_in_t ?? { num: 0, den: 1 }, level_db: null, fade_in: 0, fade_out: 0, atempo: args.atempo ?? 1 });
+    doc.audio.clips.push({ id: args.id, rev: 0, track: args.track, media: args.media, seq_in: args.seq_in, seq_out: args.seq_out, src_in_t: args.src_in_t ?? { num: 0, den: 1 }, level_db: args.level_db ?? null, fade_in: args.fade_in ?? 0, fade_out: args.fade_out ?? 0, atempo: args.atempo ?? 1, ...defined({ muted: args.muted }) });
     return { id: args.id };
   },
   'audio.set_level': (doc, args, target) => {

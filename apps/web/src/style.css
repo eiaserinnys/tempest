@@ -133,6 +133,7 @@ svg.i.lg { width: var(--icon-lg); height: var(--icon-lg); }
 .stack.g3 { gap: var(--sp-3); }
 .grow { flex: 1 1 auto; min-width: 0; }
 .sp { flex: 1 1 auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .sep { display: inline-block; width: 3px; height: 3px; margin: 0 6px; border-radius: var(--r-pill); background: currentColor; opacity: 0.6; vertical-align: middle; flex: none; }
 .badge > .sep, .row > .sep { margin: 0 2px; }
 .err-text { color: var(--err); }
@@ -150,7 +151,13 @@ svg.i.lg { width: var(--icon-lg); height: var(--icon-lg); }
 .btn.lg { height: var(--ctl-h-lg); padding: 0 var(--sp-5); font-size: var(--type-card); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-.btn[disabled] { opacity: 0.42; cursor: default; }
+.btn[disabled], .btn[aria-disabled='true'] { opacity: 0.42; cursor: default; }
+.swap { display: inline-grid; }
+.swap > span { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); }
+.swap > .off { visibility: hidden; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 .ibtn { width: var(--ctl-h); height: var(--ctl-h); border-radius: var(--r-pill); border: 0; background: transparent; color: var(--text-2); display: inline-grid; place-items: center; flex: none; }
 .ibtn:hover { background: var(--surface-3); color: var(--text); }
 

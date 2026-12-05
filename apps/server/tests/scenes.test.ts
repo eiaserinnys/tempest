@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { batch, call, claim, complete, probeResult, project, proxyResult, setup, teardown, upload } from './helpers.js';
+import { agent, batch, call, claim, complete, probeResult, project, proxyResult, setup, teardown, upload } from './helpers.js';
 
 afterEach(teardown);
 type Scene = { id: string; rev: number; in_t: { num: number; den: number }; out_t: { num: number; den: number }; label: string | null; tags: string[] };
@@ -54,5 +54,84 @@ describe('scenes', () => {
     expect(performance.now() - started).toBeLessThan(1000);
     expect(found.statusCode).toBe(200);
     expect(found.json().map((s: Scene) => s.id).sort()).toEqual(scenes.slice(0, 50).filter((_, i) => i % 5 === 0).map((s) => s.id).sort());
+  });
+});
+
+describe('scene_detect arguments', () => {
+  type Job = { kind: string; args: Record<string, unknown> };
+  const detectJobs = async (app: ReturnType<typeof setup>, mediaId: string) => ((await call(app, 'GET', `/api/media/${mediaId}/jobs`)).json() as Job[]).filter((j) => j.kind === 'scene_detect');
+  const tuned = { adaptive_threshold: 3.5, min_scene_len: 30, same_picture: 0.7 };
+  const defaults = { detector: 'adaptive', adaptive_threshold: 2.5, min_scene_len: 15, same_picture: 0.65 };
+  async function media() {
+    const app = setup(); const p = await project(app, 'A');
+    return { app, id: (await detected(app, p.id, 'v.mp4', [120], 300)).id as string };
+  }
+
+  it('queues the default arguments', async () => {
+    const { app, id } = await media();
+    expect((await call(app, 'POST', `/api/media/${id}/scene_detect`, {})).json().job.args).toEqual(defaults);
+  });
+
+  it('queues the given arguments over HTTP', async () => {
+    const { app, id } = await media();
+    expect((await call(app, 'POST', `/api/media/${id}/scene_detect`, tuned)).json().job.args).toEqual({ ...defaults, ...tuned });
+  });
+
+  it('queues the given arguments through the MCP tool', async () => {
+    const { app, id } = await media();
+    const response = await app.inject({
+      method: 'POST', url: '/mcp', payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'scene_detect', arguments: { media_id: id, ...tuned } } },
+      headers: { ...agent, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    });
+    expect(response.json().result.isError).toBeFalsy();
+    expect((await detectJobs(app, id)).map((j) => j.args)).toContainEqual({ ...defaults, ...tuned });
+  });
+
+  it('refuses out of range arguments without queueing a job', async () => {
+    const { app, id } = await media(); const before = (await detectJobs(app, id)).length;
+    for (const bad of [{ same_picture: 1.5 }, { adaptive_threshold: 0.5 }, { min_scene_len: 1.5 }]) {
+      expect((await call(app, 'POST', `/api/media/${id}/scene_detect`, bad)).statusCode).toBe(400);
+    }
+    expect(await detectJobs(app, id)).toHaveLength(before);
+  });
+});
+
+describe('scene_detect after hand edits', () => {
+  async function media() {
+    const app = setup(); const p = await project(app, 'A');
+    const { id } = await detected(app, p.id, 'v.mp4', [120, 300], 600);
+    const jobs = async () => ((await call(app, 'GET', `/api/media/${id}/jobs`)).json() as { kind: string }[]).filter((j) => j.kind === 'scene_detect').length;
+    const detect = (body = {}) => call(app, 'POST', `/api/media/${id}/scene_detect`, body);
+    return { app, p, jobs, detect, scenes: await scenesOf(app, id) };
+  }
+  const at = (frame: number) => ({ num: frame, den: 60 });
+  const moveBoundary = ([a, b]: Scene[]) => [{ op: 'scene.update', target_id: a.id, args: { out_t: at(150) } }, { op: 'scene.update', target_id: b.id, args: { in_t: at(150) } }];
+
+  it.each([
+    ['moving a boundary', moveBoundary],
+    ['splitting', ([, b]: Scene[]) => [{ op: 'scene.split', target_id: b.id, args: { at_t: at(200) } }]],
+    ['merging', ([a, b]: Scene[]) => [{ op: 'scene.merge', target_id: a.id, args: { other_id: b.id } }]],
+    ['removing a middle scene', ([, b]: Scene[]) => [{ op: 'scene.remove', target_id: b.id }]],
+  ])('needs force after %s', async (_name, edit) => {
+    const { app, p, jobs, detect, scenes } = await media();
+    expect((await batch(app, p.id, edit(scenes))).statusCode).toBe(200);
+    const before = await jobs();
+    expect((await detect()).statusCode).toBe(409);
+    expect(await jobs()).toBe(before);
+    expect((await detect({ force: true })).statusCode).toBe(202);
+    expect(await jobs()).toBe(before + 1);
+  });
+
+  it('no longer needs force after the edit is undone', async () => {
+    const { app, p, detect, scenes } = await media();
+    expect((await batch(app, p.id, moveBoundary(scenes), agent, 'move')).statusCode).toBe(200);
+    expect((await detect()).statusCode).toBe(409);
+    expect((await call(app, 'POST', `/api/projects/${p.id}/history/undo`, { batch_id: 'move' })).statusCode).toBe(200);
+    expect((await detect()).statusCode).toBe(202);
+  });
+
+  it('queues without force when the detector result is untouched', async () => {
+    const { detect } = await media();
+    expect((await detect()).statusCode).toBe(202);
   });
 });

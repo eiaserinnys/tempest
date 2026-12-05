@@ -68,7 +68,7 @@ def premix(ctx, doc, assets, frame, total, warnings):
     audio = doc['audio']
     clips = []
     for clip in audio['clips']:
-        if clip['seq_in'] >= total or clip['seq_out'] <= clip['seq_in']:
+        if clip.get('muted') or clip['seq_in'] >= total or clip['seq_out'] <= clip['seq_in']:
             continue
         if assets.media[clip['media']]['probe'].get('has_audio') is False:
             warnings.append(f'sound clip {clip["id"]} skipped: media has no audio')

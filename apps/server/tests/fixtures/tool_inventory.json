@@ -72,9 +72,39 @@
     ]
   },
   {
+    "name": "invite_list",
+    "inputs": []
+  },
+  {
+    "name": "invite_revoke",
+    "inputs": [
+      "invite_id"
+    ]
+  },
+  {
     "name": "job_status",
     "inputs": [
       "job_id"
+    ]
+  },
+  {
+    "name": "library_add",
+    "inputs": [
+      "media_ids",
+      "project_id"
+    ]
+  },
+  {
+    "name": "library_list",
+    "inputs": [
+      "project_id"
+    ]
+  },
+  {
+    "name": "library_remove",
+    "inputs": [
+      "media_id",
+      "project_id"
     ]
   },
   {
@@ -220,8 +250,11 @@
   {
     "name": "scene_detect",
     "inputs": [
+      "adaptive_threshold",
       "force",
-      "media_id"
+      "media_id",
+      "min_scene_len",
+      "same_picture"
     ]
   },
   {
@@ -234,6 +267,7 @@
     "name": "scene_search",
     "inputs": [
       "category",
+      "library",
       "limit",
       "max_len",
       "min_len",

@@ -76,7 +76,9 @@
 .lib-main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .lib-bar { position: relative; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); border-bottom: var(--line-w) solid var(--line); flex-wrap: wrap; }
 .lib-bar .search { width: var(--search-w); flex: 0 1 auto; }
+.lib-actions { margin-left: auto; }
 .lib-scroll { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
+.download-confirm { z-index: 31; right: var(--sp-5); top: calc(100% - var(--sp-2)); width: min(var(--pop-w), calc(100% - var(--sp-4) * 2)); padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); }
 .src-rows { display: flex; flex-direction: column; }
 .src-row { padding: var(--sp-4) var(--sp-5); border-bottom: var(--line-w) solid var(--line); display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
 .src-head { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; flex-wrap: wrap; }
@@ -184,6 +186,17 @@
 :is(.pv, .mon):fullscreen, :is(.pv, .mon).preview-fullscreen-fallback { width: 100%; height: 100%; box-sizing: border-box; background: var(--surface-1); }
 :is(.pv, .mon).preview-fullscreen-fallback { position: fixed; inset: 0; z-index: 100; }
 :is(.pv, .mon):fullscreen .pv-stage, :is(.pv, .mon).preview-fullscreen-fallback .pv-stage { flex: 1 1 auto; aspect-ratio: auto; }
+.pv-layers { position: absolute; inset: 0; isolation: isolate; }
+.pv-layers.composed { container-type: size; }
+.composed > :is(.pv-frame, .placed) { --frame-w: min(100cqw, 100cqh * var(--seq-ratio)); --frame-h: calc(var(--frame-w) / var(--seq-ratio)); }
+.composed > .pv-frame { position: absolute; left: calc(50cqw - var(--frame-w) / 2); top: calc(50cqh - var(--frame-h) / 2); width: var(--frame-w); height: var(--frame-h); background: #000; }
+.pv-text { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.pv-text-canvas { position: absolute; left: 50%; top: 50%; }
+.pv-cue { position: absolute; width: max-content; font-style: normal; letter-spacing: normal; font-variant-numeric: normal; overflow-wrap: normal; word-break: keep-all; paint-order: stroke fill; }
+.pv-cue.boxed { display: grid; }
+.pv-cue.boxed > * { grid-area: 1 / 1; }
+.pv-cue-boxes { color: transparent; }
+.pv-cue-line { box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .pv-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; visibility: hidden; }
 .pv-video.on { visibility: visible; }
 .pv-feedback { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); color: var(--text); background: var(--scrim); }
@@ -192,6 +205,13 @@
 @media (prefers-reduced-motion: reduce) { .pv-loading .badge { animation: none; background-image: none; } }
 .pv-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--bg); visibility: hidden; }
 .pv-still.on { visibility: visible; }
+.composed > .pv-still.placed { background: transparent; }
+.composed > .placed {
+  inset: auto; width: calc(var(--frame-w) * var(--layer-scale)); height: calc(var(--frame-h) * var(--layer-scale));
+  left: calc(50cqw + var(--frame-w) * (var(--layer-x) - var(--layer-scale) / 2 - 0.5)); top: calc(50cqh + var(--frame-h) * (var(--layer-y) - var(--layer-scale) / 2 - 0.5));
+  clip-path: inset(max(0px, var(--frame-h) * (var(--layer-scale) / 2 - var(--layer-y))) max(0px, var(--frame-w) * (var(--layer-x) + var(--layer-scale) / 2 - 1))
+    max(0px, var(--frame-h) * (var(--layer-y) + var(--layer-scale) / 2 - 1)) max(0px, var(--frame-w) * (var(--layer-scale) / 2 - var(--layer-x))));
+}
 .pv-slate, .pv-gap { position: absolute; inset: 0; background: #000; display: grid; place-items: center; }
 .pv-slate span { color: var(--text); font-size: var(--type-display); font-weight: var(--w-bold); letter-spacing: 0.12em; text-align: center; padding: var(--sp-4); }
 .insp { padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-4); overflow-y: auto; min-height: 0; min-width: 0; }
@@ -269,6 +289,7 @@ span.bfield { padding-right: var(--sp-1); }
 @media (max-width: 720px) {
   .top-nav { margin-left: 0; }
   .lib-bar { padding: var(--sp-3) var(--sp-4); }
+  .download-confirm { right: var(--sp-4); }
   .lib-bar .search { flex: 1 1 100%; width: auto; }
   .src-row, .scene-grid-wrap { padding-left: var(--sp-4); padding-right: var(--sp-4); }
   .src-frame { padding: var(--sp-3); }

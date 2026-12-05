@@ -7,6 +7,17 @@ import { InlineEdit, useRestoringFocus } from './inline-edit';
 
 type Props = { project: Project; files: number; canEdit: boolean; onChanged: () => Promise<void> };
 
+function Poster({ src }: { src: string | null }) {
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  if (!src || state === 'failed') return <span className="poster-frame" aria-hidden="true"><VideoIcon large /></span>;
+  return (
+    <span className="poster-frame" aria-hidden="true">
+      {state === 'loading' && <span className="skeleton" />}
+      <img src={src} alt="" draggable={false} onLoad={() => setState('ready')} onError={() => setState('failed')} />
+    </span>
+  );
+}
+
 export function ProjectCard({ project, files, canEdit, onChanged }: Props) {
   const kind = KINDS[project.kind];
   const [editing, setEditing] = useState(false);
@@ -14,7 +25,7 @@ export function ProjectCard({ project, files, canEdit, onChanged }: Props) {
   return (
     <article className="pcard">
       <div className={kind.vertical ? 'poster vert' : 'poster'}>
-        <span className="poster-frame" aria-hidden="true"><VideoIcon large /></span>
+        <Poster key={project.poster_url} src={project.poster_url ?? null} />
         <span className="kind badge on-scrim"><span className="kind-dot" style={{ background: kind.color }} />{kind.label}</span>
       </div>
       <div className="stack g1">

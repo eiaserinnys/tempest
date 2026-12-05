@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type DragEvent, type Ref } from 'react';
 import { api, ApiError, type Me, type Media } from '../api';
 import type { Catalog } from '../catalog';
 import { formatBytes, formatLeft, formatRate } from '../format';
-import { FolderIcon, InfoIcon, UploadIcon, WarnIcon } from '../icons';
+import { CloseIcon, FolderIcon, FolderUpIcon, InfoIcon, UploadIcon, WarnIcon } from '../icons';
 import { followLink, projectPath } from '../router';
+import { expandEntries, sortFiles, type Sorted } from '../upload/folder';
 import type { Uploader, UploadView } from '../upload/uploader';
 import { useJobProgress } from '../library/jobs';
 import { isSource } from '../library/model';
+import { InviteLinks } from './invite-links';
 import { LoadError } from './projects';
 import { MediaRow, UploadRow } from './upload-row';
 
@@ -18,18 +20,27 @@ export function UploadRowSkeleton() {
   return <div className="up-row" aria-busy="true"><span className="fico" /><div className="stack g1 up-name"><span className="skeleton line" /><span className="skeleton line short" /></div></div>;
 }
 
-function DropZone({ onPick, onFiles }: { onPick?: () => void; onFiles?: (files: FileList) => void }) {
+type DropProps = { onPick?: () => void; onFiles?: (files: FileList) => void; onPickFolder?: () => void; onFolders?: (entries: FileSystemEntry[]) => void; folderButton?: Ref<HTMLButtonElement> };
+
+function DropZone({ onPick, onFiles, onPickFolder, onFolders, folderButton }: DropProps) {
   const [dragging, setDragging] = useState(false);
   const over = (event: DragEvent) => { if (!onFiles) return; event.preventDefault(); setDragging(true); };
-  const drop = (event: DragEvent) => { if (!onFiles) return; event.preventDefault(); setDragging(false); onFiles(event.dataTransfer.files); };
+  const drop = (event: DragEvent) => {
+    if (!onFiles) return;
+    event.preventDefault(); setDragging(false);
+    const entries = [...event.dataTransfer.items].map((item) => item.webkitGetAsEntry()).filter((entry) => entry !== null);
+    if (onFolders && entries.some((entry) => entry.isDirectory)) onFolders(entries);
+    else onFiles(event.dataTransfer.files);
+  };
   return (
     <div className={dragging ? 'up-drop drag' : 'up-drop'} onDragOver={over} onDragLeave={() => setDragging(false)} onDrop={drop}>
       <div className="big-ico"><UploadIcon /></div>
       <div className="grow stack g1">
-        <span className="t">파일을 여기에 끌어 놓으세요</span>
+        <span className="t">파일이나 폴더를 여기에 끌어 놓으세요</span>
         <span className="meta">여러 개를 한꺼번에<span className="sep" aria-hidden="true" />큰 파일도 그대로</span>
       </div>
       <button type="button" className="btn lg" disabled={!onPick} onClick={onPick}><FolderIcon />파일 고르기</button>
+      <button ref={folderButton} type="button" className="btn lg" disabled={!onPickFolder} onClick={onPickFolder}><FolderUpIcon />폴더 고르기</button>
     </div>
   );
 }
@@ -46,9 +57,19 @@ export function UploadSkeleton() {
   );
 }
 
+const isActive = (item: Props['items'][number]) => item.state === 'queued' || item.state === 'uploading' || item.state === 'verifying';
+
 export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me }: Props) {
   const [media, setMedia] = useState<MediaState>({ status: 'loading' });
   const picker = useRef<HTMLInputElement>(null);
+  const folderPicker = useRef<HTMLInputElement>(null);
+  const folderButton = useRef<HTMLButtonElement>(null);
+  const [folderNote, setFolderNote] = useState<{ skipped: string[]; unread: boolean }>({ skipped: [], unread: false });
+  const noteBox = useRef<HTMLDivElement>(null);
+  const uploading = items.some((item) => item.projectId === projectId && isActive(item));
+  const revealNote = () => noteBox.current?.scrollIntoView({ block: 'nearest' });
+  useEffect(() => { revealNote(); }, [folderNote]);
+  useEffect(() => { if (uploading) revealNote(); }, [uploading]);
   const loadMedia = useCallback(() => {
     setMedia({ status: 'loading' });
     api.media(projectId).then((list) => setMedia({ status: 'ready', media: list }), () => setMedia({ status: 'error' }));
@@ -77,7 +98,7 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
 
   const mine = items.filter((item) => item.projectId === projectId);
   const stalled = mine.filter((item) => item.state === 'stalled');
-  const active = mine.filter((item) => item.state === 'queued' || item.state === 'uploading' || item.state === 'verifying');
+  const active = mine.filter(isActive);
   const tracked = new Set(mine.map((item) => item.mediaId));
   const uploaded = media.status === 'ready' ? media.media.filter((m) => isSource(m) && !tracked.has(m.id)) : [];
   const total = active.reduce((sum, item) => sum + item.size, 0);
@@ -86,14 +107,38 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
   const left = formatLeft(total - sent, rate);
   const pick = () => picker.current?.click();
   const add = (files: FileList | null) => { if (files?.length) void uploader.add(projectId, [...files]); };
+  const addSorted = ({ files, skipped }: Sorted) => {
+    setFolderNote({ skipped, unread: false });
+    if (files.length) void uploader.add(projectId, files);
+  };
+  const dropFolders = (entries: FileSystemEntry[]) => { expandEntries(entries).then(addSorted, () => setFolderNote({ skipped: [], unread: true })); };
+  const pickFolder = () => folderPicker.current?.click();
+  const closeNote = () => { setFolderNote({ skipped: [], unread: false }); folderButton.current?.focus(); };
   const actions = { pause: (key: string) => uploader.pause(key), retry: (key: string) => uploader.retry(key), remove: (key: string) => void uploader.remove(key) };
 
-  const dropZone = <DropZone onPick={pick} onFiles={add} />;
+  const dropArea = (
+    <>
+      <DropZone onPick={pick} onFiles={add} onPickFolder={pickFolder} onFolders={dropFolders} folderButton={folderButton} />
+      {(folderNote.skipped.length > 0 || folderNote.unread) && (
+        <div ref={noteBox} className="banner warn folder-note" role="status">
+          <WarnIcon large />
+          <div className="grow stack g1">
+            <strong>{folderNote.unread ? '폴더를 읽지 못했어요' : `건너뛴 파일 ${folderNote.skipped.length}개`}</strong>
+            {folderNote.unread
+              ? <span className="meta">다시 끌어 놓거나 폴더 고르기를 눌러 주세요</span>
+              : <span className="meta skipped-names selectable">{folderNote.skipped.join(', ')}</span>}
+          </div>
+          <button type="button" className="ibtn" aria-label="알림 닫기" title="닫기" onClick={closeNote}><CloseIcon /></button>
+        </div>
+      )}
+    </>
+  );
 
   return (
     <main className="pbody">
       <div className="pcol">
         <input ref={picker} type="file" multiple hidden onChange={(event) => { add(event.target.files); event.target.value = ''; }} />
+        <input ref={folderPicker} type="file" hidden {...{ webkitdirectory: '' }} onChange={(event) => { if (event.target.files?.length) addSorted(sortFiles([...event.target.files])); event.target.value = ''; }} />
         <div className="up-title">
           <h1 className="ptitle grow">촬영본 올리기</h1>
           {siblings.length > 1 && siblings.length <= MAX_DEST && (
@@ -119,7 +164,7 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
             <button type="button" className="btn lg primary" onClick={pick}><FolderIcon />파일 다시 고르기</button>
           </div>
         )}
-        {stalled.length === 0 && dropZone}
+        {stalled.length === 0 && dropArea}
         <section className="panel up-list" aria-label="올린 파일">
           <div className="up-head">
             <span className="section-label">내가 올린 파일 {mine.length + uploaded.length}</span>
@@ -141,7 +186,10 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
             <div className="up-note meta"><InfoIcon /><span>창을 닫으면 멈춰요. 다시 열고 같은 파일을 고르면 남은 조각부터 올려요.</span></div>
           )}
         </section>
-        {stalled.length > 0 && dropZone}
+        {stalled.length > 0 && dropArea}
+        {me.role === 'director' && project && catalog.status === 'ready' && (
+          <InviteLinks projectId={projectId} projects={catalog.projects.filter((p) => p.category_id === project.category_id)} />
+        )}
       </div>
     </main>
   );

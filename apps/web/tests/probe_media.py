@@ -1,4 +1,5 @@
 import hashlib
+import importlib.util
 import json
 import subprocess
 import urllib.request
@@ -13,6 +14,14 @@ PROBE = {'duration': 12, 'width': 1280, 'height': 720, 'fps_num': FPS, 'fps_den'
 
 def ffmpeg(*args):
     subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', *args], check=True)
+
+
+def read_font(path):
+    source = Path(__file__).resolve().parents[3] / 'worker/tempest_worker/fontinfo.py'
+    spec = importlib.util.spec_from_file_location('tempest_fontinfo', source)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.read_font(path)
 
 
 def build_fixtures(root):
@@ -36,6 +45,7 @@ class Worker:
         self.server = server
         self.fixtures = fixtures
         self.plans = {}
+        self.proxies = {}
 
     def call(self, path, body):
         return self.server.call('POST', path, body, headers={'authorization': 'Bearer probe-worker'})
@@ -52,7 +62,7 @@ class Worker:
     def drain(self):
         held = set()
         while True:
-            request = urllib.request.Request(f'{self.server.url}/api/jobs/claim', data=json.dumps({'worker_id': 'probe', 'kinds': ['probe', 'thumbs', 'music_analyze', 'proxy', 'scene_detect', 'scene_clip']}).encode(),
+            request = urllib.request.Request(f'{self.server.url}/api/jobs/claim', data=json.dumps({'worker_id': 'probe', 'kinds': ['probe', 'thumbs', 'music_analyze', 'proxy', 'scene_detect', 'scene_clip', 'font_probe']}).encode(),
                                              method='POST', headers={'content-type': 'application/json', 'authorization': 'Bearer probe-worker'})
             with urllib.request.urlopen(request, timeout=60) as response:
                 if response.status == 204:
@@ -69,6 +79,10 @@ class Worker:
         f = self.fixtures
         if plan == 'failed' and kind == 'probe':
             self.call(f'/api/jobs/{job["id"]}/fail', {'worker_id': 'probe', 'error': 'ffprobe가 읽지 못함'})
+        elif kind == 'font_probe':
+            path = f / f'font_{media}'
+            urllib.request.urlretrieve(job['inputs']['source'], path)
+            self.complete(job, read_font(path))
         elif kind == 'probe':
             self.complete(job, {**PROBE, 'duration': 30} if plan == 'music' else PROBE)
         elif kind == 'music_analyze':
@@ -81,7 +95,7 @@ class Worker:
             self.call(f'/api/jobs/{job["id"]}/heartbeat', {'worker_id': 'probe', 'progress': 0.4})
             held.add(job['id'])
         elif kind == 'proxy':
-            key = self.put(job, f'proxy/{media}.webm', f / 'proxy.webm')
+            key = self.put(job, f'proxy/{media}.webm', self.proxies.get(media, f / 'proxy.webm'))
             self.complete(job, {'key': key, 'width': 320, 'height': 180, 'fps_num': FPS, 'fps_den': 1, 'frames': 300})
         elif kind == 'scene_detect':
             scenes = [] if plan == 'no-scenes' else [{'in_frame': a, 'out_frame': b} for a, b in SCENES]
@@ -122,9 +136,11 @@ class Seed:
         self.fixtures = build_fixtures(dev.temp)
         self.worker = Worker(google, self.fixtures)
 
-    def media(self, project, name, plan='ready', data=None):
+    def media(self, project, name, plan='ready', data=None, proxy=None):
         item = upload(self.dev, project['id'], name, data or f'{name}-{project["id"]}'.encode() * 64)
         self.worker.plans[item['id']] = plan
+        if proxy:
+            self.worker.proxies[item['id']] = proxy
         self.worker.drain()
         return item
 

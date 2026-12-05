@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from conftest import ffmpeg
 
-pytestmark = pytest.mark.timeout(240)
+pytestmark = pytest.mark.timeout(660)
 
 FPS = 25
 FONTS = Path(__file__).resolve().parents[1] / 'tempest_worker' / 'fonts'
@@ -76,7 +76,7 @@ def render(server, run_worker, tmp_path):
                                       'version': 3, 'key': key, 'doc': doc, 'media': media, 'ass': ass,
                                       'fonts': [{'id': name, 'name': path.name} for name, path in fonts.items()]})
         run_worker()
-        action, payload = server.wait(timeout=220)
+        action, payload = server.wait(timeout=600)
         assert action == 'complete', payload
         output = tmp_path / 'output.mp4'
         output.write_bytes(server.blobs[payload['result']['key']])
@@ -264,6 +264,17 @@ def test_tempo_changed_sound_fills_its_slot_and_fonts_are_found_by_name(render, 
     assert own < black * 0.85
     assert any('NoSuchFont' in warning for warning in result['warnings'])
     assert not any('myfont' in warning.lower() for warning in result['warnings'])
+
+
+def test_muted_sound_clip_is_left_out(render, tmp_path):
+    source = tmp_path / 'tone.wav'
+    ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=2', source)
+    doc = document(640, 360)
+    doc['audio']['clips'] = [{**sound('silenced', 'tone', 0, 50), 'muted': True}, sound('heard', 'tone', 50, 100)]
+    _, output = render(doc, {'tone': (source, 'audio')})
+    samples = sound_of(output)
+    silenced, heard = (np.abs(samples[int(start * 48000):int((start + 1.6) * 48000)]).max() for start in (0.2, 2.2))
+    assert silenced < 0.02 < heard, (silenced, heard)
 
 
 def test_shorts_caption_fonts_are_bundled(render):

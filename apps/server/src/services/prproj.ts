@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import type { EditDoc, JobResult, Op } from '@tempest/contracts';
+import { PRPROJ_PARSER_VERSION, type EditDoc, type JobResult, type Op } from '@tempest/contracts';
 import { PRPROJ_AUDIO_PREFIX, PRPROJ_CUE_PREFIX, rat, titleCues, type FontMetrics } from '@tempest/edit-doc';
 import { z } from 'zod';
 import type { Principal } from '../auth.js';
 import type { Database } from '../db.js';
-import { HttpError, writers } from './context.js';
+import { HttpError, writers, type Services } from './context.js';
 import { findProject, loadDoc, newBatchId } from './doc-store.js';
 import { applyBatch } from './docs.js';
 import { findFont, projectFonts, type ProjectFont } from './fonts.js';
+import { enqueue, latestJob, notifyJob } from './jobs-queue.js';
 import { ok, operation } from './operation.js';
 import { visibleMedia } from './visibility.js';
 
@@ -36,10 +37,22 @@ function* importedClips(sequence: Sequence, exclude: Set<string>) {
   }
 }
 
-function parsed(db: Database, mediaId: string) {
-  const row = db.prepare('SELECT result FROM prproj_parses WHERE media_id = ?').get(mediaId) as { result: string } | undefined;
+function parseAgain(services: Services, mediaId: string) {
+  const { db, now } = services;
+  const status = latestJob(db, mediaId, 'prproj_parse')?.status;
+  if (status === 'queued' || status === 'running') return;
+  notifyJob(services, enqueue(db, now(), 'prproj_parse', mediaId, null));
+}
+
+function parsed(services: Services, mediaId: string) {
+  const row = services.db.prepare('SELECT result FROM prproj_parses WHERE media_id = ?').get(mediaId) as { result: string } | undefined;
   if (!row) throw new HttpError(409, { error: '.prproj is not parsed yet' });
-  return JSON.parse(row.result) as Parse;
+  const parse = JSON.parse(row.result) as Parse;
+  if ((parse.parser_version ?? 0) < PRPROJ_PARSER_VERSION) {
+    parseAgain(services, mediaId);
+    throw new HttpError(409, { error: 'Premiere 파일을 새 방식으로 다시 읽는 중입니다. 잠시 뒤 다시 시도해 주세요' });
+  }
+  return parse;
 }
 function sequenceOf(parse: Parse, key: string) {
   const sequence = parse.sequences.find((item) => item.id === key) ?? parse.sequences.find((item) => item.name === key);
@@ -159,11 +172,13 @@ function importOps(sequence: Sequence, tps: number, sources: Map<string, Source>
         ops.push({ op: 'cut.add', args: { id: `c_${randomUUID().slice(0, 8)}`, media, src_in_t: time(clip.in_ticks), src_out_t: over ? floorTime(duration) : time(clip.out_ticks), seq_in: seqIn, track: track.index, speed: clip.speed, origin: 'prproj', ...cutShape(sequence, clip), dissolve_in: head, dissolve_out: tail } });
       } else {
         imported.audio_clips += 1;
+        const { head, tail } = dissolves(clip);
         const seqOut = over ? Math.min(frame(clip.end_ticks), seqIn + Math.floor(((duration - clip.in_ticks / tps) / clip.speed) * (fps.num / fps.den))) : frame(clip.end_ticks);
-        ops.push({ op: 'audio.add_clip', args: { id: `${PRPROJ_AUDIO_PREFIX}${randomUUID().slice(0, 8)}`, track: name, media, seq_in: seqIn, seq_out: seqOut, src_in_t: time(clip.in_ticks), atempo: clip.speed } });
+        ops.push({ op: 'audio.add_clip', args: { id: `${PRPROJ_AUDIO_PREFIX}${randomUUID().slice(0, 8)}`, track: name, media, seq_in: seqIn, seq_out: seqOut, src_in_t: time(clip.in_ticks), atempo: clip.speed, level_db: clip.level_db, fade_in: head, fade_out: tail, muted: clip.muted } });
       }
     }
   }
+  if (imported.texts) ops.push({ op: 'text.set_kerning', args: { kerning: true } });
   return { ops, imported, skipped, trimmed, warnings: [...warnings] };
 }
 
@@ -183,16 +198,18 @@ export const prprojOperations = [
   operation({
     tool: { name: 'prproj_map', description: '.prproj 시퀀스가 참조하는 외부 파일과 올린 미디어의 대응표, 글자가 쓰는 글꼴이 프로젝트에 있는지를 돌려준다.' },
     route: { method: 'POST', url: '/api/media/:prproj_id/prproj/map' }, roles: writers.roles, input: z.object({ prproj_id: id, sequence: id }),
-    run: ({ db }, principal, input) => {
-      const media = prprojMedia(db, principal, input.prproj_id); const parse = parsed(db, media.id);
+    run: (services, principal, input) => {
+      const { db } = services;
+      const media = prprojMedia(db, principal, input.prproj_id); const parse = parsed(services, media.id);
       return ok(mapSequence(db, media, parse, sequenceOf(parse, input.sequence), new Set()));
     },
   }),
   operation({
     tool: { name: 'prproj_bind', description: '.prproj 참조 하나를 올린 미디어 하나에 직접 묶는다.' },
     route: { method: 'POST', url: '/api/media/:prproj_id/prproj/bind' }, roles: writers.roles, input: z.object({ prproj_id: id, ref_id: id, media_id: id }),
-    run: ({ db }, principal, input) => {
-      const media = prprojMedia(db, principal, input.prproj_id); const ref = parsed(db, media.id).refs.find((item) => item.ref_id === input.ref_id);
+    run: (services, principal, input) => {
+      const { db } = services;
+      const media = prprojMedia(db, principal, input.prproj_id); const ref = parsed(services, media.id).refs.find((item) => item.ref_id === input.ref_id);
       if (!ref) throw new HttpError(404, { error: `Reference not found: ${input.ref_id}` });
       if (!db.prepare("SELECT id FROM media WHERE id = ? AND kind != 'prproj'").get(input.media_id)) throw new HttpError(404, { error: `Media not found: ${input.media_id}` });
       db.prepare(`INSERT INTO prproj_maps (prproj_id, ref_id, name, path, media_id, how) VALUES (?, ?, ?, ?, ?, 'bound')
@@ -208,7 +225,7 @@ export const prprojOperations = [
       const { db } = services;
       const project = findProject(db, input.project_id);
       if (!project) throw new HttpError(404, { error: 'Not found' });
-      const media = prprojMedia(db, principal, input.media_id); const parse = parsed(db, media.id);
+      const media = prprojMedia(db, principal, input.media_id); const parse = parsed(services, media.id);
       const sequence = sequenceOf(parse, input.sequence); const exclude = new Set(input.exclude_tracks);
       const map = mapSequence(db, media, parse, sequence, exclude);
       if (map.unmatched.length) throw new HttpError(409, { error: 'Unmatched references', unmatched: map.unmatched });

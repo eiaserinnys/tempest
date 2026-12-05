@@ -1,0 +1,207 @@
+import sys
+import time
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import probe_library as library
+from probe_media import Seed
+from probe_support import ServerProcess, check
+
+
+def make_project(env, kind):
+    if not hasattr(env, 'playback_projects'):
+        env.playback_projects = {}
+    if kind in env.playback_projects:
+        return env.playback_projects[kind]
+    target = env.dev.project(f'재생 검증 {kind} {time.time_ns()}', kind, '재생 검증')
+    media = [env.seed.media(target, f'컷 {i}.mp4', 'no-scenes') for i in range(2)]
+    fps = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['doc']['sequence']['fps']
+    one = round(fps['num'] / fps['den'])
+    ops = [{'op': 'cut.add', 'args': {'id': f'c{i}', 'media': m['id'], 'src_in_t': {'num': 0, 'den': 1},
+           'src_out_t': {'num': 2, 'den': 1}, 'seq_in': i * 2 * one}} for i, m in enumerate(media)]
+    version = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['version']
+    env.dev.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': version, 'batch_id': 'seed', 'ops': ops})
+    env.playback_projects[kind] = (target, media, one)
+    return env.playback_projects[kind]
+
+
+def open_project(env, page, target):
+    page.goto(f'{env.dev.url}/p/{target["id"]}/edit')
+    page.locator('.pv-stage').wait_for()
+
+
+def ready(page):
+    page.wait_for_function('() => { const v = document.querySelector(".pv-video.on"); return v && v.readyState >= 2 && !v.seeking; }', timeout=15000)
+
+
+def hold_media(page, url):
+    key = parse_qs(urlsplit(url).query)['key'][0]
+    held = []
+    def hold(route):
+        if parse_qs(urlsplit(route.request.url).query).get('key', [None])[0] == key:
+            held.append(route)
+        else:
+            route.continue_()
+    page.route(f'**{urlsplit(url).path}**', hold)
+    return held
+
+
+def pause(env, page, ctx, kind, how):
+    target, _, _ = make_project(env, kind)
+    open_project(env, page, target)
+    ready(page)
+    page.get_by_role('button', name='재생').click()
+    page.wait_for_function('() => { const v = document.querySelector(".pv-video.on"); return v && !v.paused && v.currentTime > .25; }')
+    if how == 'space':
+        page.locator('.pv-stage').click(position={'x': 5, 'y': 5})
+        page.keyboard.press('Space')
+    elif how == 'tap':
+        page.get_by_role('button', name='멈춤').tap()
+    else:
+        page.get_by_role('button', name='멈춤').click()
+    before = page.locator('.pv-video.on').evaluate('v => ({time: v.currentTime, paused: v.paused})')
+    page.wait_for_timeout(600)
+    after = page.locator('.pv-video.on').evaluate('v => ({time: v.currentTime, paused: v.paused})')
+    check(after['paused'] and abs(after['time'] - before['time']) < 0.04, f'정지 뒤 영상이 계속 흐릅니다: {before} → {after}')
+    if how == 'tap':
+        page.screenshot(path=str(ctx['out'] / f'phone-paused-{kind}.png'))
+
+
+def thumbnail(env, page, ctx, kind):
+    target, _, _ = make_project(env, kind)
+    open_project(env, page, target)
+    selector = '.cut-row img' if kind == 'ssy_shorts' else '.clip.cut img'
+    page.wait_for_function('(s) => { const i = document.querySelector(s); return i && i.complete && i.naturalWidth > 0; }', arg=selector, timeout=10000)
+    page.screenshot(path=str(ctx['out'] / f'thumbnail-{kind}-{ctx["width"]}.png'))
+
+
+def slow(env, page, ctx):
+    target, media, fps = make_project(env, 'ssy_shorts')
+    url = env.dev.call('GET', f'/api/media/{media[1]["id"]}')['views']['proxy_url']
+    held = hold_media(page, url)
+    open_project(env, page, target)
+    ready(page)
+    page.evaluate('''() => { window.badFrames = []; window.sampleFrames = true; const sample = () => {
+      const v = document.querySelector('.pv-video.on');
+      if (v && (v.readyState < 2 || v.seeking)) window.badFrames.push([v.readyState, v.seeking]);
+      if (window.sampleFrames) requestAnimationFrame(sample);
+    }; requestAnimationFrame(sample); }''')
+    page.get_by_role('button', name='재생').click()
+    page.wait_for_function('() => document.querySelector(".pv-stage").dataset.item === "c1"', timeout=8000)
+    page.get_by_text('불러오는 중', exact=True).wait_for(timeout=3000)
+    page.wait_for_timeout(1500)
+    state = page.locator('.pv-stage').evaluate('el => ({item: el.dataset.item, video: (() => { const v = el.querySelector("video.on"); return v && {ready: v.readyState, seeking: v.seeking}; })()})')
+    check(state['video'] and state['video']['ready'] >= 2 and not state['video']['seeking'], f'준비 안 된 영상이 표시됩니다: {state}')
+    frame = page.locator('.pv-stage').get_attribute('data-frame')
+    check(frame is not None and int(frame) <= 2 * fps + 2, f'불러오는 동안 컷 시작을 지나갔습니다: {frame}')
+    page.screenshot(path=str(ctx['out'] / 'slow-loading.png'))
+    check(held, '두 번째 컷 응답을 붙잡지 못했습니다')
+    for route in held:
+        route.continue_()
+    ready(page)
+    page.wait_for_function('() => document.querySelector(".pv-stage").dataset.item === "c1" && !document.querySelector(".pv-loading")', timeout=10000)
+    bad = page.evaluate('() => { window.sampleFrames = false; return window.badFrames; }')
+    check(not bad, f'준비 전 영상이 보였습니다: {bad}')
+
+
+def paused_seek(env, page, ctx):
+    target, media, _ = make_project(env, 'ssy_shorts')
+    url = env.dev.call('GET', f'/api/media/{media[1]["id"]}')['views']['proxy_url']
+    held = hold_media(page, url)
+    open_project(env, page, target)
+    ready(page)
+    previous = page.locator('.pv-video.on').evaluate('v => v.currentSrc')
+    page.locator('.cut-row').nth(1).click()
+    page.get_by_text('불러오는 중', exact=True).wait_for()
+    check(page.locator('.pv-video.on').evaluate('v => v.currentSrc') == previous, '정지 중 이동에서 이전 화면이 사라졌습니다')
+    check(held, '이동한 컷 응답을 붙잡지 못했습니다')
+    for route in held:
+        route.continue_()
+    page.wait_for_function('(old) => { const v = document.querySelector(".pv-video.on"); return v && v.currentSrc !== old && v.readyState >= 2 && !v.seeking && v.paused; }', arg=previous)
+
+
+def failure(env, page, ctx, permanent):
+    target, media, _ = make_project(env, 'ssy_shorts')
+    url = env.dev.call('GET', f'/api/media/{media[0]["id"]}')['views']['proxy_url']
+    key = parse_qs(urlsplit(url).query)['key'][0]
+    calls = []
+    details = []
+    def fail(route):
+        if parse_qs(urlsplit(route.request.url).query).get('key', [None])[0] != key:
+            route.continue_()
+            return
+        calls.append(1)
+        if permanent or len(details) < 2:
+            route.fulfill(status=403, body='expired')
+        else:
+            route.continue_()
+    page.route(f'**{urlsplit(url).path}**', fail)
+    page.on('response', lambda response: details.append(response.url) if f'/api/media/{media[0]["id"]}' in response.url else None)
+    open_project(env, page, target)
+    if permanent:
+        page.get_by_text('이 컷을 불러오지 못했어요').wait_for(timeout=15000)
+        check(page.get_by_role('button', name='다시 시도').is_visible(), '오류에 다시 시도가 없습니다')
+        page.screenshot(path=str(ctx['out'] / 'failed-preview.png'))
+        page.get_by_role('button', name='재생').click()
+        page.wait_for_function('() => document.querySelector(".pv-stage").dataset.item === "c1"', timeout=8000)
+        ready(page)
+        page.locator('.cut-row').first.click()
+        page.get_by_text('이 컷을 불러오지 못했어요').wait_for()
+        page.unroute(f'**{urlsplit(url).path}**', fail)
+        page.get_by_role('button', name='다시 시도').click()
+        page.get_by_text('이 컷을 불러오지 못했어요').wait_for(state='detached')
+        page.wait_for_function('(key) => { const v = document.querySelector(".pv-video.on"); return v && new URL(v.currentSrc).searchParams.get("key") === key && v.readyState >= 2 && !v.seeking; }', arg=key)
+        check(page.get_by_role('button', name='재생').evaluate('el => el === document.activeElement'), '다시 시도 뒤 재생 단추에 초점이 없습니다')
+    else:
+        ready(page)
+        page.get_by_role('button', name='재생').click()
+        page.wait_for_function('() => { const v = document.querySelector(".pv-video.on"); return v && !v.paused && v.currentTime > .2; }')
+        check(len(calls) >= 2 and len(details) >= 2, f'주소를 갱신하지 않았습니다: 요청 {len(calls)}, 상세 {len(details)}')
+
+
+def focus_and_tab(env, page, ctx, tab):
+    target, _, _ = make_project(env, 'ssy_shorts')
+    open_project(env, page, target)
+    ready(page)
+    button = page.get_by_role('button', name='재생')
+    button.click()
+    if tab:
+        page.keyboard.press('Tab')
+        check(page.evaluate('() => document.activeElement !== document.body && document.activeElement.getClientRects().length > 0'), 'Tab 초점이 보이지 않습니다')
+    else:
+        check(page.get_by_role('button', name='멈춤').evaluate('el => el === document.activeElement'), '누른 뒤 재생 단추에 초점이 없습니다')
+
+
+def resize(env, page, ctx):
+    target, _, _ = make_project(env, 'ssy_shorts')
+    open_project(env, page, target)
+    ready(page)
+    page.set_viewport_size({'width': 360, 'height': 900})
+    page.wait_for_timeout(300)
+    check(page.evaluate('() => document.documentElement.scrollWidth <= innerWidth'), '360 폭에서 가로 넘침이 있습니다')
+    check(page.locator('.pv-stage').is_visible(), '폭을 바꾼 뒤 미리보기가 사라졌습니다')
+    page.set_viewport_size({'width': 1440, 'height': 900})
+    check(page.locator('.pv-stage').is_visible(), '넓힌 뒤 미리보기가 사라졌습니다')
+
+
+def scenario(probe):
+    server = ServerProcess()
+    google = ServerProcess('google', server)
+    probe.servers.extend([google, server])
+    env = library.Env(server, google, Seed(server, google))
+    probe.context_options(locale='ko-KR', reduced_motion='reduce', has_touch=True)
+    for kind in ('ssy_shorts', 'trailer'):
+        for how, width in (('button', 1440), ('space', 1440), ('tap', 390)):
+            probe.state(f'pause-{kind}-{how}', lambda page, ctx, kind=kind, how=how: pause(env, page, ctx, kind, how), widths=[width], themes=['dark'])
+        probe.state(f'thumbnail-{kind}', lambda page, ctx, kind=kind: thumbnail(env, page, ctx, kind), widths=[1440], themes=['dark'])
+    probe.state('slow', lambda page, ctx: slow(env, page, ctx), widths=[1440], themes=['dark'])
+    probe.state('paused-seek', lambda page, ctx: paused_seek(env, page, ctx), widths=[1440], themes=['dark'])
+    failed = ({'rule': 'console-error', 'selector': 'console', 'why': '만료 주소의 403을 시험에서 의도적으로 반환'},)
+    probe.state('expired', lambda page, ctx: failure(env, page, ctx, False), widths=[1440], themes=['dark'], allow=failed)
+    probe.state('error-17', lambda page, ctx: failure(env, page, ctx, True), widths=[1440], themes=['dark'], allow=failed)
+    probe.state('focus-14', lambda page, ctx: focus_and_tab(env, page, ctx, False), widths=[1440], themes=['dark'])
+    probe.state('tab-15', lambda page, ctx: focus_and_tab(env, page, ctx, True), widths=[1440], themes=['dark'])
+    probe.state('narrow-16', lambda page, ctx: thumbnail(env, page, ctx, 'ssy_shorts'), widths=[360], themes=['dark'])
+    probe.state('resize-18', lambda page, ctx: resize(env, page, ctx), widths=[1440], themes=['dark'])

@@ -6,7 +6,7 @@ import type { Cut, MediaViews, Scene } from '../doc/types';
 import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
 import { finalPath, navigate } from '../router';
 import { LoadError } from '../screens/projects';
-import { useEditorData } from '../timeline/data';
+import { cutThumb, useEditorData } from '../timeline/data';
 import { Geometry } from '../timeline/layout';
 import { dropScene } from '../timeline/ops';
 import type { Source } from '../timeline/preview';
@@ -91,7 +91,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
   const used = useMemo(() => new Map(doc.cuts.filter((c) => c.scene).map((c) => [c.scene!, 0])), [doc]);
   const nameOf = (id: string) => mediaById.get(id)?.name ?? details.get(id)?.name ?? id;
   const label = (cut: Cut) => (cut.scene && sceneById.get(cut.scene)?.label) || nameOf(cut.media);
-  const thumb = (cut: Cut) => (cut.scene ? views.get(cut.media)?.scenes.find((s) => s.id === cut.scene)?.thumb_url ?? null : null);
+  const thumb = (cut: Cut) => cutThumb(cut, details.get(cut.media), [...(scenes ?? []), ...cutScenes]);
   const cut = doc.cuts.find((c) => c.id === selectedCut) ?? null;
   const musicClip = doc.audio.clips.find((clip) => clip.track === 'music') ?? null;
   const marks = { changedOnly: changedOnly && Boolean(state.agent), added: state.agent?.added ?? new Set<string>(), fixed: state.agent?.fixed ?? new Set<string>() };
@@ -145,7 +145,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
         <Dock tab={dockTab} onTab={setDockTab} doc={doc} agent={state.agent} selected={selectedCut} marks={marks} label={label} thumb={thumb}
           onCut={pickCut} onCue={(cueLang, id) => { const found = doc.texts[cueLang] as Cue[] | undefined; const cue = found?.find((c) => c.id === id); if (cue) pickCue(cueLang, cue, false); }}
           library={{ scenes, views, used, text, onText: setText, tags, picked: tag, onTag: setTag, showUsed, onShowUsed: setShowUsed, onPlace: place, canEdit }} />
-        <Monitor doc={doc} geo={geo} frame={frame} playing={playing} sources={sources} lang={lang} langs={langs} onLang={setLang} mask={mask} onMask={setMask} label={label}
+        <Monitor doc={doc} geo={geo} frame={frame} playing={playing} sources={sources} refreshDetail={refreshDetail} lang={lang} langs={langs} onLang={setLang} mask={mask} onMask={setMask} label={label}
           music={musicClip ? { url: details.get(musicClip.media)?.url ?? null, startFrame: musicClip.seq_in, offset: sec(musicClip.src_in_t) } : null}
           onFrame={setFrame} onStop={() => setPlaying(false)} onPlay={() => { if (!playing && frame >= geo.end()) setFrame(0); setPlaying(!playing); }} onJump={jump}
           onPos={(target, pos) => edit([{ op: 'cut.set_motion', target_id: target.id, args: { pos } }])} canEdit={canEdit} />

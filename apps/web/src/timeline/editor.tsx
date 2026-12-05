@@ -12,7 +12,7 @@ import { LoadError } from '../screens/projects';
 import { useRadioGroup } from '../screens/radio';
 import { NoticeBar } from '../ui/controls';
 import { BeatBar } from './beatbar';
-import { useEditorData } from './data';
+import { cutThumb, useEditorData } from './data';
 import { SceneDrawer } from './drawer';
 import { CutInspector, EmptyInspector, SlateInspector } from './inspector';
 import { fpsValue, Geometry, type Bar } from './layout';
@@ -74,7 +74,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const views = useMemo(() => new Map<string, MediaViews>([...details].map(([id, d]) => [id, d.views])), [details]);
   const sources = useMemo(() => new Map<string, Source>([...details].map(([id, d]) => [id, { url: d.views.proxy_url, fps: fpsOf(probeOf(d.probe), proxyOf(d.proxy)), still: d.kind === 'image' ? d.url : null }])), [details]);
   const used = useMemo(() => new Map(doc.cuts.filter((c) => c.scene).map((c) => [c.scene!, (c.slot?.from_marker ?? -1) + 1])), [doc]);
-  const thumbOf = (cut: Cut) => (cut.scene ? views.get(cut.media)?.scenes.find((s) => s.id === cut.scene)?.thumb_url ?? null : null);
+  const thumbOf = (cut: Cut) => cutThumb(cut, details.get(cut.media), scenes ?? []);
   const nameOf = (id: string) => mediaById.get(id)?.name ?? details.get(id)?.name ?? id;
   const labelOf = (cut: Cut) => (cut.scene && sceneById.get(cut.scene)?.label) || nameOf(cut.media);
   const music = media.filter((m) => m.project_id === doc.project.id && m.kind === 'audio');
@@ -200,7 +200,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
           <div className="pv-head"><span className="sp" />{beat !== null && beat > 0 && <span className="meta">비트 {beat}</span>}<span className="tc">{timecode(frame, fps)}</span></div>
           <Preview items={geo.shown} frame={frame} playing={playing} fps={fps} sources={sources} lang={langs[0]} end={Math.max(geo.end(), 1)}
             music={musicClip ? { url: details.get(musicClip.media)?.url ?? null, startFrame: musicClip.seq_in, offset: sec(musicClip.src_in_t) } : null}
-            onFrame={setFrame} onStop={() => setPlaying(false)} />
+            refreshDetail={refreshDetail} onFrame={setFrame} onStop={() => setPlaying(false)} />
           <div className="transport">
             <button type="button" className="ibtn solid" aria-label="앞 컷" title="앞 컷" onClick={() => jump(-1)}><SkipBackIcon /></button>
             <button type="button" className="ibtn solid big" aria-label={playing ? '멈춤' : '재생'} title={playing ? '멈춤' : '재생'} disabled={geo.all.length === 0} onClick={() => { if (!playing && frame >= geo.end()) setFrame(0); setPlaying(!playing); }}>{playing ? <PauseGlyph /> : <PlayGlyph />}</button>

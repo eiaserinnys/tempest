@@ -134,7 +134,7 @@ def stalled_page(env, page):
     page.get_by_text(target['title']).first.wait_for()
     page.get_by_text('멈춘 파일 1개').wait_for()
     page.locator('.up-row').nth(16).wait_for()
-    page.evaluate('() => window.scrollTo(0, document.documentElement.scrollHeight)')
+    page.locator('.up-drop').evaluate('el => el.scrollIntoView({block: "end"})')
 
 
 def check_stalled_note(page, ctx, name):

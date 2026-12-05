@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import probe_auth as auth  # noqa: E402
 import probe_editor as editor  # noqa: E402
 import probe_intake as intake  # noqa: E402
+import probe_invite as invite  # noqa: E402
 import probe_library as library  # noqa: E402
 import probe_prproj as prproj  # noqa: E402
 import probe_source as source  # noqa: E402
@@ -318,11 +319,12 @@ def scenario(probe):
             page.evaluate('() => window.scrollTo(0, 0)')
         return run
 
-    for module in (auth, library, source, editor, prproj, intake):
+    for module in (auth, library, source, editor, prproj, intake, invite):
         for name, fn, tags in module.STATES:
             probe.state(name, with_env(fn), widths=WIDTHS, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
-    for name, fn in [('library-resize', library.resize), ('editor-resize', editor.resize), ('prproj-resize', prproj.resize), ('intake-resize', intake.resize)]:
+    for name, fn in [('library-resize', library.resize), ('editor-resize', editor.resize), ('prproj-resize', prproj.resize), ('intake-resize', intake.resize), ('invite-resize', invite.resize)]:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)
+    probe.state('invite-narrow', with_env(invite.narrow), widths=[360], themes=THEMES)
     probe.state('download-busy-edges', with_env(intake.busy_edges), widths=[1440, 1025, 360], themes=THEMES)
     for name, fn in split.STATES:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)

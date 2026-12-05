@@ -8,6 +8,7 @@ import { expandEntries, sortFiles, type Sorted } from '../upload/folder';
 import type { Uploader, UploadView } from '../upload/uploader';
 import { useJobProgress } from '../library/jobs';
 import { isSource } from '../library/model';
+import { InviteLinks } from './invite-links';
 import { LoadError } from './projects';
 import { MediaRow, UploadRow } from './upload-row';
 
@@ -186,6 +187,9 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
           )}
         </section>
         {stalled.length > 0 && dropArea}
+        {me.role === 'director' && project && catalog.status === 'ready' && (
+          <InviteLinks projectId={projectId} projects={catalog.projects.filter((p) => p.category_id === project.category_id)} />
+        )}
       </div>
     </main>
   );

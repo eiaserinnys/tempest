@@ -9,6 +9,7 @@ import { finalPath, navigate, useSearch } from '../router';
 import { LoadError } from '../screens/projects';
 import { useRadioGroup } from '../screens/radio';
 import { RenderLink } from '../screens/project-tabs';
+import { CopyLink } from '../ui/copy-link';
 import { Splitter } from '../ui/splitter';
 import { dayLabel, leftLabel, spent, startFailure, startRender, useRenders, type Output } from './data';
 import '../shorts/shorts.css';
@@ -59,12 +60,10 @@ function Player({ url }: { url: string }) {
 }
 
 function Measures({ result: full, target }: { result: RenderResult; target: { lufs: number; tp: number } | null }) {
-  const [copied, setCopied] = useState(false);
   const { result, url, expires_at } = full;
   const loudOk = target ? Math.abs(result.lufs - target.lufs) <= LUFS_TOLERANCE : null;
   const peakOk = target ? result.peak_dbtp <= target.tp : null;
   const verdict = (ok: boolean | null) => ok === null ? <span /> : <span className={ok ? 'badge ok' : 'badge warn'}>{ok ? <CheckIcon /> : <WarnIcon />}{ok ? '맞음' : '어긋남'}</span>;
-  const copy = () => { void navigator.clipboard?.writeText(url).then(() => setCopied(true), () => setCopied(false)); };
   return (
     <>
       <div className="stack">
@@ -75,7 +74,7 @@ function Measures({ result: full, target }: { result: RenderResult; target: { lu
       </div>
       <div className="link-box stack">
         <span className="section-label">완성본 링크</span>
-        <div className="row"><span className="input grow"><span className="ell selectable">{url}</span></span><button type="button" className="btn" onClick={copy}>{copied ? <CheckIcon /> : null}{copied ? '복사했어요' : '링크 복사'}</button></div>
+        <CopyLink url={url} />
         <div className="row"><span className="meta grow">{dayLabel(expires_at)}까지 열려요</span><a className="btn" href={url} download>받기</a></div>
       </div>
     </>

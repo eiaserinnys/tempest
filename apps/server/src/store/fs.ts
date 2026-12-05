@@ -1,17 +1,12 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { open, rename } from 'node:fs/promises';
-import { dirname, extname, resolve, sep } from 'node:path';
+import { dirname, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import type { Readable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import type { ObjectStore, Part, Upload } from './types.js';
-
-const contentTypes: Record<string, string> = {
-  '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm',
-  '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
-  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json',
-};
+import { contentType } from './content-type.js';
 
 export class FsStore implements ObjectStore {
   constructor(private root: string, private baseUrl: string, private secret: string) {}
@@ -74,16 +69,16 @@ export class FsStore implements ObjectStore {
           }
           if (!existsSync(path)) return reply.code(404).send({ error: 'Not found' });
           const size = statSync(path).size; const range = request.headers.range;
-          const contentType = contentTypes[extname(key).toLowerCase()] ?? 'application/octet-stream';
+          const type = contentType(key);
           if (range) {
             const match = /^bytes=(\d*)-(\d*)$/.exec(range);
             if (!match || (!match[1] && !match[2])) return reply.code(416).header('content-range', `bytes */${size}`).send();
             const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
             const end = match[1] && match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
             if (start > end || start >= size) return reply.code(416).header('content-range', `bytes */${size}`).send();
-            return reply.code(206).headers({ 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1, 'accept-ranges': 'bytes', 'content-type': contentType }).send(createReadStream(path, { start, end }));
+            return reply.code(206).headers({ 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1, 'accept-ranges': 'bytes', 'content-type': type }).send(createReadStream(path, { start, end }));
           }
-          return reply.headers({ 'content-length': size, 'accept-ranges': 'bytes', 'content-type': contentType }).send(createReadStream(path));
+          return reply.headers({ 'content-length': size, 'accept-ranges': 'bytes', 'content-type': type }).send(createReadStream(path));
         },
       });
     });

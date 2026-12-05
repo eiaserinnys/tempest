@@ -3,8 +3,10 @@ import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import Fastify from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { FsStore } from '../src/store/fs.js';
 
 const roots: string[] = [];
 const apps: ReturnType<typeof buildApp>[] = [];
@@ -42,6 +44,31 @@ async function upload(app: ReturnType<typeof buildApp>, projectId: string, data:
 afterEach(async () => { vi.useRealTimers(); await Promise.all(apps.splice(0).map((app) => app.close())); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
 describe('storage and upload HTTP contract', () => {
+  it('serves fs objects with their media types for full and range requests', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'tempest-fs-')); roots.push(root);
+    const app = Fastify(); const store = new FsStore(root, 'http://tempest.test', 'secret');
+    store.register(app);
+    try {
+      const types = [
+        ['mp4', 'video/mp4'], ['m4v', 'video/mp4'], ['mov', 'video/quicktime'], ['webm', 'video/webm'],
+        ['m4a', 'audio/mp4'], ['aac', 'audio/aac'], ['mp3', 'audio/mpeg'], ['wav', 'audio/wav'],
+        ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['png', 'image/png'], ['webp', 'image/webp'], ['json', 'application/json'],
+        ['', 'application/octet-stream'],
+      ];
+      for (const [extension, type] of types) {
+        const key = extension ? `sample.${extension}` : 'sample';
+        writeFileSync(join(root, key), 'abcdef');
+        const url = urlPath(await store.getUrl(key));
+        const response = await app.inject({ method: 'GET', url });
+        expect(response.statusCode).toBe(200); expect(response.headers['content-type']).toBe(type);
+        if (extension === 'mp4') {
+          const range = await app.inject({ method: 'GET', url, headers: { range: 'bytes=1-3' } });
+          expect(range.statusCode).toBe(206); expect(range.headers['content-type']).toBe(type);
+          expect(range.headers['accept-ranges']).toBe('bytes'); expect(range.body).toBe('bcd');
+        }
+      }
+    } finally { await app.close(); }
+  });
   it('resumes only missing fs parts and returns the original bytes', async () => {
     const { app } = setup(); const p = await project(app, 'A'); const data = Buffer.alloc(3 * 1048576, 42);
     const started = await init(app, p.id, '영상.mp4', data.length);

@@ -33,7 +33,7 @@ function SourcePicker({ scenes, source, nameOf, onSource }: { scenes: Scene[] | 
   return <Picker listLabel="소스" buttonLabel={`소스 ${source ? nameOf(source) : '모든 소스'}`} icon={<VideoIcon />} options={options} value={source ?? ''} onChange={(id) => onSource(id || null)} />;
 }
 
-function fitPreview(drawer: HTMLElement, grid: HTMLElement, tileHeight: number, rows: number) {
+function fitPreview(drawer: HTMLElement, grid: HTMLElement, tileHeight: number, rows: number, fitted: { current: number }) {
   const bar = drawer.querySelector<HTMLElement>('.drawer-preview .clip-bar');
   if (!bar) return;
   const was = drawer.hasAttribute('data-low');
@@ -44,7 +44,8 @@ function fitPreview(drawer: HTMLElement, grid: HTMLElement, tileHeight: number, 
   const stacked = drawer.clientHeight - head - reserved - bar.offsetHeight - parseFloat(style.rowGap) - parseFloat(style.paddingBottom);
   const low = stacked < parseFloat(style.getPropertyValue('--ctl-h')) * 2 + parseFloat(style.getPropertyValue('--sp-1'));
   drawer.toggleAttribute('data-low', low);
-  if (low || was) drawer.querySelector('.scene-tile.on')?.scrollIntoView({ block: 'nearest' });
+  if (low !== was || (low && drawer.clientHeight !== fitted.current)) drawer.querySelector('.scene-tile.on')?.scrollIntoView({ block: 'nearest' });
+  fitted.current = drawer.clientHeight;
 }
 
 export function SceneDrawer(p: Props) {
@@ -61,6 +62,7 @@ export function SceneDrawer(p: Props) {
   const failed = p.failed && p.scenes === null;
   const grid = useRef<HTMLDivElement>(null);
   const firstId = list[0]?.id;
+  const fitted = useRef(0);
   useLayoutEffect(() => {
     const el = grid.current;
     const drawer = el?.parentElement;
@@ -71,7 +73,7 @@ export function SceneDrawer(p: Props) {
       const rows = getComputedStyle(el).gridTemplateColumns.split(' ').length > 1 ? 2 : 1;
       el.style.setProperty('--tile-h', `${height}px`);
       el.style.setProperty('--tile-rows', `${rows}`);
-      fitPreview(drawer, el, height, rows);
+      fitPreview(drawer, el, height, rows, fitted);
     });
     watch.observe(tile);
     watch.observe(drawer);

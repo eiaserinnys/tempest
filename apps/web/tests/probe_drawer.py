@@ -103,6 +103,61 @@ def resized_low(env, page, ctx, lib, margins):
     return problems
 
 
+GRID_JS = '''() => {
+  const grid = document.querySelector('.drawer-grid'); const g = grid.getBoundingClientRect();
+  const inside = (el) => { const r = el.getBoundingClientRect(); return r.top >= g.top - 0.5 && r.bottom <= g.bottom + 0.5; };
+  const on = grid.querySelector('.scene-tile.on'); const video = document.querySelector('.drawer-preview video');
+  return { first: inside(grid.querySelector('.scene-tile')), top: Math.round(grid.scrollTop), chosen: on ? on.textContent : null, inside: on ? inside(on) : false, time: video ? video.currentTime : null };
+}'''
+
+
+def pick_nth(page, index):
+    tile = page.locator('.drawer .scene-tile').nth(index)
+    tile.scroll_into_view_if_needed()
+    if 'on' not in tile.get_attribute('class').split():
+        tile.locator('.thumb').click()
+    insert.preview(page).wait_for()
+    page.mouse.move(4, 4)
+    page.wait_for_timeout(300)
+
+
+def listed_low(env, page, out, lib):
+    problems = []
+    search = page.get_by_placeholder('씬 찾기')
+    for height in (720, 768, 800):
+        editor_preview(env, page, lib, f'목록 {height}', height)
+        pick_nth(page, 17)
+        word = page.evaluate(GRID_JS)['chosen']
+        check('검기' in word, f'18번째 타일이 검색어와 맞지 않습니다: {word}')
+        for text, what in (('검기', '검색'), ('', '검색 지우기')):
+            page.evaluate('() => { document.querySelector(".drawer-grid").scrollTop = 0; }')
+            search.fill(text)
+            page.wait_for_timeout(400)
+            got = page.evaluate(GRID_JS)
+            page.screenshot(path=str(out / f'listed-editor-1440x{height}-{"search" if text else "cleared"}.png'))
+            if not got['first'] or got['top']:
+                problems.append(f'1440x{height} {what} 뒤 격자가 {got["top"]}px 내려갑니다')
+    return problems
+
+
+def shrunk_low(env, page, out, lib):
+    problems = []
+    for index in (1, 17):
+        editor_preview(env, page, lib, f'줄이기 {index}', 900)
+        pick_nth(page, index)
+        page.wait_for_function('() => document.querySelector(".drawer-preview video").readyState >= 1')
+        page.evaluate('() => { document.querySelector(".drawer-preview video").currentTime = 0.8; }')
+        chosen = page.evaluate(GRID_JS)['chosen']
+        for height in (800, 720, 712):
+            page.set_viewport_size({'width': 1440, 'height': height})
+            page.wait_for_timeout(400)
+            got = page.evaluate(GRID_JS)
+            page.screenshot(path=str(out / f'shrunk-editor-{index + 1}-900-to-{height}.png'))
+            if not got['inside'] or got['chosen'] != chosen or abs(got['time'] - 0.8) > 0.1:
+                problems.append(f'{index + 1}번째 타일, 900에서 {height}: {got}')
+    return problems
+
+
 def check_add_edge(page, what, margins, shot):
     page.keyboard.press('Tab')
     add = page.locator('.drawer-preview .clip-bar > .btn.primary')
@@ -181,6 +236,8 @@ def preview_layout(env, page, ctx):
     check_layout(page, '아래쪽 타일 고르기', 1, True)
     low += resized_low(env, page, ctx, lib, margins)
     check(not low, '낮은 창 서랍 미리보기: ' + '; '.join(low))
+    moved = listed_low(env, page, ctx['out'], lib) + shrunk_low(env, page, ctx['out'], lib)
+    check(not moved, '낮은 창 격자 위치: ' + '; '.join(moved))
     check(max(margins) - min(margins) <= 1, f'폭마다 「넣기」 오른쪽 여백이 다릅니다: {margins}')
 
 

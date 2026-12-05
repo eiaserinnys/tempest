@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 
@@ -142,6 +143,22 @@ describe('session and role boundary', () => {
     expect(response.statusCode).toBe(410);
     expect(response.headers['content-type']).toMatch(/^text\/html/);
     expect(response.body).toBe(indexHtml);
+  });
+
+  it('rejects a session from an invite that has ended while the session itself is still valid', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'tempest-invite-')), 'db.sqlite');
+    const instance = buildApp({ ...env, TEMPEST_DB_FILE: file }, { webRoot }); apps.push(instance);
+    const director = { cookie: signedSession({ email: 'director@example.com', role: 'director', exp: Math.floor(Date.now() / 1000) + 3600 }) };
+    const agent = { authorization: 'Bearer agent-token', 'x-tempest-actor': 'agent:test' };
+    const category = (await instance.inject({ method: 'POST', url: '/api/categories', payload: { name: 'A' }, headers: agent })).json();
+    const project = (await instance.inject({ method: 'POST', url: '/api/projects', payload: { category_id: category.id, kind: 'trailer', title: 'A' }, headers: agent })).json();
+    const invite = (await instance.inject({ method: 'POST', url: '/api/invites', payload: { name: 'worker', project_ids: [project.id] }, headers: director })).json();
+    const entered = await instance.inject({ method: 'GET', url: new URL(invite.url).pathname });
+    const worker = { cookie: cookieHeader(entered.headers['set-cookie']) };
+    expect((await instance.inject({ method: 'GET', url: '/api/me', headers: worker })).statusCode).toBe(200);
+    const db = new DatabaseSync(file);
+    db.prepare('UPDATE invites SET expires_at = ? WHERE id = ?').run(Math.floor(Date.now() / 1000) - 1, invite.id); db.close();
+    expect((await instance.inject({ method: 'GET', url: '/api/me', headers: worker })).statusCode).toBe(401);
   });
 
   it('refuses dev authentication in production', () => {

@@ -25,7 +25,7 @@ type Display = { slate: Extract<Item, { kind: 'slate' }> | null; depth: number; 
 
 const VIDEOS = [0, 1, 2, 3, 4, 5];
 const STILLS = [0, 1, 2];
-const LOOKAHEAD_SECONDS = 5;
+const LOOKAHEAD_SECONDS = 10;
 const DRIFT_SECONDS = 0.15;
 
 const sourceTime = (cut: Cut, frame: number, fps: Rational) => sec(cut.src_in_t) + ((frame - cut.seq_in) / fpsValue(fps)) * cut.speed;

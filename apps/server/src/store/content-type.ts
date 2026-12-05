@@ -7,3 +7,8 @@ const contentTypes: Record<string, string> = {
 };
 
 export function contentType(key: string) { return contentTypes[extname(key).toLowerCase()] ?? 'application/octet-stream'; }
+
+export function attachment(name: string) {
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename*=UTF-8''${encoded}`;
+}

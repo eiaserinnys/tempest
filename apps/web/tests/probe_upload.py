@@ -38,7 +38,7 @@ def upload_page(server, page, kind='trailer'):
 
 
 def pick(page, *paths):
-    page.locator('input[type=file]').set_input_files([str(path) for path in paths])
+    page.locator('input[type=file]:not([webkitdirectory])').set_input_files([str(path) for path in paths])
 
 
 def uploading(server, page, ctx):

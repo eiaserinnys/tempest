@@ -4,6 +4,8 @@ import type { SceneRow } from './scene-store.js';
 
 type ViewableMedia = { id: string; pts_table_key: string | null; proxy: string | null; thumbs: string | null };
 
+export const thumbKey = (prefix: string, second: number) => `${prefix}${String(second).padStart(6, '0')}.jpg`;
+
 export async function mediaViews(db: Database, store: ObjectStore, media: ViewableMedia) {
   const proxy = media.proxy ? JSON.parse(media.proxy) as { key: string } : null;
   const thumbs = media.thumbs ? JSON.parse(media.thumbs) as { prefix: string; count: number; interval: number } : null;
@@ -14,7 +16,7 @@ export async function mediaViews(db: Database, store: ObjectStore, media: Viewab
     pts_url: await sign(media.pts_table_key),
     thumbs: thumbs ? await Promise.all(Array.from({ length: thumbs.count }, async (_, index) => {
       const t = Math.round(index * thumbs.interval);
-      return { t, url: await store.getUrl(`${thumbs.prefix}${String(t).padStart(6, '0')}.jpg`) };
+      return { t, url: await store.getUrl(thumbKey(thumbs.prefix, t)) };
     })) : [],
     scenes: await Promise.all(scenes.map(async (scene) => ({ id: scene.id, clip_url: await sign(scene.clip_key), thumb_url: await sign(scene.thumb_key) }))),
   };

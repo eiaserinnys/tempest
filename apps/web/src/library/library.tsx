@@ -10,6 +10,7 @@ import { followLink, libraryPath, navigate, projectPath, useSearch } from '../ro
 import { LoadError } from '../screens/projects';
 import { useRadioGroup } from '../screens/radio';
 import { NoticeBar } from '../ui/controls';
+import { DownloadUsed } from './download-used';
 import { LENGTHS, matchScene, useLibraryData, type LengthBand, type SceneFilter } from './data';
 import { LibraryFilters } from './filters';
 import { librarySources } from './model';
@@ -110,8 +111,12 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
             <button type="button" className={view === 'sources' ? 'on' : undefined} {...viewRadio('sources')}><RowsIcon />소스별{data.status === 'ready' && <span className="n">{rows.length}</span>}</button>
             <button type="button" className={view === 'scenes' ? 'on' : undefined} {...viewRadio('scenes')}><GridIcon />씬 격자{data.status === 'ready' && <span className="n">{view === 'scenes' ? gridScenes.length : shownScenes.length}</span>}</button>
           </div>
-          <span className="sp" />
-          {single && me.role !== 'worker' && <a className="btn" href={projectPath(single)} onClick={followLink}><UploadIcon />올리기</a>}
+          {single && (
+            <div className="row g3 lib-actions">
+              <DownloadUsed key={single} projectId={single} />
+              {me.role !== 'worker' && <a className="btn" href={projectPath(single)} onClick={followLink}><UploadIcon />올리기</a>}
+            </div>
+          )}
           <NoticeBar notice={data.notice} onClose={dismiss} />
         </div>
         <div className="lib-scroll">

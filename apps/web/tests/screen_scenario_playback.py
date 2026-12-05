@@ -425,7 +425,7 @@ def resize(env, page, ctx):
 
 
 def scenario(probe):
-    from probe_player_controls import audio_tracks, centered, fullscreen, ruler_drag
+    from probe_player_controls import audio_tracks, centered, fullscreen, fullscreen_layout, ruler_drag
 
     server = ServerProcess()
     google = ServerProcess('google', server)
@@ -437,6 +437,18 @@ def scenario(probe):
         probe.state(f'controls-drag-{kind}', lambda page, ctx, kind=kind: ruler_drag(env, page, ctx, kind), widths=[1440], themes=['dark'])
         probe.state(f'controls-fullscreen-{kind}', lambda page, ctx, kind=kind: fullscreen(env, page, ctx, kind), widths=[1440], themes=['dark'])
     probe.state('controls-centered', lambda page, ctx: centered(env, page, ctx), widths=[1440], themes=['dark'])
+    for width, height in ((1440, 1000), (834, 1194), (390, 1000), (844, 390)):
+        for fallback in (False, True):
+            mode = 'fallback' if fallback else 'native'
+            probe.state(f'fullscreen-layout-{width}-{mode}',
+                        lambda page, ctx, width=width, height=height, fallback=fallback: fullscreen_layout(env, page, ctx, 'ssy_shorts', fallback, width, height),
+                        widths=[width], themes=['dark'])
+    for kind in ('trailer', 'ssy_shorts'):
+        for fallback in (False, True):
+            mode = 'fallback' if fallback else 'native'
+            probe.state(f'fullscreen-icon-{kind}-{mode}',
+                        lambda page, ctx, kind=kind, fallback=fallback: fullscreen_layout(env, page, ctx, kind, fallback, 1440, 1000),
+                        widths=[1440], themes=['dark'])
     for kind in ('ssy_shorts', 'trailer'):
         for how, width in (('button', 1440), ('space', 1440), ('tap', 390)):
             probe.state(f'pause-{kind}-{how}', lambda page, ctx, kind=kind, how=how: pause(env, page, ctx, kind, how), widths=[width], themes=['dark'])

@@ -73,3 +73,47 @@ def centered(env, page, ctx):
       const buttons = [...document.querySelectorAll('.pv .transport button')].map(b => b.getBoundingClientRect());
       return Math.abs((s.left + s.right - buttons[0].left - buttons[buttons.length - 1].right) / 2); }''')
     check(delta <= 1, f'재생 단추 묶음의 가운데 차이 {delta}px')
+
+
+def fullscreen_layout(env, page, ctx, kind, fallback, width, height):
+    if fallback:
+        page.add_init_script('Element.prototype.requestFullscreen = undefined')
+    page.set_viewport_size({'width': width, 'height': height})
+    target, _ = controls_project(env, kind)
+    open_project(env, page, target)
+    ready(page)
+    button = page.locator('.preview-fullscreen')
+    button.scroll_into_view_if_needed()
+    before = page.locator('.vstage').bounding_box() if kind == 'ssy_shorts' else None
+    enter_path = button.locator('path').first.get_attribute('d')
+    button.click()
+    if fallback:
+        page.wait_for_selector('.preview-fullscreen-fallback')
+    else:
+        page.wait_for_function('() => !!document.fullscreenElement')
+    page.wait_for_timeout(200)
+    if kind == 'ssy_shorts':
+        stage = page.locator('.vstage').bounding_box()
+        wrap = page.locator('.vstage-wrap').bounding_box()
+        transport = page.locator('.mon .transport').bounding_box()
+        print(f'{width}x{height} {"고정" if fallback else "브라우저"}: 틀 {stage["width"]:.1f}x{stage["height"]:.1f}, 가운데 {stage["x"] + stage["width"] / 2:.1f}, 감싸개 가운데 {wrap["x"] + wrap["width"] / 2:.1f}')
+        check(abs(stage['width'] - stage['height'] * 9 / 16) <= 1,
+              f'{width}x{height}: 전체 화면 틀이 9:16이 아닙니다({stage["width"]:.1f}x{stage["height"]:.1f})')
+        check(abs(stage['x'] + stage['width'] / 2 - wrap['x'] - wrap['width'] / 2) <= 1,
+              f'{width}x{height}: 전체 화면 틀이 가운데가 아닙니다')
+        check(transport['y'] >= 0 and transport['y'] + transport['height'] <= height,
+              f'{width}x{height}: 재생 조작이 화면 밖입니다')
+    exit_path = button.locator('path').first.get_attribute('d')
+    check(exit_path != enter_path, f'{kind}: 전체 화면 종료 아이콘이 진입 아이콘과 같습니다')
+    page.screenshot(path=str(ctx['out'] / f'{ctx["name"]}-fullscreen.png'))
+    page.keyboard.press('Escape')
+    if fallback:
+        page.wait_for_selector('.preview-fullscreen-fallback', state='detached')
+    else:
+        page.wait_for_function('() => !document.fullscreenElement')
+    page.wait_for_function('path => document.querySelector(".preview-fullscreen path")?.getAttribute("d") === path', arg=enter_path)
+    check(button.locator('path').first.get_attribute('d') == enter_path, f'{kind}: 종료 후 진입 아이콘이 돌아오지 않았습니다')
+    if before:
+        after = page.locator('.vstage').bounding_box()
+        check(abs(before['width'] - after['width']) <= 1 and abs(before['height'] - after['height']) <= 1,
+              f'{width}x{height}: 일반 화면 틀 크기가 바뀌었습니다')

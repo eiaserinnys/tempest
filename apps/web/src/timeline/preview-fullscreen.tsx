@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { FullscreenIcon } from '../icons';
+import { ExitFullscreenIcon, FullscreenIcon } from '../icons';
 
 export function FullscreenButton({ stage }: { stage: RefObject<HTMLDivElement | null> }) {
   const button = useRef<HTMLButtonElement>(null);
@@ -40,5 +40,5 @@ export function FullscreenButton({ stage }: { stage: RefObject<HTMLDivElement | 
     }
     fallback.current = true; panel.classList.add('preview-fullscreen-fallback'); setActive(true);
   };
-  return <button ref={button} type="button" className="ibtn solid preview-fullscreen" aria-label={active ? '전체 화면 종료' : '전체 화면'} title={active ? '전체 화면 종료' : '전체 화면'} onClick={() => void toggle()}><FullscreenIcon /></button>;
+  return <button ref={button} type="button" className="ibtn solid preview-fullscreen" aria-label={active ? '전체 화면 종료' : '전체 화면'} title={active ? '전체 화면 종료' : '전체 화면'} onClick={() => void toggle()}>{active ? <ExitFullscreenIcon /> : <FullscreenIcon />}</button>;
 }

@@ -1,12 +1,13 @@
 import type { EditDoc } from '@tempest/contracts';
 import { z } from 'zod';
+import type { Principal } from '../auth.js';
 import type { Database } from '../db.js';
 import type { ObjectStore } from '../store/types.js';
-import { HttpError, readers } from './context.js';
+import { HttpError, readers, transaction, writers } from './context.js';
 import { findProject, loadDoc } from './doc-store.js';
 import { thumbKey } from './media-view.js';
 import { ok, operation } from './operation.js';
-import { canSeeMedia, canSeeProject } from './visibility.js';
+import { actorOf, canSeeMedia, canSeeProject, type MediaVisibility } from './visibility.js';
 
 const DOWNLOAD_TTL_SEC = 12 * 60 * 60;
 type UsedRow = { id: string; project_id: string; uploaded_by: string; name: string; size: number; kind: string; status: string; storage_key: string };
@@ -19,9 +20,26 @@ export async function posterUrl(db: Database, store: ObjectStore, projectId: str
   return thumbs ? store.getUrl(thumbKey((JSON.parse(thumbs) as { prefix: string }).prefix, 0)) : null;
 }
 
-function usedMediaIds(doc: EditDoc) {
+export function usedMediaIds(doc: EditDoc) {
   const cuts = doc.cuts.flatMap((cut) => [cut.media, ...(cut.layout?.panels.map((panel) => panel.media) ?? []), cut.layout?.bg.kind === 'media' ? cut.layout.bg.media : null]);
   return [...new Set([...cuts, ...doc.audio.clips.map((clip) => clip.media)].filter((id) => typeof id === 'string'))];
+}
+
+export function addToLibrary(db: Database, projectId: string, mediaIds: string[], by: string, at: number) {
+  const insert = db.prepare('INSERT OR IGNORE INTO project_media (project_id, media_id, added_by, added_at) SELECT ?, id, ?, ? FROM media WHERE id = ?');
+  return mediaIds.reduce((added, mediaId) => added + Number(insert.run(projectId, by, at, mediaId).changes), 0);
+}
+
+function requireProject(db: Database, projectId: string) {
+  const project = findProject(db, projectId);
+  if (!project) throw new HttpError(404, { error: 'Not found' });
+  return project;
+}
+
+function readableProject(db: Database, principal: Principal, projectId: string) {
+  const project = requireProject(db, projectId);
+  if (!canSeeProject(db, principal, project.id)) throw new HttpError(403, { error: 'Forbidden' });
+  return project;
 }
 
 function numbered(names: string[]) {
@@ -40,9 +58,7 @@ export const projectMediaOperations = [
   operation({
     route: { method: 'GET', url: '/api/projects/:project_id/used_media' }, roles: readers.roles, input: z.object({ project_id: z.string().min(1) }),
     run: async ({ db, store }, principal, input) => {
-      const project = findProject(db, input.project_id);
-      if (!project) throw new HttpError(404, { error: 'Not found' });
-      if (!canSeeProject(db, principal, project.id)) throw new HttpError(403, { error: 'Forbidden' });
+      const project = readableProject(db, principal, input.project_id);
       const find = db.prepare('SELECT * FROM media WHERE id = ?');
       const used = usedMediaIds(loadDoc(db, project).doc)
         .map((id) => find.get(id) as UsedRow | undefined)
@@ -52,6 +68,45 @@ export const projectMediaOperations = [
         id: media.id, name: media.name, download_name: names[index], size: media.size, kind: media.kind,
         url: await store.getUrl(media.storage_key, DOWNLOAD_TTL_SEC, names[index]),
       }))));
+    },
+  }),
+  operation({
+    tool: { name: 'library_list', description: '프로젝트 라이브러리에 담긴 소스를 돌려준다. used는 지금 편집 문서가 쓰는지다.' },
+    route: { method: 'GET', url: '/api/projects/:project_id/library' }, roles: readers.roles, input: z.object({ project_id: z.string().min(1) }),
+    run: ({ db }, principal, input) => {
+      const project = readableProject(db, principal, input.project_id);
+      const used = new Set(usedMediaIds(loadDoc(db, project).doc));
+      const rows = db.prepare(`SELECT m.*, pm.added_by, pm.added_at FROM project_media pm JOIN media m ON m.id = pm.media_id
+        WHERE pm.project_id = ? AND m.trashed_at IS NULL ORDER BY pm.added_at, m.rowid`).all(project.id) as (MediaVisibility & Record<string, unknown>)[];
+      return ok(rows.filter((media) => canSeeMedia(db, principal, media)).map((media) => ({ ...media, used: used.has(media.id) })));
+    },
+  }),
+  operation({
+    tool: { name: 'library_add', description: '소스(미디어)를 프로젝트 라이브러리에 담고 새로 담긴 개수를 돌려준다.' },
+    route: { method: 'POST', url: '/api/projects/:project_id/library' }, roles: writers.roles,
+    input: z.object({ project_id: z.string().min(1), media_ids: z.array(z.string().min(1)).min(1) }),
+    run: ({ db, events, now }, principal, input) => {
+      const project = requireProject(db, input.project_id);
+      const added = transaction(db, () => {
+        const find = db.prepare('SELECT id FROM media WHERE id = ?');
+        const missing = input.media_ids.find((mediaId) => !find.get(mediaId));
+        if (missing) throw new HttpError(404, { error: `Media not found: ${missing}` });
+        return addToLibrary(db, project.id, input.media_ids, actorOf(principal), now());
+      });
+      events.publish(project.id, { type: 'library' });
+      return ok({ added });
+    },
+  }),
+  operation({
+    tool: { name: 'library_remove', description: '프로젝트 라이브러리에서 소스를 뺀다. 지금 편집 문서가 쓰는 소스는 뺄 수 없다.' },
+    route: { method: 'DELETE', url: '/api/projects/:project_id/library/:media_id' }, roles: writers.roles,
+    input: z.object({ project_id: z.string().min(1), media_id: z.string().min(1) }),
+    run: ({ db, events }, _principal, input) => {
+      const project = requireProject(db, input.project_id);
+      if (usedMediaIds(loadDoc(db, project).doc).includes(input.media_id)) throw new HttpError(409, { used: true, error: 'Media is used by the edit document' });
+      db.prepare('DELETE FROM project_media WHERE project_id = ? AND media_id = ?').run(project.id, input.media_id);
+      events.publish(project.id, { type: 'library' });
+      return ok({ removed: true });
     },
   }),
 ];

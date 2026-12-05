@@ -78,6 +78,26 @@
     ]
   },
   {
+    "name": "library_add",
+    "inputs": [
+      "media_ids",
+      "project_id"
+    ]
+  },
+  {
+    "name": "library_list",
+    "inputs": [
+      "project_id"
+    ]
+  },
+  {
+    "name": "library_remove",
+    "inputs": [
+      "media_id",
+      "project_id"
+    ]
+  },
+  {
     "name": "marker_analyze_music",
     "inputs": [
       "media_id"
@@ -234,6 +254,7 @@
     "name": "scene_search",
     "inputs": [
       "category",
+      "library",
       "limit",
       "max_len",
       "min_len",

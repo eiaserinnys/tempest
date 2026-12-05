@@ -6,7 +6,7 @@ import { HttpError, type Services } from './context.js';
 
 export type Outcome = { status: number; body: unknown; type?: string };
 type Input = z.ZodObject;
-type Route = { method: 'GET' | 'POST' | 'PATCH'; url: string };
+type Route = { method: 'GET' | 'POST' | 'PATCH' | 'DELETE'; url: string };
 export type Operation<S extends Input = Input> = {
   tool?: { name: string; description: string };
   route?: Route;

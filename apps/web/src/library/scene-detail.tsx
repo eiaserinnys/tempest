@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Media } from '../api';
 import { clock, fpsOf, lengthLabel, probeOf, proxyOf, sec } from '../doc/time';
 import type { MediaViews, Scene } from '../doc/types';
@@ -14,7 +14,7 @@ type Props = {
   onPick: (scene: Scene) => void; onEdit: (scene: Scene, args: Record<string, unknown>) => Promise<void>;
 };
 
-export function ClipPlayer({ url, length, fps }: { url: string | null; length: number; fps: number | null }) {
+export function ClipPlayer({ url, length, fps, action }: { url: string | null; length: number; fps: number | null; action?: ReactNode }) {
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
@@ -30,6 +30,7 @@ export function ClipPlayer({ url, length, fps }: { url: string | null; length: n
         <span className="meta">/ {lengthLabel(length)}{fps && <><span className="sep" aria-hidden="true" />{Math.round(length * fps)}프레임</>}</span>
         <span className="sp" />
         <div className="bar clip-prog"><i style={{ width: `${length ? Math.min(100, (time / length) * 100) : 0}%` }} /></div>
+        {action}
       </div>
     </div>
   );

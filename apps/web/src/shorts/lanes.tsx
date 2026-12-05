@@ -58,7 +58,9 @@ export function Lanes(p: Props) {
     const frame = Math.max(0, Math.round(((event.clientX - rect.left) / rect.width) * total));
     return (p.snap ? bounds.find((b) => Math.abs(b - frame) <= fps / 4) : undefined) ?? frame;
   };
-  const ghost = over !== null && p.dragLength !== null ? dropPlan(p.geo, over, p.dragLength).start : null;
+  const plan = over !== null && p.dragLength !== null ? dropPlan(p.geo, over, p.dragLength) : null;
+  const ghost = plan?.start ?? null;
+  const pushed = (start: number) => (plan?.push && start >= plan.start ? p.dragLength! : 0);
   const accepts = (event: DragEvent) => event.dataTransfer.types.includes(SCENE_DRAG) && p.dragLength !== null;
   const drop: HTMLAttributes<HTMLDivElement> = {
     onDragOver: (event) => { if (accepts(event)) { event.preventDefault(); setOver(dropFrame(event)); } },
@@ -94,7 +96,7 @@ export function Lanes(p: Props) {
         </div>
         <Lane head="영상" icon={<VideoIcon />} over={ghost !== null} drop={drop}>
           {p.geo.items.map((item) => item.kind === 'cut' && (
-            <button key={item.id} type="button" className={`clip v${item.id === p.selectedCut ? ' on' : ''}${p.marks(`cut:${item.id}`)}`} style={span(item.start, item.end)} title={p.label(item.cut)} onClick={() => p.onCut(item.cut)}>
+            <button key={item.id} type="button" className={`clip v${item.id === p.selectedCut ? ' on' : ''}${p.marks(`cut:${item.id}`)}`} style={span(item.start + pushed(item.start), item.end + pushed(item.start))} title={p.label(item.cut)} onClick={() => p.onCut(item.cut)}>
               <span className="cl">{p.label(item.cut)}</span>
             </button>
           ))}

@@ -21,11 +21,13 @@ export function useEditorData(categoryId: string | null, doc: EditDoc | null) {
   const [scenes, setScenes] = useState<Scene[] | null>(null);
   const [details, setDetails] = useState<Map<string, MediaDetail>>(new Map());
   const asked = useRef(new Set<string>());
+  const [scenesFailed, setScenesFailed] = useState(false);
 
   const loadLists = useCallback(async () => {
+    setScenesFailed(false);
     const [all, found] = await Promise.all([api.media().catch(() => null), categoryId ? api.searchScenes({ category: categoryId }).catch(() => null) : Promise.resolve([])]);
     if (all) setMedia(all);
-    setScenes(found ?? []);
+    if (found) setScenes(found); else setScenesFailed(true);
   }, [categoryId]);
   useEffect(() => { void loadLists(); }, [loadLists]);
 
@@ -48,5 +50,5 @@ export function useEditorData(categoryId: string | null, doc: EditDoc | null) {
   }, [scenes, doc, fetchDetail]);
 
   const refreshDetail = useCallback((id: string) => fetchDetail(id, true), [fetchDetail]);
-  return { media, scenes, details, reloadLists: loadLists, refreshDetail };
+  return { media, scenes, scenesFailed, details, reloadLists: loadLists, refreshDetail };
 }

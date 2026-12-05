@@ -15,7 +15,12 @@ NO_OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
 SQUASHED_JS = '''() => [...document.querySelectorAll('.cut-row')].filter((row) => row.querySelector('.cut-text').getBoundingClientRect().bottom > row.getBoundingClientRect().bottom + 0.5
   || row.querySelector('.cut-text').getBoundingClientRect().top < row.getBoundingClientRect().top - 0.5).length'''
 FOCUSED_JS = '(el) => el === document.activeElement'
-HEIGHTS = {1440: 900, 1920: 1080, 360: 740}
+HEIGHTS = {1440: 900, 1920: 1080, 1025: 768, 360: 740}
+CHOSEN_JS = '''() => { const grid = document.querySelector('.drawer-grid').getBoundingClientRect(); const tile = document.querySelector('.drawer-grid .scene-tile.on').getBoundingClientRect();
+  return tile.top >= grid.top - 0.5 && tile.bottom <= grid.bottom + 0.5; }'''
+GHOST_JS = '''() => { const g = document.querySelector('.stl .clip-ghost').getBoundingClientRect();
+  return [...document.querySelectorAll('.stl .lane.over .clip.v')].filter((c) => { const r = c.getBoundingClientRect(); return r.left < g.right - 0.5 && g.left < r.right - 0.5; }).map((c) => c.title); }'''
+LEFTS_JS = '() => [...document.querySelectorAll(".short-tl .clip.v")].map((c) => c.style.left)'
 
 
 def library(env):
@@ -218,7 +223,7 @@ def insert_button(env, page, ctx):
     page.wait_for_timeout(100)
     check(put_button(page).evaluate('el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }'), '타일을 누른 뒤 「넣기」 단추가 화면 밖입니다')
     page.screenshot(path=str(ctx['out'] / f'preview-{ctx["width"]}.png'))
-    check(preview(page).locator('.drawer-name').inner_text() == '보스 돌진', '미리보기 칸에 장면 이름이 없습니다')
+    check(page.evaluate(CHOSEN_JS), '미리보기를 열자 고른 타일이 격자 밖으로 나갑니다')
     check('1.8초' in preview(page).inner_text(), f'미리보기 칸에 길이가 없습니다: {preview(page).inner_text()}')
     check(len(doc(env, target)['cuts']) == 3, '타일을 누르기만 했는데 컷이 늘었습니다')
     page.wait_for_function('() => document.querySelector(".drawer-preview video")?.readyState >= 2')
@@ -292,6 +297,11 @@ def drag_to_lane(page, label, ratio):
     return lane
 
 
+def check_ghost(page, what):
+    hidden = page.evaluate(GHOST_JS)
+    check(hidden == [], f'{what}: 놓일 자리 표시가 컷 {hidden}와 겹칩니다')
+
+
 def insert_drag(env, page, ctx):
     target = project(env, ctx, '끌어 놓기')
     open_shorts(env, page, ctx, target)
@@ -305,6 +315,7 @@ def insert_drag(env, page, ctx):
     ghost = page.locator('.stl .clip-ghost').bounding_box()
     check(abs(ghost['x'] - (lane['x'] + lane['width'] * boundary / total)) <= 1.5, f'놓일 자리 표시가 컷 경계에 서지 않습니다: {ghost}')
     check(page.locator('.stl .lane.over').count() == 1, '끄는 동안 영상 레인이 표시되지 않습니다')
+    check_ghost(page, '컷 사이로 끌기')
     page.screenshot(path=str(ctx['out'] / f'drag-over-{ctx["width"]}.png'))
     page.mouse.up()
     wait_count(env, target, 4)
@@ -322,8 +333,13 @@ def insert_drag(env, page, ctx):
     after = ordered(env, target)
     check(after[-1]['seq_in'] >= end - 1 and [c['id'] for c in after[:-1]] == [c['id'] for c in before], f'끝 빈 자리에 놓은 컷이 뒤에 서지 않습니다: {after[-1]}')
     no_overlap(after, '끝에 놓기')
+    page.locator('.short-tl .clip.v').nth(4).wait_for()
+    still = page.evaluate(LEFTS_JS)
     drag_to_lane(page, '방패 막기', 0.3)
+    check_ghost(page, '컷 가운데로 끌기')
+    check(page.evaluate(LEFTS_JS) != still, '끄는 동안 밀릴 컷이 제자리에 있습니다')
     page.mouse.move(8, 8, steps=6)
+    check(page.evaluate(LEFTS_JS) == still, '레인을 벗어나도 밀어 보인 컷이 돌아오지 않습니다')
     page.mouse.up()
     check(page.locator('.stl .clip-ghost').count() == 0, '레인 밖으로 나가도 표시가 남습니다')
     page.wait_for_timeout(300)
@@ -353,7 +369,7 @@ def editor_flow(env, page, ctx):
     thumb(page, '검기 세 번').dblclick()
     wait_count(env, target, 5)
     cuts = ordered(env, target)
-    check(cuts[-1]['seq_in'] >= end and cuts[-1]['id'] != 'c_four', f'뒤에 빈 칸이 없는데 끝에 들어가지 않았습니다: {cuts[-1]}')
+    check(cuts[-1]['seq_in'] >= end and cuts[-1].get('slot') == {'from_marker': 16, 'to_marker': 20}, f'내용 끝 뒤 다음 칸(17–21)에 칸으로 묶이지 않았습니다: {cuts[-1]}')
     no_overlap(cuts, '편집기 격자')
     free = env.dev.project(f'격자 없는 넣기 {ctx["width"]} {time.time_ns() % 100000}', 'trailer', CATEGORY)
     Shorts(env).batch(free, [{'op': 'cut.add_from_scene', 'args': {'id': f'c_free{i}', 'scene_id': lib['scenes'][5 + i]['id']}} for i in range(3)])

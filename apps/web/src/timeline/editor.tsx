@@ -52,7 +52,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const state = useStore(store);
   const doc = state.doc!;
   const geo = useMemo(() => new Geometry(doc), [doc]);
-  const { media, scenes, details, reloadLists, refreshDetail } = useEditorData(categoryId, doc);
+  const { media, scenes, scenesFailed, details, reloadLists, refreshDetail } = useEditorData(categoryId, doc);
   const [selected, setSelected] = useState<string | null>(null);
   const [frame, setFrame] = useState(() => new Geometry(doc).all[0]?.start ?? 0);
   const [playing, setPlaying] = useState(false);
@@ -212,7 +212,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
       </NoticeBar>
       <div className="ed-main">
         <div ref={search} className="drawer-slot">
-          <SceneDrawer scenes={scenes} views={views} used={used} text={text} onText={setText} tags={tags} picked={tag} onTag={setTag} showUsed={showUsed} onShowUsed={setShowUsed}
+          <SceneDrawer scenes={scenes} failed={scenesFailed} onRetry={() => void reloadLists()} views={views} used={used} text={text} onText={setText} tags={tags} picked={tag} onTag={setTag} showUsed={showUsed} onShowUsed={setShowUsed}
             source={source} onSource={setSource} nameOf={nameOf} fit={fit} onClearFit={() => setFit(null)} onPlace={insert} canEdit={canEdit} />
         </div>
         <Splitter screen="editor" name="left" label="편집 씬 목록 크기" target=".drawer-slot" neighbor=".pv" variable="--split-left" edge="end" min={220} neighborMin={360} />

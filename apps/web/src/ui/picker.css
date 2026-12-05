@@ -1,4 +1,4 @@
-.picker { position: relative; flex: none; min-width: 0; }
+.picker { position: relative; min-width: 0; }
 .picker-btn { width: 100%; font: inherit; text-align: left; cursor: pointer; }
 .picker-btn > svg { flex: none; color: var(--text-2); }
 .picker-btn[aria-expanded=true] { border-color: var(--accent-line); }

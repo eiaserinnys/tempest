@@ -108,7 +108,7 @@ button.chg-item:hover { background: var(--surface-2); }
 :is(.mon:fullscreen, .mon.preview-fullscreen-fallback) .vstage { height: auto; width: min(100cqw, 100cqh * 9 / 16); max-width: none; aspect-ratio: 9 / 16; }
 .rk { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding-left: var(--sp-1); border-left: var(--line-w) solid var(--line-strong); font-size: var(--type-meta); color: var(--text-2); white-space: nowrap; }
 .stl .clip { display: flex; align-items: center; min-width: var(--sp-1); padding: 0 var(--sp-2); border-width: var(--line-w); border-radius: var(--r-pill); font-size: var(--type-meta); text-align: left; }
-.stl .lane.over { background: var(--accent-soft); }
+.stl .lane.over { background: var(--accent-soft); overflow: hidden; }
 .stl .clip.v { background: var(--surface-4); }
 .stl .clip.cue { background: var(--surface-3); }
 .stl .clip.on { border-color: var(--accent); }

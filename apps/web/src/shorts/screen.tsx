@@ -67,7 +67,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
   const state = useStore(store);
   const doc = state.doc!;
   const geo = useMemo(() => new Geometry(doc), [doc]);
-  const { media, scenes, details, reloadLists, refreshDetail } = useEditorData(categoryId, doc);
+  const { media, scenes, scenesFailed, details, reloadLists, refreshDetail } = useEditorData(categoryId, doc);
   const canEdit = me.role !== 'worker';
   const langs = useMemo(() => langsOf(doc), [doc]);
   const [lang, setLang] = useState(langs[0]);
@@ -176,7 +176,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
       <div className="short-main">
         <Dock tab={dockTab} onTab={setDockTab} doc={doc} agent={state.agent} selected={selectedCut} marks={marks} label={label} thumb={thumb}
           onCut={pickCut} onCue={(cueLang, id) => { const found = doc.texts[cueLang] as Cue[] | undefined; const cue = found?.find((c) => c.id === id); if (cue) pickCue(cueLang, cue, false); }}
-          library={{ scenes, views, used, text, onText: setText, tags, picked: tag, onTag: setTag, showUsed, onShowUsed: setShowUsed, source, onSource: setSource, nameOf, onPlace: place, onDrag: setDragged, canEdit }} />
+          library={{ scenes, failed: scenesFailed, onRetry: () => void reloadLists(), views, used, text, onText: setText, tags, picked: tag, onTag: setTag, showUsed, onShowUsed: setShowUsed, source, onSource: setSource, nameOf, onPlace: place, onDrag: setDragged, canEdit }} />
         <Splitter screen="shorts" name="left" label="숏츠 목록 크기" target=".dock" neighbor=".mon" variable="--split-left" edge="end" min={220} neighborMin={440} />
         <Monitor previewRef={preview} doc={doc} geo={geo} frame={frame} playing={playing} sources={sources} refreshDetail={refreshDetail} lang={lang} langs={langs} onLang={setLang} mask={mask} onMask={setMask} label={label}
           details={details}

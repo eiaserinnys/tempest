@@ -25,7 +25,7 @@ function addAt(geo: Geometry, scene: Scene, start: number, track: number, push: 
 
 export function insertScene(geo: Geometry, anchor: Cut | null, scene: Scene, duration: number | null): { id: string; ops: Op[] } {
   if (anchor && !geo.grid) return addAt(geo, scene, anchor.seq_out, anchor.track ?? 1, true, duration);
-  const bar = anchor ? geo.bars.find((b) => b.empty && b.start >= anchor.seq_out && b.start < geo.end()) : geo.firstEmpty();
+  const bar = anchor ? geo.bars.find((b) => b.empty && b.start >= anchor.seq_out) : geo.firstEmpty();
   return dropScene(scene.id, bar?.slot ?? null, bar ? null : geo.end());
 }
 

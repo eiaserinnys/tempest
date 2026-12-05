@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { sec } from '../doc/time';
 import type { MediaViews, Scene } from '../doc/types';
-import { PlusIcon, SearchIcon, VideoIcon } from '../icons';
+import { PlusIcon, SearchIcon, VideoIcon, WarnIcon } from '../icons';
 import { sceneClip, sceneLength } from '../library/data';
 import { ClipPlayer } from '../library/scene-detail';
 import { SCENE_DRAG, SceneTile, TileSkeleton } from '../library/scene-tile';
@@ -10,7 +10,7 @@ import { Picker } from '../ui/picker';
 
 type Filter = { text: string; tag: string | null; source: string | null; used: Map<string, number>; showUsed: boolean; fit: number | null };
 type Props = {
-  scenes: Scene[] | null; views: Map<string, MediaViews>; used: Map<string, number>; text: string; onText: (text: string) => void;
+  scenes: Scene[] | null; failed: boolean; onRetry: () => void; views: Map<string, MediaViews>; used: Map<string, number>; text: string; onText: (text: string) => void;
   tags: string[]; picked: string | null; onTag: (tag: string | null) => void; showUsed: boolean; onShowUsed: (on: boolean) => void;
   source: string | null; onSource: (media: string | null) => void; nameOf: (media: string) => string;
   fit: number | null; onClearFit: () => void; onPlace: (scene: Scene) => void; onDrag?: (scene: Scene | null) => void; canEdit: boolean;
@@ -37,9 +37,15 @@ export function SceneDrawer(p: Props) {
   const [chosen, setChosen] = useState<string | null>(null);
   const clicked = useRef<{ scene: Scene; x: number; y: number } | null>(null);
   const shown = useRef<HTMLElement>(null);
-  useEffect(() => { shown.current?.scrollIntoView({ block: 'nearest' }); }, [chosen]);
+  useEffect(() => {
+    const preview = shown.current;
+    preview?.parentElement?.querySelector('.scene-tile.on')?.scrollIntoView({ block: 'nearest' });
+    preview?.scrollIntoView({ block: 'nearest' });
+  }, [chosen]);
   const list = drawerScenes(p.scenes ?? [], { text: p.text, tag: p.picked, source: p.source, used: p.used, showUsed: p.showUsed, fit: p.fit });
   const current = p.scenes?.find((s) => s.id === chosen) ?? null;
+  const failed = p.failed && p.scenes === null;
+  const retry = (event: MouseEvent) => { event.currentTarget.closest('.drawer')?.querySelector<HTMLElement>('.picker-btn')?.focus(); p.onRetry(); };
   const key = (scene: Scene) => (event: KeyboardEvent) => { if (event.key === 'Enter' && p.canEdit) { event.preventDefault(); p.onPlace(scene); } };
   const pick = (scene: Scene) => (event: MouseEvent) => {
     if (event.detail > 0) clicked.current = { scene, x: event.clientX, y: event.clientY };
@@ -65,13 +71,14 @@ export function SceneDrawer(p: Props) {
         </div>
       )}
       <div className="drawer-meta">
-        <span className="meta">씬 {list.length}</span>
+        {p.scenes !== null && <span className="meta">씬 {list.length}</span>}
         {p.fit !== null && <button type="button" className="chip on" onClick={p.onClearFit}>{p.fit.toFixed(1)}초 칸에 맞춤 ×</button>}
         <span className="sp" />
         <Switch checked={p.showUsed} onChange={p.onShowUsed} label="쓴 씬 표시" />
       </div>
       <div className="drawer-grid">
-        {p.scenes === null && [0, 1, 2, 3].map((n) => <TileSkeleton key={n} />)}
+        {failed && <div className="pv-feedback" role="alert"><span className="badge"><WarnIcon />씬을 불러오지 못했어요</span><button type="button" className="btn" onClick={retry}>다시 시도</button></div>}
+        {p.scenes === null && !failed && [0, 1, 2, 3].map((n) => <TileSkeleton key={n} />)}
         {p.scenes !== null && list.length === 0 && <span className="meta drawer-empty">맞는 씬이 없어요</span>}
         {list.map((scene) => {
           const beat = p.used.get(scene.id);
@@ -84,11 +91,8 @@ export function SceneDrawer(p: Props) {
       </div>
       {current && (
         <section ref={shown} className="drawer-preview" aria-label="장면 미리보기">
-          <ClipPlayer key={current.id} url={sceneClip(p.views, current)} length={sceneLength(current)} fps={null} />
-          <div className="row">
-            <span className="grow ell drawer-name" title={current.label ?? '라벨 없음'}>{current.label ?? '라벨 없음'}</span>
-            {p.canEdit && <button type="button" className="btn primary" onClick={() => p.onPlace(current)}><PlusIcon />넣기</button>}
-          </div>
+          <ClipPlayer key={current.id} url={sceneClip(p.views, current)} length={sceneLength(current)} fps={null}
+            action={p.canEdit && <button type="button" className="btn primary" onClick={() => p.onPlace(current)}><PlusIcon />넣기</button>} />
         </section>
       )}
     </aside>

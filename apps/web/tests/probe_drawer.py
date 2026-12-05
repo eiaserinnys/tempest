@@ -1,0 +1,90 @@
+import re
+import time
+
+import probe_editor as editor
+import probe_insert as insert
+import probe_shorts as shorts
+from probe_support import check, json_route
+
+LAYOUT_JS = '''() => {
+  const drawer = document.querySelector('.drawer'); const grid = drawer.querySelector('.drawer-grid'); const g = grid.getBoundingClientRect();
+  const inside = (r) => r.top >= g.top - 0.5 && r.bottom <= g.bottom + 0.5;
+  const preview = drawer.querySelector('.drawer-preview'); const p = preview.getBoundingClientRect(); const player = preview.querySelector('.clip-player').getBoundingClientRect();
+  const frame = (drawer.closest('.dock') || drawer).getBoundingClientRect(); const floor = Math.min(p.bottom, player.bottom, frame.bottom, innerHeight);
+  const parts = [...preview.querySelectorAll('.clip-bar > button, .clip-bar > span:not(.sp), .btn')].map((el) => ({ el, r: el.getBoundingClientRect(), name: el.textContent || el.getAttribute('aria-label') }));
+  const covered = parts.filter((a) => parts.some((b) => a !== b && a.r.left < b.r.right - 0.5 && b.r.left < a.r.right - 0.5 && a.r.top < b.r.bottom - 0.5 && b.r.top < a.r.bottom - 0.5)).map((a) => a.name);
+  const clipped = parts.filter((a) => a.el.scrollWidth > a.el.clientWidth + 1 || a.r.left < p.left - 0.5 || a.r.right > p.right + 0.5 || a.r.top < p.top - 0.5 || a.r.bottom > floor + 0.5).map((a) => a.name);
+  const seen = (sel) => { const r = drawer.querySelector(sel).getBoundingClientRect(); return r.top >= Math.max(0, drawer.getBoundingClientRect().top) - 0.5 && r.bottom <= innerHeight + 0.5; };
+  return { full: [...grid.querySelectorAll('.scene-tile')].filter((t) => inside(t.getBoundingClientRect())).length, covered, clipped, scrolls: drawer.scrollHeight > drawer.clientHeight + 1,
+    top: seen('.picker-btn') && seen('input[type=search]'), chosen: inside(grid.querySelector('.scene-tile.on').getBoundingClientRect()), width: p.width };
+}'''
+
+
+def check_layout(page, what, want, fixed=False):
+    insert_preview = insert.preview(page)
+    insert_preview.wait_for()
+    page.mouse.move(4, 4)
+    page.wait_for_timeout(300)
+    got = page.evaluate(LAYOUT_JS)
+    check(got['full'] >= want, f'{what}: 온전한 타일이 {got["full"]}개입니다(기대 {want} 이상)')
+    check(got['covered'] == [] and got['clipped'] == [], f'{what}: 재생 줄이 가려지거나 잘립니다 {got["covered"]} {got["clipped"]}')
+    check(got['chosen'], f'{what}: 고른 타일이 격자 밖입니다')
+    if fixed:
+        check(not got['scrolls'] and got['top'], f'{what}: 서랍 자체가 스크롤되거나 소스 고르기와 검색이 안 보입니다')
+    return got
+
+
+def preview_layout(env, page, ctx):
+    lib = insert.library(env)
+    page.set_default_timeout(10000)
+    for width, height, want in ((1440, 720, 4), (1440, 800, 4), (1440, 900, 4), (1025, 768, 1), (1024, 768, 1)):
+        target = insert.project(env, ctx, f'미리보기 {width} {height}')
+        page.set_viewport_size({'width': width, 'height': height})
+        shorts.open_shorts(env, page, target)
+        insert.to_library(page)
+        page.wait_for_function('() => document.querySelectorAll(".drawer .scene-tile").length >= 60')
+        insert.thumb(page, '보스 돌진').click()
+        if width == 1024:
+            insert.preview(page).wait_for()
+            wide = page.evaluate(LAYOUT_JS)['width']
+            check(wide <= 342, f'세로로 쌓은 폭에서 미리보기가 {wide:.0f}px 띠입니다')
+        else:
+            check_layout(page, f'숏츠 {width}x{height}', want)
+        page.screenshot(path=str(ctx['out'] / f'layout-shorts-{width}x{height}.png'))
+    for height, want, fixed in ((900, 4, False), (720, 1, True)):
+        page.set_viewport_size({'width': 1440, 'height': height})
+        target = env.dev.project(f'미리보기 편집 {height} {time.time_ns() % 100000}', 'trailer', insert.CATEGORY)
+        env.seed.timeline(target, lib['scenes'], cuts=3)
+        editor.open_editor(env, page, target)
+        page.wait_for_function('() => document.querySelectorAll(".drawer .scene-tile").length >= 60')
+        insert.thumb(page, '보스 돌진').click()
+        check_layout(page, f'편집기 1440x{height}', want, fixed)
+        page.screenshot(path=str(ctx['out'] / f'layout-editor-1440x{height}.png'))
+    insert.thumb(page, '쓰러짐', 3).click()
+    check_layout(page, '아래쪽 타일 고르기', 1, True)
+
+
+def scenes_failed(env, page, ctx):
+    target = insert.project(env, ctx, '장면 실패')
+    page.set_default_timeout(10000)
+    page.route('**/api/scenes*', json_route(500, {'error': 'boom'}))
+    insert.open_shorts(env, page, ctx, target)
+    shorts.radio(page, '왼쪽 보기', '라이브러리')
+    alert = page.locator('.drawer').get_by_role('alert')
+    alert.wait_for()
+    retry = alert.get_by_role('button', name='다시 시도')
+    text = page.locator('.drawer').inner_text()
+    check(retry.is_visible() and '맞는 씬이 없어요' not in text and not re.search(r'씬 \d', text), f'장면 실패 안내가 다릅니다: {text}')
+    check(insert.picker(page).inner_text().strip() == '모든 소스', f'실패 상태에서 소스 수가 보입니다: {insert.picker(page).inner_text()}')
+    check(page.evaluate(insert.NO_OVERFLOW_JS) and alert.evaluate('el => [el, ...el.children].every((n) => n.scrollWidth <= n.clientWidth + 1)'), '실패 안내가 넘칩니다')
+    page.screenshot(path=str(ctx['out'] / f'scenes-failed-{ctx["width"]}.png'))
+    page.unroute('**/api/scenes*')
+    retry.click()
+    page.wait_for_function('() => document.querySelectorAll(".drawer .scene-tile").length >= 60')
+    check(alert.count() == 0 and insert.picker(page).evaluate(insert.FOCUSED_JS), '다시 시도 뒤 격자로 돌아오지 않거나 초점이 사라집니다')
+
+
+STATES = [
+    ('insert-preview', preview_layout, [1440], 'dark', ()),
+    ('insert-scenes-failed', scenes_failed, [1440, 1025, 360], 'dark', ('failed',)),
+]

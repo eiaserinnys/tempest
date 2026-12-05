@@ -377,6 +377,13 @@ def sequences(env, page, ctx):
     button.wait_for(timeout=10000)
     page.locator('.map-tbl tbody tr').first.wait_for()
     check(button.count() == 1 and page.get_by_role('radiogroup', name='시퀀스').count() == 0, '시퀀스 고르기가 고르기 칸 하나가 아닙니다')
+    fit = button.evaluate('''el => { const row = el.closest('.imp-tools').getBoundingClientRect(); const r = el.getBoundingClientRect(); const name = el.querySelector('.ell');
+      return { page: document.documentElement.scrollWidth <= innerWidth, row: r.right <= row.right + 0.5, whole: Math.abs(r.width - row.width) <= 1,
+        tail: [...el.querySelectorAll('.picker-n, :scope > svg')].every((n) => { const b = n.getBoundingClientRect(); return b.width > 0 && b.right <= Math.min(r.right, innerWidth) + 0.5; }),
+        ellipsis: name.scrollWidth <= name.clientWidth || getComputedStyle(name).textOverflow === 'ellipsis' }; }''')
+    check(fit['page'] and fit['row'] and fit['tail'] and fit['ellipsis'], f'긴 시퀀스 이름에서 고르기 칸이 줄 밖으로 넘칩니다: {fit}')
+    if ctx['width'] <= 720:
+        check(fit['whole'], f'좁은 폭에서 고르기 칸이 줄 전체 폭이 아닙니다: {fit}')
     button.focus()
     page.keyboard.press('Enter')
     options = page.get_by_role('listbox', name='시퀀스').get_by_role('option')

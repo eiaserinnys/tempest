@@ -35,7 +35,7 @@ ALLOW = {
     'partial-duration': ({'rule': 'contrast', 'selector': '.drawer-grid > .scene-tile:nth-child(7) .dur, .drawer-grid > .scene-tile:nth-child(8) .dur',
                           'why': '대상 밖 기존 결함: 화면 프로브가 스크롤 경계에 걸린 시간 글자 15px 중 2.25px만 대비 측정'},),
     'partial-badge': ({'rule': 'contrast', 'selector': '.drawer-grid > .scene-tile:nth-child(2) .used-badge',
-                       'why': '대상 밖 기존 결함: 화면 프로브가 서랍 스크롤 경계에 일부만 걸린 「비트」 배지의 대비를 측정'},),
+                       'why': '스크롤 경계에 걸린 배지 일부를 잰 대비 측정'},),
 }
 BOXES_JS = '''(sels) => sels.map(s => { const r = document.querySelector(s).getBoundingClientRect(); return {top: r.top, bottom: r.bottom, height: r.height}; })'''
 EDGES_JS = '''() => {

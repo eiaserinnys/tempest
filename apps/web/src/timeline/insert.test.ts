@@ -35,11 +35,11 @@ describe('장면 넣기', () => {
     expect(result.of('c')).toMatchObject({ seq_in: 175, seq_out: 225 });
   });
 
-  it('박자 격자에서는 고른 컷 뒤 첫 빈 칸에 넣고, 뒤에 빈 칸이 없으면 끝에 넣는다', () => {
+  it('박자 격자에서는 고른 컷 뒤 첫 빈 칸에 넣고, 내용 끝 뒤의 빈 칸도 칸으로 센다', () => {
     const slot = (bar: number) => ({ slot: { from_marker: (bar - 1) * 4, to_marker: bar * 4 } });
     const base = doc([cut('one', 0, 50, slot(1)), cut('two', 50, 100, slot(2)), cut('four', 150, 200, slot(4))], true);
     expect(insert(base, 'one').cut).toMatchObject({ seq_in: 100, seq_out: 150, slot: { from_marker: 8, to_marker: 12 } });
-    expect(insert(base, 'four').cut).toMatchObject({ seq_in: 200, seq_out: 275, slot: null });
+    expect(insert(base, 'four').cut).toMatchObject({ seq_in: 200, seq_out: 250, slot: { from_marker: 16, to_marker: 20 } });
   });
 });
 

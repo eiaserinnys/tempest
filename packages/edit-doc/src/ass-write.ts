@@ -83,7 +83,8 @@ export function writeAss(doc: EditDoc, lang: string) {
   const defaultSlot = textSlot.parse({});
   const slots: Record<string, TextSlot> = { Default: defaultSlot, ...doc.text_slots };
   const lines = ['[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${doc.sequence.w}`, `PlayResY: ${doc.sequence.h}`,
-    `WrapStyle: ${doc.wrap_style ?? 2}`, 'ScaledBorderAndShadow: yes', '', '[V4+ Styles]',
+    `WrapStyle: ${doc.wrap_style ?? 2}`, 'ScaledBorderAndShadow: yes',
+    ...(doc.kerning ? ['Kerning: yes'] : []), '', '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
     ...Object.entries(slots).map(([name, value]) => style(name, value, doc.sequence.w)), '', '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text'];

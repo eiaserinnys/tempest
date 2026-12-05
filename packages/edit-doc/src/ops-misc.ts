@@ -63,6 +63,7 @@ export const miscHandlers: { [N in Name]: Handler<DocOpArgs<N>> } = {
     }
     doc.wrap_style = args.wrap_style;
   },
+  'text.set_kerning': (doc, args) => { doc.kerning = args.kerning; },
   'slot.update': (doc, args) => {
     const style = textSlot.safeParse({ ...(doc.text_slots[args.name] ?? {}), ...args.style });
     if (!style.success) throw new OpError(style.error.issues.map((issue) => `${issue.path.join('.')} ${issue.message}`).join(', '));

@@ -39,6 +39,7 @@ export const docOpArgs = {
   'text.update': textFields,
   'text.remove': none,
   'text.import_ass': z.object({ lang: id, cues: z.array(textCue), slots: z.record(z.string(), textSlot), replace: z.boolean(), wrap_style: z.number().int().min(0).max(3) }),
+  'text.set_kerning': z.object({ kerning: z.boolean() }),
   'slot.update': z.object({ name: id, style: record }),
   'audio.set_track': z.object({ track: id, kind: z.string().optional(), level_db: z.number().optional() }),
   'audio.add_clip': z.object({ id, track: id, media: id, seq_in: frame, seq_out: frame, src_in_t: rational.optional(), atempo: z.number().positive().optional() }),

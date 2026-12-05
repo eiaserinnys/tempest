@@ -6,6 +6,7 @@ import { LibraryScreen, LibrarySkeleton } from './library/library';
 import { PrprojScreen, PrprojSkeleton } from './prproj/screen';
 import { parseRoute, usePathname } from './router';
 import { Header, type Crumb } from './screens/header';
+import { ProjectTabs, RenderLink, type ProjectTab } from './screens/project-tabs';
 import { ProjectsScreen, ProjectsSkeleton } from './screens/projects';
 import { ProjectsBar } from './screens/projects-bar';
 import { StatusScreen } from './screens/status';
@@ -15,7 +16,6 @@ import { SourceScreen, SourceSkeleton } from './source/source';
 import { EditorScreen, EditorSkeleton } from './timeline/editor';
 import { FinalScreen, FinalSkeleton } from './final/final';
 import { isShorts, ShortsScreen } from './shorts/screen';
-import { ProjectTabs, RenderLink } from './shorts/tabs';
 import { useUploader } from './upload/use-uploader';
 
 export function App() {
@@ -73,8 +73,10 @@ function Workspace({ me }: { me: Me }) {
   }
   const fill = route.name === 'library' || route.name === 'source' || route.name === 'editor' || route.name === 'final';
   const shorts = route.name === 'editor' && catalog.status === 'ready' && isShorts(catalog.projects.find((p) => p.id === route.projectId)?.kind);
-  const screenTabs = route.name === 'editor' || route.name === 'final' ? <ProjectTabs projectId={route.projectId} here={route.name} /> : undefined;
-  const renderLink = (route.name === 'editor' || route.name === 'final') && me.role !== 'worker' ? <RenderLink projectId={route.projectId} /> : undefined;
+  const canEdit = me.role !== 'worker';
+  const tab: ProjectTab | null = route.name === 'editor' ? 'edit' : route.name === 'prproj' ? 'import' : route.name === 'final' ? 'final' : null;
+  const screenTabs = tab && projectId ? <ProjectTabs projectId={projectId} here={tab} canImport={canEdit} /> : undefined;
+  const renderLink = tab && projectId && canEdit ? <RenderLink projectId={projectId} /> : undefined;
   return (
     <div className={fill ? 'shell fill' : 'shell'}>
       <Header me={me} crumbs={crumbs} tabs={screenTabs} action={renderLink} />

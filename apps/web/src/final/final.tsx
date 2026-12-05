@@ -8,7 +8,7 @@ import { CheckIcon, PauseGlyph, PlayGlyph, RetryIcon, VideoIcon, WarnIcon } from
 import { finalPath, navigate, useSearch } from '../router';
 import { LoadError } from '../screens/projects';
 import { useRadioGroup } from '../screens/radio';
-import { RenderLink } from '../shorts/tabs';
+import { RenderLink } from '../screens/project-tabs';
 import { dayLabel, leftLabel, spent, startFailure, startRender, useRenders, type Output } from './data';
 import '../shorts/shorts.css';
 

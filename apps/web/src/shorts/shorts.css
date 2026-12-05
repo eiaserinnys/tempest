@@ -1,4 +1,3 @@
-.screen-tabs { flex: none; }
 .btn.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-text); }
 
 .ed.short > .short-main { flex: 1 1 auto; }
@@ -145,7 +144,6 @@ button.chg-item:hover { background: var(--surface-2); }
   .final-video { aspect-ratio: 9 / 16; flex: none; }
 }
 @media (max-width: 720px) {
-  .ptop.has-tabs .top-nav, .ptop.has-tabs .path, .ptop.has-tabs > .vsep { display: none; }
   .agent-bar { padding: var(--sp-3); }
   .agent-acts { flex-basis: 100%; }
   .agent-acts .btn { flex: 1 1 100%; }

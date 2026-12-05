@@ -7,7 +7,6 @@ import { KINDS } from '../kinds';
 import { editorPath, followLink, navigate } from '../router';
 import { LoadError } from '../screens/projects';
 import { useRadioGroup } from '../screens/radio';
-import { EditorTabs } from '../timeline/tabs';
 import { NoticeBar, Person } from '../ui/controls';
 import type { Uploader, UploadView } from '../upload/uploader';
 import { usePrproj, type ParseJob } from './data';
@@ -104,7 +103,6 @@ export function PrprojScreen({ me, projectId, catalog, onRetry, uploader, items 
       <div className="ed-bar">
         <h1 className="ed-title ell">{project.title}</h1>
         <span className="badge kind-badge"><span className="kind-dot" style={{ background: kind?.color }} />{kind?.label}<span className="sep" aria-hidden="true" />{kind?.frame}</span>
-        {canEdit && <EditorTabs projectId={projectId} here="import" />}
         <span className="sp" />
         {uploadButton}
         <NoticeBar notice={data.notice} onClose={() => data.setNotice(null)} />

@@ -19,7 +19,6 @@ import { fpsValue, Geometry, type Bar } from './layout';
 import { SlotMenu, UndoConfirm } from './menus';
 import { addSlate, dropScene, newId, removeItem, replaceCut, slip, trimFree, trimSlot, updateSlate } from './ops';
 import { Preview, type Source } from './preview';
-import { EditorTabs } from './tabs';
 import { Tracks } from './tracks';
 
 type Props = { me: Me; projectId: string; catalog: Catalog; onRetry: () => void };
@@ -173,7 +172,6 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
       <div className="ed-bar">
         <h1 className="ed-title ell">{doc.project.title}</h1>
         <span className="badge kind-badge"><span className="kind-dot" style={{ background: kind?.color }} />{kind?.label}<span className="sep" aria-hidden="true" />{doc.sequence.w}×{doc.sequence.h}</span>
-        {canEdit && <EditorTabs projectId={doc.project.id} here="edit" />}
         <span className="sp" />
         <span className="meta saved" aria-live="polite">{state.saving ? '저장 중' : <><CheckIcon />판 {state.version}</>}</span>
         {director && (

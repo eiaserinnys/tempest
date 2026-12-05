@@ -199,6 +199,46 @@ def editor_cross(env, page, ctx, scrolled):
         check(hidden == 0, f'알림에서 연 되돌리기 확인 창({name})이 {hidden}점에서 가려집니다')
 
 
+TABS = (('편집', '/edit'), ('Premiere에서 가져오기', '/import'), ('완성본', '/final'))
+SCREEN = {'/edit': None, '/import': 'main.imp', '/final': 'main.final'}
+
+
+def check_tabs(page, here, what):
+    navs = page.get_by_role('navigation', name='편집기')
+    check(navs.count() == 1, f'{what}: 탭 줄이 {navs.count()}개입니다')
+    check(page.locator('nav').filter(has_text='완성본').count() == 1, f'{what}: 완성본 탭이 두 탭 줄에 나뉘어 있습니다')
+    check(navs.first.evaluate('el => !!el.closest(".ptop")'), f'{what}: 탭 줄이 머리 줄에 없습니다')
+    links = navs.get_by_role('link')
+    labels = [link.get_attribute('aria-label') or link.inner_text().strip() for link in links.all()]
+    check(labels == [label for label, _ in TABS], f'{what}: 탭 순서가 {labels}입니다')
+    for link, (label, _) in zip(links.all(), TABS):
+        current = link.get_attribute('aria-current')
+        check((current == 'page') == (label == here), f'{what}: {label} 탭의 aria-current가 {current!r}입니다')
+        hidden = page.evaluate(HIDDEN_POINTS_JS, [link.element_handle(), 'five'])
+        check(hidden == 0, f'{what}: {label} 탭이 다섯 점 중 {hidden}점에서 가려지거나 화면 밖입니다')
+        check(link.evaluate('el => el.scrollWidth <= el.clientWidth + 1'), f'{what}: {label} 탭 글자가 잘립니다')
+    check(page.locator('.ptop').evaluate('el => el.scrollWidth <= el.clientWidth + 1'), f'{what}: 머리 줄이 가로로 넘칩니다')
+
+
+def tab_walk(env, page, ctx, kind):
+    page.set_default_timeout(10000)
+    if kind == 's4':
+        target = editor.project(env, ctx, '탭 이동 S4', cuts=1)
+        editor.open_editor(env, page, target)
+        edit_screen = '.tl-canvas'
+    else:
+        target = Shorts(env).project(ctx, '탭 이동 숏츠')
+        shorts.open_shorts(env, page, target)
+        edit_screen = '.ed.short .vstage'
+    what = f'{kind} 탭'
+    check_tabs(page, '편집', f'{what} 편집')
+    for label, suffix in (('Premiere에서 가져오기', '/import'), ('완성본', '/final'), ('편집', '/edit'), ('완성본', '/final'), ('Premiere에서 가져오기', '/import'), ('편집', '/edit')):
+        page.get_by_role('navigation', name='편집기').get_by_role('link', name=label).click()
+        page.wait_for_url(f'**/p/{target["id"]}{suffix}')
+        page.locator(SCREEN[suffix] or edit_screen).first.wait_for()
+        check_tabs(page, label, f'{what} {label}')
+
+
 def scenario(probe):
     server = ServerProcess()
     google = ServerProcess('google', server)
@@ -225,3 +265,5 @@ def scenario(probe):
     for label, scrolled in (('top', False), ('bottom', True)):
         probe.state(f'editor-cross-{label}', (lambda scrolled: lambda page, ctx: editor_cross(env, page, ctx, scrolled))(scrolled), widths=[360, 1024], themes=THEMES, allow=ALLOW['dialog'] + ALLOW['toast'])
     probe.state('shorts-phone-740', lambda page, ctx: shorts_phone(env, page, ctx), widths=[360], themes=THEMES)
+    for kind in ('s4', 'shorts'):
+        probe.state(f'tabs-{kind}', (lambda kind: lambda page, ctx: tab_walk(env, page, ctx, kind))(kind), widths=[1440, 1024, 768, 360], themes=THEMES)

@@ -62,7 +62,7 @@ def opening(env, page, ctx):
     page.goto(f'{env.dev.url}/p/{trailer["id"]}/edit')
     page.locator('.tl-canvas').wait_for()
     check(page.locator('.vstage').count() == 0, '트레일러 편집이 세로 숏츠 화면을 엽니다')
-    check(page.get_by_role('navigation', name='프로젝트 화면').get_by_role('link', name='완성본').count() == 1, '트레일러 편집 머리에 완성본 탭이 없습니다')
+    check(page.get_by_role('navigation', name='편집기').get_by_role('link', name='완성본').count() == 1, '트레일러 편집 머리에 완성본 탭이 없습니다')
     target = s.project(ctx, '숏츠 진입')
     open_shorts(env, page, target)
     check(page.locator('.tl-canvas').count() == 0, '숏츠 편집이 S4 타임라인을 엽니다')

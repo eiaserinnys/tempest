@@ -11,7 +11,7 @@ LAYOUT_JS = '''() => {
   const inside = (r) => r.top >= g.top - 0.5 && r.bottom <= g.bottom + 0.5;
   const preview = drawer.querySelector('.drawer-preview'); const p = preview.getBoundingClientRect(); const player = preview.querySelector('.clip-player').getBoundingClientRect();
   const frame = (drawer.closest('.dock') || drawer).getBoundingClientRect(); const floor = Math.min(p.bottom, player.bottom, frame.bottom, innerHeight);
-  const parts = [...preview.querySelectorAll('.clip-bar > button, .clip-bar > span:not(.sp), .btn')].map((el) => ({ el, r: el.getBoundingClientRect(), name: el.textContent || el.getAttribute('aria-label') }));
+  const parts = [...preview.querySelectorAll('.clip-bar > button, .clip-bar > span:not(.sp), .btn')].filter((el) => el.getClientRects().length).map((el) => ({ el, r: el.getBoundingClientRect(), name: el.textContent || el.getAttribute('aria-label') }));
   const covered = parts.filter((a) => parts.some((b) => a !== b && a.r.left < b.r.right - 0.5 && b.r.left < a.r.right - 0.5 && a.r.top < b.r.bottom - 0.5 && b.r.top < a.r.bottom - 0.5)).map((a) => a.name);
   const clipped = parts.filter((a) => a.el.scrollWidth > a.el.clientWidth + 1 || a.r.left < p.left - 0.5 || a.r.right > p.right + 0.5 || a.r.top < p.top - 0.5 || a.r.bottom > floor + 0.5).map((a) => a.name);
   const seen = (sel) => { const r = drawer.querySelector(sel).getBoundingClientRect(); return r.top >= Math.max(0, drawer.getBoundingClientRect().top) - 0.5 && r.bottom <= innerHeight + 0.5; };
@@ -46,8 +46,61 @@ EDGE_JS = '''() => {
   const player = document.querySelector('.drawer-preview .clip-player').getBoundingClientRect(); const play = document.querySelector('.drawer-preview .clip-bar button').getBoundingClientRect();
   const add = document.querySelector('.drawer-preview .clip-bar > .btn.primary'); const a = add.getBoundingClientRect(); const style = getComputedStyle(add);
   const reach = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
-  return { before: play.left - player.left, after: player.right - a.right, ring: add.matches(':focus-visible') && style.outlineStyle !== 'none', right: a.right + reach - player.right, bottom: a.bottom + reach - player.bottom };
+  const video = document.querySelector('.drawer-preview video, .drawer-preview .thumb-blank').getBoundingClientRect();
+  return { before: (video.right <= play.left ? video.left : play.left) - player.left, after: player.right - a.right, ring: add.matches(':focus-visible') && style.outlineStyle !== 'none', right: a.right + reach - player.right, bottom: a.bottom + reach - player.bottom };
 }'''
+
+
+LOW_JS = '''() => {
+  const drawer = document.querySelector('.drawer'); const preview = drawer.querySelector('.drawer-preview'); const d = drawer.getBoundingClientRect();
+  const p = preview.querySelector('.clip-player').getBoundingClientRect(); const v = preview.querySelector('video, .thumb-blank').getBoundingClientRect();
+  const a = preview.querySelector('.clip-bar > .btn.primary').getBoundingClientRect(); const play = preview.querySelector('.clip-bar button').getBoundingClientRect();
+  return { video: Math.max(0, Math.min(v.bottom, p.bottom, d.bottom) - Math.max(v.top, p.top)), thumb: drawer.querySelector('.scene-tile .thumb').getBoundingClientRect().height,
+    margins: v.right <= play.left ? [v.left - p.left, v.top - p.top, p.bottom - v.bottom, p.right - a.right, p.bottom - a.bottom] : null,
+    unit: parseFloat(getComputedStyle(drawer).getPropertyValue('--sp-1')) };
+}'''
+
+
+def low_problem(page, what):
+    insert.preview(page).wait_for()
+    page.mouse.move(4, 4)
+    page.wait_for_timeout(300)
+    got = page.evaluate(LOW_JS)
+    if got['video'] < got['thumb'] - 0.5:
+        return [f'{what} 영상 {got["video"]:.0f}px(썸네일 {got["thumb"]:.0f}px)']
+    if got['margins'] and max(abs(m - got['unit']) for m in got['margins']) > 1:
+        return [f'{what} 옆 배치 여백 {[round(m) for m in got["margins"]]}']
+    return []
+
+
+def editor_preview(env, page, lib, name, height):
+    page.set_viewport_size({'width': 1440, 'height': height})
+    target = env.dev.project(f'미리보기 편집 {name} {time.time_ns() % 100000}', 'trailer', insert.CATEGORY)
+    env.seed.timeline(target, lib['scenes'], cuts=3)
+    editor.open_editor(env, page, target)
+    page.wait_for_function('() => document.querySelectorAll(".drawer .scene-tile").length >= 60')
+    insert.thumb(page, '보스 돌진').click()
+    insert.preview(page).wait_for()
+
+
+def resized_low(env, page, ctx, lib, margins):
+    editor_preview(env, page, lib, '줄이기', 900)
+    page.wait_for_function('() => document.querySelector(".drawer-preview video").readyState >= 1')
+    page.evaluate('() => { const v = document.querySelector(".drawer-preview video"); v.dataset.kept = "1"; v.currentTime = 0.8; }')
+    page.wait_for_timeout(300)
+    page.set_viewport_size({'width': 1440, 'height': 720})
+    problems = low_problem(page, '900에서 720')
+    if not problems:
+        check_layout(page, '편집기 900에서 720', 1, True)
+        kept = page.evaluate('() => { const v = document.querySelector(".drawer-preview video"); return [v.dataset.kept, v.currentTime, document.querySelector(".drawer .scene-tile.on").textContent]; }')
+        check(kept[0] == '1' and abs(kept[1] - 0.8) < 0.1 and '보스 돌진' in kept[2], f'창을 줄이면 고른 타일이나 재생 위치가 바뀝니다: {kept}')
+        page.screenshot(path=str(ctx['out'] / 'layout-editor-900-to-720.png'))
+        check_add_edge(page, '편집기 900에서 720', margins, ctx['out'] / 'add-focus-editor-900-to-720.png')
+        page.set_viewport_size({'width': 1440, 'height': 900})
+        page.wait_for_timeout(300)
+        height = page.evaluate(LOW_JS)['video']
+        check(abs(height - 110) <= 1, f'다시 900으로 늘리면 영상이 {height:.0f}px입니다')
+    return problems
 
 
 def check_add_edge(page, what, margins, shot):
@@ -59,7 +112,7 @@ def check_add_edge(page, what, margins, shot):
     add.blur()
     problems = []
     if abs(got['after'] - got['before']) > 1:
-        problems.append(f'「넣기」 오른쪽 여백 {got["after"]:.0f}px가 재생 단추 왼쪽 여백 {got["before"]:.0f}px와 다릅니다')
+        problems.append(f'「넣기」 오른쪽 여백 {got["after"]:.0f}px가 상자 왼쪽 여백 {got["before"]:.0f}px와 다릅니다')
     if not got['ring'] or max(got['right'], got['bottom']) > 0.5:
         problems.append(f'「넣기」 초점 고리가 상자 밖입니다(오른쪽 {got["right"]:.0f}px, 아래 {got["bottom"]:.0f}px, 고리 {got["ring"]})')
     check(not problems, f'{what}: ' + '; '.join(problems))
@@ -114,19 +167,20 @@ def preview_layout(env, page, ctx):
             check_add_edge(page, f'숏츠 {width}x{height}', margins, ctx['out'] / f'add-focus-shorts-{width}x{height}.png')
         if (width, height) == (1440, 900):
             widened(page, ctx['out'], 'shorts', '숏츠 목록 크기', '보스 돌진', margins)
-    for height, want, fixed in ((900, 4, False), (720, 1, True)):
-        page.set_viewport_size({'width': 1440, 'height': height})
-        target = env.dev.project(f'미리보기 편집 {height} {time.time_ns() % 100000}', 'trailer', insert.CATEGORY)
-        env.seed.timeline(target, lib['scenes'], cuts=3)
-        editor.open_editor(env, page, target)
-        page.wait_for_function('() => document.querySelectorAll(".drawer .scene-tile").length >= 60')
-        insert.thumb(page, '보스 돌진').click()
+    low = []
+    for height, want, fixed in ((900, 4, False), (800, 1, True), (768, 1, True), (720, 1, True)):
+        editor_preview(env, page, lib, str(height), height)
         check_layout(page, f'편집기 1440x{height}', want, fixed)
         page.screenshot(path=str(ctx['out'] / f'layout-editor-1440x{height}.png'))
         if height == 900:
             widened(page, ctx['out'], 'editor', '편집 씬 목록 크기', '보스 돌진', margins)
+        else:
+            low += low_problem(page, f'1440x{height}')
+            check_add_edge(page, f'편집기 1440x{height}', margins, ctx['out'] / f'add-focus-editor-1440x{height}.png')
     insert.thumb(page, '쓰러짐', 3).click()
     check_layout(page, '아래쪽 타일 고르기', 1, True)
+    low += resized_low(env, page, ctx, lib, margins)
+    check(not low, '낮은 창 서랍 미리보기: ' + '; '.join(low))
     check(max(margins) - min(margins) <= 1, f'폭마다 「넣기」 오른쪽 여백이 다릅니다: {margins}')
 
 

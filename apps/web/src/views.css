@@ -174,6 +174,14 @@
   .lib, .ed-main { grid-template-rows: minmax(0, 1fr); }
   .drawer:has(> .drawer-preview) > .drawer-grid { flex: 1 1 calc(var(--tile-h) * var(--tile-rows) + var(--sp-3) * (var(--tile-rows) - 1)); min-height: var(--tile-h); }
   .drawer > .drawer-preview { flex-shrink: 1000; max-width: none; }
+  @container (min-width: 217px) {
+    .drawer-slot > .drawer[data-low] > .drawer-preview { flex: none; }
+    .drawer-slot > .drawer[data-low] .clip-player { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--sp-2); padding: var(--sp-1); background: var(--surface-2); }
+    .drawer-slot > .drawer[data-low] .clip-player :is(video, .thumb-blank) { grid-area: 1 / 1; height: calc(var(--ctl-h) * 2 + var(--sp-1)); width: auto; aspect-ratio: 16 / 9; border-radius: var(--r-12); }
+    .drawer-slot > .drawer[data-low] .clip-bar { grid-area: 1 / 2; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-1); padding: 0; background: none; }
+    .drawer-slot > .drawer[data-low] .clip-bar > :is(.clip-prog, .meta) { display: none; }
+    .drawer-slot > .drawer[data-low] .clip-bar > .btn { grid-column: 1 / -1; margin: 0; justify-self: end; }
+  }
 }
 .pv { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); min-height: 0; min-width: 0; }
 .pv .transport { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }

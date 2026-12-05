@@ -33,6 +33,20 @@ function SourcePicker({ scenes, source, nameOf, onSource }: { scenes: Scene[] | 
   return <Picker listLabel="소스" buttonLabel={`소스 ${source ? nameOf(source) : '모든 소스'}`} icon={<VideoIcon />} options={options} value={source ?? ''} onChange={(id) => onSource(id || null)} />;
 }
 
+function fitPreview(drawer: HTMLElement, grid: HTMLElement, tileHeight: number, rows: number) {
+  const bar = drawer.querySelector<HTMLElement>('.drawer-preview .clip-bar');
+  if (!bar) return;
+  const was = drawer.hasAttribute('data-low');
+  drawer.removeAttribute('data-low');
+  const style = getComputedStyle(drawer);
+  const head = grid.getBoundingClientRect().top - drawer.getBoundingClientRect().top + drawer.scrollTop;
+  const reserved = tileHeight * rows + parseFloat(getComputedStyle(grid).rowGap) * (rows - 1);
+  const stacked = drawer.clientHeight - head - reserved - bar.offsetHeight - parseFloat(style.rowGap) - parseFloat(style.paddingBottom);
+  const low = stacked < parseFloat(style.getPropertyValue('--ctl-h')) * 2 + parseFloat(style.getPropertyValue('--sp-1'));
+  drawer.toggleAttribute('data-low', low);
+  if (low || was) drawer.querySelector('.scene-tile.on')?.scrollIntoView({ block: 'nearest' });
+}
+
 export function SceneDrawer(p: Props) {
   const [chosen, setChosen] = useState<string | null>(null);
   const clicked = useRef<{ scene: Scene; x: number; y: number } | null>(null);
@@ -49,15 +63,20 @@ export function SceneDrawer(p: Props) {
   const firstId = list[0]?.id;
   useLayoutEffect(() => {
     const el = grid.current;
+    const drawer = el?.parentElement;
     const tile = el?.querySelector('.scene-tile');
-    if (!el || !tile) return;
+    if (!el || !drawer || !tile) return;
     const watch = new ResizeObserver(() => {
-      el.style.setProperty('--tile-h', `${tile.getBoundingClientRect().height}px`);
-      el.style.setProperty('--tile-rows', getComputedStyle(el).gridTemplateColumns.split(' ').length > 1 ? '2' : '1');
+      const height = tile.getBoundingClientRect().height;
+      const rows = getComputedStyle(el).gridTemplateColumns.split(' ').length > 1 ? 2 : 1;
+      el.style.setProperty('--tile-h', `${height}px`);
+      el.style.setProperty('--tile-rows', `${rows}`);
+      fitPreview(drawer, el, height, rows);
     });
     watch.observe(tile);
+    watch.observe(drawer);
     return () => watch.disconnect();
-  }, [firstId]);
+  }, [firstId, current?.id]);
   const retry = (event: MouseEvent) => { event.currentTarget.closest('.drawer')?.querySelector<HTMLElement>('.picker-btn')?.focus(); p.onRetry(); };
   const key = (scene: Scene) => (event: KeyboardEvent) => { if (event.key === 'Enter' && p.canEdit) { event.preventDefault(); p.onPlace(scene); } };
   const pick = (scene: Scene) => (event: MouseEvent) => {

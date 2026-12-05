@@ -1,3 +1,4 @@
+import re
 import sys
 from pathlib import Path
 
@@ -36,6 +37,21 @@ def check_toast_in_view(page):
     box = page.evaluate(TOAST_IN_VIEW_JS)
     check(box['scrolled'] > 0, '아래로 스크롤하지 않은 채 저장이 실패했습니다(시험 전제 깨짐)')
     check(box['top'] >= box['head'] and box['bottom'] <= box['height'], f'스크롤한 뒤 저장 실패 알림이 화면 밖에 있습니다({box})')
+    check_on_top(page, page.locator('.toast'), '저장 실패 알림')
+    close = page.locator('.toast').get_by_role('button', name='알림 닫기')
+    check_on_top(page, close, '알림 닫기 단추')
+    close.click()
+    page.locator('.toast').wait_for(state='detached')
+
+
+ON_TOP_JS = '''(el) => {
+  const b = el.getBoundingClientRect();
+  return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
+}'''
+
+
+def check_on_top(page, locator, what):
+    check(locator.evaluate(ON_TOP_JS), f'{what}이 다른 요소에 덮여 눌리지 않습니다')
 
 
 def shorts_toast_scrolled(env, page, ctx):
@@ -60,6 +76,49 @@ def editor_toast_scrolled(env, page, ctx):
     check_toast_in_view(page)
 
 
+def editor_agent_scrolled(env, page, ctx):
+    target = editor.project(env, ctx, '스크롤 뒤 에이전트 알림', cuts=1)
+    page.set_default_timeout(10000)
+    page.context.set_extra_http_headers({'authorization': 'Bearer probe-agent'})
+    editor.open_editor(env, page, target, env.google.url)
+    page.evaluate('() => window.scrollTo(0, document.documentElement.scrollHeight)')
+    version = env.google.call('GET', f'/api/projects/{target["id"]}/doc')['version']
+    scene = env.library()['scenes'][2]['id']
+    env.google.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': version, 'batch_id': f'scrolled-{target["id"]}', 'ops': [
+        {'op': 'cut.add_from_scene', 'args': {'id': 'c_agent', 'scene_id': scene, 'slot': {'from_marker': 8, 'to_marker': 12}}}]}, headers={'x-tempest-actor': 'agent:blossom'})
+    page.get_by_text(re.compile('blossom 님이 컷 1개를 바꿨어요')).wait_for()
+    check(page.evaluate('scrollY') > 0, '아래로 스크롤하지 않은 채 에이전트 알림을 받았습니다(시험 전제 깨짐)')
+    undo = page.locator('.toast').get_by_role('button', name='되돌리기')
+    check_on_top(page, undo, '에이전트 알림의 되돌리기 단추')
+    undo.click()
+    has_agent_cut = lambda: any(c['id'] == 'c_agent' for c in env.google.call('GET', f'/api/projects/{target["id"]}/doc')['doc']['cuts'])
+    shorts.wait_server(has_agent_cut, False, '에이전트 알림에서 되돌리기')
+
+
+PHONE_JS = '''() => {
+  const r = (q) => document.querySelector(q).getBoundingClientRect();
+  const position = getComputedStyle(document.querySelector('.ed-bar')).position;
+  const pinned = position === 'sticky' || position === 'fixed';
+  const cover = Math.max(r('.ptop').bottom, pinned ? r('.ed-bar').bottom : 0);
+  return { pinned, bar: Math.round(r('.ed-bar').height), cover: Math.round(cover), frame: [Math.round(r('.vstage').top), Math.round(r('.vstage').bottom)],
+           play: [Math.round(r('.mon .transport').top), Math.round(r('.mon .transport').bottom)], height: innerHeight };
+}'''
+ONE_ROW = 48
+
+
+def shorts_phone(env, page, ctx):
+    page.set_viewport_size({'width': ctx['width'], 'height': 740})
+    target = Shorts(env).project(ctx, '폰 높이')
+    shorts.open_shorts(env, page, target)
+    page.locator('.cut-row').nth(1).click()
+    page.locator('.mon').evaluate('el => el.scrollIntoView({ block: "start" })')
+    g = page.evaluate(PHONE_JS)
+    check(not g['pinned'] or g['bar'] <= ONE_ROW, f'머리 줄 말고 화면에 붙은 편집 바가 {g["bar"]}px로 컨트롤 한 줄을 넘습니다')
+    check(g['cover'] <= g['frame'][0] and g['frame'][1] <= g['height'], f'360x740에서 미리보기 9:16 프레임이 뷰포트에 다 들지 않습니다({g})')
+    check(g['cover'] <= g['play'][0] and g['play'][1] <= g['height'], f'360x740에서 재생 단추가 뷰포트 밖입니다({g})')
+    page.evaluate('() => window.scrollTo(0, 0)')
+
+
 def scenario(probe):
     server = ServerProcess()
     google = ServerProcess('google', server)
@@ -80,3 +139,5 @@ def scenario(probe):
     scrolled_failure = ALLOW['failed'] + ALLOW['toast']
     probe.state('shorts-toast-scrolled', lambda page, ctx: shorts_toast_scrolled(env, page, ctx), widths=[360], themes=THEMES, allow=scrolled_failure)
     probe.state('editor-toast-scrolled', lambda page, ctx: editor_toast_scrolled(env, page, ctx), widths=[360], themes=THEMES, allow=scrolled_failure)
+    probe.state('editor-agent-scrolled', lambda page, ctx: editor_agent_scrolled(env, page, ctx), widths=[360], themes=THEMES, allow=ALLOW['toast'])
+    probe.state('shorts-phone-740', lambda page, ctx: shorts_phone(env, page, ctx), widths=[360], themes=THEMES)

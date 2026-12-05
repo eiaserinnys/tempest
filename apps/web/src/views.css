@@ -230,7 +230,7 @@ span.bfield { padding-right: var(--sp-1); }
   .proxy-stage { aspect-ratio: 16 / 9; flex: none; min-height: 0; }
   .slist-wrap { border-left: 0; padding-left: 0; border-top: var(--line-w) solid var(--line); padding-top: var(--sp-3); overflow: visible; }
   .ed-main { grid-template-columns: minmax(0, 1fr); }
-  .ed-bar { position: sticky; top: var(--hdr-h); z-index: 9; background: var(--bg); }
+  .ed-bar .toast-anchor { position: fixed; top: calc(var(--hdr-h) + var(--sp-2)); left: 0; right: 0; }
   .drawer-grid { grid-template-columns: repeat(auto-fill, minmax(min(var(--tile-w), 100%), 1fr)); max-height: 360px; }
   .pv-stage { aspect-ratio: 16 / 9; flex: none; min-height: 0; }
 }

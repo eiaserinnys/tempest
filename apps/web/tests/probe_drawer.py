@@ -36,13 +36,37 @@ def check_layout(page, what, want, fixed=False):
 
 WIDE_JS = '''() => {
   const grid = document.querySelector('.drawer-grid'); const g = grid.getBoundingClientRect(); const preview = document.querySelector('.drawer-preview'); const p = preview.getBoundingClientRect();
-  const v = preview.querySelector('video, .thumb-blank').getBoundingClientRect(); const add = preview.querySelector('.clip-bar > .btn').getBoundingClientRect();
-  return { cols: getComputedStyle(grid).gridTemplateColumns.split(' ').length, video: v.height, left: Math.abs(p.left - g.left), right: Math.abs(p.right - g.right), add: Math.abs(add.right - g.right),
+  const v = preview.querySelector('video, .thumb-blank').getBoundingClientRect();
+  return { cols: getComputedStyle(grid).gridTemplateColumns.split(' ').length, video: v.height, left: Math.abs(p.left - g.left), right: Math.abs(p.right - g.right),
     center: Math.abs((v.left + v.right) / 2 - (p.left + p.right) / 2) };
 }'''
 
 
-def widened(page, out, what, separator, name):
+EDGE_JS = '''() => {
+  const player = document.querySelector('.drawer-preview .clip-player').getBoundingClientRect(); const play = document.querySelector('.drawer-preview .clip-bar button').getBoundingClientRect();
+  const add = document.querySelector('.drawer-preview .clip-bar > .btn.primary'); const a = add.getBoundingClientRect(); const style = getComputedStyle(add);
+  const reach = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+  return { before: play.left - player.left, after: player.right - a.right, ring: add.matches(':focus-visible') && style.outlineStyle !== 'none', right: a.right + reach - player.right, bottom: a.bottom + reach - player.bottom };
+}'''
+
+
+def check_add_edge(page, what, margins, shot):
+    page.keyboard.press('Tab')
+    add = page.locator('.drawer-preview .clip-bar > .btn.primary')
+    add.focus()
+    got = page.evaluate(EDGE_JS)
+    page.locator('.drawer-preview').screenshot(path=str(shot))
+    add.blur()
+    problems = []
+    if abs(got['after'] - got['before']) > 1:
+        problems.append(f'「넣기」 오른쪽 여백 {got["after"]:.0f}px가 재생 단추 왼쪽 여백 {got["before"]:.0f}px와 다릅니다')
+    if not got['ring'] or max(got['right'], got['bottom']) > 0.5:
+        problems.append(f'「넣기」 초점 고리가 상자 밖입니다(오른쪽 {got["right"]:.0f}px, 아래 {got["bottom"]:.0f}px, 고리 {got["ring"]})')
+    check(not problems, f'{what}: ' + '; '.join(problems))
+    margins.append(got['after'])
+
+
+def widened(page, out, what, separator, name, margins):
     handle = page.get_by_role('separator', name=separator)
     for dx in (0, 160, 320, 2000):
         handle.dblclick()
@@ -62,14 +86,16 @@ def widened(page, out, what, separator, name):
         got = page.evaluate(WIDE_JS)
         check(got['video'] >= 48, f'{label}: 미리보기 영상 높이가 {got["video"]:.0f}px입니다(열 {got["cols"]})')
         check_layout(page, label, got['cols'] * 2)
-        check(max(got['left'], got['right'], got['add'], got['center']) <= 1, f'{label}: 미리보기 끝선이 격자와 어긋납니다 {got}')
+        check(max(got['left'], got['right'], got['center']) <= 1, f'{label}: 미리보기 끝선이 격자와 어긋납니다 {got}')
         page.screenshot(path=str(out / f'wide-{what}-{dx}.png'))
+        check_add_edge(page, label, margins, out / f'add-focus-{what}-{dx}.png')
     handle.dblclick()
 
 
 def preview_layout(env, page, ctx):
     lib = insert.library(env)
     page.set_default_timeout(10000)
+    margins = []
     for width, height, want in ((1440, 720, 4), (1440, 800, 4), (1440, 900, 4), (1025, 768, 1), (1024, 768, 1)):
         target = insert.project(env, ctx, f'미리보기 {width} {height}')
         page.set_viewport_size({'width': width, 'height': height})
@@ -84,8 +110,10 @@ def preview_layout(env, page, ctx):
         else:
             check_layout(page, f'숏츠 {width}x{height}', want)
         page.screenshot(path=str(ctx['out'] / f'layout-shorts-{width}x{height}.png'))
+        if width in (1025, 1024):
+            check_add_edge(page, f'숏츠 {width}x{height}', margins, ctx['out'] / f'add-focus-shorts-{width}x{height}.png')
         if (width, height) == (1440, 900):
-            widened(page, ctx['out'], 'shorts', '숏츠 목록 크기', '보스 돌진')
+            widened(page, ctx['out'], 'shorts', '숏츠 목록 크기', '보스 돌진', margins)
     for height, want, fixed in ((900, 4, False), (720, 1, True)):
         page.set_viewport_size({'width': 1440, 'height': height})
         target = env.dev.project(f'미리보기 편집 {height} {time.time_ns() % 100000}', 'trailer', insert.CATEGORY)
@@ -96,9 +124,10 @@ def preview_layout(env, page, ctx):
         check_layout(page, f'편집기 1440x{height}', want, fixed)
         page.screenshot(path=str(ctx['out'] / f'layout-editor-1440x{height}.png'))
         if height == 900:
-            widened(page, ctx['out'], 'editor', '편집 씬 목록 크기', '보스 돌진')
+            widened(page, ctx['out'], 'editor', '편집 씬 목록 크기', '보스 돌진', margins)
     insert.thumb(page, '쓰러짐', 3).click()
     check_layout(page, '아래쪽 타일 고르기', 1, True)
+    check(max(margins) - min(margins) <= 1, f'폭마다 「넣기」 오른쪽 여백이 다릅니다: {margins}')
 
 
 def scenes_failed(env, page, ctx):

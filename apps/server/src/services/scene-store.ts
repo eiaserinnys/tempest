@@ -31,7 +31,7 @@ export function enqueueSceneClip(db: Database, now: number, row: SceneRow, prior
 export function writeScene(db: Database, row: SceneRow) {
   const sec = { in_sec: seconds(inT(row)), len_sec: seconds(outT(row)) - seconds(inT(row)) };
   db.prepare(`INSERT INTO scenes (id, media_id, in_num, in_den, out_num, out_den, in_sec, len_sec, label, tags, by, clip_key, thumb_key, detected_by, rev) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET in_num = excluded.in_num, in_den = excluded.in_den, out_num = excluded.out_num, out_den = excluded.out_den, in_sec = excluded.in_sec, len_sec = excluded.len_sec, label = excluded.label, tags = excluded.tags, clip_key = excluded.clip_key, thumb_key = excluded.thumb_key, rev = excluded.rev`)
+    ON CONFLICT(id) DO UPDATE SET in_num = excluded.in_num, in_den = excluded.in_den, out_num = excluded.out_num, out_den = excluded.out_den, in_sec = excluded.in_sec, len_sec = excluded.len_sec, label = excluded.label, tags = excluded.tags, by = excluded.by, clip_key = excluded.clip_key, thumb_key = excluded.thumb_key, rev = excluded.rev`)
     .run(row.id, row.media_id, row.in_num, row.in_den, row.out_num, row.out_den, sec.in_sec, sec.len_sec, row.label, row.tags, row.by, row.clip_key, row.thumb_key, row.detected_by, row.rev);
 }
 export function newScene(mediaId: string, id: string, fields: Fields, by: string, detectedBy: string | null): SceneRow {
@@ -63,7 +63,7 @@ export function applySceneOps(db: Database, now: number, ops: { op: Op; index: n
   const inverse: SceneInverse = {}; const clips = new Set<string>();
   const remember = (id: string) => { if (!(id in inverse)) inverse[id] = findScene(db, id) ?? null; };
   const target = (id: string | undefined) => { const row = id ? findScene(db, id) : undefined; if (!row) throw new OpError(`scene not found: ${id}`); remember(row.id); return row; };
-  const save = (row: SceneRow, bump = true) => { writeScene(db, { ...row, rev: bump ? row.rev + 1 : row.rev }); };
+  const save = (row: SceneRow) => { writeScene(db, { ...row, by, rev: row.rev + 1 }); };
   for (const { op, index } of ops) {
     const name = op.op as SceneOpName; const parsed = sceneOpArgs[name].safeParse(op.args ?? {});
     try {

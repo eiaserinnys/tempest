@@ -1,16 +1,18 @@
-import type { PointerEvent, ReactNode } from 'react';
+import { useState, type DragEvent, type HTMLAttributes, type PointerEvent, type ReactNode } from 'react';
 import { Splitter } from '../ui/splitter';
 import { clock } from '../doc/time';
 import type { Cut, EditDoc } from '../doc/types';
 import { MusicIcon, TextIcon, VideoIcon } from '../icons';
+import { SCENE_DRAG } from '../library/scene-tile';
 import { fpsValue, type Geometry } from '../timeline/layout';
+import { dropPlan } from '../timeline/ops';
 import { cuesOf, isTitle, type Cue } from './local-ops';
 import { trackKind } from './summary';
 
 type Props = {
   doc: EditDoc; geo: Geometry; frame: number; lang: string; langs: string[]; selectedCut: string | null; selectedCue: string | null; snap: boolean; onSnap: (on: boolean) => void;
   onSeek: (frame: number) => void; onCut: (cut: Cut) => void; onCue: (lang: string, cue: Cue) => void; marks: (key: string) => string; label: (cut: Cut) => string;
-  onScrubStart: () => void; onScrubEnd: () => void;
+  onScrubStart: () => void; onScrubEnd: () => void; dragLength: number | null; onDropScene: (sceneId: string, frame: number) => void;
 };
 
 export function lengthOf(doc: EditDoc, geo: Geometry) {
@@ -18,8 +20,11 @@ export function lengthOf(doc: EditDoc, geo: Geometry) {
   return Math.max(geo.end(), ...cues.map((cue) => cue.seq_out), ...doc.audio.clips.map((clip) => clip.seq_out), 0);
 }
 
-function Lane({ head, icon, split, children }: { head: string; icon: ReactNode; split?: boolean; children: ReactNode }) {
-  return <><div className={split ? 'lh split' : 'lh'}>{icon}<span className="ell">{head}</span></div><div className={split ? 'lane split' : 'lane'}>{children}</div></>;
+type LaneProps = { head: string; icon: ReactNode; split?: boolean; over?: boolean; drop?: HTMLAttributes<HTMLDivElement>; children: ReactNode };
+
+function Lane({ head, icon, split, over, drop, children }: LaneProps) {
+  const name = `lane${split ? ' split' : ''}${over ? ' over' : ''}`;
+  return <><div className={split ? 'lh split' : 'lh'}>{icon}<span className="ell">{head}</span></div><div className={name} {...drop}>{children}</div></>;
 }
 
 function packRows(cues: Cue[]) {
@@ -46,6 +51,21 @@ export function Lanes(p: Props) {
     const frame = Math.round(((event.clientX - rect.left) / rect.width) * total);
     const near = p.snap ? bounds.find((b) => Math.abs(b - frame) <= fps / 4) : undefined;
     p.onSeek(Math.max(0, Math.min(length, near ?? frame)));
+  };
+  const [over, setOver] = useState<number | null>(null);
+  const dropFrame = (event: DragEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const frame = Math.max(0, Math.round(((event.clientX - rect.left) / rect.width) * total));
+    return (p.snap ? bounds.find((b) => Math.abs(b - frame) <= fps / 4) : undefined) ?? frame;
+  };
+  const plan = over !== null && p.dragLength !== null ? dropPlan(p.geo, over, p.dragLength) : null;
+  const ghost = plan?.start ?? null;
+  const pushed = (start: number) => (plan?.push && start >= plan.start ? p.dragLength! : 0);
+  const accepts = (event: DragEvent) => event.dataTransfer.types.includes(SCENE_DRAG) && p.dragLength !== null;
+  const drop: HTMLAttributes<HTMLDivElement> = {
+    onDragOver: (event) => { if (accepts(event)) { event.preventDefault(); setOver(dropFrame(event)); } },
+    onDragLeave: (event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(null); },
+    onDrop: (event) => { if (!accepts(event)) return; event.preventDefault(); setOver(null); p.onDropScene(event.dataTransfer.getData(SCENE_DRAG), dropFrame(event)); },
   };
   const cueLane = (head: string, lang: string, list: Cue[]) => {
     const { rows, split } = packRows(list);
@@ -74,12 +94,13 @@ export function Lanes(p: Props) {
           onPointerUp={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) { seek(e); p.onScrubEnd(); } }} onPointerCancel={p.onScrubEnd}>
           {ticks.map((t) => <span key={t} className="rk" style={{ left: at(t * fps) }}>{t}초</span>)}
         </div>
-        <Lane head="영상" icon={<VideoIcon />}>
+        <Lane head="영상" icon={<VideoIcon />} over={ghost !== null} drop={drop}>
           {p.geo.items.map((item) => item.kind === 'cut' && (
-            <button key={item.id} type="button" className={`clip v${item.id === p.selectedCut ? ' on' : ''}${p.marks(`cut:${item.id}`)}`} style={span(item.start, item.end)} title={p.label(item.cut)} onClick={() => p.onCut(item.cut)}>
+            <button key={item.id} type="button" className={`clip v${item.id === p.selectedCut ? ' on' : ''}${p.marks(`cut:${item.id}`)}`} style={span(item.start + pushed(item.start), item.end + pushed(item.start))} title={p.label(item.cut)} onClick={() => p.onCut(item.cut)}>
               <span className="cl">{p.label(item.cut)}</span>
             </button>
           ))}
+          {ghost !== null && <i className="clip-ghost" style={span(Math.min(ghost, total), Math.min(ghost + p.dragLength!, total))} aria-hidden="true" />}
         </Lane>
         {cueLane('상단 제목', p.lang, (cues[p.lang] ?? []).filter((cue) => isTitle(p.doc, cue)))}
         {p.langs.map((lang) => cueLane(`자막 ${lang}`, lang, (cues[lang] ?? []).filter((cue) => !isTitle(p.doc, cue))))}

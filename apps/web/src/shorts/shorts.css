@@ -17,6 +17,7 @@
 .dock { padding: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; min-width: 0; overflow: hidden; }
 .dock-tabs { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .dock-list { display: flex; flex-direction: column; gap: var(--sp-1); overflow-y: auto; min-height: 0; }
+.dock-list > * { flex: none; }
 .dock .drawer { padding: 0; background: transparent; border-radius: 0; }
 .dock-empty { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); padding: var(--sp-8) var(--sp-3); text-align: center; }
 .dock-empty .t { font-weight: var(--w-bold); }
@@ -107,6 +108,7 @@ button.chg-item:hover { background: var(--surface-2); }
 :is(.mon:fullscreen, .mon.preview-fullscreen-fallback) .vstage { height: auto; width: min(100cqw, 100cqh * 9 / 16); max-width: none; aspect-ratio: 9 / 16; }
 .rk { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding-left: var(--sp-1); border-left: var(--line-w) solid var(--line-strong); font-size: var(--type-meta); color: var(--text-2); white-space: nowrap; }
 .stl .clip { display: flex; align-items: center; min-width: var(--sp-1); padding: 0 var(--sp-2); border-width: var(--line-w); border-radius: var(--r-pill); font-size: var(--type-meta); text-align: left; }
+.stl .lane.over { background: var(--accent-soft); overflow: hidden; }
 .stl .clip.v { background: var(--surface-4); }
 .stl .clip.cue { background: var(--surface-3); }
 .stl .clip.on { border-color: var(--accent); }
@@ -152,7 +154,12 @@ button.chg-item:hover { background: var(--surface-2); }
   .vstage .pv-stage { aspect-ratio: auto; }
   .short-tl { height: auto; }
 }
-@media (min-width: 1025px) { .player-pane { container-type: size; } .mon-top { flex-wrap: nowrap; } }
+@media (min-width: 1025px) {
+  .short-main, .final { grid-template-rows: minmax(0, 1fr); }
+  .short-main > .dock, .short-main > .short-insp { contain: size; }
+  .player-pane { container-type: size; }
+  .mon-top { flex-wrap: nowrap; }
+}
 @media (max-width: 720px) {
   .agent-bar { padding: var(--sp-3); }
   .agent-acts { flex-basis: 100%; }

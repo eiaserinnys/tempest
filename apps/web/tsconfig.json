@@ -6,7 +6,8 @@
     "jsx": "react-jsx",
     "strict": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "paths": { "@tempest/contracts": ["../../packages/contracts/src/index.ts"] }
   },
   "include": ["src"]
 }

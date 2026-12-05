@@ -79,11 +79,12 @@ function Cue({ doc, cue, frame, faceOf }: { doc: EditDoc; cue: TextCue; frame: n
     boxShadow: [`0 0 0 ${outline}px ${outlineColor}`, ...(depth ? [`${depth}px ${depth}px 0 ${outline}px ${shadowColor}`] : [])].join(', '),
   } : undefined;
   const gap = cue.ass_overrides || slot.line_gap <= 0 ? 0 : slot.line_gap;
+  const lines = (className?: string, style?: CSSProperties) => cue.text.split('\n').map((line, index) => (
+    <div key={index} style={{ marginTop: index ? gap : 0 }}><span className={className} style={style}>{line || ' '}</span></div>
+  ));
   return (
-    <div className="pv-cue" data-cue={cue.id} style={block}>
-      {cue.text.split('\n').map((line, index) => (
-        <div key={index} style={{ marginTop: index ? gap : 0 }}><span className="pv-cue-line" style={box}>{line || ' '}</span></div>
-      ))}
+    <div className={boxed ? 'pv-cue boxed' : 'pv-cue'} data-cue={cue.id} style={block}>
+      {boxed ? <><div className="pv-cue-boxes" aria-hidden="true">{lines('pv-cue-line', box)}</div><div>{lines()}</div></> : lines('pv-cue-line')}
     </div>
   );
 }

@@ -18,6 +18,7 @@ import { SceneDrawer } from './drawer';
 import { CutInspector, EmptyInspector, SlateInspector } from './inspector';
 import { fpsValue, Geometry, type Bar } from './layout';
 import { SlotMenu, UndoConfirm } from './menus';
+import { langsOf } from '../shorts/local-ops';
 import { addSlate, dropScene, newId, removeItem, replaceCut, slip, trimFree, trimSlot, updateSlate } from './ops';
 import { Preview, type PreviewControls, type Source } from './preview';
 import { TextLayer } from './text-layer';
@@ -71,7 +72,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const fps = doc.sequence.fps;
   const kind = KINDS[doc.project.kind as keyof typeof KINDS];
   const langs = Object.keys(doc.texts).length ? Object.keys(doc.texts) : ['EN', 'KO'];
-  const cueLangs = langs.filter((lang) => doc.texts[lang]?.length);
+  const cueLangs = langsOf(doc).filter((lang) => doc.texts[lang]?.length);
   const [pickedLang, setPickedLang] = useState<string | null>(null);
   const previewLang = pickedLang && cueLangs.includes(pickedLang) ? pickedLang : cueLangs[0] ?? langs[0];
   const langRadio = useRadioGroup(cueLangs, previewLang, setPickedLang);
@@ -211,18 +212,23 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
         </div>
         <Splitter screen="editor" name="left" label="편집 씬 목록 크기" target=".drawer-slot" neighbor=".pv" variable="--split-left" edge="end" min={220} neighborMin={360} />
         <section className="panel pv" aria-label="미리보기">
-          <div className="pv-head"><span className="sp" />{beat !== null && beat > 0 && <span className="meta">비트 {beat}</span>}<span className="tc">{timecode(frame, fps)}</span></div>
+          <div className="pv-head">
+            {cueLangs.length > 1 && (
+              <span className="seg" role="radiogroup" aria-label="미리보기 언어">
+                {cueLangs.map((lang) => <button key={lang} type="button" className={lang === previewLang ? 'on' : undefined} {...langRadio(lang)}>{lang}</button>)}
+              </span>
+            )}
+            <span className="sp" />
+            {beat !== null && beat > 0 && <span className="meta">비트 {beat}</span>}
+            <span className="tc">{timecode(frame, fps)}</span>
+          </div>
           <Preview ref={preview} items={geo.all} sequence={doc.sequence} frame={frame} playing={playing} fps={fps} sources={sources} lang={previewLang} end={Math.max(geo.end(), 1)}
             audio={doc.audio} details={details}
             refreshDetail={refreshDetail} onFrame={setFrame} onStop={() => setPlaying(false)}>
             <TextLayer doc={doc} lang={previewLang} frame={frame} media={media} />
           </Preview>
           <div className="transport">
-            {cueLangs.length > 1 ? (
-              <span className="seg pv-lang" role="radiogroup" aria-label="미리보기 언어">
-                {cueLangs.map((lang) => <button key={lang} type="button" className={lang === previewLang ? 'on' : undefined} {...langRadio(lang)}>{lang}</button>)}
-              </span>
-            ) : <span />}
+            <span />
             <div className="playback-buttons">
             <button type="button" className="ibtn solid" aria-label="앞 컷" title="앞 컷" onClick={() => jump(-1)}><SkipBackIcon /></button>
             <button type="button" className="ibtn solid big" aria-label={playing ? '멈춤' : '재생'} title={playing ? '멈춤' : '재생'} disabled={geo.all.length === 0} onClick={() => { if (!playing && frame >= geo.end()) setFrame(0); togglePlayback(); }}>{playing ? <PauseGlyph /> : <PlayGlyph />}</button>

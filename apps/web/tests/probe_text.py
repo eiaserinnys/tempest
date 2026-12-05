@@ -59,9 +59,16 @@ def project(env, key, langs, style=STYLE, still=False, extra={}):
     return env.text_projects[key]
 
 
-def cue_langs(env, target):
-    texts = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['doc']['texts']
-    return [lang for lang, cues in texts.items() if cues]
+def check_head(page, what):
+    group = page.locator('.pv-head').get_by_role('radiogroup', name='미리보기 언어')
+    check(group.count() == 1, f'{what}: 언어 고르기가 미리보기 머리 줄에 없습니다')
+    seg, code, stage = (page.locator(selector).bounding_box() for selector in ('.pv-head .seg', '.pv-head .tc', '.pv-stage'))
+    middle = lambda box: box['y'] + box['height'] / 2
+    check(abs(middle(seg) - middle(code)) <= 2, f'{what}: 언어 고르기와 타임코드의 세로 가운데가 다릅니다: {seg}, {code}')
+    check(abs(seg['x'] - stage['x']) <= 2, f'{what}: 언어 고르기 왼쪽 끝이 영상 칸과 다릅니다: {seg["x"]}, {stage["x"]}')
+    check(seg['x'] + seg['width'] <= code['x'] and code['x'] + code['width'] <= stage['x'] + stage['width'] + 2,
+          f'{what}: 언어 고르기와 타임코드가 겹치거나 밀려났습니다: {seg}, {code}')
+    check(group.get_by_role('radio').all_inner_texts() == ['KO', 'EN'], f'{what}: 언어 순서가 다릅니다')
 
 
 def pick(page, lang):
@@ -170,7 +177,8 @@ def language(env, page, ctx):
     target, font, cues = project(env, 'both', [('KO', KO), ('EN', EN)])
     open_text(env, page, target)
     seek(page, 120)
-    first, other = cue_langs(env, target)
+    first, other = 'KO', 'EN'
+    check_head(page, '언어 고르기')
     text = {'KO': KO, 'EN': EN}
     font_ready(page, font, cues[first])
     check(shown.all_inner_texts() == [text[first]], f'처음 언어({first})의 글이 다릅니다: {shown.all_inner_texts()}')
@@ -203,6 +211,7 @@ def fullscreen(env, page, ctx):
     page.wait_for_function('([id, s]) => { const el = document.querySelector(`.pv-cue[data-cue="${id}"]`); return el.getBoundingClientRect().height > s; }',
                            arg=[cues['KO'], before['box']['height'] + 1], timeout=5000)
     check_place(page, cues['KO'], '전체 화면')
+    check_head(page, '전체 화면')
     page.screenshot(path=str(ctx['out'] / f'text-fullscreen-{ctx["width"]}.png'))
     leave = page.get_by_role('button', name='전체 화면 종료')
     check(leave.evaluate('el => el === document.activeElement'), '전체 화면에서 첫 초점이 종료 단추에 없습니다')
@@ -229,10 +238,8 @@ def narrow(env, page, ctx):
     check(abs(found['bottom'] - POS[1] / H) <= 0.03 and abs(found['cx'] - 0.5) <= 0.02, f'여러 줄 글의 기준점이 다릅니다: {found}')
     check_chips(group, '좁은 폭 미리보기 언어', one_line=True)
     check(page.evaluate('() => document.documentElement.scrollWidth <= innerWidth'), '좁은 폭에서 가로 넘침이 있습니다')
-    seg = group.bounding_box()
-    for button in page.locator('.pv .playback-buttons button').all():
-        box = button.bounding_box()
-        check(box['x'] >= seg['x'] + seg['width'] and box['x'] + box['width'] <= ctx['width'], f'재생 단추가 언어 고르기와 겹치거나 밀려났습니다: {box}, {seg}')
+    check_head(page, '좁은 폭')
+    check(page.locator('.pv .transport > :first-child').inner_text() == '', '재생 줄 왼쪽 칸이 비어 있지 않습니다')
     background = page.locator('.pv-cue-line').evaluate('el => getComputedStyle(el).backgroundColor')
     check(background == 'rgb(0, 0, 0)', f'상자 바탕이 그려지지 않습니다: {background}')
     page.screenshot(path=str(ctx['out'] / f'text-narrow-{ctx["width"]}.png'))
@@ -258,14 +265,57 @@ def resize(env, page, ctx):
     group.get_by_role('radio', name='EN').click()
     font_ready(page, font, cues['EN'])
     wide = check_place(page, cues['EN'], '넓은 폭')
-    for width in (360, 1440):
+    for width in (1024, 834, 390, 360, 1440):
         page.set_viewport_size({'width': width, 'height': 1000})
         page.wait_for_timeout(300)
         page.locator('.pv-stage').scroll_into_view_if_needed()
         found = check_place(page, cues['EN'], f'{width}로 바꾼 뒤')
         check(group.get_by_role('radio', name='EN').get_attribute('aria-checked') == 'true', f'{width}: 고른 언어가 바뀌었습니다')
+        check_head(page, f'{width}')
         if width == 360:
             check(found['scale'] < wide['scale'], '좁은 폭에서 글자가 줄지 않았습니다')
+
+
+def yellow(image, least, most_blue):
+    red, green, blue = image.split()
+    return ImageChops.multiply(ImageChops.multiply(red.point(lambda v: 255 if v > least else 0), green.point(lambda v: 255 if v > least else 0)),
+                               blue.point(lambda v: 255 if v < most_blue else 0))
+
+
+def box_multiline(env, page, ctx):
+    boxed = {**STYLE, 'anim_in': {'type': 'none', 'dur': 0}, 'border_style': 3, 'outline': {'color': '#0000FF', 'width': 16}, 'shadow': False, 'line_gap': 0}
+    for key, what, text, style in (('box-break', '명시 줄바꿈', 'gypsy puppy\ngypsy puppy', boxed),
+                                   ('box-wrap', '자동 줄바꿈', 'gypsy puppy gypsy puppy', {**boxed, 'max_width': 800})):
+        target, font, cues = project(env, key, [('EN', text)], style, still=True)
+        cue = cues['EN']
+        open_text(env, page, target)
+        seek(page, 120)
+        font_ready(page, font, cue)
+        scale = measure(page, cue)['scale']
+        lines = page.evaluate('''id => [...document.querySelectorAll(`.pv-cue[data-cue="${id}"] .pv-cue-line`)]
+          .flatMap(el => [...el.getClientRects()]).map(r => ({left: r.left, right: r.right, top: r.top, bottom: r.bottom}))''', cue)
+        rows = sorted({round(line['top']): line for line in lines}.values(), key=lambda line: line['top'])
+        check(len(rows) == 2, f'{what}: 두 줄이 아닙니다: {rows}')
+        first, second = rows
+        edge = 16 * scale
+        left, top = min(first['left'], second['left']) - edge, first['top'] - edge
+        clip = {'x': left, 'y': top, 'width': max(first['right'], second['right']) + edge - left, 'height': second['bottom'] + edge - top}
+        shot = lambda: Image.open(io.BytesIO(page.screenshot(clip=clip))).convert('RGB')
+        full = shot()
+        page.screenshot(path=str(ctx['out'] / f'text-{key}-{ctx["width"]}.png'))
+        style_tag = page.add_style_tag(content='.pv-cue-line { background: transparent !important; box-shadow: none !important; }')
+        glyphs = yellow(shot(), 230, 60)
+        style_tag.evaluate('el => el.remove()')
+        total = glyphs.histogram()[255]
+        lost = ImageChops.subtract(glyphs, yellow(full, 170, 120)).histogram()[255]
+        upper = glyphs.crop((0, 0, glyphs.width, int(second['top'] - top))).getbbox()
+        check(total > 0 and upper and top + upper[3] > second['top'] - edge + 1, f'{what}: 첫 줄 아래 획이 다음 줄 상자 윗변까지 내려오지 않습니다')
+        check(lost <= total * 0.005, f'{what}: 글자 획이 상자에 덮였습니다({lost}/{total}화소)')
+        x0, x1 = int(max(first['left'], second['left']) - left) + 2, int(min(first['right'], second['right']) - left) - 2
+        for y in range(int((first['top'] + first['bottom']) / 2 - top), int((second['top'] + second['bottom']) / 2 - top)):
+            row = [full.getpixel((x, y)) for x in range(x0, x1)]
+            bare = sum(1 for pixel in row if all(abs(value - base) <= 12 for value, base in zip(pixel, (20, 24, 32))))
+            check(bare <= len(row) * 0.05, f'{what}: 두 줄 상자 사이에 빈틈이 있습니다(y={y}, {bare}/{len(row)})')
 
 
 def fade_imported(env, page, ctx):
@@ -296,4 +346,5 @@ STATES = [
     ('text-error-17', font_error, [1440], ERROR_ALLOW),
     ('text-resize-18', resize, [1440], ()),
     ('text-fade-imported', fade_imported, [1440], ()),
+    ('text-box-multiline', box_multiline, [1440], ()),
 ]

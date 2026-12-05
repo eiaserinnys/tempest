@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react';
+import type { PointerEvent, ReactNode } from 'react';
 import { clock } from '../doc/time';
 import type { Cut, EditDoc } from '../doc/types';
 import { MusicIcon, TextIcon, VideoIcon } from '../icons';
@@ -9,6 +9,7 @@ import { trackKind } from './summary';
 type Props = {
   doc: EditDoc; geo: Geometry; frame: number; lang: string; langs: string[]; selectedCut: string | null; selectedCue: string | null; snap: boolean; onSnap: (on: boolean) => void;
   onSeek: (frame: number) => void; onCut: (cut: Cut) => void; onCue: (lang: string, cue: Cue) => void; marks: (key: string) => string; label: (cut: Cut) => string;
+  onScrubStart: () => void; onScrubEnd: () => void;
 };
 
 export function lengthOf(doc: EditDoc, geo: Geometry) {
@@ -39,7 +40,7 @@ export function Lanes(p: Props) {
   const ticks = Array.from({ length: Math.floor(total / fps / step) + 1 }, (_, i) => i * step).filter((t) => t * fps <= total * 0.92);
   const cues = cuesOf(p.doc);
   const bounds = [...new Set(p.geo.items.flatMap((item) => [item.start, item.end]))];
-  const seek = (event: MouseEvent<HTMLDivElement>) => {
+  const seek = (event: PointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const frame = Math.round(((event.clientX - rect.left) / rect.width) * total);
     const near = p.snap ? bounds.find((b) => Math.abs(b - frame) <= fps / 4) : undefined;
@@ -66,7 +67,11 @@ export function Lanes(p: Props) {
       </div>
       <div className="stl">
         <div className="lh ruler">{Math.round(fps * 100) / 100} fps</div>
-        <div className="lane ruler" onClick={seek}>{ticks.map((t) => <span key={t} className="rk" style={{ left: at(t * fps) }}>{t}초</span>)}</div>
+        <div className="lane ruler" onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); p.onScrubStart(); seek(e); }}
+          onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(e); }}
+          onPointerUp={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) { seek(e); p.onScrubEnd(); } }} onPointerCancel={p.onScrubEnd}>
+          {ticks.map((t) => <span key={t} className="rk" style={{ left: at(t * fps) }}>{t}초</span>)}
+        </div>
         <Lane head="영상" icon={<VideoIcon />}>
           {p.geo.items.map((item) => item.kind === 'cut' && (
             <button key={item.id} type="button" className={`clip v${item.id === p.selectedCut ? ' on' : ''}${p.marks(`cut:${item.id}`)}`} style={span(item.start, item.end)} title={p.label(item.cut)} onClick={() => p.onCut(item.cut)}>

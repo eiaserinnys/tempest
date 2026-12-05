@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Me } from '../api';
 import type { Catalog } from '../catalog';
-import { fpsOf, probeOf, proxyOf, sec } from '../doc/time';
+import { fpsOf, probeOf, proxyOf } from '../doc/time';
 import type { Cut, MediaViews, Scene } from '../doc/types';
 import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
 import { finalPath, navigate } from '../router';
@@ -94,7 +94,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
   const label = (cut: Cut) => (cut.scene && sceneById.get(cut.scene)?.label) || nameOf(cut.media);
   const thumb = (cut: Cut) => cutThumb(cut, details.get(cut.media), [...(scenes ?? []), ...cutScenes]);
   const cut = doc.cuts.find((c) => c.id === selectedCut) ?? null;
-  const musicClip = doc.audio.clips.find((clip) => clip.track === 'music') ?? null;
+  const resumeScrub = useRef(false);
   const marks = { changedOnly: changedOnly && Boolean(state.agent), added: state.agent?.added ?? new Set<string>(), fixed: state.agent?.fixed ?? new Set<string>() };
   const mark = (key: string) => markClass(key, marks);
   const edit = useCallback((ops: Parameters<ShortsStore['edit']>[0]) => { if (canEdit) store.edit(ops); }, [store, canEdit]);
@@ -133,7 +133,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
     if (target.closest('input, textarea, [role=alertdialog]')) return;
     const mod = event.metaKey || event.ctrlKey;
     if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); void (event.shiftKey ? store.redo() : store.undoMine()); return; }
-    if (event.key === ' ' && !target.closest('button, a')) { event.preventDefault(); togglePlayback(); }
+    if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen'))) { event.preventDefault(); togglePlayback(); }
   };
   useEffect(() => {
     const listener = (event: KeyboardEvent) => keys.current(event);
@@ -151,7 +151,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
           onCut={pickCut} onCue={(cueLang, id) => { const found = doc.texts[cueLang] as Cue[] | undefined; const cue = found?.find((c) => c.id === id); if (cue) pickCue(cueLang, cue, false); }}
           library={{ scenes, views, used, text, onText: setText, tags, picked: tag, onTag: setTag, showUsed, onShowUsed: setShowUsed, onPlace: place, canEdit }} />
         <Monitor previewRef={preview} doc={doc} geo={geo} frame={frame} playing={playing} sources={sources} refreshDetail={refreshDetail} lang={lang} langs={langs} onLang={setLang} mask={mask} onMask={setMask} label={label}
-          music={musicClip ? { url: details.get(musicClip.media)?.url ?? null, startFrame: musicClip.seq_in, offset: sec(musicClip.src_in_t) } : null}
+          details={details}
           onFrame={setFrame} onStop={() => setPlaying(false)} onPlay={() => { if (!playing && frame >= geo.end()) setFrame(0); togglePlayback(); }} onJump={jump}
           onPos={(target, pos) => edit([{ op: 'cut.set_motion', target_id: target.id, args: { pos } }])} canEdit={canEdit} />
         <Inspector tab={tab} onTab={setTab} doc={doc} cut={cut} media={mediaById} edit={edit} canEdit={canEdit}
@@ -159,7 +159,8 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
             onSelect={(cue) => pickCue(lang, cue, true)} edit={edit} reload={() => store.load()} canEdit={canEdit} marks={mark} />} />
       </div>
       <Lanes doc={doc} geo={geo} frame={frame} lang={lang} langs={langs} selectedCut={selectedCut} selectedCue={selectedCue?.id ?? null} snap={snap} onSnap={setSnap} marks={mark} label={label}
-        onSeek={(f) => { setPlaying(false); setFrame(f); }} onCut={pickCut} onCue={(cueLang, cue) => pickCue(cueLang, cue, false)} />
+        onSeek={setFrame} onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
+        onCut={pickCut} onCue={(cueLang, cue) => pickCue(cueLang, cue, false)} />
     </main>
   );
 }

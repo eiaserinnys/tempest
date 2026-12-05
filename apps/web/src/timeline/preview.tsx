@@ -1,15 +1,17 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { proxyFrame, proxyFrameTime, sec } from '../doc/time';
-import type { Cut, MediaDetail, Rational } from '../doc/types';
+import type { Cut, EditDoc, MediaDetail, Rational } from '../doc/types';
 import { WarnIcon } from '../icons';
 import { fpsValue, type Item } from './layout';
+import { usePreviewAudio } from './preview-audio';
+import { FullscreenButton } from './preview-fullscreen';
 
 export type Source = { url: string | null; fps: Rational | null; still: string | null };
 export type PreviewControls = { wakeVideos: () => void };
 type Props = {
   ref: Ref<PreviewControls>;
   items: Item[]; frame: number; playing: boolean; fps: Rational; sources: Map<string, Source>; lang: string; end: number;
-  music: { url: string | null; startFrame: number; offset: number } | null;
+  audio: EditDoc['audio']; details: Map<string, MediaDetail>;
   refreshDetail: (id: string) => Promise<MediaDetail | null>;
   onFrame: (frame: number) => void; onStop: () => void;
 };
@@ -25,7 +27,7 @@ export function Preview(props: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const videos = useRef<(HTMLVideoElement | null)[]>([]);
   const stills = useRef<(HTMLImageElement | null)[]>([]);
-  const audio = useRef<HTMLAudioElement>(null);
+  const audio = usePreviewAudio({ audio: props.audio, details: props.details, fps: props.fps, refreshDetail: props.refreshDetail });
   const slots = useRef<(Slot | null)[]>([null, null, null]);
   const stillSlots = useRef<(StillSlot | null)[]>([null, null]);
   const active = useRef<number | null>(null);
@@ -49,15 +51,18 @@ export function Preview(props: Props) {
   const pauseVideos = (except: HTMLVideoElement | null = null) => {
     videos.current.forEach((video) => { if (video !== except) video?.pause(); });
   };
-  const pauseAll = () => { pauseVideos(); audio.current?.pause(); };
+  const pauseAll = () => { pauseVideos(); audio.pause(); };
   useImperativeHandle(props.ref, () => ({
-    wakeVideos: () => videos.current.forEach((video, index) => {
-      if (!video) return;
-      void video.play().catch(() => undefined);
-      video.pause();
-      const slot = slots.current[index];
-      if (slot) slot.loadingStarted = false;
-    }),
+    wakeVideos: () => {
+      audio.wake();
+      videos.current.forEach((video, index) => {
+        if (!video) return;
+        void video.play().catch(() => undefined);
+        video.pause();
+        const slot = slots.current[index];
+        if (slot) slot.loadingStarted = false;
+      });
+    },
   }), []);
   const show = (index: number | null, item: Item | null, still: number | null) => {
     active.current = index;
@@ -187,7 +192,7 @@ export function Preview(props: Props) {
         if (waitingSince.current === null) waitingSince.current = now;
         setStatusOnce(now - waitingSince.current >= 300 ? 'loading' : null);
         pauseVideos();
-        audio.current?.pause();
+        audio.pause();
         preload(item, null, index);
         return false;
       }
@@ -217,7 +222,7 @@ export function Preview(props: Props) {
       setStatusOnce(now - waitingSince.current >= 300 ? 'loading' : null);
       const loadingVideo = video && video.readyState < 2 && index !== active.current && !refreshingSource ? video : null;
       pauseVideos(loadingVideo);
-      audio.current?.pause();
+      audio.pause();
       if (loadingVideo && slot && !slot.loadingStarted) {
         slot.loadingStarted = true;
         void loadingVideo.play().catch(() => undefined);
@@ -257,6 +262,7 @@ export function Preview(props: Props) {
         else if (pausedTarget.current !== null && pausedTarget.current !== targetKey(p.frame)) pausedTarget.current = null;
         c.running = false; c.frame = p.frame; c.time = now;
         c.waiting = !sync(p.frame, false, now);
+        audio.sync(p.frame, false);
       } else {
         pausedTarget.current = null;
         if (!c.running) { c.running = true; c.frame = p.frame; c.time = now; c.switchStarted = now; c.waiting = true; }
@@ -268,10 +274,7 @@ export function Preview(props: Props) {
           const ready = sync(frame, true, now);
           if (frame !== p.frame) p.onFrame(frame);
           if (!ready || c.waiting || frame !== c.frame && previous && frame === previous.end) { c.frame = frame; c.time = now; }
-          if (ready && audio.current?.paused && p.music?.url && frame >= p.music.startFrame) {
-            audio.current.currentTime = Math.max(0, (frame - p.music.startFrame) / fpsValue(p.fps) + p.music.offset);
-            void audio.current.play().catch(() => undefined);
-          }
+          audio.sync(frame, ready);
           c.waiting = !ready;
         }
       }
@@ -297,12 +300,13 @@ export function Preview(props: Props) {
   return (
     <div ref={stage} className="pv-stage" data-item={item?.id ?? ''} data-frame={props.frame}>
       {[0, 1, 2].map((index) => <video key={index} ref={(node) => { videos.current[index] = node; }} className="pv-video" muted playsInline preload="auto" onError={() => onError(index)} />)}
-      {props.music?.url && <audio ref={audio} src={props.music.url} preload="auto" />}
+      {audio.elements}
       {slate && <div className="pv-slate"><span className="selectable">{text}</span></div>}
       {[0, 1].map((index) => <img key={index} ref={(node) => { stills.current[index] = node; }} className="pv-still" alt="" />)}
       {!display.item && status === null && <div className="pv-gap" />}
       {status === 'loading' && <div className="pv-feedback pv-loading" role="status"><span className="badge">불러오는 중</span></div>}
       {status === 'error' && <div className="pv-feedback"><span className="badge"><WarnIcon />이 컷을 불러오지 못했어요</span><button type="button" className="btn" onClick={retryCurrent}>다시 시도</button></div>}
+      <FullscreenButton stage={stage} />
     </div>
   );
 }

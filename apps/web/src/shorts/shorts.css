@@ -102,7 +102,9 @@ button.chg-item:hover { background: var(--surface-2); }
 .stl .lh.split, .stl .lane.split { height: calc(var(--sp-12) + var(--sp-3)); }
 .stl .lane.split .clip { bottom: auto; height: var(--sp-6); }
 .stl .lane.split .clip.row1 { top: var(--sp-8); }
-.stl .lane.ruler { cursor: pointer; }
+.stl .lane.ruler { cursor: pointer; touch-action: none; }
+:is(.mon:fullscreen, .mon.preview-fullscreen-fallback) .vstage-wrap { flex: 1 1 auto; }
+:is(.mon:fullscreen, .mon.preview-fullscreen-fallback) .vstage { height: 100%; max-width: 100%; }
 .rk { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding-left: var(--sp-1); border-left: var(--line-w) solid var(--line-strong); font-size: var(--type-meta); color: var(--text-2); white-space: nowrap; }
 .stl .clip { display: flex; align-items: center; min-width: var(--sp-1); padding: 0 var(--sp-2); border-width: var(--line-w); border-radius: var(--r-pill); font-size: var(--type-meta); text-align: left; }
 .stl .clip.v { background: var(--surface-4); }

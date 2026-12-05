@@ -1,0 +1,75 @@
+from screen_scenario_playback import make_project, open_project, ready
+from probe_support import check
+
+
+def controls_project(env, kind):
+    target, media, fps = make_project(env, kind)
+    if not hasattr(env, 'controls_projects'):
+        env.controls_projects = set()
+    if kind not in env.controls_projects:
+        sound = [env.seed.media(target, f'합성 소리 {i}.wav', 'music', (env.seed.fixtures / 'theme.wav').read_bytes()) for i in range(2)]
+        ops = [{'op': 'audio.set_track', 'args': {'track': f'A{i}', 'kind': 'music', 'level_db': 0}} for i in range(2)]
+        ops += [{'op': 'audio.add_clip', 'args': {'id': f'a{i}', 'track': f'A{i}', 'media': sound[i]['id'], 'seq_in': 0, 'seq_out': fps * (2 if i == 0 else 4)}} for i in range(2)]
+        ops += [{'op': 'audio.mute_range', 'args': {'track': 'A1', 'from': fps, 'to': fps * 2}}]
+        version = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['version']
+        env.dev.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': version, 'batch_id': 'controls-audio', 'ops': ops})
+        env.controls_projects.add(kind)
+    return target, fps
+
+
+def audio_tracks(env, page, ctx, kind):
+    target, fps = controls_project(env, kind)
+    page.add_init_script('''(() => { window.audioGains = new Map();
+      const create = AudioContext.prototype.createMediaElementSource;
+      AudioContext.prototype.createMediaElementSource = function(el) {
+        const source = create.call(this, el); const connect = source.connect;
+        source.connect = function(node) { window.audioGains.set(el, node); return connect.call(this, node); };
+        return source;
+      };
+    })()''')
+    open_project(env, page, target)
+    ready(page)
+    page.get_by_role('button', name='재생').click()
+    page.wait_for_function('''() => [...document.querySelectorAll('.pv-stage audio')].filter(a => !a.paused).length === 2''', timeout=10000)
+    page.wait_for_function('''fps => +document.querySelector('.pv-stage').dataset.frame >= fps * 1.2''', arg=fps)
+    check(page.evaluate('''() => [...document.querySelectorAll('.pv-stage audio')].some(a => !a.paused && window.audioGains.get(a)?.gain.value === 0)'''), '무음 구간의 gain이 0이 아닙니다')
+    page.wait_for_function('''fps => +document.querySelector('.pv-stage').dataset.frame >= fps * 2.2''', arg=fps)
+    check(page.evaluate('''() => [...document.querySelectorAll('.pv-stage audio')].filter(a => !a.paused).length === 1'''), '클립 종료 뒤 소리가 멈추지 않았습니다')
+
+
+def ruler_drag(env, page, ctx, kind):
+    target, _ = controls_project(env, kind)
+    open_project(env, page, target)
+    ready(page)
+    ruler = page.locator('.tl-ruler' if kind == 'trailer' else '.stl .lane.ruler')
+    box = ruler.bounding_box()
+    y = box['y'] + box['height'] / 2
+    page.mouse.move(box['x'] + 10, y)
+    page.mouse.down()
+    page.mouse.move(box['x'] + min(box['width'] * 0.3, 200), y, steps=5)
+    frame = int(page.locator('.pv-stage').get_attribute('data-frame'))
+    check(frame > 5, f'{kind}: 끄는 중 재생 위치가 움직이지 않았습니다({frame})')
+    page.mouse.up()
+
+
+def fullscreen(env, page, ctx, kind):
+    target, _ = controls_project(env, kind)
+    open_project(env, page, target)
+    ready(page)
+    button = page.get_by_role('button', name='전체 화면')
+    button.click()
+    page.wait_for_function('() => !!document.fullscreenElement')
+    check(page.evaluate('() => !!document.fullscreenElement'), '미리보기 감싸개가 전체 화면이 아닙니다')
+    page.keyboard.press('Escape')
+    page.wait_for_function('() => !document.fullscreenElement')
+    check(button.evaluate('el => el === document.activeElement'), '전체 화면 종료 뒤 단추에 초점이 없습니다')
+
+
+def centered(env, page, ctx):
+    target, _ = controls_project(env, 'trailer')
+    open_project(env, page, target)
+    ready(page)
+    delta = page.evaluate('''() => { const s = document.querySelector('.pv-stage').getBoundingClientRect();
+      const buttons = [...document.querySelectorAll('.pv .transport button')].map(b => b.getBoundingClientRect());
+      return Math.abs((s.left + s.right - buttons[0].left - buttons[buttons.length - 1].right) / 2); }''')
+    check(delta <= 1, f'재생 단추 묶음의 가운데 차이 {delta}px')

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Me, type Media } from '../api';
 import type { Catalog } from '../catalog';
 import { EditorStore } from '../doc/editor-store';
-import { fpsOf, gridFrame, probeOf, proxyOf, sec, timecode } from '../doc/time';
+import { fpsOf, gridFrame, probeOf, proxyOf, timecode } from '../doc/time';
 import type { Cut, MediaViews, Scene, Slot } from '../doc/types';
 import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
 import { CheckIcon, PauseGlyph, PlayGlyph, RedoIcon, SkipBackIcon, SkipNextIcon, UndoIcon, UploadIcon } from '../icons';
@@ -79,7 +79,9 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const nameOf = (id: string) => mediaById.get(id)?.name ?? details.get(id)?.name ?? id;
   const labelOf = (cut: Cut) => (cut.scene && sceneById.get(cut.scene)?.label) || nameOf(cut.media);
   const music = media.filter((m) => m.project_id === doc.project.id && m.kind === 'audio');
-  const musicClip = doc.audio.clips[0] ?? null;
+  const musicClips = doc.audio.clips.filter((clip) => doc.audio.tracks[clip.track]?.kind === 'music');
+  const musicClip = [...(musicClips.length ? musicClips : doc.audio.clips)].sort((a, b) => (b.seq_out - b.seq_in) - (a.seq_out - a.seq_in))[0] ?? null;
+  const resumeScrub = useRef(false);
   const item = geo.all.find((i) => i.id === selected) ?? null;
 
   const apply = useCallback(async (ops: Parameters<EditorStore['apply']>[0], select?: string | null) => {
@@ -154,7 +156,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     if (mod || event.altKey) return;
     if (event.code === 'Comma' || event.code === 'Period') { event.preventDefault(); slipBy((event.code === 'Comma' ? -1 : 1) * (event.shiftKey ? 10 : 1)); return; }
     if ((event.key === 'Delete' || event.key === 'Backspace') && item) { event.preventDefault(); void remove(); return; }
-    if (event.key === ' ' && !target.closest('button, a')) { event.preventDefault(); togglePlayback(); return; }
+    if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen'))) { event.preventDefault(); togglePlayback(); return; }
     if (event.key === 'Escape' && selected) setSelected(null);
   };
   const keyRef = useRef(keys);
@@ -204,12 +206,15 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
         <section className="panel pv" aria-label="미리보기">
           <div className="pv-head"><span className="sp" />{beat !== null && beat > 0 && <span className="meta">비트 {beat}</span>}<span className="tc">{timecode(frame, fps)}</span></div>
           <Preview ref={preview} items={geo.shown} frame={frame} playing={playing} fps={fps} sources={sources} lang={langs[0]} end={Math.max(geo.end(), 1)}
-            music={musicClip ? { url: details.get(musicClip.media)?.url ?? null, startFrame: musicClip.seq_in, offset: sec(musicClip.src_in_t) } : null}
+            audio={doc.audio} details={details}
             refreshDetail={refreshDetail} onFrame={setFrame} onStop={() => setPlaying(false)} />
           <div className="transport">
+            <span />
+            <div className="playback-buttons">
             <button type="button" className="ibtn solid" aria-label="앞 컷" title="앞 컷" onClick={() => jump(-1)}><SkipBackIcon /></button>
             <button type="button" className="ibtn solid big" aria-label={playing ? '멈춤' : '재생'} title={playing ? '멈춤' : '재생'} disabled={geo.all.length === 0} onClick={() => { if (!playing && frame >= geo.end()) setFrame(0); togglePlayback(); }}>{playing ? <PauseGlyph /> : <PlayGlyph />}</button>
             <button type="button" className="ibtn solid" aria-label="다음 컷" title="다음 컷" onClick={() => jump(1)}><SkipNextIcon /></button>
+            </div>
             <span className="meta ell">{geo.itemAt(frame)?.kind === 'cut' ? labelOf((geo.itemAt(frame) as { cut: Cut }).cut) : geo.itemAt(frame)?.kind === 'slate' ? '슬레이트' : ''}</span>
           </div>
         </section>
@@ -219,11 +224,12 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
       </div>
       <section className="panel ed-tl">
         <BeatBar grid={doc.markers.beat_grid} music={music} analyzing={analyzing !== null} canEdit={canEdit} hasMusicClip={Boolean(musicClip)}
-          onPickMusic={(m) => void pickMusic(m)} onReanalyze={() => { const source = doc.markers.beat_grid?.source ?? musicClip?.media; if (source) void analyze(source); }} onGrid={setGrid} />
+          onPickMusic={(m) => void pickMusic(m)} onReanalyze={() => { if (musicClip) void analyze(musicClip.media); }} onGrid={setGrid} />
         {geo.all.length === 0 && <p className="meta tl-empty">{geo.grid ? '씬을 빈 칸에 끌어 놓으세요' : '씬을 여기에 끌어 놓으세요'}</p>}
         <div className="tl-wrap">
           <Tracks geo={geo} frame={frame} selected={selected} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips}
-            onSelect={(id) => { setSelected(id); const picked = geo.all.find((i) => i.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { setPlaying(false); setFrame(f); }}
+            onSelect={(id) => { setSelected(id); const picked = geo.all.find((i) => i.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={setFrame}
+            onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
             onDropScene={(sceneId, slot) => { const scene = sceneById.get(sceneId); if (scene && canEdit) place(scene, slot); }}
             onMove={(cut, target) => { const { id, ops } = replaceCut(cut, { slot: target.slot, seq_in: target.seqIn }); void apply(ops, id); }}
             onTrim={(cut, edge, target) => {

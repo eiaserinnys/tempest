@@ -74,6 +74,13 @@ describe('op application and inverse', () => {
   });
 });
 
+describe('imported sound', () => {
+  it('keeps the level, fades and mute given to a new audio clip', () => {
+    const { doc } = applyOps(base, [{ op: 'audio.add_clip', args: { id: 'a2', track: 'A1', media: 'm_music', seq_in: 0, seq_out: 100, level_db: -8.39, fade_in: 6, fade_out: 12, muted: true } }], ctx);
+    expect(doc.audio.clips[1]).toMatchObject({ id: 'a2', level_db: -8.39, fade_in: 6, fade_out: 12, muted: true });
+  });
+});
+
 describe('slip, grid slot and speed', () => {
   it('slips source times while keeping the timeline position', () => {
     const { doc } = applyOps(base, [{ op: 'cut.slip', target_id: 'c2', args: { delta_t: t(3) } }], ctx);

@@ -3,9 +3,10 @@ import gzip
 import ntpath
 import xml.etree.ElementTree as ET
 
-from .prproj_layers import clip_layers
+from .prproj_layers import audio_layers, clip_layers
 
 TICKS_PER_SECOND = 254016000000
+PARSER_VERSION = 2
 GROUP_KINDS = {'VideoTrackGroup': 'video', 'AudioTrackGroup': 'audio'}
 SEQUENCE_SOURCES = ('VideoSequenceSource', 'AudioSequenceSource')
 
@@ -80,6 +81,8 @@ class Project:
             if size:
                 result['source_size'] = size
             result.update(clip_layers(self, item, name, kind, result['start_ticks'], result['end_ticks']))
+        else:
+            result.update(audio_layers(self, item, result['start_ticks'], result['end_ticks']))
         return result
 
     def sequence(self, element):
@@ -109,7 +112,7 @@ def parse_file(path):
     with gzip.open(path, 'rb') as stream:
         project = Project(ET.parse(stream).getroot())
     sequences = [project.sequence(element) for element in project.root.findall('Sequence')]
-    return {'ticks_per_second': TICKS_PER_SECOND, 'sequences': sequences, 'refs': list(project.refs.values())}
+    return {'parser_version': PARSER_VERSION, 'ticks_per_second': TICKS_PER_SECOND, 'sequences': sequences, 'refs': list(project.refs.values())}
 
 
 def parse_job(ctx):

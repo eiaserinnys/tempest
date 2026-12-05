@@ -10,6 +10,7 @@ const count = z.number().int().min(0);
 const size = z.number().int().positive();
 const tick = z.number().int();
 const point = z.tuple([z.number(), z.number()]);
+export const PRPROJ_PARSER_VERSION = 2;
 export const prprojText = z.object({
   text: z.string(), font: z.string(), size: z.number().positive(), align: z.union([z.literal(0), z.literal(1), z.literal(2)]), leading: z.number(), pos: point,
 });
@@ -18,7 +19,7 @@ export const prprojClip = z.object({
   ref_id: z.string().nullable(), ref_kind: z.enum(['file', 'generated', 'sequence']), name: z.string(),
   start_ticks: tick, end_ticks: tick, in_ticks: tick, out_ticks: tick, speed: z.number(), disabled: z.boolean(),
   source_size: z.tuple([size, size]).optional(), motion: z.object({ scale: z.number().min(0), pos: point }).optional(), opacity: z.number().min(0).max(1).optional(),
-  head_ticks: tick.optional(), tail_ticks: tick.optional(), texts: z.array(prprojText).optional(), warnings: z.array(z.string()).optional(),
+  head_ticks: tick.optional(), tail_ticks: tick.optional(), level_db: z.number().nullable().optional(), muted: z.boolean().optional(), texts: z.array(prprojText).optional(), warnings: z.array(z.string()).optional(),
 });
 export const prprojTrack = z.object({ kind: z.enum(['video', 'audio']), index: z.number().int().min(1), muted: z.boolean(), clips: z.array(prprojClip) });
 export const prprojSequence = z.object({ id: z.string(), name: z.string(), w: size, h: size, frame_ticks: size, length_ticks: count, tracks: z.array(prprojTrack) });
@@ -42,7 +43,7 @@ export const jobResults = {
     key, duration: z.number().min(0), frames: count, w: size, h: size, fps_num: size, fps_den: size, lufs: z.number(), peak_dbtp: z.number(),
     size: count, max_rss_mb: z.number().min(0), elapsed_sec: z.number().min(0), warnings: z.array(z.string()),
   }),
-  prproj_parse: z.object({ ticks_per_second: size, sequences: z.array(prprojSequence), refs: z.array(prprojRef) }),
+  prproj_parse: z.object({ parser_version: z.number().int().optional(), ticks_per_second: size, sequences: z.array(prprojSequence), refs: z.array(prprojRef) }),
 } satisfies Record<JobKind, z.ZodType>;
 export type JobResult<K extends JobKind> = z.infer<(typeof jobResults)[K]>;
 

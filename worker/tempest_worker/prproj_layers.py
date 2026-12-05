@@ -1,10 +1,14 @@
-"""Motion, opacity, dissolves and title layers of one video clip."""
+"""Motion, opacity, dissolves and title layers of a video clip; volume and dissolves of a sound clip."""
+import math
 import struct
 
 from .prproj_text import read_text
 
 MOTION, OPACITY, TEXT = 'AE.ADBE Motion', 'AE.ADBE Opacity', 'AE.ADBE Text'
 CENTER = [0.5, 0.5]
+VOLUME = 'Internal Volume'
+MUTE_INDEX, LEVEL_INDEX = '0', '1'
+UNITY_GAIN_DB = 15
 
 
 def first_value(param):
@@ -18,11 +22,14 @@ def point(value):
     return [float(part) for part in value.split(':')] if value else list(CENTER)
 
 
-def components(project, item):
+def chained(project, item):
     chain = project.follow(item, 'ClipTrackItem/ComponentOwner/Components')
     links = chain.findall('ComponentChain/Components/Component') if chain is not None else []
-    for link in links:
-        component = project.objects.get(link.get('ObjectRef'))
+    return (project.objects.get(link.get('ObjectRef')) for link in links)
+
+
+def components(project, item):
+    for component in chained(project, item):
         if component is None or component.findtext('Component/Bypass') == 'true':
             continue
         found = (project.objects.get(ref.get('ObjectRef')) for ref in component.findall('Component/Params/Param'))
@@ -61,6 +68,38 @@ def dissolves(project, item, start, end):
         if length > 0:
             result[key] = length
     return result
+
+
+def sound_value(param):
+    if param is None:
+        return None
+    keys = (param.findtext('Keyframes') or '').strip()
+    if keys and param.findtext('IsTimeVarying') != 'false':
+        return keys.split(';')[0].split(',')[1]
+    return param.findtext('CurrentValue') or first_value(param)
+
+
+def volume(project, item):
+    for component in chained(project, item):
+        if component is None or not (component.findtext('FilterMatchName') or '').startswith(VOLUME):
+            continue
+        if component.findtext('AudioComponent/Component/Bypass') == 'true':
+            continue
+        params = {ref.get('Index'): project.objects.get(ref.get('ObjectRef'))
+                  for ref in component.findall('AudioComponent/Component/Params/Param')}
+        muted = sound_value(params.get(MUTE_INDEX)) in ('true', '1', '1.')
+        gain = sound_value(params.get(LEVEL_INDEX))
+        if gain is None:
+            return {'level_db': None, 'muted': muted}
+        if float(gain) <= 0:
+            return {'level_db': None, 'muted': True}
+        level = round(20 * math.log10(float(gain)) + UNITY_GAIN_DB, 2)
+        return {'level_db': level or None, 'muted': muted}
+    return {'level_db': None, 'muted': False}
+
+
+def audio_layers(project, item, start, end):
+    return {**volume(project, item), **dissolves(project, item, start, end)}
 
 
 def title(project, component, params, warnings):

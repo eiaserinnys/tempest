@@ -26,6 +26,7 @@ def track(kind, index, clips, muted=False):
 
 
 PARSE = {
+    'parser_version': 2,
     'ticks_per_second': TPS,
     'sequences': [
         {'id': 'seq-ea', 'name': 'EA 가편집', 'w': 2560, 'h': 1440, 'frame_ticks': F, 'length_ticks': 600 * F, 'tracks': [

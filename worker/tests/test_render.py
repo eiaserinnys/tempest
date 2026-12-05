@@ -266,6 +266,17 @@ def test_tempo_changed_sound_fills_its_slot_and_fonts_are_found_by_name(render, 
     assert not any('myfont' in warning.lower() for warning in result['warnings'])
 
 
+def test_muted_sound_clip_is_left_out(render, tmp_path):
+    source = tmp_path / 'tone.wav'
+    ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=2', source)
+    doc = document(640, 360)
+    doc['audio']['clips'] = [{**sound('silenced', 'tone', 0, 50), 'muted': True}, sound('heard', 'tone', 50, 100)]
+    _, output = render(doc, {'tone': (source, 'audio')})
+    samples = sound_of(output)
+    silenced, heard = (np.abs(samples[int(start * 48000):int((start + 1.6) * 48000)]).max() for start in (0.2, 2.2))
+    assert silenced < 0.02 < heard, (silenced, heard)
+
+
 def test_shorts_caption_fonts_are_bundled(render):
     fonts = ('Mongdol-Black', 'Mongdol-ExtraBold', 'Gaegu-Bold')
     slots = {font: {'font': font, 'size': 40, 'color': '#FFFFFF', 'max_width': 600, 'pos': [320, 60 + 120 * index]}

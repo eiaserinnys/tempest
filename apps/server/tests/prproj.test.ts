@@ -6,6 +6,7 @@ const TPS = 254016000000; const F = 4237833600;
 const clip = (ref_id: string | null, ref_kind: string, name: string, start: number, end: number, inTicks: number, outTicks: number, extra: object = {}) =>
   ({ ref_id, ref_kind, name, start_ticks: start * F, end_ticks: end * F, in_ticks: inTicks, out_ticks: outTicks, speed: 1, disabled: false, ...extra });
 const parseResult = {
+  parser_version: 2,
   ticks_per_second: TPS,
   sequences: [{
     id: 'seq-1', name: 'Trailer 60s', w: 2560, h: 1440, frame_ticks: F, length_ticks: 600 * F,
@@ -94,6 +95,7 @@ describe('.prproj import against measured sources', () => {
     ({ ref_id, ref_kind: 'file', name, start_ticks: start, end_ticks: end, in_ticks: inTicks, out_ticks: outTicks, speed: 1, disabled: false, ...extra });
   const sequence = (id: string, tracks: unknown[]) => ({ id, name: id, w: 1920, h: 1080, frame_ticks: F, length_ticks: 600 * F, tracks });
   const parse = {
+    parser_version: 2,
     ticks_per_second: TPS,
     sequences: [
       sequence('seq-trim', [
@@ -141,6 +143,7 @@ describe('.prproj import against measured sources', () => {
 describe('.prproj titles and cut shapes', () => {
   const layer = (text: string, font: string, align: number, pos: [number, number], leading = 0) => ({ text, font, size: 200, align, leading, pos });
   const parse = {
+    parser_version: 2,
     ticks_per_second: TPS,
     sequences: [{ id: 'seq-title', name: 'Titles', w: 2560, h: 1440, frame_ticks: F, length_ticks: 600 * F, tracks: [
       { kind: 'video', index: 1, muted: false, clips: [clip('r_a', 'file', 'shot_a.mp4', 0, 120, 0, 120 * F, { source_size: [2560, 1440], motion: { scale: 0.5, pos: [0.25, 0.5] }, opacity: 0.8, head_ticks: 6 * F, tail_ticks: 12 * F })] },
@@ -209,5 +212,48 @@ describe('.prproj titles and cut shapes', () => {
     expect((await run('seq-title')).statusCode).toBe(200);
     expect((await load()).kerning).toBe(true);
     expect((await call(app, 'GET', `/api/projects/${p.id}/texts/EN/ass`)).body).toContain('Kerning: yes');
+  });
+});
+
+describe('.prproj sound', () => {
+  const parse = {
+    parser_version: 2,
+    ticks_per_second: TPS,
+    sequences: [{ id: 'seq-sound', name: 'Sound', w: 1920, h: 1080, frame_ticks: F, length_ticks: 300 * F, tracks: [
+      { kind: 'audio', index: 1, muted: false, clips: [
+        clip('r_bgm', 'file', 'bgm.wav', 0, 120, 0, 120 * F, { level_db: -8.39, muted: false, tail_ticks: 12 * F }),
+        clip('r_bgm', 'file', 'bgm.wav', 120, 240, 0, 120 * F, { level_db: null, muted: true, head_ticks: 6 * F }),
+      ] },
+    ] }],
+    refs: [{ ref_id: 'r_bgm', ref_kind: 'file', name: 'bgm.wav', path: 'D:/snd/bgm.wav' }],
+  };
+  async function uploaded(result: object) {
+    const app = setup(); const p = await project(app, 'Trailer');
+    await source(app, p.id, 'bgm.wav', 30);
+    const prproj = await upload(app, p.id, 'edit.prproj', Buffer.from('gzip-xml'));
+    expect((await complete(app, await claim(app, ['prproj_parse']), result)).statusCode).toBe(200);
+    const run = () => call(app, 'POST', `/api/projects/${p.id}/import_prproj`, { media_id: prproj.id, sequence: 'seq-sound', base_version: 0 });
+    return { app, p, prproj, run };
+  }
+
+  it('carries clip levels, mutes and transition fades into the document', async () => {
+    const { app, p, run } = await uploaded(parse);
+    expect((await run()).statusCode).toBe(200);
+    const { clips } = (await call(app, 'GET', `/api/projects/${p.id}/doc`)).json().doc.audio;
+    expect(clips.map((c: Record<string, unknown>) => [c.seq_in, c.level_db, c.muted, c.fade_in, c.fade_out]))
+      .toEqual([[0, -8.39, false, 0, 12], [120, null, true, 6, 0]]);
+  });
+
+  it('reads a file parsed by an older parser again, once, and imports when that finishes', async () => {
+    const { parser_version: _omitted, ...old } = parse;
+    const { app, prproj, run } = await uploaded(old);
+    const parseJobs = async () => (await call(app, 'GET', `/api/media/${prproj.id}/jobs`)).json().map((j: { status: string }) => j.status);
+    for (const attempt of [await run(), await run()]) {
+      expect(attempt.statusCode).toBe(409);
+      expect(attempt.json().error).toBe('Premiere 파일을 새 방식으로 다시 읽는 중입니다. 잠시 뒤 다시 시도해 주세요');
+    }
+    expect(await parseJobs()).toEqual(['done', 'queued']);
+    expect((await complete(app, await claim(app, ['prproj_parse']), parse)).statusCode).toBe(200);
+    expect((await run()).statusCode).toBe(200);
   });
 });

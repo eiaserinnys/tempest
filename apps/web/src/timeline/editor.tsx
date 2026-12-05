@@ -207,7 +207,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
         <Splitter screen="editor" name="left" label="편집 씬 목록 크기" target=".drawer-slot" neighbor=".pv" variable="--split-left" edge="end" min={220} neighborMin={360} />
         <section className="panel pv" aria-label="미리보기">
           <div className="pv-head"><span className="sp" />{beat !== null && beat > 0 && <span className="meta">비트 {beat}</span>}<span className="tc">{timecode(frame, fps)}</span></div>
-          <Preview ref={preview} items={geo.shown} frame={frame} playing={playing} fps={fps} sources={sources} lang={langs[0]} end={Math.max(geo.end(), 1)}
+          <Preview ref={preview} items={geo.all} sequence={doc.sequence} frame={frame} playing={playing} fps={fps} sources={sources} lang={langs[0]} end={Math.max(geo.end(), 1)}
             audio={doc.audio} details={details}
             refreshDetail={refreshDetail} onFrame={setFrame} onStop={() => setPlaying(false)} />
           <div className="transport">

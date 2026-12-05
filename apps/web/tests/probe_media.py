@@ -36,6 +36,7 @@ class Worker:
         self.server = server
         self.fixtures = fixtures
         self.plans = {}
+        self.proxies = {}
 
     def call(self, path, body):
         return self.server.call('POST', path, body, headers={'authorization': 'Bearer probe-worker'})
@@ -81,7 +82,7 @@ class Worker:
             self.call(f'/api/jobs/{job["id"]}/heartbeat', {'worker_id': 'probe', 'progress': 0.4})
             held.add(job['id'])
         elif kind == 'proxy':
-            key = self.put(job, f'proxy/{media}.webm', f / 'proxy.webm')
+            key = self.put(job, f'proxy/{media}.webm', self.proxies.get(media, f / 'proxy.webm'))
             self.complete(job, {'key': key, 'width': 320, 'height': 180, 'fps_num': FPS, 'fps_den': 1, 'frames': 300})
         elif kind == 'scene_detect':
             scenes = [] if plan == 'no-scenes' else [{'in_frame': a, 'out_frame': b} for a, b in SCENES]
@@ -122,9 +123,11 @@ class Seed:
         self.fixtures = build_fixtures(dev.temp)
         self.worker = Worker(google, self.fixtures)
 
-    def media(self, project, name, plan='ready', data=None):
+    def media(self, project, name, plan='ready', data=None, proxy=None):
         item = upload(self.dev, project['id'], name, data or f'{name}-{project["id"]}'.encode() * 64)
         self.worker.plans[item['id']] = plan
+        if proxy:
+            self.worker.proxies[item['id']] = proxy
         self.worker.drain()
         return item
 

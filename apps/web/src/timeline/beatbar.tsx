@@ -26,7 +26,7 @@ export function BeatBar({ grid, music, analyzing, canEdit, hasMusicClip, onPickM
         <MusicIcon />
         <span className="beat-none">{analyzing ? '박자를 찾는 중이에요' : '박자 격자가 없어요'}</span>
         {canEdit && !analyzing && !hasMusicClip && music.map((m) => <button key={m.id} type="button" className="btn" disabled={m.status !== 'ready'} onClick={() => onPickMusic(m)}><span className="ell">{m.name}</span></button>)}
-        {canEdit && !analyzing && music.length === 0 && <span className="meta">음악을 올리면 박자를 찾아요</span>}
+        {canEdit && !analyzing && !hasMusicClip && music.length === 0 && <span className="meta">음악을 올리면 박자를 찾아요</span>}
         <span className="sp" />
         {canEdit && <Field label="손으로" value="120" unit="BPM" edit="템포" canEdit={canEdit} onSave={(bpm) => onGrid({ bpm })} />}
       </div>

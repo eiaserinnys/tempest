@@ -14,6 +14,7 @@ import { usePrproj, type ParseJob } from './data';
 import { MapTable } from './map-table';
 import { mapRows, outsideMissing, planOf, tracksOf, type RowState } from './model';
 import './prproj.css';
+import { SequencePicker } from './sequence-picker';
 import { ImportSide } from './side';
 
 type Props = { me: Me; projectId: string; catalog: Catalog; onRetry: () => void; uploader: Uploader; items: UploadView[] };
@@ -59,7 +60,8 @@ export function PrprojScreen({ me, projectId, catalog, onRetry, uploader, items 
 
   const parse = data.parse.status === 'ready' ? data.parse.parse : null;
   const sequence = parse?.sequences.find((s) => s.id === data.sequenceId) ?? null;
-  const sequenceRadio = useRadioGroup(parse?.sequences.map((s) => s.id) ?? [], data.sequenceId ?? '', (id) => { data.setSequenceId(id); setExclude(new Set()); setFilter('all'); });
+  const pickSequence = (id: string) => { data.setSequenceId(id); setExclude(new Set()); setFilter('all'); };
+  const projectNames = useMemo(() => new Map(catalog.status === 'ready' ? catalog.projects.map((p) => [p.id, p.title]) : []), [catalog]);
   const rows = parse && sequence && data.map.status === 'ready' ? mapRows(parse, sequence, data.map.map, exclude) : [];
   const counts = new Map<Filter, number>([['all', rows.length], ...(['ok', 'missing', 'same', 'generated'] as const).map((s) => [s, rows.filter((r) => r.state === s).length] as const)]);
   const shown = filter === 'all' ? rows : rows.filter((r) => r.state === filter);
@@ -142,9 +144,7 @@ export function PrprojScreen({ me, projectId, catalog, onRetry, uploader, items 
           {parse && sequence && (
             <>
               <div className="row g3 imp-tools">
-                <div className="seg wrap" role="radiogroup" aria-label="시퀀스">
-                  {parse.sequences.map((s) => <button key={s.id} type="button" className={s.id === sequence.id ? 'on' : undefined} {...sequenceRadio(s.id)}><span className="ell">{s.name}</span></button>)}
-                </div>
+                <SequencePicker sequences={parse.sequences} tps={parse.ticks_per_second} value={sequence.id} onChange={pickSequence} />
                 <div className="seg wrap" role="radiogroup" aria-label="대응">
                   {FILTERS.map((f) => <button key={f} type="button" className={filter === f ? 'on' : undefined} {...filterRadio(f)}>{FILTER_LABEL[f]} <span className="n">{counts.get(f) ?? 0}</span></button>)}
                 </div>
@@ -154,14 +154,14 @@ export function PrprojScreen({ me, projectId, catalog, onRetry, uploader, items 
               {data.map.status === 'error' && <LoadError message="대응표를 만들지 못했어요" onRetry={() => void data.remap()} />}
               {data.map.status === 'ready' && (
                 <div className="map-scroll">
-                  <MapTable rows={shown} library={data.library} uploads={uploads} canEdit={canEdit} onBind={data.bind} onUpload={() => sourceInput.current?.click()} />
+                  <MapTable rows={shown} library={data.library} projectNames={projectNames} uploads={uploads} canEdit={canEdit} onBind={data.bind} onUpload={() => sourceInput.current?.click()} />
                   {shown.length === 0 && <p className="meta map-none">{rows.length ? '이 상태의 파일이 없어요' : '가져올 파일이 없어요'}</p>}
                 </div>
               )}
             </>
           )}
         </section>
-        <ImportSide plan={plan} tracks={sequence ? tracksOf(sequence) : []} exclude={exclude} blocked={data.map.status === 'ready' ? blocked : null} busy={busy} canEdit={canEdit}
+        <ImportSide plan={plan} pending={parsing} tracks={sequence ? tracksOf(sequence) : []} exclude={exclude} blocked={data.map.status === 'ready' ? blocked : null} busy={busy} canEdit={canEdit}
           onExclude={(name, off) => setExclude((old) => { const next = new Set(old); if (off) next.add(name); else next.delete(name); return next; })} onImport={() => void importCuts()} />
       </div>
     </main>

@@ -1,3 +1,4 @@
+import copy
 import io
 import re
 import time
@@ -53,6 +54,44 @@ PARSE = {
 }
 
 
+def _variant(edit):
+    parse = copy.deepcopy(PARSE)
+    edit(parse)
+    return parse
+
+
+def _many(parse):
+    main = parse['sequences'][0]
+    main['name'] = 'EA 트레일러 v3 최종_자막 포함_1월 5일 디렉터 확인본'
+    main['tracks'] = [
+        track('video', 1, [clip('r_a', 'shot_a.mp4', 0, 240), clip('r_b', 'shot_b.mp4', 240, 480), clip('r_logo', 'logo_anim.mov', 480, 600)]),
+        track('video', 2, [clip('r_title', 'title_card.png', 60, 180)]),
+        track('video', 3, [clip('r_a', 'shot_a.mp4', 300, 360)]),
+        track('video', 4, [clip('r_title', 'title_card.png', 400, 450)]),
+        track('video', 5, [clip('r_adj', 'Adjustment Layer', 0, 600, kind='generated')]),
+        track('video', 6, [clip('r_a', 'shot_a.mp4', 500, 560)]),
+        track('audio', 1, [clip('r_bgm', 'bgm.wav', 0, 600)]),
+        track('audio', 2, [clip('r_sfx', 'whoosh.wav', 120, 180)]),
+        track('audio', 3, [clip('r_bgm', 'bgm.wav', 200, 260)]),
+        track('audio', 4, [clip('r_sfx', 'whoosh.wav', 300, 330)]),
+        track('audio', 5, [clip('r_bgm', 'bgm.wav', 0, 600)]),
+    ]
+    names = ['EA 트레일러 v2', 'EA 트레일러 v1 러프', '티저 30초 세로 9x16', '보스전 하이라이트 (중첩)', '로고 인트로 3초', '음악 편집 120BPM 맞춤', 'Sequence 01']
+    for i, name in enumerate(names):
+        extra = copy.deepcopy(parse['sequences'][1])
+        extra['id'] = f'seq-x{i}'
+        extra['name'] = name
+        parse['sequences'].append(extra)
+
+
+def _two_on_v2(parse):
+    parse['sequences'][0]['tracks'][1] = track('video', 2, [clip('r_title', 'title_card.png', 60, 180), clip('r_title', 'title_card.png', 300, 360)])
+
+
+MANY = _variant(_many)
+TWO_ON_V2 = _variant(_two_on_v2)
+
+
 def png_bytes():
     out = io.BytesIO()
     Image.new('RGB', (320, 180), (40, 90, 160)).save(out, format='PNG')
@@ -74,7 +113,7 @@ def library(env, width):
     return target, media
 
 
-def claim_parse(env, media_id, fail=False):
+def claim_parse(env, media_id, fail=False, result=None):
     for _ in range(20):
         found = env.dev.call('POST', '/api/jobs/claim', {'worker_id': 'probe-prproj', 'kinds': ['prproj_parse']}, headers=WORKER)
         check(found is not None, f'{media_id}의 .prproj 해석 작업이 없습니다')
@@ -83,16 +122,16 @@ def claim_parse(env, media_id, fail=False):
         if mine and fail:
             env.dev.call('POST', f'/api/jobs/{job["id"]}/fail', {'worker_id': 'probe-prproj', 'error': '.prproj 압축을 풀지 못함'}, headers=WORKER)
         else:
-            env.dev.call('POST', f'/api/jobs/{job["id"]}/complete', {'worker_id': 'probe-prproj', 'result': PARSE}, headers=WORKER)
+            env.dev.call('POST', f'/api/jobs/{job["id"]}/complete', {'worker_id': 'probe-prproj', 'result': (result if mine else None) or PARSE}, headers=WORKER)
         if mine:
             return
     raise AssertionError('.prproj 해석 작업을 찾지 못했습니다')
 
 
-def prepared(env, width, bound=False):
+def prepared(env, width, bound=False, result=None):
     target, media = library(env, width)
     prproj = upload(env.dev, target['id'], 'EA_trailer_rough.prproj', f'gzip-xml-{width}-{time.time_ns()}'.encode())
-    claim_parse(env, prproj['id'])
+    claim_parse(env, prproj['id'], result=result)
     if bound:
         bind = lambda ref, media_id: env.dev.call('POST', f'/api/media/{prproj["id"]}/prproj/bind', {'ref_id': ref, 'media_id': media_id})
         bind('r_b', media['shot_b1']['id'])
@@ -106,9 +145,19 @@ def open_import(env, page, target):
     page.locator('.imp').wait_for()
 
 
+def seq_button(page):
+    return page.locator('.seq-pick > button[aria-haspopup=listbox]')
+
+
 def choose(page, name):
-    page.get_by_role('radiogroup', name='시퀀스').get_by_role('radio', name=name).click()
+    seq_button(page).click()
+    page.get_by_role('listbox', name='시퀀스').get_by_role('option').filter(has=page.get_by_text(name, exact=True)).click()
     page.locator('.map-tbl tbody tr').first.wait_for()
+
+
+def no_count(page):
+    label = page.locator('.imp-go').inner_text().strip()
+    check(label == '컷 가져오기' and page.locator('.imp-go').is_disabled(), f'수를 모르는데 가져오기 단추가 「{label}」입니다')
 
 
 def row(page, name):
@@ -139,7 +188,7 @@ def upload_and_map(env, page, ctx):
     prproj = [m for m in env.dev.call('GET', f'/api/media?project_id={target["id"]}') if m['kind'] == 'prproj']
     check(len(prproj) == 1, f'화면에서 올린 .prproj가 서버에 없습니다: {prproj}')
     claim_parse(env, prproj[0]['id'])
-    page.get_by_role('radiogroup', name='시퀀스').wait_for(timeout=10000)
+    seq_button(page).wait_for(timeout=10000)
     check(page.locator('.srcfile').get_by_text('시퀀스 2').count() == 1, '파일 줄에 시퀀스 수가 없습니다')
     choose(page, 'EA 가편집')
     check(row(page, 'whoosh.wav').locator('.badge', has_text='없음').count() == 1, '대응표에 whoosh.wav 없음 행이 없습니다')
@@ -174,6 +223,8 @@ def unmatched(env, page, ctx):
     choose(page, 'EA 가편집')
     check(import_button(page).is_disabled(), '미대응이 남았는데 가져오기가 켜져 있습니다')
     check(page.get_by_text('정할 파일 3개가 남았어요').count() == 1, '남은 미대응 수 안내가 없습니다')
+    texts = row(page, 'shot_b.mp4').get_by_role('radio').all_inner_texts()
+    check(len(texts) == 2 and texts[0] != texts[1], f'이름 같음 후보 둘의 글이 같습니다: {texts}')
 
 
 def import_tracks(env, page, ctx):
@@ -198,6 +249,7 @@ def import_tracks(env, page, ctx):
     expected = v2['seq_in'] * PX_PER_SECOND / FPS
     check(abs(clip_box['x'] - canvas['x'] - expected) <= 2, f'V2 컷이 {clip_box["x"] - canvas["x"]:.1f}px에 있습니다(기대 {expected:.1f}px)')
     check(page.locator('.tl-lane[data-track="A2"] .clip.aud').count() == 1, 'A2 소리 클립이 없습니다')
+    check(page.get_by_text('음악을 올리면 박자를 찾아요').count() == 0, '소리 클립이 있는데 음악을 올리라는 안내가 있습니다')
     page.locator('.tl-lane[data-track="V2"] .clip-body').first.click()
     page.locator('.pv-still').wait_for()
     check(page.locator('.pv-still').get_attribute('src'), '그림 소스 컷에서 정지 그림을 보이지 않습니다')
@@ -225,7 +277,7 @@ def parsing(env, page, ctx):
     status = env.dev.call('GET', f'/api/media/{prproj["id"]}')['status']
     check(status == 'transcoding', f'다시 처리 뒤 .prproj 상태가 {status}입니다')
     claim_parse(env, prproj['id'])
-    page.get_by_role('radiogroup', name='시퀀스').wait_for(timeout=10000)
+    seq_button(page).wait_for(timeout=10000)
 
 
 def keys(env, page, ctx):
@@ -242,7 +294,7 @@ def keys(env, page, ctx):
     page.keyboard.press('Escape')
     check(search.count() == 0, 'Esc로 찾기가 닫히지 않습니다')
     check(opener.evaluate('el => el === document.activeElement'), '찾기를 닫은 뒤 초점이 찾기 단추로 돌아가지 않습니다')
-    page.get_by_role('radiogroup', name='시퀀스').get_by_role('radio', name='B롤 묶음').click()
+    choose(page, 'B롤 묶음')
     page.wait_for_function('() => [...document.querySelectorAll(".map-tbl tr[data-ref]")].some(tr => tr.dataset.name === "whoosh.wav")')
     check(import_button(page).is_disabled(), 'B롤 묶음: 없음 행이 남았는데 가져오기가 켜져 있습니다')
     page.get_by_role('checkbox', name=re.compile('^A1')).click()
@@ -288,7 +340,109 @@ def media_retry(env, page, ctx):
     page.get_by_role('button', name='다시 처리').first.wait_for()
 
 
+def none(env, page, ctx):
+    target, _ = library(env, ctx['width'])
+    open_import(env, page, target)
+    page.get_by_text('올린 .prproj가 없어요').wait_for(timeout=10000)
+    page.wait_for_timeout(500)
+    check(page.locator('.imp-side .skeleton').count() == 0, '.prproj가 없는데 가져올 것 판에 뼈대가 남아 있습니다')
+    no_count(page)
+
+
+def waiting(env, page, ctx):
+    target, _ = library(env, ctx['width'])
+    upload(env.dev, target['id'], 'EA_trailer_rough.prproj', f'wait-{time.time_ns()}'.encode())
+    open_import(env, page, target)
+    page.get_by_text('해석 중').first.wait_for()
+    no_count(page)
+
+
+def failed(env, page, ctx):
+    target, _ = library(env, ctx['width'])
+    prproj = upload(env.dev, target['id'], 'EA_trailer_rough.prproj', f'fail-{time.time_ns()}'.encode())
+    open_import(env, page, target)
+    claim_parse(env, prproj['id'], fail=True)
+    page.get_by_text('.prproj를 읽지 못했어요').wait_for(timeout=10000)
+    page.wait_for_timeout(300)
+    check(page.locator('.imp-side .skeleton').count() == 0, '해석 실패인데 가져올 것 판에 뼈대가 남아 있습니다')
+    no_count(page)
+
+
+def sequences(env, page, ctx):
+    target, _ = library(env, ctx['width'])
+    prproj = upload(env.dev, target['id'], 'EA_trailer_rough.prproj', f'seqs-{time.time_ns()}'.encode())
+    claim_parse(env, prproj['id'], result=MANY)
+    open_import(env, page, target)
+    button = seq_button(page)
+    button.wait_for(timeout=10000)
+    page.locator('.map-tbl tbody tr').first.wait_for()
+    check(button.count() == 1 and page.get_by_role('radiogroup', name='시퀀스').count() == 0, '시퀀스 고르기가 고르기 칸 하나가 아닙니다')
+    button.focus()
+    page.keyboard.press('Enter')
+    options = page.get_by_role('listbox', name='시퀀스').get_by_role('option')
+    options.first.wait_for()
+    texts = options.all_inner_texts()
+    check(len(texts) == 9, f'펼친 목록 행이 {len(texts)}개입니다')
+    check(all(re.search(r'컷 \d+', t) and re.search(r'\d+:\d{2}\.\d{2}', t) for t in texts), f'목록 행에 컷 수와 길이가 없습니다: {texts}')
+    check(page.evaluate('() => document.activeElement.getAttribute("role") === "option"'), '펼친 뒤 초점이 목록 행에 없습니다')
+    page.keyboard.press('ArrowDown')
+    check(options.nth(1).evaluate('el => el === document.activeElement'), '아래 화살표가 다음 행으로 가지 않습니다')
+    page.keyboard.press('Escape')
+    check(options.count() == 0, 'Esc로 목록이 닫히지 않습니다')
+    check(button.evaluate('el => el === document.activeElement'), 'Esc 뒤 초점이 고르기 칸으로 돌아오지 않습니다')
+    page.keyboard.press('Enter')
+    options.first.wait_for()
+    page.keyboard.press('ArrowDown')
+    page.keyboard.press('Enter')
+    check(options.count() == 0 and 'EA 가편집' not in button.inner_text() and 'B롤 묶음' in button.inner_text(), f'Enter로 고른 시퀀스가 고르기 칸에 없습니다: {button.inner_text()}')
+    page.locator('.map-tbl tbody tr').first.wait_for()
+    button.click()
+    options.first.wait_for()
+
+
+def many_tracks(env, page, ctx):
+    target, _, _ = prepared(env, ctx['width'], bound=True, result=MANY)
+    open_import(env, page, target)
+    page.wait_for_function('() => { const b = document.querySelector(".imp-go"); return b && !b.disabled; }', timeout=10000)
+    import_button(page).click()
+    page.wait_for_url(re.compile(r'/p/[^/]+/edit$'))
+    page.locator('.tl-canvas').wait_for()
+    tl = page.locator('section.tl')
+    check(page.locator('.tl-head[data-track]').count() == 11, '트랙 머리가 11줄이 아닙니다')
+    check(tl.evaluate('el => el.scrollHeight > el.clientHeight && el.scrollWidth > el.clientWidth'), '타임라인 스크롤 영역이 두 방향을 맡지 않습니다')
+    tl.evaluate('el => { el.scrollTop = el.scrollHeight; }')
+    page.wait_for_timeout(100)
+    ruler = page.locator('.tl-ruler').bounding_box()
+    box = tl.bounding_box()
+    check(abs(ruler['y'] - box['y']) <= 1, f'끝까지 내리자 눈금 줄이 {ruler["y"] - box["y"]:.1f}px 떨어졌습니다')
+    head = page.locator('.tl-head[data-track="A5"]').bounding_box()['x']
+    tl.evaluate('el => { el.scrollLeft = el.scrollWidth; }')
+    page.wait_for_timeout(100)
+    moved = page.locator('.tl-head[data-track="A5"]').bounding_box()['x']
+    check(abs(moved - head) <= 1, f'오른쪽으로 밀자 트랙 머리가 {moved - head:.1f}px 움직였습니다')
+    tl.evaluate('el => { el.scrollTop = 0; el.scrollLeft = 0; }')
+
+
+def v2_delete(env, page, ctx):
+    target, _, _ = prepared(env, ctx['width'], bound=True, result=TWO_ON_V2)
+    open_import(env, page, target)
+    page.wait_for_function('() => { const b = document.querySelector(".imp-go"); return b && !b.disabled; }', timeout=10000)
+    import_button(page).click()
+    page.wait_for_url(re.compile(r'/p/[^/]+/edit$'))
+    cuts = page.locator('.tl-lane[data-track="V2"] .clip-body')
+    cuts.first.wait_for()
+    check(cuts.count() == 2, f'V2 컷이 {cuts.count()}개입니다')
+    cuts.first.focus()
+    page.keyboard.press('Enter')
+    page.keyboard.press('Delete')
+    page.wait_for_function('() => document.querySelectorAll(\'.tl-lane[data-track="V2"] .clip-body\').length === 1')
+    page.wait_for_timeout(100)
+    lane = page.evaluate('() => document.activeElement.closest(".tl-lane")?.dataset.track ?? null')
+    check(lane == 'V2', f'V2 컷을 지운 뒤 초점이 {lane} 줄에 있습니다')
+
+
 STATES = [
     ('prproj-map', upload_and_map, ()), ('prproj-unmatched', unmatched, ()), ('prproj-import', import_tracks, ()), ('prproj-parsing', parsing, ()),
-    ('prproj-keys', keys, ()), ('media-retry', media_retry, ()),
+    ('prproj-keys', keys, ()), ('media-retry', media_retry, ()), ('prproj-none', none, ()), ('prproj-wait', waiting, ()), ('prproj-fail', failed, ()),
+    ('prproj-seqs', sequences, ('list',)), ('editor-many-tracks', many_tracks, ()), ('editor-v2-delete', v2_delete, ('sticky',)),
 ]

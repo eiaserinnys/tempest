@@ -16,7 +16,8 @@ type Props = TrackActions & { geo: Geometry; frame: number; selected: string | n
 
 export function Tracks(props: Props) {
   const { geo, frame, selected, playing, thumb, label, mediaName, clips } = props;
-  const scroll = useRef<HTMLDivElement>(null);
+  const scroll = useRef<HTMLElement>(null);
+  const canvas = useRef<HTMLDivElement>(null);
   const [gesture, setGesture] = useState<Gesture>(null);
   const [hover, setHover] = useState<number | null>(null);
   const grid = geo.grid;
@@ -26,7 +27,8 @@ export function Tracks(props: Props) {
   useEffect(() => {
     const node = scroll.current; if (!node || !playing) return;
     const x = geo.x(frame);
-    if (x < node.scrollLeft || x > node.scrollLeft + node.clientWidth - 40) node.scrollLeft = Math.max(0, x - 80);
+    const visible = node.clientWidth - canvas.current!.offsetLeft;
+    if (x < node.scrollLeft || x > node.scrollLeft + visible - 40) node.scrollLeft = Math.max(0, x - 80);
   }, [frame, playing, geo]);
 
   const targetOf = (g: NonNullable<Gesture>) => {
@@ -48,7 +50,7 @@ export function Tracks(props: Props) {
     return geo.free(start, end, cut.id, item.track) ? { slot: null, seqIn: start, end, delta } : null;
   };
 
-  const frameOf = (clientX: number) => { const box = scroll.current!.getBoundingClientRect(); return geo.frameAt(clientX - box.left + scroll.current!.scrollLeft); };
+  const frameOf = (clientX: number) => geo.frameAt(clientX - canvas.current!.getBoundingClientRect().left);
   const down = (kind: 'move' | 'in' | 'out', item: Item) => (event: PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
     event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId);
@@ -111,17 +113,17 @@ export function Tracks(props: Props) {
   const ghostOn = (track: number) => ghost && gesture?.item.track === track ? <i className="clip-ghost" style={{ left: geo.x(ghost.seqIn), width: geo.x(ghost.end) - geo.x(ghost.seqIn) }} /> : null;
 
   return (
-    <section className="tl" aria-label="타임라인">
-      <div className="tl-heads">
-        <span className="tl-head ruler-head meta">{grid ? '비트' : '초'}</span>
-        {rows.map((row) => (
-          <span key={`${row.kind}:${row.track}`} className={row.kind === 'video' ? 'tl-head' : 'tl-head a'} data-track={row.kind === 'video' ? row.label : row.track}>
-            {row.kind === 'video' ? <VideoIcon /> : <MusicIcon />}<span className="ell">{row.label}</span>
-          </span>
-        ))}
-      </div>
-      <div ref={scroll} className="tl-scroll" onPointerMove={move} onPointerUp={up} onPointerCancel={() => setGesture(null)}>
-        <div className="tl-canvas" style={{ width: geo.width() }}>
+    <section ref={scroll} className="tl" aria-label="타임라인">
+      <div className="tl-body">
+        <div className="tl-heads">
+          <span className="tl-head ruler-head meta">{grid ? '비트' : '초'}</span>
+          {rows.map((row) => (
+            <span key={`${row.kind}:${row.track}`} className={row.kind === 'video' ? 'tl-head' : 'tl-head a'} data-track={row.kind === 'video' ? row.label : row.track}>
+              {row.kind === 'video' ? <VideoIcon /> : <MusicIcon />}<span className="ell">{row.label}</span>
+            </span>
+          ))}
+        </div>
+        <div ref={canvas} className="tl-canvas" style={{ width: geo.width() }} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setGesture(null)}>
           <div className="tl-ruler" onClick={(e) => props.onSeek(frameOf(e.clientX))}>
             {grid ? Array.from({ length: geo.beats + 1 }, (_, b) => (
               <span key={b} className={b % grid.bars === 0 ? 'tick major' : 'tick'} style={{ left: geo.x(geo.beatFrame(b)) }}>{b % grid.bars === 0 && <span className="tick-n">{b + 1}</span>}</span>

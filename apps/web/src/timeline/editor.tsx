@@ -61,7 +61,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const [showUsed, setShowUsed] = useState(true);
   const [fit, setFit] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ bar: Bar; anchor: HTMLElement } | null>(null);
-  const [refocus, setRefocus] = useState<number | null>(null);
+  const [refocus, setRefocus] = useState<{ start: number; track: number } | null>(null);
   const [analyzing, setAnalyzing] = useState<string | null>(null);
   const search = useRef<HTMLDivElement>(null);
   const canEdit = me.role !== 'worker';
@@ -92,12 +92,16 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const slipBy = (frames: number) => { if (item?.kind === 'cut' && canEdit) void apply([slip(item.cut, frames, fps)]); };
   const remove = async () => {
     if (!item || !canEdit) return;
-    if (await apply([removeItem(item.kind, item.kind === 'cut' ? item.cut : item.slate)], null) === 'ok') setRefocus(item.start);
+    if (await apply([removeItem(item.kind, item.kind === 'cut' ? item.cut : item.slate)], null) === 'ok') setRefocus({ start: item.start, track: item.track });
   };
   useEffect(() => {
     if (refocus === null) return;
-    const near = [...document.querySelectorAll<HTMLElement>('.tl-lane.v1 button[data-start]')].sort((a, b) => Math.abs(Number(a.dataset.start) - refocus) - Math.abs(Number(b.dataset.start) - refocus));
-    near[0]?.focus();
+    const nearest = (track: number) => [...document.querySelectorAll<HTMLElement>(`.tl-lane[data-track="V${track}"] button[data-start]`)]
+      .sort((a, b) => Math.abs(Number(a.dataset.start) - refocus.start) - Math.abs(Number(b.dataset.start) - refocus.start))[0];
+    for (let track = refocus.track; track >= 1; track -= 1) {
+      const target = nearest(track);
+      if (target) { target.focus(); break; }
+    }
     setRefocus(null);
   }, [refocus, geo]);
   const setGrid = (args: Record<string, unknown>) => void apply([{ op: 'marker.set_beat_grid', args }]);

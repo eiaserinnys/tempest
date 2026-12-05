@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from 'react';
 import type { Media, PrprojCandidate } from '../api';
 import { clock, probeOf } from '../doc/time';
+import { formatBytes } from '../format';
 import { CheckIcon, SearchIcon, UploadIcon } from '../icons';
 import { useRadioGroup } from '../screens/radio';
 import { Person } from '../ui/controls';
@@ -14,7 +15,7 @@ const PICK_LIMIT = 8;
 const duration = (seconds: number | null | undefined) => (seconds === null || seconds === undefined ? '-' : clock(seconds, 2));
 
 type Props = {
-  rows: MapRow[]; library: Media[]; uploads: UploadView[]; canEdit: boolean;
+  rows: MapRow[]; library: Media[]; projectNames: Map<string, string>; uploads: UploadView[]; canEdit: boolean;
   onBind: (ref: string, mediaId: string) => Promise<boolean>; onUpload: (row: MapRow) => void;
 };
 
@@ -43,23 +44,26 @@ function Picker({ name, library, onPick, onClose }: { name: string; library: Med
   );
 }
 
-function Candidates({ row, library, picked, onPick }: { row: MapRow; library: Map<string, Media>; picked: string; onPick: (id: string) => void }) {
+function Candidates({ row, library, projectNames, picked, onPick }: { row: MapRow; library: Map<string, Media>; projectNames: Map<string, string>; picked: string; onPick: (id: string) => void }) {
   const radio = useRadioGroup(row.candidates.map((c) => c.media_id), picked, onPick);
   const long = (c: PrprojCandidate) => c.duration !== null && c.duration >= row.needed;
+  const sameProject = (c: PrprojCandidate) => row.candidates.some((o) => o !== c && o.project_id === c.project_id);
+  const size = (c: PrprojCandidate) => library.get(c.media_id)?.size;
   return (
     <div className="stack g1" role="radiogroup" aria-label={`${row.name} 후보`}>
       {row.candidates.map((c) => (
         <button key={c.media_id} type="button" className={c.media_id === picked ? 'cand on' : 'cand'} {...radio(c.media_id)}>
           <span className={c.media_id === picked ? 'radio on' : 'radio'} aria-hidden="true" />
           {library.get(c.media_id) ? <Person by={library.get(c.media_id)!.uploaded_by} /> : <span className="ell">{c.name}</span>}
-          <span className="meta">{duration(c.duration)}{long(c) && <><span className="sep" aria-hidden="true" />길이 맞음</>}</span>
+          <span className="meta ell cand-proj">{projectNames.get(c.project_id) ?? ''}</span>
+          <span className="meta">{sameProject(c) && size(c) !== undefined && <>{formatBytes(size(c)!)}<span className="sep" aria-hidden="true" /></>}{duration(c.duration)}{long(c) && <><span className="sep" aria-hidden="true" />길이 맞음</>}</span>
         </button>
       ))}
     </div>
   );
 }
 
-export function MapTable({ rows, library, uploads, canEdit, onBind, onUpload }: Props) {
+export function MapTable({ rows, library, projectNames, uploads, canEdit, onBind, onUpload }: Props) {
   const [finding, setFinding] = useState<string | null>(null);
   const [picks, setPicks] = useState<Record<string, string>>({});
   const byId = new Map(library.map((m) => [m.id, m]));
@@ -82,7 +86,7 @@ export function MapTable({ rows, library, uploads, canEdit, onBind, onUpload }: 
               <td className="t-state"><Badge state={row.state} /></td>
               <td className="t-name"><span className="ell selectable">{row.name}</span>{folderOf(row.path) && <span className="pth selectable">{folderOf(row.path)}</span>}</td>
               {row.state === 'same'
-                ? <td className="t-lib" colSpan={2}><Candidates row={row} library={byId} picked={pickOf(row)} onPick={(id) => setPicks({ ...picks, [row.ref]: id })} /></td>
+                ? <td className="t-lib" colSpan={2}><Candidates row={row} library={byId} projectNames={projectNames} picked={pickOf(row)} onPick={(id) => setPicks({ ...picks, [row.ref]: id })} /></td>
                 : <>
                   <td className="t-lib">
                     {row.state === 'ok' && <span className="stack g1"><span className="ell selectable">{media?.name ?? row.name}</span>{media && <Person by={media.uploaded_by} />}</span>}

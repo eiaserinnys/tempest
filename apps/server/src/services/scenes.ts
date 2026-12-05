@@ -50,8 +50,20 @@ export const sceneOperations = [
     },
   }),
   operation({
-    tool: { name: 'scene_detect', description: '프록시에서 씬 탐지 작업을 건다. 라벨이나 태그를 단 씬이 있으면 force가 있어야 덮어쓴다.' },
-    route: { method: 'POST', url: '/api/media/:media_id/scene_detect' }, roles: writers.roles, input: z.object({ media_id: id, force: z.boolean().default(false) }),
+    tool: {
+      name: 'scene_detect',
+      description: [
+        '프록시에서 씬 탐지 작업을 건다. 라벨이나 태그를 단 씬이 있으면 force가 있어야 덮어쓴다.',
+        'adaptive_threshold(1~10): 낮을수록 더 많이 자른다.',
+        'min_scene_len(1~600 정수, 프록시 프레임): 이보다 짧은 씬은 앞 씬에 붙는다.',
+        'same_picture(0.3~0.95): 효과가 지나간 뒤 같은 화면으로 볼 상관 문턱. 낮을수록 더 많이 버린다(덜 자른다).',
+      ].join('\n'),
+    },
+    route: { method: 'POST', url: '/api/media/:media_id/scene_detect' }, roles: writers.roles,
+    input: z.object({
+      media_id: id, force: z.boolean().default(false), adaptive_threshold: z.number().min(1).max(10).optional(),
+      min_scene_len: z.number().int().min(1).max(600).optional(), same_picture: z.number().min(0.3).max(0.95).optional(),
+    }),
     run: (services, principal, input) => {
       const { db, now } = services;
       const media = visibleMedia(db, principal, input.media_id);
@@ -60,7 +72,8 @@ export const sceneOperations = [
       if (kept.n > 0 && !input.force) throw new HttpError(409, { error: 'Media has labelled or edited scenes; send force to replace them', scenes: kept.n });
       const proxy = latestJob(db, media.id, 'proxy');
       if (!proxy) throw new HttpError(409, { error: 'Media has no proxy job' });
-      const jobId = enqueue(db, now(), 'scene_detect', media.id, proxy.id); notifyJob(services, jobId);
+      const { media_id: _media, force: _force, ...args } = input;
+      const jobId = enqueue(db, now(), 'scene_detect', media.id, proxy.id, { args }); notifyJob(services, jobId);
       return ok({ job: jobView(db, findJob(db, jobId)!) }, 202);
     },
   }),

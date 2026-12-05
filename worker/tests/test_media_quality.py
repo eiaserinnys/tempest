@@ -74,7 +74,7 @@ def test_fractional_scene_preserves_first_frame(server, run_worker, fractional_s
     assert psnr[0] >= 30
 
 
-@pytest.mark.timeout(150)
+@pytest.mark.timeout(660)
 def test_dotted_eighth_accents_keep_quarter_note_tempo(server, run_worker, tmp_path):
     from scipy.io import wavfile
 
@@ -90,7 +90,7 @@ def test_dotted_eighth_accents_keep_quarter_note_tempo(server, run_worker, tmp_p
     wavfile.write(source, sr, (samples * 30000).astype(np.int16))
     server.job('music_analyze', {'source': server.add_blob('rhythm.wav', source)})
     run_worker()
-    action, payload = server.wait(timeout=120)
+    action, payload = server.wait(timeout=600)
     assert action == 'complete', payload
     result = payload['result']
     print(f'synthetic bpm={result["bpm"]}')

@@ -107,33 +107,23 @@ def proxy(ctx):
 
 
 def scene_detect(ctx):
-    from scenedetect import SceneManager, open_video
-    from scenedetect.detectors import ContentDetector
+    from .scene_cuts import detect_cuts
 
     args = ctx.job['args']
-    if args.get('detector', 'content') != 'content':
+    if args.get('detector', 'adaptive') not in ('adaptive', 'content'):
         raise ValueError('unsupported scene detector')
+    tuning = {key: args[key] for key in ('adaptive_threshold', 'min_scene_len', 'same_picture') if key in args}
     local = ctx.directory / 'scene-input.mp4'
     try:
         ctx.execute(['-hide_banner', '-loglevel', 'error', '-y', '-i', ctx.job['inputs']['proxy'],
                      '-map', '0', '-c', 'copy', local])
-        video = open_video(str(local), backend='opencv')
-        manager = SceneManager()
-
-        class CheckedDetector(ContentDetector):
-            def process_frame(self, number, frame):
-                ctx.check()
-                index = number.get_frames() if hasattr(number, 'get_frames') else number
-                if video.duration and video.duration.get_frames():
-                    ctx.progress = min(0.99, index / video.duration.get_frames())
-                return super().process_frame(number, frame)
-
-        manager.add_detector(CheckedDetector(threshold=args.get('threshold', 27),
-                                             min_scene_len=args.get('min_scene_len', 15)))
-        manager.detect_scenes(video=video, show_progress=False)
+        cuts = detect_cuts(local, **tuning, check=ctx.check,
+                           progress=lambda fraction: setattr(ctx, 'progress', fraction))
+        video = dimensions(ctx, local)
+        total = int(video.get('nb_read_frames') or video['nb_frames'])
         ctx.check()
-        return {'scenes': [{'in_frame': start.get_frames(), 'out_frame': end.get_frames()}
-                           for start, end in manager.get_scene_list(start_in_scene=True)]}
+        return {'scenes': [{'in_frame': start, 'out_frame': end}
+                           for start, end in zip([0, *cuts], [*cuts, total])]}
     finally:
         local.unlink(missing_ok=True)
 

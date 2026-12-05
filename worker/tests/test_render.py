@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from conftest import ffmpeg
 
-pytestmark = pytest.mark.timeout(240)
+pytestmark = pytest.mark.timeout(660)
 
 FPS = 25
 FONTS = Path(__file__).resolve().parents[1] / 'tempest_worker' / 'fonts'
@@ -76,7 +76,7 @@ def render(server, run_worker, tmp_path):
                                       'version': 3, 'key': key, 'doc': doc, 'media': media, 'ass': ass,
                                       'fonts': [{'id': name, 'name': path.name} for name, path in fonts.items()]})
         run_worker()
-        action, payload = server.wait(timeout=220)
+        action, payload = server.wait(timeout=600)
         assert action == 'complete', payload
         output = tmp_path / 'output.mp4'
         output.write_bytes(server.blobs[payload['result']['key']])

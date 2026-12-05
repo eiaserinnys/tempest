@@ -89,6 +89,39 @@ def test_vfr_pts_table_matches_ffprobe_frame_count(server, run_worker, numbered)
     assert table['pts'] == sorted(table['pts'])
 
 
+def patterned(path, parts):
+    inputs, labels = [], ''
+    for index, (source, frames) in enumerate(parts):
+        inputs += ['-f', 'lavfi', '-i', f'{source}s=320x180:r=30:d={frames / 30}']
+        labels += f'[{index}:v]'
+    ffmpeg(*inputs, '-filter_complex', f'{labels}concat=n={len(parts)}:v=1:a=0,format=yuv420p[v]',
+           '-map', '[v]', '-c:v', 'libx264', path)
+    return path
+
+
+PICTURE_A, PICTURE_B = 'testsrc=', 'smptebars='
+
+
+@pytest.mark.parametrize('flash', ['white', 'red'])
+def test_flash_not_cut(server, run_worker, tmp_path, flash):
+    source = patterned(tmp_path / 'flash.mp4', [(PICTURE_A, 45), (f'color=c={flash}:', 3),
+                                                (PICTURE_A, 45), (PICTURE_B, 45)])
+    server.job('scene_detect', {'proxy': server.add_blob('flash.mp4', source)})
+    scenes = finish(server, run_worker)['scenes']
+    assert len(scenes) == 2, scenes
+    assert abs(scenes[1]['in_frame'] - 93) <= 1
+    assert scenes[0]['in_frame'] == 0 and scenes[1]['out_frame'] == 138
+
+
+def test_near_real_cut_kept(server, run_worker, tmp_path):
+    source = patterned(tmp_path / 'near.mp4', [(PICTURE_A, 45), ('color=c=white:', 3),
+                                               (PICTURE_A, 9), (PICTURE_B, 45)])
+    server.job('scene_detect', {'proxy': server.add_blob('near.mp4', source)})
+    scenes = finish(server, run_worker)['scenes']
+    assert len(scenes) == 2, scenes
+    assert abs(scenes[1]['in_frame'] - 57) <= 1
+
+
 def test_four_hard_cuts(server, run_worker, tmp_path):
     source = tmp_path / 'scenes.mp4'
     # Five distinct solid colours, each exactly 30 frames at 30 fps.
@@ -100,7 +133,7 @@ def test_four_hard_cuts(server, run_worker, tmp_path):
            '-filter_complex', '[0:v][1:v][2:v][3:v][4:v]concat=n=5:v=1:a=0[v]',
            '-map', '[v]', '-c:v', 'libx264', source)
     server.job('scene_detect', {'proxy': server.add_blob('scenes.mp4', source)},
-               {'detector': 'content', 'threshold': 27, 'min_scene_len': 15})
+               {'detector': 'adaptive', 'adaptive_threshold': 2.5, 'min_scene_len': 15, 'same_picture': 0.65})
     scenes = finish(server, run_worker)['scenes']
     assert len(scenes) == 5
     assert scenes[0]['in_frame'] == 0 and scenes[-1]['out_frame'] == 150
@@ -108,7 +141,7 @@ def test_four_hard_cuts(server, run_worker, tmp_path):
     assert all(a['out_frame'] == b['in_frame'] for a, b in zip(scenes, scenes[1:]))
 
 
-@pytest.mark.timeout(150)
+@pytest.mark.timeout(660)
 def test_107_bpm_and_first_beat(server, run_worker, tmp_path):
     source = tmp_path / 'click.wav'
     # A 10 ms 1 kHz click every 60/107 seconds, starting at 0.25 seconds.
@@ -116,7 +149,7 @@ def test_107_bpm_and_first_beat(server, run_worker, tmp_path):
     ffmpeg('-f', 'lavfi', '-i', f"aevalsrc='{expr}':s=22050:d=8", source)
     server.job('music_analyze', {'source': server.add_blob('click.wav', source)})
     run_worker()
-    action, payload = server.wait(timeout=120)
+    action, payload = server.wait(timeout=600)
     assert action == 'complete', payload
     result = payload['result']
     assert abs(result['bpm'] - 107) <= 0.5

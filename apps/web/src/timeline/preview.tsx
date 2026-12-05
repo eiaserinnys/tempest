@@ -82,13 +82,10 @@ export function Preview(props: Props) {
     }
     return index;
   };
-  const preload = (item: Item | null) => {
+  const preload = (item: Item | null, current: number | null) => {
     if (!item) return;
     const next = latest.current.items.find((other) => other.start >= item.end && other.kind === 'cut' && !latest.current.sources.get(other.cut.media)?.still);
-    if (next?.kind === 'cut' && next.id !== item.id) {
-      const current = slots.current.findIndex((slot) => slot?.item === item.id);
-      prepare(next, next.start, false, current < 0 ? null : current);
-    }
+    if (next?.kind === 'cut' && next.id !== item.id) prepare(next, next.start, false, current);
   };
   const retry = (media: string, index: number) => {
     if (refreshing.current.has(media)) return;
@@ -119,18 +116,18 @@ export function Preview(props: Props) {
     if (item?.kind !== 'cut') {
       waitingSince.current = null;
       videos.current.forEach((video) => video?.pause());
-      show(null, item, null); setStatusOnce(null); preload(item); return true;
+      show(null, item, null); setStatusOnce(null); preload(item, null); return true;
     }
     const source = p.sources.get(item.cut.media);
     if (source?.still) {
       waitingSince.current = null;
       videos.current.forEach((video) => video?.pause());
-      show(null, item, source.still); setStatusOnce(null); preload(item); return true;
+      show(null, item, source.still); setStatusOnce(null); preload(item, null); return true;
     }
     if (failed.current.has(item.cut.media)) {
       waitingSince.current = null;
       videos.current.forEach((video) => video?.pause());
-      setStatusOnce('error'); preload(item); return true;
+      setStatusOnce('error'); preload(item, slots.current.findIndex((slot) => slot?.item === item.id)); return true;
     }
     const index = prepare(item, frame, playing);
     const video = index === null ? null : videos.current[index];
@@ -138,7 +135,7 @@ export function Preview(props: Props) {
       if (!clock.current.waiting) clock.current.switchStarted = now;
       if (waitingSince.current === null) waitingSince.current = now;
       setStatusOnce(now - waitingSince.current >= 300 ? 'loading' : null);
-      pauseAll(); preload(item); return false;
+      pauseAll(); preload(item, index); return false;
     }
     waitingSince.current = null;
     attempts.current.delete(item.cut.media);
@@ -157,7 +154,7 @@ export function Preview(props: Props) {
     setStatusOnce(null);
     if (playing && video.paused) void video.play().catch(() => undefined);
     if (!playing) video.pause();
-    preload(item);
+    preload(item, index);
     return true;
   };
 

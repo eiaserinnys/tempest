@@ -1,0 +1,84 @@
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { clock } from '../doc/time';
+import type { Cut, EditDoc } from '../doc/types';
+import { PauseGlyph, PlayGlyph, SkipBackIcon, SkipNextIcon, VideoIcon } from '../icons';
+import { useRadioGroup } from '../screens/radio';
+import { fpsValue, type Geometry } from '../timeline/layout';
+import { Preview, type Source } from '../timeline/preview';
+import { layoutOf, panelBoxes } from './layouts';
+import { cuesOf, isTitle } from './local-ops';
+
+type Point = [number, number];
+type Props = {
+  doc: EditDoc; geo: Geometry; frame: number; playing: boolean; sources: Map<string, Source>; music: { url: string | null; startFrame: number; offset: number } | null;
+  lang: string; langs: string[]; onLang: (lang: string) => void; mask: boolean; onMask: (on: boolean) => void; label: (cut: Cut) => string;
+  onFrame: (frame: number) => void; onStop: () => void; onPlay: () => void; onJump: (dir: 1 | -1) => void; onPos: (cut: Cut, pos: Point) => void; canEdit: boolean;
+};
+
+const clamp = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 100) / 100;
+const STEP: Record<string, Point> = { ArrowLeft: [-0.01, 0], ArrowRight: [0.01, 0], ArrowUp: [0, -0.01], ArrowDown: [0, 0.01] };
+
+export function Monitor(p: Props) {
+  const stage = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<Point | null>(null);
+  const langRadio = useRadioGroup(p.langs, p.lang, p.onLang);
+  const item = p.geo.itemAt(p.frame);
+  const cut = item?.kind === 'cut' ? item.cut : null;
+  const index = cut ? p.geo.items.filter((i) => i.kind === 'cut').findIndex((i) => i.id === cut.id) + 1 : 0;
+  const pos = drag ?? cut?.motion.pos ?? [0.5, 0.5];
+  const box = cut ? panelBoxes(cut, p.doc.sequence)[0] : null;
+  const showing = (cuesOf(p.doc)[p.lang] ?? []).filter((cue) => cue.seq_in <= p.frame && p.frame < cue.seq_out);
+  const title = showing.find((cue) => isTitle(p.doc, cue));
+  const caption = showing.find((cue) => !isTitle(p.doc, cue));
+  const pointAt = (event: PointerEvent) => {
+    const rect = stage.current!.getBoundingClientRect();
+    return [clamp((event.clientX - rect.left) / rect.width), clamp((event.clientY - rect.top) / rect.height)] as Point;
+  };
+  const keys = (event: KeyboardEvent) => {
+    const step = STEP[event.key];
+    if (!step || !cut) return;
+    event.preventDefault();
+    p.onPos(cut, [clamp(pos[0] + step[0] * (event.shiftKey ? 10 : 1)), clamp(pos[1] + step[1] * (event.shiftKey ? 10 : 1))]);
+  };
+  const style = {
+    '--px': `${box?.left ?? 0}%`, '--py': `${box?.top ?? 0}%`, '--pw': `${box?.width ?? 100}%`, '--ph': `${box?.height ?? 100}%`, '--ox': `${pos[0] * 100}%`, '--oy': `${pos[1] * 100}%`,
+  } as CSSProperties;
+  const end = Math.max(p.geo.end(), 1);
+  return (
+    <section className="panel mon" aria-label="미리보기">
+      <div className="mon-top">
+        <span className="seg" role="radiogroup" aria-label="미리보기 언어">
+          {p.langs.map((lang) => <button key={lang} type="button" className={lang === p.lang ? 'on' : undefined} {...langRadio(lang)}>{lang}</button>)}
+        </span>
+        <button type="button" className={p.mask ? 'chip on' : 'chip'} aria-pressed={p.mask} onClick={() => p.onMask(!p.mask)}>플랫폼 가림</button>
+        <span className="sp" />
+        {cut && <span className="meta ell mon-cut">컷 {index}<span className="sep" aria-hidden="true" />{p.label(cut)}</span>}
+        <span className="tc">{clock(p.frame / fpsValue(p.doc.sequence.fps), 2)}</span>
+      </div>
+      <div className="vstage-wrap">
+        <div ref={stage} className="vstage" style={style} data-fit={cut && !layoutOf(cut) ? 'contain' : 'cover'} data-flip={box?.flip ? 'true' : undefined}>
+          <Preview items={p.geo.items} frame={p.frame} playing={p.playing} fps={p.doc.sequence.fps} sources={p.sources} lang={p.lang} end={end} music={p.music} onFrame={p.onFrame} onStop={p.onStop} />
+          {title && <div className="vcap top"><span>{title.text}</span></div>}
+          {caption && <div className="vcap bottom"><span>{caption.text}</span></div>}
+          {p.mask && <><span className="ui-hide side" aria-hidden="true" /><span className="ui-hide foot" aria-hidden="true" /></>}
+          {cut && p.canEdit && !p.playing && (
+            <>
+              <span className="center-h" style={{ left: `${pos[0] * 100}%` }} aria-hidden="true" />
+              <button type="button" className="knob" style={{ left: `${pos[0] * 100}%`, top: `${pos[1] * 100}%` }} aria-label="중심 옮기기" title="끌거나 화살표로 중심 옮기기"
+                onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDrag(pointAt(e)); }}
+                onPointerMove={(e) => { if (drag) setDrag(pointAt(e)); }}
+                onPointerUp={(e) => { if (drag) { p.onPos(cut, pointAt(e)); setDrag(null); } }}
+                onPointerCancel={() => setDrag(null)} onKeyDown={keys} />
+            </>
+          )}
+          {!item && <div className="vempty"><VideoIcon large /></div>}
+        </div>
+      </div>
+      <div className="transport">
+        <button type="button" className="ibtn solid" aria-label="앞 컷" title="앞 컷" onClick={() => p.onJump(-1)}><SkipBackIcon /></button>
+        <button type="button" className="ibtn solid big" aria-label={p.playing ? '멈춤' : '재생'} title={p.playing ? '멈춤' : '재생'} disabled={p.geo.items.length === 0} onClick={p.onPlay}>{p.playing ? <PauseGlyph /> : <PlayGlyph />}</button>
+        <button type="button" className="ibtn solid" aria-label="다음 컷" title="다음 컷" onClick={() => p.onJump(1)}><SkipNextIcon /></button>
+      </div>
+    </section>
+  );
+}

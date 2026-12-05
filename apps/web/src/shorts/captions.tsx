@@ -1,0 +1,123 @@
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { api, srtPath } from '../api';
+import { clock } from '../doc/time';
+import type { EditDoc, Op } from '../doc/types';
+import { UploadIcon } from '../icons';
+import { useRadioGroup } from '../screens/radio';
+import { fpsValue } from '../timeline/layout';
+import { Stepper } from './inspector';
+import { CAPTION_SLOT, cuesOf, isTitle, slotsOf, TITLE_SLOT, type Cue } from './local-ops';
+
+const FADE = 6;
+const PLACES = [TITLE_SLOT, CAPTION_SLOT] as const;
+type Place = (typeof PLACES)[number];
+
+export function slotDefault(name: Place, doc: EditDoc): Op {
+  const { w, h } = doc.sequence;
+  const style = name === TITLE_SLOT
+    ? { size: Math.round(h * 0.05), pos: [w / 2, Math.round(h * 0.1)], anchor: 'top', max_width: w - 120 }
+    : { size: Math.round(h * 0.035), pos: [w / 2, Math.round(h * 0.78)], anchor: 'bottom', max_width: w - 120 };
+  return { op: 'slot.update', args: { name, style } };
+}
+
+const withSlot = (doc: EditDoc, name: Place, ops: Op[]) => (slotsOf(doc)[name] ? ops : [slotDefault(name, doc), ...ops]);
+
+function CueEdit({ cue, doc, edit, focus, canEdit }: { cue: Cue; doc: EditDoc; edit: (ops: Op[]) => void; focus: boolean; canEdit: boolean }) {
+  const [draft, setDraft] = useState(cue.text);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => setDraft(cue.text), [cue.id, cue.text]);
+  useEffect(() => { if (focus) box.current?.focus(); }, [cue.id, focus]);
+  const fps = fpsValue(doc.sequence.fps);
+  const save = () => { if (draft !== cue.text && canEdit) edit([{ op: 'text.update', target_id: cue.id, args: { text: draft } }]); };
+  const shift = (edge: 'seq_in' | 'seq_out', step: number) => {
+    const next = cue[edge] + step;
+    if (edge === 'seq_in' ? next < 0 || next >= cue.seq_out : next <= cue.seq_in) return;
+    edit([{ op: 'text.update', target_id: cue.id, args: { [edge]: next } }]);
+  };
+  const place: Place = isTitle(doc, cue) ? TITLE_SLOT : CAPTION_SLOT;
+  const radio = useRadioGroup(PLACES, place, (next) => { if (next !== place) edit(withSlot(doc, next, [{ op: 'text.update', target_id: cue.id, args: { slot: next } }])); });
+  const slot = cue.slot ?? CAPTION_SLOT;
+  const fading = slotsOf(doc)[slot]?.anim_in?.type === 'fade';
+  const fade = () => {
+    const anim = fading ? { type: 'none', dur: 0 } : { type: 'fade', dur: FADE };
+    const ops: Op[] = [{ op: 'slot.update', args: { name: slot, style: { anim_in: anim, anim_out: anim } } }];
+    edit(cue.slot ? ops : withSlot(doc, CAPTION_SLOT, [{ op: 'text.update', target_id: cue.id, args: { slot: CAPTION_SLOT } }, ...ops]));
+  };
+  return (
+    <div className="cue-edit">
+      <textarea ref={box} className="cue-text" rows={1} aria-label="자막 문구" value={draft} disabled={!canEdit} onChange={(e) => setDraft(e.target.value)} onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); save(); }
+          if (e.key === 'Escape') { e.preventDefault(); setDraft(cue.text); }
+        }} />
+      <div className="cue-times">
+        <span className="meta">시작</span>
+        <Stepper value={clock(cue.seq_in / fps, 2)} less="시작 1프레임 앞" more="시작 1프레임 뒤" onStep={(step) => shift('seq_in', step)} disabled={!canEdit} />
+        <span className="meta">끝</span>
+        <Stepper value={clock(cue.seq_out / fps, 2)} less="끝 1프레임 앞" more="끝 1프레임 뒤" onStep={(step) => shift('seq_out', step)} disabled={!canEdit} />
+      </div>
+      <div className="row cue-place">
+        <span className="seg" role="radiogroup" aria-label="자막 자리">
+          <button type="button" className={place === TITLE_SLOT ? 'on' : undefined} disabled={!canEdit} {...radio(TITLE_SLOT)}>상단 제목</button>
+          <button type="button" className={place === CAPTION_SLOT ? 'on' : undefined} disabled={!canEdit} {...radio(CAPTION_SLOT)}>하단 자막</button>
+        </span>
+        <span className="sp" />
+        <button type="button" className={fading ? 'chip on' : 'chip'} aria-pressed={fading} disabled={!canEdit} onClick={fade}>페이드 {FADE}f</button>
+      </div>
+    </div>
+  );
+}
+
+type Props = {
+  doc: EditDoc; projectId: string; version: number; lang: string; langs: string[]; onLang: (lang: string) => void; selected: string | null; focus: boolean;
+  onSelect: (cue: Cue) => void; edit: (ops: Op[]) => void; reload: () => Promise<void>; canEdit: boolean; marks: (key: string) => string;
+};
+
+export function CaptionPanel(p: Props) {
+  const all = cuesOf(p.doc);
+  const cues = [...(all[p.lang] ?? [])].sort((a, b) => a.seq_in - b.seq_in || a.seq_out - b.seq_out);
+  const radio = useRadioGroup(p.langs, p.lang, p.onLang);
+  const file = useRef<HTMLInputElement>(null);
+  const [srt, setSrt] = useState<'idle' | 'busy' | 'failed'>('idle');
+  const fps = fpsValue(p.doc.sequence.fps);
+  const importFile = async (picked: File | undefined) => {
+    if (!picked) return;
+    setSrt('busy');
+    try {
+      await api.importSrt(p.projectId, { lang: p.lang, srt: await picked.text(), slot: CAPTION_SLOT, base_version: p.version });
+      if (!slotsOf(p.doc)[CAPTION_SLOT]) p.edit([slotDefault(CAPTION_SLOT, p.doc)]);
+      await p.reload();
+      setSrt('idle');
+    } catch { setSrt('failed'); }
+    if (file.current) file.current.value = '';
+  };
+  return (
+    <div className="stack g3">
+      <div className="row cap-head">
+        <span className="seg" role="radiogroup" aria-label="자막 언어">
+          {p.langs.map((lang) => <button key={lang} type="button" className={lang === p.lang ? 'on' : undefined} {...radio(lang)}>{lang} <span className="n">{all[lang]?.length ?? 0}</span></button>)}
+        </span>
+        <span className="sp" />
+        {cues.length > 0 && <a className="btn" href={srtPath(p.projectId, p.lang)} download={`${p.lang}.srt`}>SRT 내보내기</a>}
+        {p.canEdit && <button type="button" className="btn" disabled={srt === 'busy'} onClick={() => file.current?.click()}><UploadIcon />SRT 가져오기</button>}
+        <input ref={file} type="file" accept=".srt,application/x-subrip,text/plain" hidden onChange={(e) => void importFile(e.target.files?.[0])} />
+      </div>
+      {srt === 'failed' && <p className="meta err-text">SRT를 읽지 못했어요</p>}
+      {cues.length === 0 && <div className="dock-empty"><span className="t">{p.lang} 자막이 없어요</span></div>}
+      {cues.length > 0 && (
+        <div className="cue-list">
+          {cues.map((cue) => (
+            <Fragment key={cue.id}>
+              <button type="button" className={`cue-row${cue.id === p.selected ? ' on' : ''}${p.marks(`text:${cue.id}`)}`} aria-pressed={cue.id === p.selected} onClick={() => p.onSelect(cue)}>
+                <span className="tm">{clock(cue.seq_in / fps, 2)}</span>
+                <span className="tag">{isTitle(p.doc, cue) ? '상단' : '하단'}</span>
+                <span className="ell">{cue.text}</span>
+              </button>
+              {cue.id === p.selected && <CueEdit cue={cue} doc={p.doc} edit={p.edit} focus={p.focus} canEdit={p.canEdit} />}
+            </Fragment>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

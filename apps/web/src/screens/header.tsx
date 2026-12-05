@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Me } from '../api';
 import { followLink, libraryPath, parseRoute, usePathname } from '../router';
 
@@ -8,13 +9,13 @@ function person(me: Me) {
   return me.email ?? me.actor ?? me.role;
 }
 
-export function Header({ me, crumbs }: { me: Me | null; crumbs: Crumb[] }) {
+export function Header({ me, crumbs, tabs, action }: { me: Me | null; crumbs: Crumb[]; tabs?: ReactNode; action?: ReactNode }) {
   const name = me && person(me);
   const route = parseRoute(usePathname());
   const here = route.name === 'library' || route.name === 'source' ? 'library' : 'projects';
   const browse = me?.role !== 'worker';
   return (
-    <header className="ptop">
+    <header className={tabs ? 'ptop has-tabs' : 'ptop'}>
       <a className="home" href="/" onClick={followLink}>
         <span className="brand" aria-hidden="true">편</span><strong>편집기</strong>
       </a>
@@ -35,7 +36,9 @@ export function Header({ me, crumbs }: { me: Me | null; crumbs: Crumb[] }) {
           </span>
         ))}
       </nav>
+      {tabs}
       <span className="sp" />
+      {action}
       {name && (
         <span className="who-me" title={name}>
           <span className="av me" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>

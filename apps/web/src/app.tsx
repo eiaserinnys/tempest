@@ -6,6 +6,7 @@ import { LibraryScreen, LibrarySkeleton } from './library/library';
 import { PrprojScreen, PrprojSkeleton } from './prproj/screen';
 import { parseRoute, usePathname } from './router';
 import { Header, type Crumb } from './screens/header';
+import { ProjectTabs, RenderLink, type ProjectTab } from './screens/project-tabs';
 import { ProjectsScreen, ProjectsSkeleton } from './screens/projects';
 import { ProjectsBar } from './screens/projects-bar';
 import { StatusScreen } from './screens/status';
@@ -13,6 +14,8 @@ import { UploadScreen, UploadSkeleton } from './screens/upload';
 import { blockedKind, resolveSession, type Session } from './session';
 import { SourceScreen, SourceSkeleton } from './source/source';
 import { EditorScreen, EditorSkeleton } from './timeline/editor';
+import { FinalScreen, FinalSkeleton } from './final/final';
+import { isShorts, ShortsScreen } from './shorts/screen';
 import { useUploader } from './upload/use-uploader';
 
 export function App() {
@@ -32,13 +35,14 @@ export function App() {
   if (session.status === 'blocked') return <StatusScreen kind={session.kind} onRetry={loadMe} />;
   if (session.status === 'loading') {
     return (
-      <div className={route.name === 'library' || route.name === 'source' || route.name === 'editor' ? 'shell fill' : 'shell'}>
+      <div className={route.name === 'library' || route.name === 'source' || route.name === 'editor' || route.name === 'final' ? 'shell fill' : 'shell'}>
         <Header me={null} crumbs={[]} />
         {route.name === 'project' && <UploadSkeleton />}
         {route.name === 'editor' && <EditorSkeleton />}
         {route.name === 'prproj' && <PrprojSkeleton />}
         {route.name === 'library' && <LibrarySkeleton />}
         {route.name === 'source' && <SourceSkeleton />}
+        {route.name === 'final' && <FinalSkeleton />}
         {(route.name === 'projects' || route.name === 'missing') && <main className="proj-page"><section className="panel proj"><SessionProjectsBar /><div className="proj-scroll"><ProjectsSkeleton /></div></section></main>}
       </div>
     );
@@ -60,19 +64,26 @@ function Workspace({ me }: { me: Me }) {
   const { catalog, reload, retry } = useCatalog();
   const { uploader, items } = useUploader();
   const crumbs: Crumb[] = [];
-  const projectId = route.name === 'project' || route.name === 'editor' || route.name === 'prproj' ? route.projectId : null;
+  const projectId = route.name === 'project' || route.name === 'editor' || route.name === 'prproj' || route.name === 'final' ? route.projectId : null;
   if (projectId && catalog.status === 'ready') {
     const project = catalog.projects.find((p) => p.id === projectId);
     const category = project && catalog.categories.find((c) => c.id === project.category_id);
     if (category) crumbs.push({ label: category.name });
     if (project) crumbs.push({ label: project.title });
   }
-  const fill = route.name === 'library' || route.name === 'source' || route.name === 'editor';
+  const fill = route.name === 'library' || route.name === 'source' || route.name === 'editor' || route.name === 'final';
+  const shorts = route.name === 'editor' && catalog.status === 'ready' && isShorts(catalog.projects.find((p) => p.id === route.projectId)?.kind);
+  const canEdit = me.role !== 'worker';
+  const tab: ProjectTab | null = route.name === 'editor' ? 'edit' : route.name === 'prproj' ? 'import' : route.name === 'final' ? 'final' : null;
+  const screenTabs = tab && projectId ? <ProjectTabs projectId={projectId} here={tab} canImport={canEdit} /> : undefined;
+  const renderLink = tab && projectId && canEdit ? <RenderLink projectId={projectId} /> : undefined;
   return (
     <div className={fill ? 'shell fill' : 'shell'}>
-      <Header me={me} crumbs={crumbs} />
+      <Header me={me} crumbs={crumbs} tabs={screenTabs} action={renderLink} />
       {route.name === 'project' && <UploadScreen key={route.projectId} me={me} projectId={route.projectId} catalog={catalog} onRetry={retry} uploader={uploader} items={items} />}
-      {route.name === 'editor' && <EditorScreen key={route.projectId} me={me} projectId={route.projectId} catalog={catalog} onRetry={retry} />}
+      {route.name === 'editor' && shorts && <ShortsScreen key={route.projectId} me={me} projectId={route.projectId} catalog={catalog} />}
+      {route.name === 'final' && <FinalScreen key={route.projectId} projectId={route.projectId} catalog={catalog} onRetry={retry} />}
+      {route.name === 'editor' && !shorts && <EditorScreen key={route.projectId} me={me} projectId={route.projectId} catalog={catalog} onRetry={retry} />}
       {route.name === 'prproj' && <PrprojScreen key={route.projectId} me={me} projectId={route.projectId} catalog={catalog} onRetry={retry} uploader={uploader} items={items} />}
       {route.name === 'library' && <LibraryScreen me={me} catalog={catalog} onRetry={retry} />}
       {route.name === 'source' && <SourceScreen key={route.mediaId} me={me} mediaId={route.mediaId} catalog={catalog} />}

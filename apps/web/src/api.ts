@@ -11,6 +11,9 @@ export type PartUrl = { part_number: number; url: string };
 export type UploadSession = { upload_id: string; part_size: number; part_urls: PartUrl[] };
 export type StartedUpload = UploadSession & { media_id: string };
 export type PartEtag = { part_number: number; etag: string };
+export type RenderSummary = { duration: number; frames: number; w: number; h: number; lufs: number; peak_dbtp: number; size: number };
+export type RenderView = { job_id: string; output: string; version: number; key: string; status: 'queued' | 'running' | 'done' | 'failed'; progress: number; error: string | null; created_at: string; result: RenderSummary | null };
+export type RenderResult = Omit<RenderView, 'result'> & { result: RenderSummary & { fps_num: number; fps_den: number; elapsed_sec: number }; url: string; expires_at: string };
 export type JobView = { id: string; kind: string; status: 'queued' | 'running' | 'done' | 'failed'; progress: number; media_id: string | null; project_id: string | null; error: string | null; result: unknown };
 
 export type PrprojClip = { ref_id: string | null; ref_kind: 'file' | 'generated' | 'sequence'; name: string; start_ticks: number; end_ticks: number; in_ticks: number; out_ticks: number; speed: number; disabled: boolean };
@@ -81,4 +84,10 @@ export const api = {
   prprojMap: (prprojId: string, sequence: string) => request<PrprojMap>('POST', `/api/media/${id(prprojId)}/prproj/map`, { sequence }),
   prprojBind: (prprojId: string, refId: string, mediaId: string) => request<{ ref_id: string; media_id: string }>('POST', `/api/media/${id(prprojId)}/prproj/bind`, { ref_id: refId, media_id: mediaId }),
   importPrproj: (projectId: string, body: { media_id: string; sequence: string; exclude_tracks: string[]; base_version: number }) => request<PrprojImport>('POST', `/api/projects/${id(projectId)}/import_prproj`, body),
+  renders: (projectId: string) => request<{ renders: RenderView[] }>('GET', `/api/projects/${id(projectId)}/renders`),
+  renderResult: (jobId: string) => request<RenderResult>('GET', `/api/renders/${id(jobId)}`),
+  startRender: (projectId: string, outputs: string[]) => request<{ jobs: { id: string; output: string; version: number }[] }>('POST', `/api/projects/${id(projectId)}/render`, { outputs }),
+  importSrt: (projectId: string, body: { lang: string; srt: string; slot?: string; base_version: number }) => request<BatchResult & { cues: number }>('POST', `/api/projects/${id(projectId)}/texts/import_srt`, body),
 };
+
+export const srtPath = (projectId: string, lang: string) => `/api/projects/${id(projectId)}/texts/${id(lang)}/srt`;

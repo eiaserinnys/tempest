@@ -1,10 +1,12 @@
 .shell { min-height: 100vh; display: flex; flex-direction: column; }
 
 .ptop { position: sticky; top: 0; z-index: 10; height: var(--hdr-h); flex: none; display: flex; align-items: center; gap: var(--sp-3); padding: 0 var(--edge); border-bottom: var(--line-w) solid var(--line); background: var(--bg); min-width: 0; }
+.ed-tabs .tab-short { display: none; }
 .ptop .home { display: inline-flex; align-items: center; gap: var(--sp-3); flex: none; border-radius: var(--r-pill); }
 .path { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; flex: 0 1 auto; }
 .path-part { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .path-part:last-child .crumb { color: var(--text); }
+.path .crumb { display: block; }
 .who-me { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; max-width: 40%; }
 
 .status-page { min-height: 100vh; display: grid; place-items: center; padding: var(--sp-6); }
@@ -83,10 +85,16 @@
 .up-empty { padding: var(--sp-4) 0; }
 .up-note { display: flex; align-items: center; gap: var(--sp-2); padding-top: var(--sp-3); }
 
+@media (max-width: 1024px) {
+  .ptop.has-tabs .home strong, .ptop.has-tabs .who-name, .ptop.has-tabs .path-part:not(:last-child), .ptop.has-tabs .crumb-sep { display: none; }
+}
+
 @media (max-width: 720px) {
   :root { --edge: var(--sp-4); --frame-gap: var(--sp-1); --up-rate-w: 104px; }
   .ptop { gap: var(--sp-2); }
   .ptop .home strong, .who-name { display: none; }
+  .ptop.has-tabs .top-nav, .ptop.has-tabs .path, .ptop.has-tabs > .vsep, .ptop.has-tabs .who-me, .ed-tabs .tab-full { display: none; }
+  .ed-tabs .tab-short { display: inline; }
   .path-part:not(:last-child), .path-part .crumb-sep { display: none; }
   .up-total { flex: 1 1 100%; justify-content: flex-start; }
   .bar.total { flex: 1 1 100%; width: auto; }

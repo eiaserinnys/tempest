@@ -1,0 +1,160 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api, type Me } from '../api';
+import type { Catalog } from '../catalog';
+import { fpsOf, probeOf, proxyOf, sec } from '../doc/time';
+import type { Cut, MediaViews, Scene } from '../doc/types';
+import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
+import { finalPath, navigate } from '../router';
+import { LoadError } from '../screens/projects';
+import { useEditorData } from '../timeline/data';
+import { Geometry } from '../timeline/layout';
+import { dropScene } from '../timeline/ops';
+import type { Source } from '../timeline/preview';
+import { AgentBar, ShortsBar } from './bar';
+import { CaptionPanel } from './captions';
+import { Dock, markClass, type DockTab } from './dock';
+import { Inspector, type InspectorTab } from './inspector';
+import { Lanes } from './lanes';
+import { langsOf, type Cue } from './local-ops';
+import { Monitor } from './monitor';
+import { ShortsStore } from './store';
+import './shorts.css';
+
+export const isShorts = (kind: string | undefined) => kind === 'eb_shorts' || kind === 'ssy_shorts';
+
+export function ShortsSkeleton() {
+  return (
+    <main className="ed short" aria-busy="true" aria-label="불러오는 중">
+      <div className="ed-bar"><span className="skeleton line short" /></div>
+      <div className="short-main">
+        <aside className="panel dock"><span className="skeleton line" /></aside>
+        <section className="panel mon"><div className="vstage-wrap"><div className="vstage skeleton" /></div></section>
+        <aside className="panel insp short-insp"><span className="skeleton line" /></aside>
+      </div>
+      <section className="panel short-tl"><span className="skeleton line short" /><div className="stl-skeleton skeleton" /></section>
+    </main>
+  );
+}
+
+type Props = { me: Me; projectId: string; catalog: Catalog };
+
+export function ShortsScreen({ me, projectId, catalog }: Props) {
+  const actor = me.email ?? me.actor ?? '';
+  const store = useMemo(() => new ShortsStore(projectId, actor), [projectId, actor]);
+  const state = useStore(store);
+  useEffect(() => { void store.load(); }, [store]);
+  const project = catalog.status === 'ready' ? catalog.projects.find((p) => p.id === projectId) : undefined;
+  if (state.status === 'error') return <main className="ed solo"><LoadError message="숏츠를 불러오지 못했어요" onRetry={store.retry} /></main>;
+  if (state.status === 'loading' || !state.doc || !project) return <ShortsSkeleton />;
+  return <Shorts me={me} store={store} categoryId={project.category_id} />;
+}
+
+function useCutScenes(cuts: Cut[]) {
+  const [found, setFound] = useState<Scene[]>([]);
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    for (const media of new Set(cuts.filter((c) => c.scene).map((c) => c.media))) {
+      if (asked.current.has(media)) continue;
+      asked.current.add(media);
+      api.mediaScenes(media).then((list) => setFound((old) => [...old, ...list]), () => asked.current.delete(media));
+    }
+  }, [cuts]);
+  return found;
+}
+
+function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categoryId: string }) {
+  const state = useStore(store);
+  const doc = state.doc!;
+  const geo = useMemo(() => new Geometry(doc), [doc]);
+  const { media, scenes, details, reloadLists, refreshDetail } = useEditorData(categoryId, doc);
+  const canEdit = me.role !== 'worker';
+  const langs = useMemo(() => langsOf(doc), [doc]);
+  const [lang, setLang] = useState(langs[0]);
+  const [selectedCut, setSelectedCut] = useState<string | null>(() => [...doc.cuts].sort((a, b) => a.seq_in - b.seq_in)[0]?.id ?? null);
+  const [selectedCue, setSelectedCue] = useState<{ id: string; focus: boolean } | null>(null);
+  const [dockTab, setDockTab] = useState<DockTab>('cuts');
+  const [tab, setTab] = useState<InspectorTab>('layout');
+  const [frame, setFrame] = useState(() => geo.items[0]?.start ?? 0);
+  const [playing, setPlaying] = useState(false);
+  const [mask, setMask] = useState(false);
+  const [snap, setSnap] = useState(true);
+  const [changedOnly, setChangedOnly] = useState(false);
+  const [text, setText] = useState('');
+  const [tag, setTag] = useState<string | null>(null);
+  const [showUsed, setShowUsed] = useState(true);
+
+  const cutScenes = useCutScenes(doc.cuts);
+  const sceneById = useMemo(() => new Map([...(scenes ?? []), ...cutScenes].map((s) => [s.id, s])), [scenes, cutScenes]);
+  const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media]);
+  const views = useMemo(() => new Map<string, MediaViews>([...details].map(([id, d]) => [id, d.views])), [details]);
+  const sources = useMemo(() => new Map<string, Source>([...details].map(([id, d]) => [id, { url: d.views.proxy_url, fps: fpsOf(probeOf(d.probe), proxyOf(d.proxy)), still: d.kind === 'image' ? d.url : null }])), [details]);
+  const used = useMemo(() => new Map(doc.cuts.filter((c) => c.scene).map((c) => [c.scene!, 0])), [doc]);
+  const nameOf = (id: string) => mediaById.get(id)?.name ?? details.get(id)?.name ?? id;
+  const label = (cut: Cut) => (cut.scene && sceneById.get(cut.scene)?.label) || nameOf(cut.media);
+  const thumb = (cut: Cut) => (cut.scene ? views.get(cut.media)?.scenes.find((s) => s.id === cut.scene)?.thumb_url ?? null : null);
+  const cut = doc.cuts.find((c) => c.id === selectedCut) ?? null;
+  const musicClip = doc.audio.clips.find((clip) => clip.track === 'music') ?? null;
+  const marks = { changedOnly: changedOnly && Boolean(state.agent), added: state.agent?.added ?? new Set<string>(), fixed: state.agent?.fixed ?? new Set<string>() };
+  const mark = (key: string) => markClass(key, marks);
+  const edit = useCallback((ops: Parameters<ShortsStore['edit']>[0]) => { if (canEdit) store.edit(ops); }, [store, canEdit]);
+
+  const pickCut = (picked: Cut) => { setSelectedCut(picked.id); setPlaying(false); setFrame(picked.seq_in); if (tab === 'captions') setTab('layout'); };
+  const pickCue = (cueLang: string, cue: Pick<Cue, 'id' | 'seq_in'>, focus: boolean) => { setLang(cueLang); setSelectedCue({ id: cue.id, focus }); setTab('captions'); setPlaying(false); setFrame(cue.seq_in); };
+  const place = (scene: Scene) => { const { id, ops } = dropScene(scene.id, null, geo.end()); edit(ops); setSelectedCut(id); };
+  const render = async () => { await store.settled(); navigate(finalPath(doc.project.id, true)); };
+  const jump = (dir: 1 | -1) => {
+    const starts = geo.items.map((i) => i.start);
+    const next = dir > 0 ? starts.find((s) => s > frame) : [...starts].reverse().find((s) => s < frame);
+    setPlaying(false); setFrame(next ?? (dir > 0 ? geo.end() : 0));
+  };
+
+  const settle = useRef<{ timer?: number; media: Set<string> }>({ media: new Set() });
+  useEffect(() => () => window.clearTimeout(settle.current.timer), []);
+  const onEvent = useCallback((event: ProjectEvent) => {
+    if (event.type === 'doc') void store.remote(event);
+    if (event.type === 'hold') store.holdChanged(event.hold);
+    if (event.type === 'job' && event.job.media_id && event.job.status === 'done' && (event.job.kind === 'scene_clip' || event.job.kind === 'proxy')) {
+      const pending = settle.current;
+      pending.media.add(event.job.media_id);
+      window.clearTimeout(pending.timer);
+      pending.timer = window.setTimeout(() => { for (const id of pending.media) refreshDetail(id); pending.media.clear(); void reloadLists(); }, 300);
+    }
+  }, [store, refreshDetail, reloadLists]);
+  useProjectEvents([doc.project.id], onEvent);
+
+  const keys = useRef<(event: KeyboardEvent) => void>(() => undefined);
+  keys.current = (event: KeyboardEvent) => {
+    const target = event.target as HTMLElement;
+    if (target.closest('input, textarea, [role=alertdialog]')) return;
+    const mod = event.metaKey || event.ctrlKey;
+    if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); void (event.shiftKey ? store.redo() : store.undoMine()); return; }
+    if (event.key === ' ' && !target.closest('button, a')) { event.preventDefault(); setPlaying((p) => !p); }
+  };
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => keys.current(event);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
+  const tags = [...new Set((scenes ?? []).flatMap((s) => s.tags))].slice(0, 12);
+
+  return (
+    <main className="ed short" aria-label="숏츠 편집">
+      <ShortsBar me={me} store={store} state={state} doc={doc} />
+      {state.agent && <AgentBar store={store} state={state} doc={doc} changedOnly={changedOnly} onChangedOnly={setChangedOnly} onRender={() => void render()} canEdit={canEdit} />}
+      <div className="short-main">
+        <Dock tab={dockTab} onTab={setDockTab} doc={doc} agent={state.agent} selected={selectedCut} marks={marks} label={label} thumb={thumb}
+          onCut={pickCut} onCue={(cueLang, id) => { const found = doc.texts[cueLang] as Cue[] | undefined; const cue = found?.find((c) => c.id === id); if (cue) pickCue(cueLang, cue, false); }}
+          library={{ scenes, views, used, text, onText: setText, tags, picked: tag, onTag: setTag, showUsed, onShowUsed: setShowUsed, onPlace: place, canEdit }} />
+        <Monitor doc={doc} geo={geo} frame={frame} playing={playing} sources={sources} lang={lang} langs={langs} onLang={setLang} mask={mask} onMask={setMask} label={label}
+          music={musicClip ? { url: details.get(musicClip.media)?.url ?? null, startFrame: musicClip.seq_in, offset: sec(musicClip.src_in_t) } : null}
+          onFrame={setFrame} onStop={() => setPlaying(false)} onPlay={() => { if (!playing && frame >= geo.end()) setFrame(0); setPlaying(!playing); }} onJump={jump}
+          onPos={(target, pos) => edit([{ op: 'cut.set_motion', target_id: target.id, args: { pos } }])} canEdit={canEdit} />
+        <Inspector tab={tab} onTab={setTab} doc={doc} cut={cut} media={mediaById} edit={edit} canEdit={canEdit}
+          captions={<CaptionPanel doc={doc} projectId={doc.project.id} version={state.version} lang={lang} langs={langs} onLang={setLang} selected={selectedCue?.id ?? null} focus={selectedCue?.focus ?? false}
+            onSelect={(cue) => pickCue(lang, cue, true)} edit={edit} reload={() => store.load()} canEdit={canEdit} marks={mark} />} />
+      </div>
+      <Lanes doc={doc} geo={geo} frame={frame} lang={lang} langs={langs} selectedCut={selectedCut} selectedCue={selectedCue?.id ?? null} snap={snap} onSnap={setSnap} marks={mark} label={label}
+        onSeek={(f) => { setPlaying(false); setFrame(f); }} onCut={pickCut} onCue={(cueLang, cue) => pickCue(cueLang, cue, false)} />
+    </main>
+  );
+}

@@ -1,6 +1,10 @@
 .btn.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-text); }
 
 .ed.short > .short-main { flex: 1 1 auto; }
+@media (width > 1024px) and (height < 1000px) {
+  .shell.fill:has(.ed.short) { height: auto; min-height: 100vh; }
+  .ed.short > .short-main { min-height: calc(var(--sp-12) * 11 + var(--sp-8)); }
+}
 .ed.short > .agent-bar, .ed.short > .short-tl { flex: none; }
 .short-main { min-height: 0; display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr) var(--detail-w); gap: var(--frame-gap); }
 
@@ -42,6 +46,8 @@ button.chg-item:hover { background: var(--surface-2); }
 .vstage { position: relative; height: 100%; aspect-ratio: 9 / 16; border-radius: var(--r-16); overflow: hidden; background: #000; touch-action: none; }
 .vstage.skeleton { background-color: var(--skel); }
 .vstage .pv-stage { position: absolute; inset: 0; min-height: 0; border-radius: 0; background: #000; }
+.vstage:has(.pv-feedback) .pv-stage { z-index: 6; }
+.vstage:has(.pv-feedback) :is(.knob, .center-h) { visibility: hidden; }
 .vstage .pv-video { left: var(--px); top: var(--py); right: auto; bottom: auto; width: var(--pw); height: var(--ph); object-fit: cover; object-position: var(--ox) var(--oy); }
 .vstage[data-fit="contain"] .pv-video { object-fit: contain; }
 .vstage[data-flip="true"] .pv-video { transform: scaleX(-1); }

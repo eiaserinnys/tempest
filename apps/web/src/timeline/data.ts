@@ -1,6 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type Media } from '../api';
-import type { EditDoc, MediaDetail, Scene } from '../doc/types';
+import { sec } from '../doc/time';
+import type { Cut, EditDoc, MediaDetail, Scene } from '../doc/types';
+
+export function cutThumb(cut: Cut, detail: MediaDetail | undefined, scenes: Scene[]) {
+  if (!detail) return null;
+  const views = detail.views;
+  const direct = views.scenes.find((scene) => scene.id === cut.scene)?.thumb_url;
+  if (direct) return direct;
+  const time = sec(cut.src_in_t);
+  const containing = scenes.find((scene) => scene.media === cut.media && sec(scene.in_t) <= time && time < sec(scene.out_t));
+  const sceneThumb = views.scenes.find((scene) => scene.id === containing?.id)?.thumb_url;
+  if (sceneThumb) return sceneThumb;
+  const nearest = views.thumbs.reduce<(typeof views.thumbs)[number] | null>((best, thumb) => !best || Math.abs(thumb.t - time) < Math.abs(best.t - time) ? thumb : best, null);
+  return nearest?.url ?? (detail.kind === 'image' ? detail.url : null);
+}
 
 export function useEditorData(categoryId: string | null, doc: EditDoc | null) {
   const [media, setMedia] = useState<Media[]>([]);
@@ -15,16 +29,24 @@ export function useEditorData(categoryId: string | null, doc: EditDoc | null) {
   }, [categoryId]);
   useEffect(() => { void loadLists(); }, [loadLists]);
 
-  const fetchDetail = useCallback((id: string, force = false) => {
-    if (asked.current.has(id) && !force) return;
+  const fetchDetail = useCallback(async (id: string, force = false) => {
+    if (asked.current.has(id) && !force) return null;
     asked.current.add(id);
-    api.mediaDetail(id).then((detail) => setDetails((old) => new Map(old).set(id, detail)), () => asked.current.delete(id));
+    try {
+      const detail = await api.mediaDetail(id);
+      setDetails((old) => new Map(old).set(id, detail));
+      return detail;
+    } catch {
+      asked.current.delete(id);
+      return null;
+    }
   }, []);
 
   useEffect(() => {
     const wanted = new Set<string>([...(scenes ?? []).map((s) => s.media), ...(doc?.cuts.map((c) => c.media) ?? []), ...(doc?.audio.clips.map((c) => c.media) ?? [])]);
-    for (const id of wanted) fetchDetail(id);
+    for (const id of wanted) void fetchDetail(id);
   }, [scenes, doc, fetchDetail]);
 
-  return { media, scenes, details, reloadLists: loadLists, refreshDetail: (id: string) => fetchDetail(id, true) };
+  const refreshDetail = useCallback((id: string) => fetchDetail(id, true), [fetchDetail]);
+  return { media, scenes, details, reloadLists: loadLists, refreshDetail };
 }

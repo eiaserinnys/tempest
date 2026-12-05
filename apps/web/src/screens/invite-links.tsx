@@ -79,10 +79,22 @@ export function InviteLinks({ projectId, projects }: { projectId: string; projec
           <button type="submit" className="btn primary" disabled={blank} aria-disabled={saving || undefined}>링크 만들기</button>
         </div>
       </form>
-      {list.status === 'loading' && <div className="invite-row stack" aria-busy="true"><span className="skeleton line short" /><span className="skeleton line" /></div>}
+      {list.status === 'loading' && <InviteRowSkeleton />}
       {list.status === 'error' && <LoadError message="올리기 링크 목록을 불러오지 못했어요" onRetry={load} />}
       {live.length > 0 && <ul className="invite-list">{live.map((invite) => <InviteRow key={invite.id} invite={invite} onRevoke={() => void revoke(invite.id)} />)}</ul>}
     </section>
+  );
+}
+
+function InviteRowSkeleton() {
+  return (
+    <div className="invite-row stack" aria-busy="true">
+      <div className="stack g1">
+        <div className="invite-name skeleton-text"><span className="skeleton line short" /></div>
+        <div className="meta skeleton-text"><span className="skeleton line" /></div>
+      </div>
+      <div className="row"><span className="skeleton invite-bone grow" /><span className="skeleton invite-bone copy" /><span className="skeleton invite-bone end" /></div>
+    </div>
   );
 }
 

@@ -1,7 +1,9 @@
 import time
 from datetime import datetime, timedelta
 
-from probe_support import LINES_JS, LONG_TITLE, check, check_toast_clear
+from probe_final import start as start_render
+from probe_shorts_seed import Shorts, claim_for, finish_render, render_fixture
+from probe_support import LINES_JS, LONG_TITLE, check, check_toast_clear, near
 
 REGION = '팀원 올리기 링크'
 LONG_NAME = '외주 모션 그래픽 담당 김서하와 그 팀원 모두에게 보내는 아주 긴 받는 사람 이름_motion_graphics_partner_team'
@@ -148,7 +150,7 @@ def focus(env, page, ctx):
     top = rows.first
     top.get_by_text('초점 확인').wait_for()
     copy = top.get_by_role('button', name='링크 복사')
-    page.wait_for_function('() => document.activeElement?.textContent === "링크 복사"')
+    page.wait_for_function('() => document.activeElement?.innerText.trim() === "링크 복사"')
     check(focused(copy), '만든 뒤 초점이 새 줄의 「링크 복사」가 아닙니다')
     check(name.input_value() == '', '만든 뒤 이름이 남아 있습니다')
     page.keyboard.press('Tab')
@@ -255,5 +257,79 @@ def resize(env, page, ctx):
     page.keyboard.press('Escape')
 
 
+def spans(*locators):
+    return [value for locator in locators for box in [locator.bounding_box()] for value in (box['x'], box['width'])]
+
+
+def label(button):
+    return button.inner_text().strip()
+
+
+def copy_two(env, page, ctx):
+    target = project(env, ctx)
+    invite(env, target, '첫째 사람')
+    invite(env, target, '둘째 사람')
+    page.context.grant_permissions(['clipboard-read', 'clipboard-write'], origin=env.dev.url)
+    section = open_upload(env, page, target)
+    rows = section.locator('.invite-row[data-invite]')
+    rows.nth(1).wait_for()
+    both = [rows.nth(0), rows.nth(1)]
+    measure = lambda: [value for row in both for value in spans(row.locator('.input'), row.locator('button').first, row.locator('button[aria-haspopup=dialog]'))]
+    before = measure()
+    for row in both:
+        row.get_by_role('button', name='링크 복사').click()
+        row.get_by_role('button', name='복사했어요').wait_for()
+        after = measure()
+        check(all(abs(a - b) <= 1 for a, b in zip(before, after)), f'복사 표시가 바뀌자 주소 칸이나 단추 자리가 움직였습니다: {before} {after}')
+        check(near([r.locator('.input').bounding_box()['width'] for r in both]), '두 줄의 주소 칸 오른쪽 끝선이 다릅니다')
+    check(label(both[0].locator('button').first) == '링크 복사', '둘째 줄을 복사했는데 첫 줄에도 「복사했어요」가 남아 있습니다')
+    section.screenshot(path=str(ctx['out'] / f'invite-copied-{ctx["width"]}-{ctx["theme"]}.png'))
+    page.wait_for_timeout(3000)
+    labels = [label(row.locator('button').first) for row in both]
+    check(labels == ['링크 복사', '링크 복사'], f'3초 뒤 단추 글이 돌아오지 않았습니다: {labels}')
+
+
+def final_copy(env, page, ctx):
+    (env.dev.temp / 'fixtures').mkdir(parents=True, exist_ok=True)
+    s = Shorts(env)
+    target = s.project(ctx, '완성본 링크', cuts=0, cues=False)
+    for _ in start_render(s, target, ['KO']):
+        finish_render(env.google, claim_for(env.google, target['id']), render_fixture(env.dev.temp))
+    page.context.grant_permissions(['clipboard-read', 'clipboard-write'], origin=env.dev.url)
+    page.set_default_timeout(15000)
+    page.goto(f'{env.dev.url}/p/{target["id"]}/final')
+    box = page.locator('.link-box')
+    button = box.locator('button')
+    button.wait_for()
+    measure = lambda: spans(box.locator('.input'), button)
+    before = measure()
+    button.click()
+    box.get_by_role('button', name='복사했어요').wait_for()
+    after = measure()
+    check(all(abs(a - b) <= 1 for a, b in zip(before, after)), f'완성본 링크 줄이 복사 표시에 움직였습니다: {before} {after}')
+    box.screenshot(path=str(ctx['out'] / f'final-link-copied-{ctx["width"]}-{ctx["theme"]}.png'))
+    page.wait_for_timeout(3000)
+    check(label(button) == '링크 복사', f'3초 뒤 완성본 단추 글이 「{label(button)}」입니다')
+
+
+def skeleton(env, page, ctx):
+    target = project(env, ctx)
+    invite(env, target, '뼈대 뒤 사람')
+    held = []
+    page.route('**/api/invites', lambda route: held.append(route))
+    section = open_upload(env, page, target)
+    bone = section.locator('.invite-row[aria-busy=true]')
+    bone.wait_for()
+    before = bone.bounding_box()['height']
+    section.screenshot(path=str(ctx['out'] / f'invite-bone-{ctx["width"]}-{ctx["theme"]}.png'))
+    for route in held:
+        route.continue_()
+    row = section.locator('.invite-row[data-invite]').first
+    row.wait_for()
+    after = row.bounding_box()['height']
+    check(abs(before - after) <= 1, f'뼈대 줄 높이 {before}와 받은 뒤 첫 줄 높이 {after}가 다릅니다')
+
+
 STATES = [('invite-create', create, ()), ('invite-revoke', revoke, ()), ('invite-empty-name', empty_name, ()),
-          ('invite-focus', focus, ()), ('invite-error', error, ('failed', 'toast'))]
+          ('invite-focus', focus, ()), ('invite-error', error, ('failed', 'toast')),
+          ('invite-copy', copy_two, ()), ('invite-final-copy', final_copy, ()), ('invite-skeleton', skeleton, ())]

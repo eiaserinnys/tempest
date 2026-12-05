@@ -96,6 +96,11 @@
 .invite-list { list-style: none; margin: 0; padding: 0; }
 .invite-row { padding: var(--sp-3) 0; border-top: var(--line-w) solid var(--line); }
 .invite-name { font-weight: var(--w-medium); }
+.skeleton-text { height: 1lh; display: flex; align-items: center; }
+.skeleton-text > .skeleton { flex-shrink: 0; }
+.invite-bone { height: var(--ctl-h); }
+.invite-bone.copy { width: calc(var(--sp-12) * 2); flex: none; }
+.invite-bone.end { width: var(--sp-12); flex: none; }
 .invite .undo-confirm { width: min(var(--pop-w), calc(100vw - var(--sp-8) * 2)); }
 
 @media (max-width: 1024px) {

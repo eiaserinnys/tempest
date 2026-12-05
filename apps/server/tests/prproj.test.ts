@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { call, claim, complete, finish, probeResult, project, setup, teardown, upload } from './helpers.js';
+import { batch, call, claim, complete, finish, probeResult, project, setup, teardown, upload } from './helpers.js';
 
 afterEach(teardown);
 const TPS = 254016000000; const F = 4237833600;
@@ -135,5 +135,62 @@ describe('.prproj import against measured sources', () => {
     const refused = await call(app, 'POST', `/api/projects/${p.id}/import_prproj`, { media_id: prproj.id, sequence: 'seq-short', base_version: 0 });
     expect(refused.statusCode).toBe(409);
     expect(refused.json().too_short).toEqual([{ ref_id: 'r_c', name: 'clip.mp4', media_id: media.id, needed_seconds: 12, actual_seconds: 10 }]);
+  });
+});
+
+describe('.prproj titles and cut shapes', () => {
+  const layer = (text: string, font: string, align: number, pos: [number, number], leading = 0) => ({ text, font, size: 200, align, leading, pos });
+  const parse = {
+    ticks_per_second: TPS,
+    sequences: [{ id: 'seq-title', name: 'Titles', w: 2560, h: 1440, frame_ticks: F, length_ticks: 600 * F, tracks: [
+      { kind: 'video', index: 1, muted: false, clips: [clip('r_a', 'file', 'shot_a.mp4', 0, 120, 0, 120 * F, { source_size: [2560, 1440], motion: { scale: 0.5, pos: [0.25, 0.5] }, opacity: 0.8, head_ticks: 6 * F, tail_ticks: 12 * F })] },
+      { kind: 'video', index: 2, muted: false, clips: [clip(null, 'generated', 'Graphic', 100, 160, 0, 60 * F, { tail_ticks: 9 * F, texts: [layer('First line\nSecond line', 'Brand-Bold', 2, [0.5, 0.5], -33)] })] },
+      { kind: 'video', index: 3, muted: false, clips: [clip(null, 'generated', 'Graphic', 200, 260, 0, 60 * F, { texts: [layer('Left', 'Nope-Regular', 0, [0.1, 0.5]), layer('Right', 'Brand-Bold', 1, [0.9, 0.5])] })] },
+      { kind: 'audio', index: 1, muted: false, clips: [clip('r_a', 'file', 'shot_a.mp4', 0, 120, 0, 120 * F)] },
+    ] }],
+    refs: [{ ref_id: 'r_a', ref_kind: 'file', name: 'shot_a.mp4', path: 'D:/src/shot_a.mp4' }],
+  };
+
+  it('imports one cue per line with placement and fades, shapes cuts, and replaces only what an earlier import made', async () => {
+    const app = setup(); const p = await project(app, 'Trailer');
+    await source(app, p.id, 'shot_a.mp4', 10);
+    const font = await upload(app, p.id, 'brand.ttf', Buffer.from('font-bytes'));
+    await finish(app, font.id, 'font_probe', { families: ['Brand'], full_name: 'Brand Bold', postscript_name: 'Brand-Bold', units_per_em: 1000, win_ascent: 900, win_descent: 300 });
+    const prproj = await upload(app, p.id, 'edit.prproj', Buffer.from('gzip-xml'));
+    expect((await complete(app, await claim(app, ['prproj_parse']), parse)).statusCode).toBe(200);
+
+    const map = (await call(app, 'POST', `/api/media/${prproj.id}/prproj/map`, { sequence: 'seq-title' })).json();
+    expect(map.fonts).toEqual([{ name: 'Brand-Bold', available: true }, { name: 'Nope-Regular', available: false }]);
+    expect(map.generated).toEqual([]);
+
+    const load = async () => (await call(app, 'GET', `/api/projects/${p.id}/doc`)).json().doc;
+    const run = () => call(app, 'POST', `/api/projects/${p.id}/import_prproj`, { media_id: prproj.id, sequence: 'seq-title', base_version: 0 });
+    const first = await run();
+    expect(first.statusCode).toBe(200);
+    expect(first.json()).toMatchObject({ imported: { cuts: 1, audio_clips: 1, texts: 4 }, skipped: { generated: 0 } });
+    expect(first.json().warnings.filter((w: string) => w.includes('Nope-Regular'))).toHaveLength(1);
+
+    const doc = await load();
+    expect(doc.cuts[0]).toMatchObject({ motion: { scale: 0.5, pos: [0.25, 0.5] }, opacity: 0.8, dissolve_in: 6, dissolve_out: 12 });
+    const cue = (text: string) => doc.texts.EN.find((item: { text: string }) => item.text === text);
+    const fade = (out: number) => [{ at: 0, tags: [{ name: 'q', value: 2 }, { name: 'fad', value: [0, out] }] }];
+    expect(cue('First line')).toMatchObject({ seq_in: 100, seq_out: 160, pos: [1280, 676.5], size: 240, alignment: 2, ass_overrides: fade(150) });
+    expect(cue('Second line')).toMatchObject({ seq_in: 100, seq_out: 160, pos: [1280, 883.5], size: 240, alignment: 2, ass_overrides: fade(150) });
+    expect(cue('Right')).toMatchObject({ seq_in: 200, seq_out: 260, pos: [2304, 780], size: 240, alignment: 3 });
+    expect(cue('Left')).toMatchObject({ pos: [256, 768.24], size: 238.67, alignment: 1 });
+    expect(cue('Right').layer).toBeGreaterThan(cue('Left').layer);
+    expect(cue('Left').layer).toBeGreaterThan(cue('First line').layer);
+    expect(doc.text_slots[cue('First line').slot]).toMatchObject({ font: 'Brand-Bold', color: '#FFFFFF', outline: null, shadow: false });
+    expect(cue('Right').slot).toBe(cue('First line').slot);
+    expect(Object.keys(doc.text_slots)).toHaveLength(2);
+
+    expect((await batch(app, p.id, [{ op: 'text.add', args: { id: 'mine', lang: 'EN', seq_in: 0, seq_out: 30, text: 'Hand made' } }])).statusCode).toBe(200);
+    expect((await run()).statusCode).toBe(200);
+    const again = await load();
+    expect(again.cuts).toHaveLength(doc.cuts.length);
+    expect(again.audio.clips).toHaveLength(doc.audio.clips.length);
+    expect(again.texts.EN).toHaveLength(doc.texts.EN.length + 1);
+    expect(again.texts.EN.map((item: { id: string }) => item.id)).toContain('mine');
+    expect(Object.keys(again.text_slots)).toHaveLength(2);
   });
 });

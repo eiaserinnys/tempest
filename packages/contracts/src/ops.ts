@@ -49,6 +49,7 @@ export const docOpArgs = {
   'audio.set_target': z.object({ lufs: z.number().optional(), tp: z.number().optional() }),
   'output.upsert': z.object({ name: id, lang: z.string().optional(), w: z.number().int().positive().optional(), h: z.number().int().positive().optional(), preset: outputPreset.optional(), for: z.string().optional() }),
   'output.remove': none,
+  'prproj.clear': z.object({ audio_ids: z.array(id).default([]) }),
 } as const;
 
 export const sceneOpArgs = {

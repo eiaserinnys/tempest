@@ -4,7 +4,7 @@ import type { Fps } from './time.js';
 type RawTag = { name: string; value: string };
 type Override = NonNullable<TextCue['ass_overrides']>[number];
 type Step = NonNullable<TextCue['steps']>[number];
-const names = ['fscx', 'fscy', 'clip', 'frz', 'fad', 'pos', 'an', 'fs', '3c', 'c', 'p', 't'];
+const names = ['fscx', 'fscy', 'clip', 'frz', 'fade', 'fad', 'pos', 'an', 'fs', '3c', 'c', 'p', 't'];
 
 function tagsOf(block: string): RawTag[] {
   const tags: RawTag[] = [];
@@ -65,7 +65,21 @@ function shiftTransform(value: string, shift: number) {
   if (!shift) return value;
   return value.replace(/^\((-?\d+),(-?\d+),/, (_, a: string, b: string) => `(${Number(a) - shift},${Number(b) - shift},`);
 }
-function parseBody(body: string, shift: number) {
+type Snap = { start: number; end: number; duration: number };
+function shiftFade(tag: RawTag, snap: Snap): RawTag {
+  const values = /^\(([-\d.,\s]+)\)$/.exec(tag.value)?.[1].split(',').map(Number);
+  if (tag.name === 'fad' && values?.length === 2) {
+    const [fadeIn, fadeOut] = values;
+    if (!snap.start && (!snap.end || !fadeOut)) return tag;
+    const times = [0, fadeIn, snap.duration - fadeOut, snap.duration].map((time) => time - snap.start);
+    return { name: 'fade', value: `(255,0,255,${times.join(',')})` };
+  }
+  if (tag.name === 'fade' && values?.length === 7 && snap.start) {
+    return { name: 'fade', value: `(${values.map((value, index) => (index < 3 ? value : value - snap.start)).join(',')})` };
+  }
+  return tag;
+}
+function parseBody(body: string, snap: Snap) {
   let text = ''; const overrides: Override[] = []; const move: Omit<Step, 'offset'> = {};
   for (const part of body.split(/(\{[^}]*\})/)) {
     if (!part) continue;
@@ -83,8 +97,8 @@ function parseBody(body: string, shift: number) {
         const key = tag.name === 'frz' ? 'angle' : tag.name === 'fscx' ? 'scale_x' : 'scale_y';
         move[key] = Number(tag.value); continue;
       }
-      if (tag.name === 't') tag.value = shiftTransform(tag.value, shift);
-      tags.push(typedTag(tag));
+      if (tag.name === 't') tag.value = shiftTransform(tag.value, snap.start);
+      tags.push(typedTag(shiftFade(tag, snap)));
     }
     if (tags.length) overrides.push({ at: text.length, tags });
   }
@@ -99,6 +113,7 @@ export function importAss(ass: string, fps: Fps) {
   let section = ''; let styleFields: string[] = []; let eventFields: string[] = []; let wrapStyle = 0;
   const playRes: { w?: number; h?: number } = {};
   const toFrame = (time: number) => Math.ceil(time * fps.num / (fps.den * 1000) - 1e-8);
+  const writtenMs = (frame: number) => Math.floor(frame * fps.den * 100 / fps.num + 1e-8) * 10;
   for (const line of ass.replace(/^﻿/, '').split(/\r?\n/)) {
     const trimmed = line.trim();
     if (trimmed.startsWith('[')) { section = trimmed.toLowerCase(); continue; }
@@ -132,10 +147,11 @@ export function importAss(ass: string, fps: Fps) {
     if (!slots[row.style]) warnings.push(`ASS event ${cues.length + 1}: style ${row.style} was not found`);
     if (row.name || row.effect || ['marginl', 'marginr', 'marginv'].some((key) => Number(row[key] || 0) !== 0)) warnings.push(`ASS event ${cues.length + 1}: name, margins or effect were not retained`);
     const startMs = ms(row.start); const endMs = ms(row.end); const start = toFrame(startMs); const end = toFrame(endMs);
-    const shift = Math.round(start * fps.den * 1000 / fps.num - startMs);
-    const body = parseBody(row.text, shift);
+    const shift = Math.round(writtenMs(start) - startMs);
+    const body = parseBody(row.text, { start: shift, end: Math.round(writtenMs(end) - endMs), duration: Math.round(endMs - startMs) });
     const prior = cues[cues.length - 1];
-    const canJoin = prior && prior.slot === row.style && prior.layer === Number(row.layer) && prior.seq_out === start && prior.text === body.text &&
+    const rewritten = [...(prior?.ass_overrides ?? []), ...body.overrides].some((block) => block.tags.some((tag) => tag.name === 'fade'));
+    const canJoin = !rewritten && prior && prior.slot === row.style && prior.layer === Number(row.layer) && prior.seq_out === start && prior.text === body.text &&
       JSON.stringify(withoutEntrance(prior.ass_overrides ?? [])) === JSON.stringify(withoutEntrance(body.overrides));
     if (canJoin) {
       prior.steps ??= [{ offset: 0, ...(prior.pos ? { pos: prior.pos } : {}), ...(prior.angle !== undefined ? { angle: prior.angle } : {}), ...(prior.scale_x !== undefined ? { scale_x: prior.scale_x } : {}), ...(prior.scale_y !== undefined ? { scale_y: prior.scale_y } : {}) }];

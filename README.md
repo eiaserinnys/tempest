@@ -74,9 +74,9 @@ bash worker/scripts/test.sh
 | `POST /api/projects/:id/render` | 쓰기 | 지금 문서를 출력마다 렌더(`outputs: [이름]`). 쓰는 미디어가 `ready`가 아니면 409 |
 | `GET /api/projects/:id/renders` | 읽기 | 출력별 렌더 목록(상태, 진행률, 판, 결과 요약) |
 | `GET /api/renders/:job_id` | 읽기 | 렌더 결과와 7일 서명 링크(`url`, `expires_at`) |
-| `POST /api/media/:id/prproj/map` | 쓰기 | `.prproj` 시퀀스(`sequence`: id나 이름)의 참조 대응표 |
+| `POST /api/media/:id/prproj/map` | 쓰기 | `.prproj` 시퀀스(`sequence`: id나 이름)의 참조 대응표와 글자가 쓰는 글꼴(`fonts`: 이름, 프로젝트에 있는지) |
 | `POST /api/media/:id/prproj/bind` | 쓰기 | 참조를 미디어에 직접 잇기(`ref_id`, `media_id`) |
-| `POST /api/projects/:id/import_prproj` | 쓰기 | 시퀀스를 묶음 하나로 가져오기(`media_id`, `sequence`, `exclude_tracks`, `base_version`). 사용 안 함 클립, 음 소거 트랙, 제외 트랙에만 쓰인 참조는 대응하지 않는다. 남은 `unmatched`가 있으면 409. 원본 끝이 미디어 길이를 1초 이하로 넘으면 줄이고 `trimmed`에 세며, 1초를 넘으면 409와 `too_short` |
+| `POST /api/projects/:id/import_prproj` | 쓰기 | 시퀀스를 묶음 하나로 가져오기(`media_id`, `sequence`, `exclude_tracks`, `text_lang`, `base_version`). 파일 클립의 비율, 위치, 불투명도, 디졸브를 컷에 싣고 Essential Graphics 글자는 `text_lang`(기본 `EN`)의 자막으로 넣는다. 다시 가져오면 앞선 가져오기로 생긴 컷, 오디오 클립, 글자, `prproj_` 슬롯을 바꿔 넣고 손으로 더한 것은 둔다. 올린 `.ttf`, `.otf`는 프로젝트 글꼴이 되어 그 프로젝트 렌더에 쓰인다. 사용 안 함 클립, 음 소거 트랙, 제외 트랙에만 쓰인 참조는 대응하지 않는다. 남은 `unmatched`가 있으면 409. 원본 끝이 미디어 길이를 1초 이하로 넘으면 줄이고 `trimmed`에 세며, 1초를 넘으면 409와 `too_short` |
 | `POST /api/projects/:id/texts/import_srt` | 쓰기 | SRT를 자막 큐로(`lang`, `srt`, `slot`, `offset_frames`, `base_version`) |
 | `GET /api/projects/:id/texts/:lang/srt` | 읽기 | 그 언어 자막을 SRT로 |
 | `POST /api/jobs/claim`, `/api/jobs/:id/heartbeat`, `put-url`, `complete`, `fail` | 처리 워커 | 작업 큐(규약 2판) |
@@ -104,7 +104,7 @@ bash worker/scripts/test.sh
 | `media_retry` | `POST /api/media/:id/retry` | `media_id` |
 | `doc_get`, `batch_apply` | `GET /api/projects/:id/doc`, `POST /api/projects/:id/batch` | `project_id`, `base_version`, `batch_id`, `ops` |
 | `history_list`, `history_undo`, `history_redo`, `history_checkpoint` | `/api/projects/:id/history/*` | `project_id`, `limit`, `batch_id`, `confirm`, `name` |
-| `prproj_map`, `prproj_bind`, `cut_import_prproj` | `POST /api/media/:id/prproj/map`, `.../bind`, `POST /api/projects/:id/import_prproj` | `prproj_id`, `sequence`, `ref_id`, `media_id`, `exclude_tracks`, `base_version` |
+| `prproj_map`, `prproj_bind`, `cut_import_prproj` | `POST /api/media/:id/prproj/map`, `.../bind`, `POST /api/projects/:id/import_prproj` | `prproj_id`, `sequence`, `ref_id`, `media_id`, `exclude_tracks`, `text_lang`, `base_version` |
 | `text_import_srt`, `text_export_srt` | `POST .../texts/import_srt`, `GET .../texts/:lang/srt` | `project_id`, `lang`, `srt`, `slot`, `offset_frames`, `base_version` |
 | `render_start`, `render_status`, `render_result` | `POST /api/projects/:id/render`, `GET /api/projects/:id/renders`, `GET /api/renders/:job_id` | `project_id`, `outputs`, `job_id` |
 

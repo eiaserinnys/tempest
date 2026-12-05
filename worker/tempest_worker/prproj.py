@@ -3,6 +3,8 @@ import gzip
 import ntpath
 import xml.etree.ElementTree as ET
 
+from .prproj_layers import clip_layers
+
 TICKS_PER_SECOND = 254016000000
 GROUP_KINDS = {'VideoTrackGroup': 'video', 'AudioTrackGroup': 'audio'}
 SEQUENCE_SOURCES = ('VideoSequenceSource', 'AudioSequenceSource')
@@ -17,6 +19,21 @@ class Project:
             if key:
                 self.objects[key] = element
         self.refs = {}
+        self.hashed = None
+
+    def blobs(self):
+        if self.hashed is None:
+            self.hashed = {element.get('BinaryHash'): element.text.strip() for element in self.root.iter()
+                           if element.get('BinaryHash') and (element.text or '').strip()}
+        return self.hashed
+
+    def source_size(self, source):
+        stream = self.follow(self.follow(source, 'MediaSource/Media'), 'VideoStream')
+        rect = stream.findtext('FrameRect') if stream is not None else None
+        if not rect:
+            return None
+        left, top, right, bottom = map(int, rect.split(','))
+        return [right - left, bottom - top] if right > left and bottom > top else None
 
     def follow(self, element, path):
         link = element.find(path) if element is not None else None
@@ -42,7 +59,7 @@ class Project:
                                           'path': path if is_file else None})
         return ref_id, kind, name
 
-    def clip(self, item):
+    def clip(self, item, track_kind):
         placement = item.find('ClipTrackItem/TrackItem')
         sub = self.follow(item, 'ClipTrackItem/SubClip')
         clip = self.follow(sub, 'Clip')
@@ -54,10 +71,16 @@ class Project:
 
         disabled = (clip.findtext('Clip/Disabled') if clip is not None else None) or item.findtext('.//Disabled')
         speed = (clip.findtext('Clip/PlaybackSpeed') if clip is not None else None) or 1
-        return {'ref_id': ref_id, 'ref_kind': kind, 'name': name,
-                'start_ticks': number(placement, 'Start'), 'end_ticks': number(placement, 'End'),
-                'in_ticks': number(clip, 'Clip/InPoint'), 'out_ticks': number(clip, 'Clip/OutPoint'),
-                'speed': float(speed), 'disabled': disabled == 'true'}
+        result = {'ref_id': ref_id, 'ref_kind': kind, 'name': name,
+                  'start_ticks': number(placement, 'Start'), 'end_ticks': number(placement, 'End'),
+                  'in_ticks': number(clip, 'Clip/InPoint'), 'out_ticks': number(clip, 'Clip/OutPoint'),
+                  'speed': float(speed), 'disabled': disabled == 'true'}
+        if track_kind == 'video':
+            size = self.source_size(source) if kind == 'file' else None
+            if size:
+                result['source_size'] = size
+            result.update(clip_layers(self, item, name, kind, result['start_ticks'], result['end_ticks']))
+        return result
 
     def sequence(self, element):
         width = height = frame_ticks = 0
@@ -76,7 +99,7 @@ class Project:
                          for item in track.findall('ClipTrack/ClipItems/TrackItems/TrackItem'))
                 tracks.append({'kind': GROUP_KINDS[group.tag], 'index': int(entry.get('Index')) + 1,
                                'muted': track.findtext('.//IsMuted') == 'true',
-                               'clips': [self.clip(item) for item in items if item is not None]})
+                               'clips': [self.clip(item, GROUP_KINDS[group.tag]) for item in items if item is not None]})
         length = max((clip['end_ticks'] for track in tracks for clip in track['clips']), default=0)
         return {'id': element.get('ObjectUID'), 'name': element.findtext('Name') or '', 'w': width, 'h': height,
                 'frame_ticks': frame_ticks, 'length_ticks': length, 'tracks': tracks}

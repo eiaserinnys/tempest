@@ -14,8 +14,9 @@ const defaults: Record<JobKind, { priority: number; args: object }> = {
   scene_clip: { priority: 5, args: { height: 360, bitrate: '1M' } },
   render: { priority: 7, args: {} },
   prproj_parse: { priority: 1, args: {} },
+  font_probe: { priority: 1, args: {} },
 };
-const settledBy: Record<string, JobKind[]> = { video: ['probe', 'proxy'], audio: ['probe'], image: ['probe'], prproj: ['prproj_parse'] };
+const settledBy: Record<string, JobKind[]> = { video: ['probe', 'proxy'], audio: ['probe'], image: ['probe'], prproj: ['prproj_parse'], font: ['font_probe'] };
 
 export const findJob = (db: Database, id: string) => db.prepare('SELECT * FROM jobs WHERE id = ?').get(id) as JobRow | undefined;
 export function jobView(db: Database, job: JobRow) {
@@ -44,6 +45,7 @@ export function latestJob(db: Database, mediaId: string, kind: JobKind) {
 
 export function createChain(db: Database, now: number, media: { id: string; kind: string }) {
   if (media.kind === 'prproj') return [enqueue(db, now, 'prproj_parse', media.id, null)];
+  if (media.kind === 'font') return [enqueue(db, now, 'font_probe', media.id, null)];
   const probe = enqueue(db, now, 'probe', media.id, null);
   if (media.kind === 'audio') return [probe, enqueue(db, now, 'music_analyze', media.id, probe)];
   if (media.kind !== 'video') return [probe];

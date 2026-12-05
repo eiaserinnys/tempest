@@ -1,4 +1,6 @@
+import base64
 import gzip
+import struct
 
 TICK = 254016000000
 FRAME = 4237833600
@@ -102,4 +104,130 @@ def test_project_file_is_parsed_into_sequences_and_references(server, run_worker
         {'ref_id': 'm-one', 'ref_kind': 'file', 'name': 'a.mp4', 'path': 'D:\\one\\a.mp4'},
         {'ref_id': 'm-two', 'ref_kind': 'file', 'name': 'a.mp4', 'path': 'D:\\two\\a.mp4'},
         {'ref_id': 'm-made', 'ref_kind': 'generated', 'name': '조정 레이어', 'path': None},
+    ]
+
+
+def flatbuffer(root):
+    data = bytearray(4)
+
+    def write(node):
+        while len(data) % 4:
+            data.append(0)
+        position = len(data)
+        if isinstance(node, str):
+            encoded = node.encode()
+            data.extend(struct.pack('<I', len(encoded)) + encoded + b'\0')
+        elif isinstance(node, list):
+            data.extend(struct.pack('<I', len(node)) + bytes(4 * len(node)))
+            for index, child in enumerate(node):
+                link(position + 4 + 4 * index, child)
+        else:
+            slots = [4 + 4 * sorted(node).index(key) if key in node else 0 for key in range(max(node) + 1)]
+            data.extend(struct.pack(f'<{2 + len(slots)}H', 4 + 2 * len(slots), 4 + 4 * len(node), *slots))
+            while len(data) % 4:
+                data.append(0)
+            table = len(data)
+            data.extend(struct.pack('<i', table - position) + bytes(4 * len(node)))
+            for index, key in enumerate(sorted(node)):
+                field, value = table + 4 + 4 * index, node[key]
+                if isinstance(value, float):
+                    data[field:field + 4] = struct.pack('<f', value)
+                elif isinstance(value, int):
+                    data[field:field + 4] = struct.pack('<I', value)
+                else:
+                    link(field, value)
+            return table
+        return position
+
+    def link(field, child):
+        data[field:field + 4] = struct.pack('<I', write(child) - field)
+
+    link(0, root)
+    return bytes(data)
+
+
+def title_blob(text, font='Fake-Bold', size=200.0, align=None, leading=None):
+    document = {0: [{0: text, 1: {1: size}}], 1: [font]}
+    if align is not None:
+        document[4] = align
+    if leading is not None:
+        document[6] = leading
+    body = flatbuffer({0: document})
+    return base64.b64encode(struct.pack('<II', len(body), 0) + bytes.fromhex('44332211') + body).decode()
+
+
+def component(number, match, params, bypass=False):
+    links = ''.join(reference('Param', n) for n, _ in params)
+    flag = '<Bypass>true</Bypass>' if bypass else ''
+    return (f'<VideoFilterComponent ObjectID="{number}"><Component><Params>{links}</Params>{flag}</Component>'
+            f'<MatchName>{match}</MatchName></VideoFilterComponent>' + ''.join(body for _, body in params))
+
+
+def value(number, identifier, start):
+    return number, (f'<VideoComponentParam ObjectID="{number}"><ParameterID>{identifier}</ParameterID>'
+                    f'<StartKeyframe>-91445760000000000,{start},0,0</StartKeyframe></VideoComponentParam>')
+
+
+def title(number, hashed, blob, position='0.5:0.25', bypass=False):
+    source = (number + 1, f'<ArbVideoComponentParam ObjectID="{number + 1}"><ParameterID>1</ParameterID>'
+                          f'<StartKeyframeValue Encoding="base64" BinaryHash="{hashed}">{blob}</StartKeyframeValue>'
+                          '</ArbVideoComponentParam>')
+    return component(number, 'AE.ADBE Text', [source, value(number + 2, 3, position)], bypass)
+
+
+def chain(number, components):
+    links = ''.join(reference('Component', n) for n in components)
+    return f'<VideoComponentChain ObjectID="{number}"><ComponentChain><Components>{links}</Components></ComponentChain></VideoComponentChain>'
+
+
+def transition(number, start, end):
+    return (f'<VideoTransitionTrackItem ObjectID="{number}"><TransitionTrackItem><TrackItem><Start>{start}</Start>'
+            f'<End>{end}</End></TrackItem></TransitionTrackItem></VideoTransitionTrackItem>')
+
+
+def dressed(xml, number, extra):
+    return xml.replace(f'{reference("SubClip", number + 1)}</ClipTrackItem>',
+                       f'{reference("SubClip", number + 1)}{extra}</ClipTrackItem>')
+
+
+def titled_project():
+    def owner(number):
+        return f'<ComponentOwner>{reference("Components", number)}</ComponentOwner>'
+
+    shot = dressed(item(100, 500, 'a.mp4', 0, TICK, 0, TICK), 100, owner(200) + reference('HeadTransition', 600))
+    graphic = dressed(item(110, 501, '그래픽', 0, TICK, 0, TICK), 110, owner(201) + reference('TailTransition', 601))
+    body = [
+        sequence('seq', '가짜 편집', (10,)),
+        group(10, ('v1', 'v2'), FRAME, rect='<FrameRect>0,0,2560,1440</FrameRect>'),
+        track('v1', (100,)), track('v2', (110,)), shot, graphic,
+        chain(200, (300,)), chain(201, (400, 410, 420, 430)),
+        component(300, 'AE.ADBE Motion', [value(301, 1, '0.5:0.5'), value(302, 2, '50.'), value(303, 3, '50.'),
+                                          value(304, 4, 'true')]),
+        title(400, 'two-lines', title_blob('첫 줄\r둘째 줄', align=2, leading=-33.0)),
+        title(410, 'hidden', title_blob('숨긴 글자'), bypass=True),
+        title(420, 'shared', '', position='0.25:0.75'),
+        title(430, 'empty', title_blob('')),
+        title(440, 'shared', title_blob('해시로 찾은 글자', font='Other-Regular', size=80.0)),
+        transition(600, 0, 6 * FRAME), transition(601, TICK - 9 * FRAME, TICK),
+        media_source(500, 'm-shot'), media_source(501, 'm-made'),
+        media('m-shot', 'D:\\one\\a.mp4', 'a.mp4', '<VideoStream ObjectRef="700"/>'),
+        media('m-made', '1196574294', '그래픽'),
+        '<VideoStream ObjectID="700"><FrameRect>0,0,1920,1080</FrameRect></VideoStream>',
+    ]
+    return gzip.compress(f'<?xml version="1.0" encoding="UTF-8"?><PremiereData Version="3">{"".join(body)}</PremiereData>'.encode())
+
+
+def test_titles_motion_and_dissolves_are_read(server, run_worker):
+    server.job('prproj_parse', {'source': server.add_blob('titles.prproj', titled_project())})
+    run_worker()
+    action, payload = server.wait()
+    assert action == 'complete', payload
+    shot, graphic = (track['clips'][0] for track in payload['result']['sequences'][0]['tracks'])
+    assert shot['source_size'] == [1920, 1080]
+    assert shot['motion'] == {'scale': 0.5, 'pos': [0.5, 0.5]}
+    assert shot['head_ticks'] == 6 * FRAME and 'tail_ticks' not in shot and 'texts' not in shot
+    assert graphic['tail_ticks'] == 9 * FRAME and 'head_ticks' not in graphic
+    assert graphic['texts'] == [
+        {'text': '첫 줄\n둘째 줄', 'font': 'Fake-Bold', 'size': 200.0, 'align': 2, 'leading': -33.0, 'pos': [0.5, 0.25]},
+        {'text': '해시로 찾은 글자', 'font': 'Other-Regular', 'size': 80.0, 'align': 0, 'leading': 0.0, 'pos': [0.25, 0.75]},
     ]

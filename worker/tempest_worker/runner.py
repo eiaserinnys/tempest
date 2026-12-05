@@ -14,7 +14,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 HEARTBEAT_INTERVAL = 30
-KINDS = ('probe', 'thumbs', 'proxy', 'scene_detect', 'scene_clip', 'music_analyze', 'render', 'prproj_parse')
+KINDS = ('probe', 'thumbs', 'proxy', 'scene_detect', 'scene_clip', 'music_analyze', 'render', 'prproj_parse', 'font_probe')
 LOG = logging.getLogger(__name__)
 
 

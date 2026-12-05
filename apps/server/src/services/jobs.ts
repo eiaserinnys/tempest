@@ -30,9 +30,10 @@ export function registerJobs(app: FastifyInstance, services: Services) {
 
   async function inputs(job: JobRow) {
     if (job.kind === 'render') {
-      const used = Object.keys((JSON.parse(job.args) as { media: Record<string, unknown> }).media);
-      const rows = used.map((id) => db.prepare('SELECT id, storage_key FROM media WHERE id = ?').get(id) as { id: string; storage_key: string });
-      return Object.fromEntries(await Promise.all(rows.map(async (row) => [`src:${row.id}`, await store.getUrl(row.storage_key)])));
+      const args = JSON.parse(job.args) as { media: Record<string, unknown>; fonts?: { id: string }[] };
+      const wanted = [...Object.keys(args.media).map((id) => ['src', id]), ...(args.fonts ?? []).map((font) => ['font', font.id])];
+      const select = db.prepare('SELECT storage_key FROM media WHERE id = ?');
+      return Object.fromEntries(await Promise.all(wanted.map(async ([prefix, id]) => [`${prefix}:${id}`, await store.getUrl((select.get(id) as { storage_key: string }).storage_key)])));
     }
     const media = db.prepare('SELECT * FROM media WHERE id = ?').get(job.media_id) as MediaRow;
     const proxyKey = media.proxy ? (JSON.parse(media.proxy) as { key: string }).key : null;

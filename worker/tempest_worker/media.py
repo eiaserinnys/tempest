@@ -198,6 +198,9 @@ def handle(ctx):
     if ctx.job['kind'] == 'prproj_parse':
         from .prproj import parse_job
         return parse_job(ctx)
+    if ctx.job['kind'] == 'font_probe':
+        from .fontinfo import probe_job
+        return probe_job(ctx)
     handlers = {'probe': probe, 'thumbs': thumbs, 'proxy': proxy,
                 'scene_detect': scene_detect, 'scene_clip': scene_clip}
     return handlers[ctx.job['kind']](ctx)

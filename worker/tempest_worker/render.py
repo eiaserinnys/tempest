@@ -45,10 +45,20 @@ def picture_track(ctx, doc, frame, assets, total):
 
 
 
+def project_font_folders(ctx, fonts):
+    folders = []
+    for index, font in enumerate(fonts):
+        folder = ctx.directory / 'project-fonts' / str(index)
+        folder.mkdir(parents=True)
+        ctx.download(ctx.job['inputs'][f"font:{font['id']}"], folder / font['name'])
+        folders.append(folder)
+    return folders
+
+
 def compose(ctx, picture, sound, ass, frame, total, video_options, warnings):
     subtitles = ctx.directory / 'captions.ass'
     subtitles.write_text(ass, encoding='utf-8')
-    env = font_environment(ctx, ass, warnings)
+    env = font_environment(ctx, ass, warnings, project_font_folders(ctx, ctx.job['args'].get('fonts', [])))
     name = str(subtitles).replace('\\', '\\\\').replace(':', '\\:').replace("'", "'\\\\''")
     filters = f"[0:v]ass=filename='{name}',trim=end_frame={total},format=yuv420p[v]"
 

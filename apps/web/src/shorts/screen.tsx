@@ -87,7 +87,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
   const sceneById = useMemo(() => new Map([...(scenes ?? []), ...cutScenes].map((s) => [s.id, s])), [scenes, cutScenes]);
   const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media]);
   const views = useMemo(() => new Map<string, MediaViews>([...details].map(([id, d]) => [id, d.views])), [details]);
-  const sources = useMemo(() => new Map<string, Source>([...details].map(([id, d]) => [id, { url: d.views.proxy_url, fps: fpsOf(probeOf(d.probe), proxyOf(d.proxy)) }])), [details]);
+  const sources = useMemo(() => new Map<string, Source>([...details].map(([id, d]) => [id, { url: d.views.proxy_url, fps: fpsOf(probeOf(d.probe), proxyOf(d.proxy)), still: d.kind === 'image' ? d.url : null }])), [details]);
   const used = useMemo(() => new Map(doc.cuts.filter((c) => c.scene).map((c) => [c.scene!, 0])), [doc]);
   const nameOf = (id: string) => mediaById.get(id)?.name ?? details.get(id)?.name ?? id;
   const label = (cut: Cut) => (cut.scene && sceneById.get(cut.scene)?.label) || nameOf(cut.media);

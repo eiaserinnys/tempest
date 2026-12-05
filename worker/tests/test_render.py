@@ -332,3 +332,20 @@ def test_existing_slot_effects_render(render):
     assert ((glow[:, :, 1] > 25) & (glow[:, :, 1] > glow[:, :, 0] + 15)).any()
     assert ((pill[:, :, 2] > 120) & (pill[:, :, 2] > pill[:, :, 0] + 50)).any()
     assert ((outline[:, :, 0] > 120) & (outline[:, :, 0] > outline[:, :, 1] + 50)).any()
+
+
+def test_synthetic_ass_roundtrip_matches_every_frame(tmp_path):
+    source = Path(__file__).resolve().parents[2] / 'packages' / 'edit-doc' / 'tests' / 'fixtures' / 'synthetic.ass'
+    generated = tmp_path / 'result.ass'
+    generated.write_bytes(subprocess.check_output(['node', str(Path(__file__).with_name('roundtrip-ass.mjs'))],
+                                                  input=source.read_bytes()))
+    stats = tmp_path / 'psnr.log'
+    graph = (f'[0:v]split[a][b];[a]ass={source}:fontsdir={FONTS}[x];'
+             f'[b]ass={generated}:fontsdir={FONTS}[y];[x][y]psnr=stats_file={stats}')
+    subprocess.run(['ffmpeg', '-hide_banner', '-f', 'lavfi', '-i', 'color=black:s=1080x1920:r=25:d=4',
+                    '-filter_complex', graph, '-f', 'null', '-'], check=True, capture_output=True)
+    frames = stats.read_text().splitlines()
+    assert len(frames) == 100
+    for frame in frames:
+        value = re.search(r'psnr_avg:([\d.]+|inf)', frame)
+        assert value and (value.group(1) == 'inf' or float(value.group(1)) >= 50), frame

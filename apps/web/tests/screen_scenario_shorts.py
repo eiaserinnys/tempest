@@ -10,7 +10,7 @@ import probe_library as library  # noqa: E402
 import probe_shorts as shorts  # noqa: E402
 from probe_media import Seed  # noqa: E402
 from probe_shorts_seed import Shorts  # noqa: E402
-from probe_support import ServerProcess, check, json_route  # noqa: E402
+from probe_support import LONG_TITLE, ServerProcess, check, json_route  # noqa: E402
 
 WIDTHS = [1440, 360]
 THEMES = ['dark']
@@ -203,6 +203,15 @@ TABS = (('편집', '/edit'), ('Premiere에서 가져오기', '/import'), ('완�
 SCREEN = {'/edit': None, '/import': 'main.imp', '/final': 'main.final'}
 
 
+CRUMB_JS = '''() => {
+  const el = document.querySelector('.ptop .path-part:last-child .crumb');
+  if (!el || !el.getClientRects().length) return null;
+  const style = getComputedStyle(el);
+  return { clipped: el.scrollWidth > el.clientWidth + 1, display: style.display, overflow: style.textOverflow,
+           right: el.getBoundingClientRect().right, tabs: document.querySelector('.ptop .ed-tabs').getBoundingClientRect().left };
+}'''
+
+
 def check_tabs(page, here, what):
     navs = page.get_by_role('navigation', name='편집기')
     check(navs.count() == 1, f'{what}: 탭 줄이 {navs.count()}개입니다')
@@ -218,16 +227,21 @@ def check_tabs(page, here, what):
         check(hidden == 0, f'{what}: {label} 탭이 다섯 점 중 {hidden}점에서 가려지거나 화면 밖입니다')
         check(link.evaluate('el => el.scrollWidth <= el.clientWidth + 1'), f'{what}: {label} 탭 글자가 잘립니다')
     check(page.locator('.ptop').evaluate('el => el.scrollWidth <= el.clientWidth + 1'), f'{what}: 머리 줄이 가로로 넘칩니다')
+    name = page.evaluate(CRUMB_JS)
+    if name:
+        check(not name['clipped'] or (name['display'] not in ('flex', 'inline-flex', 'grid', 'inline-grid') and name['overflow'] == 'ellipsis'),
+              f'{what}: 머리 줄 프로젝트 이름이 말줄임 없이 잘립니다(display {name["display"]}, text-overflow {name["overflow"]})')
+        check(name['right'] <= name['tabs'] + 0.5, f'{what}: 머리 줄 프로젝트 이름 끝({name["right"]:.0f})이 탭 줄 왼쪽({name["tabs"]:.0f})을 넘습니다')
 
 
 def tab_walk(env, page, ctx, kind):
     page.set_default_timeout(10000)
     if kind == 's4':
-        target = editor.project(env, ctx, '탭 이동 S4', cuts=1)
+        target = editor.project(env, ctx, LONG_TITLE, cuts=1)
         editor.open_editor(env, page, target)
         edit_screen = '.tl-canvas'
     else:
-        target = Shorts(env).project(ctx, '탭 이동 숏츠')
+        target = Shorts(env).project(ctx, LONG_TITLE)
         shorts.open_shorts(env, page, target)
         edit_screen = '.ed.short .vstage'
     what = f'{kind} 탭'
@@ -266,4 +280,4 @@ def scenario(probe):
         probe.state(f'editor-cross-{label}', (lambda scrolled: lambda page, ctx: editor_cross(env, page, ctx, scrolled))(scrolled), widths=[360, 1024], themes=THEMES, allow=ALLOW['dialog'] + ALLOW['toast'])
     probe.state('shorts-phone-740', lambda page, ctx: shorts_phone(env, page, ctx), widths=[360], themes=THEMES)
     for kind in ('s4', 'shorts'):
-        probe.state(f'tabs-{kind}', (lambda kind: lambda page, ctx: tab_walk(env, page, ctx, kind))(kind), widths=[1440, 1024, 768, 360], themes=THEMES)
+        probe.state(f'tabs-{kind}', (lambda kind: lambda page, ctx: tab_walk(env, page, ctx, kind))(kind), widths=[1440, 1024, 834, 768, 721, 360], themes=THEMES)

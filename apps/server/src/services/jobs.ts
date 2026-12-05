@@ -23,7 +23,9 @@ function allowedKey(job: JobRow, key: string) {
 export function registerJobs(app: FastifyInstance, services: Services) {
   const { db, store, now } = services;
   const sweep = () => { for (const { id } of requeueStale(db, now())) notifyJob(services, id); };
-  const timer = setInterval(sweep, 60_000); timer.unref();
+  const timer = setInterval(() => {
+    try { sweep(); } catch (error) { console.error('Job sweep failed, retrying on the next interval', error); }
+  }, 60_000); timer.unref();
   app.addHook('onClose', async () => { clearInterval(timer); });
 
   async function inputs(job: JobRow) {

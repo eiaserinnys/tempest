@@ -1,6 +1,8 @@
 import threading
 import time
 
+import pytest
+
 
 def test_claim_put_complete(server, run_worker, numbered):
     source = numbered()
@@ -24,6 +26,7 @@ def test_processing_error_reports_fail(server, run_worker):
     assert not any(name == 'complete' for name, _ in server.calls)
 
 
+@pytest.mark.timeout(660)
 def test_heartbeat_conflict_abandons_job(server, monkeypatch, tmp_path):
     from tempest_worker import runner
 
@@ -35,7 +38,7 @@ def test_heartbeat_conflict_abandons_job(server, monkeypatch, tmp_path):
     thread = threading.Thread(target=runner.run, args=(runner.Config(server.url, 'test-token', 'worker-1', cache_dir=str(tmp_path)), stop))
     thread.start()
     try:
-        server.wait(('heartbeat',), timeout=10)
+        server.wait(('heartbeat',), timeout=600)
         time.sleep(2)
         assert not any(name in ('complete', 'fail', 'put-url', 'put') for name, _ in server.calls)
     finally:

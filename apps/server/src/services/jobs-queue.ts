@@ -10,7 +10,7 @@ const defaults: Record<JobKind, { priority: number; args: object }> = {
   thumbs: { priority: 1, args: { interval: 1 } },
   music_analyze: { priority: 1, args: {} },
   proxy: { priority: 2, args: { height: 720, bitrate: '3M', gop: 15 } },
-  scene_detect: { priority: 3, args: { detector: 'content', threshold: 27, min_scene_len: 15 } },
+  scene_detect: { priority: 3, args: { detector: 'adaptive', adaptive_threshold: 2.5, min_scene_len: 15, same_picture: 0.65 } },
   scene_clip: { priority: 5, args: { height: 360, bitrate: '1M' } },
   render: { priority: 7, args: {} },
   prproj_parse: { priority: 1, args: {} },

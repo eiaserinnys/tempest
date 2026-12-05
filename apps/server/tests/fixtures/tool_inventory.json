@@ -250,8 +250,11 @@
   {
     "name": "scene_detect",
     "inputs": [
+      "adaptive_threshold",
       "force",
-      "media_id"
+      "media_id",
+      "min_scene_len",
+      "same_picture"
     ]
   },
   {

@@ -87,7 +87,7 @@ describe('storage and upload HTTP contract', () => {
   });
   it('uses S3 multipart creation, list, presign and completion', async () => {
     const calls: { name: string; input: any }[] = [];
-    const client = { send: async (command: any) => { calls.push({ name: command.constructor.name, input: command.input }); if (command.constructor.name === 'CreateMultipartUploadCommand') return { UploadId: 's3-id' }; if (command.constructor.name === 'ListPartsCommand') return { Parts: [{ PartNumber: 1, ETag: 'e1' }, { PartNumber: 2, ETag: 'e2' }] }; return {}; } };
+    const client = { send: async (command: any) => { calls.push({ name: command.constructor.name, input: command.input }); if (command.constructor.name === 'CreateMultipartUploadCommand') return { UploadId: 's3-id' }; if (command.constructor.name === 'ListPartsCommand') return { Parts: [{ PartNumber: 1, ETag: 'e1' }, { PartNumber: 2, ETag: 'e2' }] }; if (command.constructor.name === 'HeadObjectCommand') return { ContentLength: 3 * 1048576 }; return {}; } };
     const presign = async (_client: unknown, command: any) => { calls.push({ name: command.constructor.name, input: command.input }); return `https://s3.test/${command.input.PartNumber ?? 'get'}`; };
     const { app } = setup({ TEMPEST_STORE: 's3', R2_ENDPOINT: 'https://s3.test', R2_BUCKET: 'bucket', R2_ACCESS_KEY_ID: 'key', R2_SECRET_ACCESS_KEY: 'secret' }, { s3Client: client, presign });
     const p = await project(app, 'A'); const started = await init(app, p.id, 'a.mp4', 3 * 1048576);

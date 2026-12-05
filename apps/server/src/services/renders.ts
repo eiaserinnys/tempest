@@ -1,3 +1,4 @@
+import { basename } from 'node:path';
 import type { EditDoc } from '@tempest/contracts';
 import { z } from 'zod';
 import { HttpError, readers, transaction, writers } from './context.js';
@@ -71,7 +72,7 @@ export const renderOperations = [
       if (!row.result) throw new HttpError(409, { ...renderView(row), error: 'Render has no result yet' });
       const result = JSON.parse(row.result) as { key: string };
       const expires_at = new Date(Date.now() + LINK_TTL_SEC * 1000).toISOString();
-      return ok({ ...renderView(row), result, url: await store.getUrl(result.key, LINK_TTL_SEC), expires_at });
+      return ok({ ...renderView(row), result, url: await store.getUrl(result.key, LINK_TTL_SEC, basename(result.key)), expires_at });
     },
   }),
 ];

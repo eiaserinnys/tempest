@@ -6,7 +6,7 @@ export interface ObjectStore {
   list(upload: Upload): Promise<Part[]>;
   complete(upload: Upload, parts: Part[], sha256: string): Promise<boolean>;
   abort(upload: Upload): Promise<void>;
-  getUrl(key: string, expiresSec?: number): Promise<string>;
+  getUrl(key: string, expiresSec?: number, downloadName?: string): Promise<string>;
   putUrl(key: string): Promise<string>;
   readLocation(key: string): Promise<string>;
 }

@@ -95,7 +95,8 @@ def proxy(ctx):
                  '-map', '0:v:0', '-map', '0:a:0?', '-vf',
                  f'scale=-2:{height},settb=1/{num},setpts=N*{den}',
                  '-vsync', '0', '-enc_time_base', f'1:{num}', '-c:v', 'libx264', '-preset', 'veryfast',
-                 '-b:v', bitrate, '-g', str(gop), '-c:a', 'aac', '-video_track_timescale', str(num),
+                 '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-b:v', bitrate, '-g', str(gop),
+                 '-c:a', 'aac', '-video_track_timescale', str(num),
                  '-movflags', '+faststart', output])
     output_video = dimensions(ctx, output)
     frames = int(output_video.get('nb_read_frames') or output_video['nb_frames'])
@@ -112,23 +113,29 @@ def scene_detect(ctx):
     args = ctx.job['args']
     if args.get('detector', 'content') != 'content':
         raise ValueError('unsupported scene detector')
-    video = open_video(ctx.job['inputs']['proxy'], backend='opencv')
-    manager = SceneManager()
+    local = ctx.directory / 'scene-input.mp4'
+    try:
+        ctx.execute(['-hide_banner', '-loglevel', 'error', '-y', '-i', ctx.job['inputs']['proxy'],
+                     '-map', '0', '-c', 'copy', local])
+        video = open_video(str(local), backend='opencv')
+        manager = SceneManager()
 
-    class CheckedDetector(ContentDetector):
-        def process_frame(self, number, frame):
-            ctx.check()
-            index = number.get_frames() if hasattr(number, 'get_frames') else number
-            if video.duration and video.duration.get_frames():
-                ctx.progress = min(0.99, index / video.duration.get_frames())
-            return super().process_frame(number, frame)
+        class CheckedDetector(ContentDetector):
+            def process_frame(self, number, frame):
+                ctx.check()
+                index = number.get_frames() if hasattr(number, 'get_frames') else number
+                if video.duration and video.duration.get_frames():
+                    ctx.progress = min(0.99, index / video.duration.get_frames())
+                return super().process_frame(number, frame)
 
-    manager.add_detector(CheckedDetector(threshold=args.get('threshold', 27),
-                                         min_scene_len=args.get('min_scene_len', 15)))
-    manager.detect_scenes(video=video, show_progress=False)
-    ctx.check()
-    return {'scenes': [{'in_frame': start.get_frames(), 'out_frame': end.get_frames()}
-                       for start, end in manager.get_scene_list(start_in_scene=True)]}
+        manager.add_detector(CheckedDetector(threshold=args.get('threshold', 27),
+                                             min_scene_len=args.get('min_scene_len', 15)))
+        manager.detect_scenes(video=video, show_progress=False)
+        ctx.check()
+        return {'scenes': [{'in_frame': start.get_frames(), 'out_frame': end.get_frames()}
+                           for start, end in manager.get_scene_list(start_in_scene=True)]}
+    finally:
+        local.unlink(missing_ok=True)
 
 
 def nearest_frame_clip(ctx, url, start_time, frame_time, height, output, thumb):

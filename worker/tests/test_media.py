@@ -1,9 +1,13 @@
 import json
+from pathlib import Path
 import subprocess
+import threading
 
 import pytest
 
 from conftest import ffmpeg, frame_numbers
+from tempest_worker.media import scene_detect
+from tempest_worker.runner import Config, JobContext
 
 
 def finish(server, run_worker):
@@ -26,6 +30,50 @@ def test_proxy_preserves_each_numbered_frame(server, run_worker, numbered, tmp_p
     assert originals == list(range(90))
     assert frame_numbers(proxy) == originals
     assert result['frames'] == len(originals)
+
+
+def test_proxy_converts_444_source_for_browser_playback(server, run_worker, tmp_path):
+    source = tmp_path / 'source-444.mp4'
+    ffmpeg('-f', 'lavfi', '-i', 'testsrc=s=128x72:r=30:d=1',
+           '-c:v', 'libx264', '-pix_fmt', 'yuv444p', source)
+    server.job('proxy', {'source': server.add_blob('source-444.mp4', source)}, {'height': 72})
+    result = finish(server, run_worker)
+    output = tmp_path / 'result.mp4'
+    output.write_bytes(server.blobs[result['key']])
+    stream = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+        '-show_entries', 'stream=pix_fmt,profile', '-of', 'json', str(output)]))['streams'][0]
+    assert stream == {'profile': 'High', 'pix_fmt': 'yuv420p'}
+
+
+@pytest.mark.parametrize('fail_open', [False, True])
+def test_scene_detect_downloads_http_input_and_cleans_up(server, tmp_path, monkeypatch, fail_open):
+    import scenedetect
+
+    source = tmp_path / 'source.mp4'
+    ffmpeg('-f', 'lavfi', '-i', 'color=red:s=128x72:r=30:d=1', '-c:v', 'libx264', source)
+    url = server.add_blob('scene-input.mp4', source)
+    work = tmp_path / 'work'
+    work.mkdir()
+    ctx = JobContext(Config(), {'inputs': {'proxy': url}, 'args': {}}, work, threading.Event())
+    original = scenedetect.open_video
+    opened = []
+
+    def check_path(path, **kwargs):
+        path = Path(path)
+        opened.append(path)
+        assert path.is_file() and path.parent == work
+        if fail_open:
+            raise RuntimeError('cannot open video')
+        return original(str(path), **kwargs)
+
+    monkeypatch.setattr(scenedetect, 'open_video', check_path)
+    if fail_open:
+        with pytest.raises(RuntimeError, match='cannot open video'):
+            scene_detect(ctx)
+    else:
+        assert scene_detect(ctx)['scenes'] == [{'in_frame': 0, 'out_frame': 30}]
+    assert len(opened) == 1
+    assert not opened[0].exists()
 
 
 def test_vfr_pts_table_matches_ffprobe_frame_count(server, run_worker, numbered):

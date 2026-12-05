@@ -61,3 +61,18 @@ describe('render jobs', () => {
     expect(expires).toBeGreaterThan(7 * 86400_000 - 60_000); expect(expires).toBeLessThan(7 * 86400_000 + 60_000);
   });
 });
+
+it('렌더 작업에 글자와 슬레이트 ASS를 싣는다', async () => {
+  const app = setup(); const p = await project(app, '합성', 'ssy_shorts');
+  const edit = await batch(app, p.id, [
+    { op: 'marker.set_beat_grid', args: { bpm: 150, offset_frame: 0, bars: 4 } },
+    { op: 'slate.add', args: { id: 's', bg: '#334455', slot: { from_marker: 0, to_marker: 1 }, text: { KO: '가짜 슬레이트' } } },
+    { op: 'text.add', args: { id: 't', lang: 'KO', seq_in: 0, seq_out: 50, text: '가짜 자막' } },
+    { op: 'output.upsert', args: { name: 'main', lang: 'KO' } },
+  ]);
+  expect(edit.statusCode).toBe(200);
+  expect((await call(app, 'POST', `/api/projects/${p.id}/render`, { outputs: ['main'] })).statusCode).toBe(200);
+  const job = await claim(app, ['render']);
+  expect(job.args.ass).toContain('가짜 자막');
+  expect(job.args.ass).toContain('가짜 슬레이트');
+});

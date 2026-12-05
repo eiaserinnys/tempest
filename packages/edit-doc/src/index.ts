@@ -5,3 +5,5 @@ export { gridFrame } from './grid.js';
 export * from './time.js';
 export { layoutPreset, type LayoutOptions } from './layout.js';
 export { parseSrt, writeSrt, type SrtCue } from './srt.js';
+export { importAss } from './ass-import.js';
+export { writeAss } from './ass-write.js';

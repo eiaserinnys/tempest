@@ -253,10 +253,27 @@
     ]
   },
   {
+    "name": "text_export_ass",
+    "inputs": [
+      "lang",
+      "project_id"
+    ]
+  },
+  {
     "name": "text_export_srt",
     "inputs": [
       "lang",
       "project_id"
+    ]
+  },
+  {
+    "name": "text_import_ass",
+    "inputs": [
+      "ass",
+      "base_version",
+      "lang",
+      "project_id",
+      "replace"
     ]
   },
   {

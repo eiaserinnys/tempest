@@ -1,4 +1,4 @@
-import { textSlot, type DocOpArgs, type DocOpName, type EditDoc } from '@tempest/contracts';
+import { textCue, textSlot, type DocOpArgs, type DocOpName, type EditDoc } from '@tempest/contracts';
 import { defined, need, OpError, unique, type Handler } from './context.js';
 import { reflowSlots } from './grid.js';
 
@@ -37,13 +37,31 @@ export const miscHandlers: { [N in Name]: Handler<DocOpArgs<N>> } = {
   'text.add': (doc, args) => {
     checkSpan(args.seq_in, args.seq_out);
     unique(Object.values(doc.texts).flat(), args.id);
-    (doc.texts[args.lang] ??= []).push({ id: args.id, rev: 0, seq_in: args.seq_in, seq_out: args.seq_out, text: args.text, slot: args.slot ?? null, pos: args.pos ?? null, size: args.size ?? null, color: args.color ?? null });
+    (doc.texts[args.lang] ??= []).push(textCue.parse({ ...args, id: args.id, rev: 0, slot: args.slot ?? null }));
     return { id: args.id };
   },
   'text.update': (doc, args, target) => {
     const { cues, index } = findText(doc, target); const cue = Object.assign(cues[index], defined(args)); checkSpan(cue.seq_in, cue.seq_out);
   },
   'text.remove': (doc, _args, target) => { const { cues, index } = findText(doc, target); cues.splice(index, 1); },
+  'text.import_ass': (doc, args) => {
+    const otherSlots = new Set(Object.entries(doc.texts).filter(([lang]) => lang !== args.lang).flatMap(([, cues]) => cues.map((cue) => cue.slot)));
+    if (args.replace) {
+      for (const cue of doc.texts[args.lang] ?? []) if (cue.slot && !otherSlots.has(cue.slot)) delete doc.text_slots[cue.slot];
+      doc.texts[args.lang] = [];
+    }
+    const names = new Map<string, string>();
+    for (const [name, style] of Object.entries(args.slots)) {
+      let target = name; let suffix = 2;
+      while (doc.text_slots[target]) target = `${name}_${suffix++}`;
+      names.set(name, target); doc.text_slots[target] = style;
+    }
+    for (const cue of args.cues) {
+      unique(Object.values(doc.texts).flat(), cue.id);
+      (doc.texts[args.lang] ??= []).push({ ...cue, slot: cue.slot ? names.get(cue.slot) ?? cue.slot : null });
+    }
+    doc.wrap_style = args.wrap_style;
+  },
   'slot.update': (doc, args) => {
     const style = textSlot.safeParse({ ...(doc.text_slots[args.name] ?? {}), ...args.style });
     if (!style.success) throw new OpError(style.error.issues.map((issue) => `${issue.path.join('.')} ${issue.message}`).join(', '));

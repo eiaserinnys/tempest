@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, type Media, type Project } from '../api';
+import { api, ApiError, type Media, type Project } from '../api';
 import { batchId, readFailure } from '../doc/batch';
 import { sec } from '../doc/time';
 import type { EditDoc, MediaViews, Notice, Scene } from '../doc/types';
@@ -65,7 +65,18 @@ export function useLibraryData(categoryId: string | null, projects: Project[]) {
     }
   }, [data.media, load]);
 
-  return { data, jobs, retry: () => { setData((old) => ({ ...old, status: 'loading' })); void load(); }, editScene, dismiss: () => setData((old) => ({ ...old, notice: null })) };
+  const reprocess = useCallback(async (mediaId: string) => {
+    try {
+      await api.retryMedia(mediaId);
+      setData((old) => ({ ...old, media: old.media.map((m) => (m.id === mediaId ? { ...m, status: 'transcoding' } : m)) }));
+    } catch (error) {
+      const busy = error instanceof ApiError && error.status === 409;
+      setData((old) => ({ ...old, notice: busy ? { kind: 'rejected', text: '이미 처리 중이에요' } : readFailure(error).notice }));
+    }
+    void load();
+  }, [load]);
+
+  return { data, jobs, retry: () => { setData((old) => ({ ...old, status: 'loading' })); void load(); }, editScene, reprocess, dismiss: () => setData((old) => ({ ...old, notice: null })) };
 }
 
 export const sceneLength = (scene: Scene) => sec(scene.out_t) - sec(scene.in_t);

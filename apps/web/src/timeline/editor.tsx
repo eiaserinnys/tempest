@@ -19,6 +19,7 @@ import { fpsValue, Geometry, type Bar } from './layout';
 import { SlotMenu, UndoConfirm } from './menus';
 import { addSlate, dropScene, newId, removeItem, replaceCut, slip, trimFree, trimSlot, updateSlate } from './ops';
 import { Preview, type Source } from './preview';
+import { EditorTabs } from './tabs';
 import { Tracks } from './tracks';
 
 type Props = { me: Me; projectId: string; catalog: Catalog; onRetry: () => void };
@@ -53,14 +54,14 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const geo = useMemo(() => new Geometry(doc), [doc]);
   const { media, scenes, details, reloadLists, refreshDetail } = useEditorData(categoryId, doc);
   const [selected, setSelected] = useState<string | null>(null);
-  const [frame, setFrame] = useState(() => new Geometry(doc).items[0]?.start ?? 0);
+  const [frame, setFrame] = useState(() => new Geometry(doc).all[0]?.start ?? 0);
   const [playing, setPlaying] = useState(false);
   const [text, setText] = useState('');
   const [tag, setTag] = useState<string | null>(null);
   const [showUsed, setShowUsed] = useState(true);
   const [fit, setFit] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ bar: Bar; anchor: HTMLElement } | null>(null);
-  const [refocus, setRefocus] = useState<number | null>(null);
+  const [refocus, setRefocus] = useState<{ start: number; track: number } | null>(null);
   const [analyzing, setAnalyzing] = useState<string | null>(null);
   const search = useRef<HTMLDivElement>(null);
   const canEdit = me.role !== 'worker';
@@ -72,14 +73,14 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const sceneById = useMemo(() => new Map((scenes ?? []).map((s) => [s.id, s])), [scenes]);
   const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media]);
   const views = useMemo(() => new Map<string, MediaViews>([...details].map(([id, d]) => [id, d.views])), [details]);
-  const sources = useMemo(() => new Map<string, Source>([...details].map(([id, d]) => [id, { url: d.views.proxy_url, fps: fpsOf(probeOf(d.probe), proxyOf(d.proxy)) }])), [details]);
+  const sources = useMemo(() => new Map<string, Source>([...details].map(([id, d]) => [id, { url: d.views.proxy_url, fps: fpsOf(probeOf(d.probe), proxyOf(d.proxy)), still: d.kind === 'image' ? d.url : null }])), [details]);
   const used = useMemo(() => new Map(doc.cuts.filter((c) => c.scene).map((c) => [c.scene!, (c.slot?.from_marker ?? -1) + 1])), [doc]);
   const thumbOf = (cut: Cut) => (cut.scene ? views.get(cut.media)?.scenes.find((s) => s.id === cut.scene)?.thumb_url ?? null : null);
   const nameOf = (id: string) => mediaById.get(id)?.name ?? details.get(id)?.name ?? id;
   const labelOf = (cut: Cut) => (cut.scene && sceneById.get(cut.scene)?.label) || nameOf(cut.media);
   const music = media.filter((m) => m.project_id === doc.project.id && m.kind === 'audio');
   const musicClip = doc.audio.clips[0] ?? null;
-  const item = geo.items.find((i) => i.id === selected) ?? null;
+  const item = geo.all.find((i) => i.id === selected) ?? null;
 
   const apply = useCallback(async (ops: Parameters<EditorStore['apply']>[0], select?: string | null) => {
     const outcome = await store.apply(ops);
@@ -91,12 +92,16 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const slipBy = (frames: number) => { if (item?.kind === 'cut' && canEdit) void apply([slip(item.cut, frames, fps)]); };
   const remove = async () => {
     if (!item || !canEdit) return;
-    if (await apply([removeItem(item.kind, item.kind === 'cut' ? item.cut : item.slate)], null) === 'ok') setRefocus(item.start);
+    if (await apply([removeItem(item.kind, item.kind === 'cut' ? item.cut : item.slate)], null) === 'ok') setRefocus({ start: item.start, track: item.track });
   };
   useEffect(() => {
     if (refocus === null) return;
-    const near = [...document.querySelectorAll<HTMLElement>('.tl-lane.v1 button[data-start]')].sort((a, b) => Math.abs(Number(a.dataset.start) - refocus) - Math.abs(Number(b.dataset.start) - refocus));
-    near[0]?.focus();
+    const nearest = (track: number) => [...document.querySelectorAll<HTMLElement>(`.tl-lane[data-track="V${track}"] button[data-start]`)]
+      .sort((a, b) => Math.abs(Number(a.dataset.start) - refocus.start) - Math.abs(Number(b.dataset.start) - refocus.start))[0];
+    for (let track = refocus.track; track >= 1; track -= 1) {
+      const target = nearest(track);
+      if (target) { target.focus(); break; }
+    }
     setRefocus(null);
   }, [refocus, geo]);
   const setGrid = (args: Record<string, unknown>) => void apply([{ op: 'marker.set_beat_grid', args }]);
@@ -156,7 +161,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     return () => window.removeEventListener('keydown', listener);
   }, []);
   const jump = (dir: 1 | -1) => {
-    const starts = geo.items.map((i) => i.start);
+    const starts = geo.all.map((i) => i.start);
     const next = dir > 0 ? starts.find((s) => s > frame) : [...starts].reverse().find((s) => s < frame);
     setPlaying(false); setFrame(next ?? (dir > 0 ? geo.end() : 0));
   };
@@ -168,6 +173,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
       <div className="ed-bar">
         <h1 className="ed-title ell">{doc.project.title}</h1>
         <span className="badge kind-badge"><span className="kind-dot" style={{ background: kind?.color }} />{kind?.label}<span className="sep" aria-hidden="true" />{doc.sequence.w}×{doc.sequence.h}</span>
+        {canEdit && <EditorTabs projectId={doc.project.id} here="edit" />}
         <span className="sp" />
         <span className="meta saved" aria-live="polite">{state.saving ? '저장 중' : <><CheckIcon />판 {state.version}</>}</span>
         {director && (
@@ -194,12 +200,12 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
         </div>
         <section className="panel pv" aria-label="미리보기">
           <div className="pv-head"><span className="sp" />{beat !== null && beat > 0 && <span className="meta">비트 {beat}</span>}<span className="tc">{timecode(frame, fps)}</span></div>
-          <Preview items={geo.items} frame={frame} playing={playing} fps={fps} sources={sources} lang={langs[0]} end={Math.max(geo.end(), 1)}
+          <Preview items={geo.shown} frame={frame} playing={playing} fps={fps} sources={sources} lang={langs[0]} end={Math.max(geo.end(), 1)}
             music={musicClip ? { url: details.get(musicClip.media)?.url ?? null, startFrame: musicClip.seq_in, offset: sec(musicClip.src_in_t) } : null}
             onFrame={setFrame} onStop={() => setPlaying(false)} />
           <div className="transport">
             <button type="button" className="ibtn solid" aria-label="앞 컷" title="앞 컷" onClick={() => jump(-1)}><SkipBackIcon /></button>
-            <button type="button" className="ibtn solid big" aria-label={playing ? '멈춤' : '재생'} title={playing ? '멈춤' : '재생'} disabled={geo.items.length === 0} onClick={() => { if (!playing && frame >= geo.end()) setFrame(0); setPlaying(!playing); }}>{playing ? <PauseGlyph /> : <PlayGlyph />}</button>
+            <button type="button" className="ibtn solid big" aria-label={playing ? '멈춤' : '재생'} title={playing ? '멈춤' : '재생'} disabled={geo.all.length === 0} onClick={() => { if (!playing && frame >= geo.end()) setFrame(0); setPlaying(!playing); }}>{playing ? <PauseGlyph /> : <PlayGlyph />}</button>
             <button type="button" className="ibtn solid" aria-label="다음 컷" title="다음 컷" onClick={() => jump(1)}><SkipNextIcon /></button>
             <span className="meta ell">{geo.itemAt(frame)?.kind === 'cut' ? labelOf((geo.itemAt(frame) as { cut: Cut }).cut) : geo.itemAt(frame)?.kind === 'slate' ? '슬레이트' : ''}</span>
           </div>
@@ -211,10 +217,10 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
       <section className="panel ed-tl">
         <BeatBar grid={doc.markers.beat_grid} music={music} analyzing={analyzing !== null} canEdit={canEdit} hasMusicClip={Boolean(musicClip)}
           onPickMusic={(m) => void pickMusic(m)} onReanalyze={() => { const source = doc.markers.beat_grid?.source ?? musicClip?.media; if (source) void analyze(source); }} onGrid={setGrid} />
-        {geo.items.length === 0 && <p className="meta tl-empty">{geo.grid ? '씬을 빈 칸에 끌어 놓으세요' : '씬을 여기에 끌어 놓으세요'}</p>}
+        {geo.all.length === 0 && <p className="meta tl-empty">{geo.grid ? '씬을 빈 칸에 끌어 놓으세요' : '씬을 여기에 끌어 놓으세요'}</p>}
         <div className="tl-wrap">
           <Tracks geo={geo} frame={frame} selected={selected} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips}
-            onSelect={(id) => { setSelected(id); const picked = geo.items.find((i) => i.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { setPlaying(false); setFrame(f); }}
+            onSelect={(id) => { setSelected(id); const picked = geo.all.find((i) => i.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { setPlaying(false); setFrame(f); }}
             onDropScene={(sceneId, slot) => { const scene = sceneById.get(sceneId); if (scene && canEdit) place(scene, slot); }}
             onMove={(cut, target) => { const { id, ops } = replaceCut(cut, { slot: target.slot, seq_in: target.seqIn }); void apply(ops, id); }}
             onTrim={(cut, edge, target) => {

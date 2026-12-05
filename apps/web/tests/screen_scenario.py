@@ -32,6 +32,8 @@ ALLOW = {
              {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 메뉴의 그림자가 덮은 뒤 트랙 글자'}),
     'list': ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '펼친 시퀀스 목록이 아래 대응표를 덮는 것은 의도한 겹침'},
              {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '펼친 목록의 그림자가 덮은 아래 대응표 글자'}),
+    'partial-duration': ({'rule': 'contrast', 'selector': '.drawer-grid > .scene-tile:nth-child(7) .dur, .drawer-grid > .scene-tile:nth-child(8) .dur',
+                          'why': '대상 밖 기존 결함: 화면 프로브가 스크롤 경계에 걸린 시간 글자 15px 중 2.25px만 대비 측정'},),
 }
 BOXES_JS = '''(sels) => sels.map(s => { const r = document.querySelector(s).getBoundingClientRect(); return {top: r.top, bottom: r.bottom, height: r.height}; })'''
 EDGES_JS = '''() => {

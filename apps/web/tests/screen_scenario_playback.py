@@ -134,7 +134,7 @@ def still_slow(env, page, ctx):
     check(not bad, f'그림 대기 중 빈 바탕이 보였습니다: {bad[:10]}')
     frame = int(page.locator('.pv-stage').get_attribute('data-frame'))
     check(frame <= 2 * fps, f'그림 대기 중 컷 시작을 지나갔습니다: {frame}')
-    check(page.locator('.pv-stage audio').evaluate('audio => audio.paused'), '그림 대기 중 음악이 멈추지 않았습니다')
+    check(page.locator('.pv-stage audio').evaluate_all('audios => audios.length > 0 && audios.every(audio => audio.paused)'), '그림 대기 중 음악이 멈추지 않았습니다')
     check(held, '그림 응답을 붙잡지 못했습니다')
     for route in held:
         route.continue_()
@@ -144,7 +144,7 @@ def still_slow(env, page, ctx):
     }''', arg=2 * fps, timeout=10000)
     bad = page.evaluate('() => { window.sampleStill = false; return window.badStillFrames; }')
     check(not bad, f'그림 전환 중 빈 바탕이 보였습니다: {bad[:10]}')
-    check(not page.locator('.pv-stage audio').evaluate('audio => audio.paused'), '그림 준비 뒤 음악이 재개되지 않았습니다')
+    check(page.locator('.pv-stage audio').evaluate_all('audios => audios.some(audio => !audio.paused)'), '그림 준비 뒤 음악이 재개되지 않았습니다')
     page.screenshot(path=str(ctx['out'] / f'still-ready-{ctx["width"]}.png'))
     next_url = env.dev.call('GET', f'/api/media/{media[2]["id"]}')['url']
     next_key = parse_qs(urlsplit(next_url).query)['key'][0]
@@ -425,11 +425,30 @@ def resize(env, page, ctx):
 
 
 def scenario(probe):
+    from probe_player_controls import audio_tracks, centered, fullscreen, fullscreen_layout, ruler_drag
+
     server = ServerProcess()
     google = ServerProcess('google', server)
     probe.servers.extend([google, server])
     env = library.Env(server, google, Seed(server, google))
     probe.context_options(locale='ko-KR', reduced_motion='reduce', has_touch=True)
+    for kind in ('trailer', 'ssy_shorts'):
+        probe.state(f'controls-audio-{kind}', lambda page, ctx, kind=kind: audio_tracks(env, page, ctx, kind), widths=[1440], themes=['dark'])
+        probe.state(f'controls-drag-{kind}', lambda page, ctx, kind=kind: ruler_drag(env, page, ctx, kind), widths=[1440], themes=['dark'])
+        probe.state(f'controls-fullscreen-{kind}', lambda page, ctx, kind=kind: fullscreen(env, page, ctx, kind), widths=[1440], themes=['dark'])
+    probe.state('controls-centered', lambda page, ctx: centered(env, page, ctx), widths=[1440], themes=['dark'])
+    for width, height in ((1440, 1000), (834, 1194), (390, 1000), (844, 390)):
+        for fallback in (False, True):
+            mode = 'fallback' if fallback else 'native'
+            probe.state(f'fullscreen-layout-{width}-{mode}',
+                        lambda page, ctx, width=width, height=height, fallback=fallback: fullscreen_layout(env, page, ctx, 'ssy_shorts', fallback, width, height),
+                        widths=[width], themes=['dark'])
+    for kind in ('trailer', 'ssy_shorts'):
+        for fallback in (False, True):
+            mode = 'fallback' if fallback else 'native'
+            probe.state(f'fullscreen-icon-{kind}-{mode}',
+                        lambda page, ctx, kind=kind, fallback=fallback: fullscreen_layout(env, page, ctx, kind, fallback, 1440, 1000),
+                        widths=[1440], themes=['dark'])
     for kind in ('ssy_shorts', 'trailer'):
         for how, width in (('button', 1440), ('space', 1440), ('tap', 390)):
             probe.state(f'pause-{kind}-{how}', lambda page, ctx, kind=kind, how=how: pause(env, page, ctx, kind, how), widths=[width], themes=['dark'])

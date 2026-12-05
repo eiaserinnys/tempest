@@ -158,8 +158,16 @@
 .drawer-grid .thumb[draggable=true] { cursor: grab; }
 .drawer-empty { grid-column: 1 / -1; padding: var(--sp-4) 0; text-align: center; }
 .pv { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); min-height: 0; min-width: 0; }
+.pv .transport { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.playback-buttons { display: flex; align-items: center; gap: var(--sp-2); }
+.pv .transport > .meta { min-width: 0; }
 .pv-head { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--ctl-h); }
 .pv-stage { position: relative; flex: 1 1 auto; min-height: 160px; border-radius: var(--r-16); overflow: hidden; background: var(--bg); }
+.preview-fullscreen { position: absolute; right: var(--sp-2); bottom: var(--sp-2); z-index: 10; }
+@media (hover: hover) { .preview-fullscreen { opacity: 0; } .pv-stage:hover .preview-fullscreen, .preview-fullscreen:focus-visible { opacity: 1; } }
+:is(.pv, .mon):fullscreen, :is(.pv, .mon).preview-fullscreen-fallback { width: 100%; height: 100%; box-sizing: border-box; background: var(--surface-1); }
+:is(.pv, .mon).preview-fullscreen-fallback { position: fixed; inset: 0; z-index: 100; }
+:is(.pv, .mon):fullscreen .pv-stage, :is(.pv, .mon).preview-fullscreen-fallback .pv-stage { flex: 1 1 auto; aspect-ratio: auto; }
 .pv-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; visibility: hidden; }
 .pv-video.on { visibility: visible; }
 .pv-feedback { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); color: var(--text); background: var(--scrim); }
@@ -199,7 +207,7 @@ span.bfield { padding-right: var(--sp-1); }
 .tl-head { display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); height: var(--lane-h); font-size: var(--type-meta); color: var(--text-2); white-space: nowrap; }
 .tl-head.ruler-head { position: sticky; top: 0; z-index: 1; height: var(--ruler-h); background: var(--surface-2); }
 .tl-canvas { position: relative; flex: none; }
-.tl-ruler { position: sticky; top: 0; z-index: 3; height: var(--ruler-h); background: var(--surface-2); border-bottom: var(--line-w) solid var(--line); cursor: pointer; }
+.tl-ruler { position: sticky; top: 0; z-index: 3; height: var(--ruler-h); background: var(--surface-2); border-bottom: var(--line-w) solid var(--line); cursor: pointer; touch-action: none; }
 .tick { position: absolute; bottom: 0; width: 1px; height: 6px; background: var(--line-strong); }
 .tick.major { height: 12px; background: var(--text-3); }
 .tick-n { position: absolute; left: var(--sp-1); bottom: var(--sp-1); font-size: var(--type-meta); color: var(--text-2); white-space: nowrap; }

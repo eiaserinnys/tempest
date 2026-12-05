@@ -27,6 +27,8 @@ export const PlayGlyph = (p: Props) => <Icon {...p}><path d="M8 5.5v13l10.5-6.5z
 export const PauseGlyph = (p: Props) => <Icon {...p}><path d="M8 5.5v13M16 5.5v13" /></Icon>;
 export const SkipBackIcon = (p: Props) => <Icon {...p}><path d="M6 6v12" /><path d="M18 6 9 12l9 6z" /></Icon>;
 export const SkipNextIcon = (p: Props) => <Icon {...p}><path d="M18 6v12" /><path d="m6 6 9 6-9 6z" /></Icon>;
+export const FullscreenIcon = (p: Props) => <Icon {...p}><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></Icon>;
+export const ExitFullscreenIcon = (p: Props) => <Icon {...p}><path d="M4 9h5V4M15 4v5h5M20 15h-5v5M9 20v-5H4" /></Icon>;
 export const SplitIcon = (p: Props) => <Icon {...p}><path d="M12 4v16" /><path d="m8 9-3 3 3 3M16 9l3 3-3 3" /></Icon>;
 export const MergeIcon = (p: Props) => <Icon {...p}><path d="M4 12h6M14 12h6" /><path d="m7 9 3 3-3 3M17 9l-3 3 3 3" /></Icon>;
 export const UndoIcon = (p: Props) => <Icon {...p}><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></Icon>;

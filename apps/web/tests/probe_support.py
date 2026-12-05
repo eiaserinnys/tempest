@@ -43,7 +43,7 @@ class ServerProcess:
         self.log = open(self.log_path, 'wb')
         self.process = subprocess.Popen(['node', str(server)], cwd=ROOT / 'apps/server', env=env, stdout=self.log, stderr=subprocess.STDOUT)
         print(f'서버 PID {self.process.pid} {self.url}')
-        deadline = time.time() + 30
+        deadline = time.time() + 120
         while True:
             try:
                 urllib.request.urlopen(f'{self.url}/health', timeout=1).read()

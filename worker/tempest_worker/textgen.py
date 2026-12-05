@@ -1,121 +1,79 @@
-"""Caption block rasterisation, ported from the card2095 shorts text generator."""
 from pathlib import Path
-
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+import os
+import re
+from xml.sax.saxutils import escape
 
 BUNDLED_FONTS = Path(__file__).with_name('fonts')
-FALLBACK_FONT = 'Pretendard-Black'
-MARGIN = 48
-SMALLEST_SIZE = 20
-PILL_PADDING = (28, 12)
 
 
-def find_font(name, folders):
-    for folder in (BUNDLED_FONTS, *map(Path, folders)):
-        if folder.is_dir():
-            for path in sorted(folder.iterdir()):
-                if path.suffix.lower() in ('.ttf', '.otf') and path.stem.lower() == name.lower():
-                    return path
-    return None
+def font_environment(ctx, ass, warnings):
+    directories = [BUNDLED_FONTS, *(Path(folder) for folder in ctx.config.font_dirs)]
+    fonts = []
+    aliases = []
+    for directory in directories:
+        if not directory.is_dir():
+            continue
+        for path in sorted(directory.iterdir()):
+            if path.suffix.lower() not in ('.ttf', '.otf'):
+                continue
+            data = ctx.execute_program('fc-query', ['--format', '%{family}\n%{charset}\n', path]).decode().splitlines()
+            if len(data) < 2:
+                continue
+            families = data[0].split(',')
+            ranges = []
+            for item in data[1].split():
+                parts = item.split('-')
+                ranges.append((int(parts[0], 16), int(parts[-1], 16)))
+            fonts.append((path.stem, families, ranges))
+            aliases.append(f'<alias><family>{escape(path.stem)}</family><prefer><family>{escape(families[-1])}</family></prefer></alias>')
+    missing = warn_fonts(ass, fonts, warnings)
+    for name in missing:
+        aliases.append(f'<alias><family>{escape(name)}</family><prefer><family>Pretendard Black</family></prefer></alias>')
+    config = ctx.directory / 'fonts.conf'
+    dirs = ''.join(f'<dir>{escape(str(path.resolve()))}</dir>' for path in directories if path.is_dir())
+    cache = ctx.directory / 'font-cache'
+    config.write_text(f'<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>{dirs}<cachedir>{escape(str(cache))}</cachedir>{"".join(aliases)}<match target="pattern"><edit name="family" mode="append"><string>Pretendard</string></edit></match></fontconfig>', encoding='utf-8')
+    return {**os.environ, 'FONTCONFIG_FILE': str(config)}
 
 
-def caption_style(doc, cue, warnings):
-    sequence = doc['sequence']
-    name = cue.get('slot')
-    slot = doc.get('text_slots', {}).get(name)
-    if name and slot is None:
-        warnings.append(f'text slot not found: {name} (default style used)')
-    style = {'font': FALLBACK_FONT, 'size': 80, 'color': '#FFFFFF', 'pos': [sequence['w'] / 2, sequence['h'] / 2],
-             'anchor': 'center', 'max_width': sequence['w'] - 80, 'line_gap': 14, 'anim_in': None, 'anim_out': None,
-             'outline': {'color': '#000000', 'width': 3}, 'shadow': True, 'glow': None, 'pill': None}
-    style.update(slot or {})
-    style.update({key: cue[key] for key in ('pos', 'size', 'color') if cue.get(key) is not None})
-    return style
-
-
-def _paint(canvas, mask, color, strength=1.0):
-    layer = Image.new('RGBA', canvas.size, color)
-    layer.putalpha(mask.point(lambda alpha: int(min(255, alpha * strength))))
-    canvas.alpha_composite(layer)
-
-
-class Typesetter:
-    def __init__(self, folders, warnings):
-        self.folders, self.warnings = folders, warnings
-        self.paths, self.fonts = {}, {}
-
-    def font(self, name, size):
-        if name not in self.paths:
-            path = find_font(name, self.folders)
-            if path is None:
-                self.warnings.append(f'font not found: {name} ({FALLBACK_FONT} used)')
-                path = find_font(FALLBACK_FONT, ())
-            self.paths[name] = path
-        key = (self.paths[name], size)
-        if key not in self.fonts:
-            self.fonts[key] = ImageFont.truetype(str(key[0]), size)
-        return self.fonts[key]
-
-    def line(self, text, style):
-        size = int(round(style['size']))
-        font = self.font(style['font'], size)
-        left, _, right, _ = font.getbbox(text)
-        while right - left > style['max_width'] and size > SMALLEST_SIZE:
-            size -= 2
-            font = self.font(style['font'], size)
-            left, _, right, _ = font.getbbox(text)
-        pill, outline = style['pill'], style['outline']
-        pad_x, pad_y = PILL_PADDING if pill else (0, 0)
-        margin = MARGIN + (outline['width'] if outline else 0)
-        width = int(right - left) + 2 * pad_x
-        height = sum(font.getmetrics()) + 2 * pad_y
-        size_with_margin = (width + 2 * margin, height + 2 * margin)
-        origin = (margin + pad_x - left, margin + pad_y)
-
-        def mask(stroke=0):
-            image = Image.new('L', size_with_margin, 0)
-            ImageDraw.Draw(image).text(origin, text, font=font, fill=255, stroke_width=stroke, stroke_fill=255)
-            return image
-
-        canvas = Image.new('RGBA', size_with_margin, (0, 0, 0, 0))
-        glyphs = mask()
-        if pill:
-            shape = Image.new('L', size_with_margin, 0)
-            ImageDraw.Draw(shape).rounded_rectangle(
-                [margin, margin, margin + width - 1, margin + height - 1], radius=height // 2, fill=255)
-            _paint(canvas, shape.filter(ImageFilter.GaussianBlur(10)), '#000000', 0.55)
-            _paint(canvas, shape, pill['bg'])
-            _paint(canvas, glyphs, pill['fg'])
-        else:
-            if style['shadow']:
-                _paint(canvas, glyphs.filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(12)), '#050814', 0.85)
-            if style['glow']:
-                _paint(canvas, glyphs.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(16)), style['glow'], 0.9)
-            if outline and outline['width'] > 0:
-                _paint(canvas, mask(int(round(outline['width']))), outline['color'])
-            _paint(canvas, glyphs, style['color'])
-        return canvas, margin, height
-
-    def block(self, text, style):
-        lines = [self.line(part, style) for part in text.split('\n')]
-        margin = lines[0][1]
-        height = sum(line[2] for line in lines) + style['line_gap'] * (len(lines) - 1)
-        canvas = Image.new('RGBA', (max(line[0].width for line in lines), int(height) + 2 * margin), (0, 0, 0, 0))
-        top = 0
-        for image, _, line_height in lines:
-            canvas.alpha_composite(image, ((canvas.width - image.width) // 2, int(top)))
-            top += line_height + style['line_gap']
-        return canvas, margin, height
-
-
-def place_block(canvas, margin, height, style, scale_x, scale_y):
-    """Scale a block to output pixels and align it on even coordinates for 4:2:0 overlay."""
-    x, y = style['pos']
-    top = y - {'top': 0, 'center': height / 2, 'bottom': height}[style['anchor']]
-    left = round((x - canvas.width / 2) * scale_x)
-    upper = round((top - margin) * scale_y)
-    scaled = canvas.resize((max(1, round(canvas.width * scale_x)), max(1, round(canvas.height * scale_y))), Image.LANCZOS)
-    odd_x, odd_y = left % 2, upper % 2
-    even = Image.new('RGBA', ((scaled.width + odd_x + 1) // 2 * 2, (scaled.height + odd_y + 1) // 2 * 2), (0, 0, 0, 0))
-    even.paste(scaled, (odd_x, odd_y))
-    return even, left - odd_x, upper - odd_y
+def warn_fonts(ass, fonts, warnings):
+    style_format, event_format, styles = [], [], {}
+    missing_fonts = set()
+    section = ''
+    for line in ass.splitlines():
+        line = line.strip()
+        if line.startswith('['):
+            section = line.lower()
+        elif line.lower().startswith('format:'):
+            fields = [part.strip().lower() for part in line[7:].split(',')]
+            if section == '[v4+ styles]':
+                style_format = fields
+            elif section == '[events]':
+                event_format = fields
+        elif section == '[v4+ styles]' and line.startswith('Style:'):
+            values = [part.strip() for part in line[6:].split(',')]
+            style = dict(zip(style_format, values))
+            styles[style.get('name', '')] = style.get('fontname', '')
+        elif section == '[events]' and line.startswith('Dialogue:'):
+            values = line[9:].lstrip().split(',', max(0, len(event_format) - 1))
+            event = dict(zip(event_format, values))
+            name = styles.get(event.get('style', ''), '')
+            font = next((font for font in fonts if name.casefold() in [font[0].casefold(), *(family.casefold() for family in font[1])]), None)
+            if font is None:
+                warnings.append(f'font not found: {name} (Pretendard used)')
+                missing_fonts.add(name)
+                continue
+            drawing = False
+            for part in re.split(r'(\{[^}]*\})', event.get('text', '')):
+                if part.startswith('{'):
+                    modes = re.findall(r'\\p(\d+)', part)
+                    if modes:
+                        drawing = int(modes[-1]) != 0
+                    continue
+                if drawing:
+                    continue
+                text = re.sub(r'\\[Nnh]', ' ', part)
+                missing = ''.join(dict.fromkeys(char for char in text if not char.isspace() and not any(start <= ord(char) <= end for start, end in font[2])))
+                if missing:
+                    warnings.append(f'font {name}: fallback glyphs {missing}')
+    return missing_fonts

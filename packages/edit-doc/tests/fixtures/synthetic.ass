@@ -1,0 +1,42 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 2
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: T,Pretendard Black,92,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,9,2,8,30,30,60,1
+Style: TF,Pretendard Black,92,&H00FFFFFF,&H00FFFFFF,&H00FFFFFF,&H00000000,-1,0,0,0,100,100,0,0,1,1,0,8,30,30,60,1
+Style: S,Pretendard Black,74,&H00FFFFFF,&H00FFFFFF,&H00000000,&H78000000,0,0,0,0,100,100,0,0,1,7,2,2,30,30,380,1
+Style: B,Pretendard ExtraBold,34,&H10FFFFFF,&H10FFFFFF,&H00000000,&H50202020,0,0,0,0,100,100,0,0,3,10,0,2,40,40,300,1
+Style: H,Gaegu,70,&H00FFFFFF,&H00FFFFFF,&H00202020,&H00000000,-1,0,0,0,100,100,0,0,1,6,0,5,0,0,0,1
+Style: BU,Gaegu,66,&H00202020,&H00202020,&H00FFFFFF,&H40FFFFFF,-1,0,0,0,100,100,0,0,3,16,0,5,0,0,0,1
+Style: M,Pretendard Black,20,&H003C3CF0,&H003C3CF0,&H00FFFFFF,&H00000000,0,0,0,0,100,100,0,0,1,4,0,7,0,0,0,1
+Style: X,Pretendard Black,20,&H60000000,&H60000000,&H60000000,&H60000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:04.00,T,,0,0,0,,가짜 제목 첫 줄\N{\c&H00E6FF&}가짜 둘째 줄
+Dialogue: 1,0:00:00.00,0:00:04.00,TF,,0,0,0,,가짜 제목 첫 줄\N{\c&H00E6FF&\3c&H00E6FF&}가짜 둘째 줄
+Dialogue: 1,0:00:00.00,0:00:02.00,S,,0,0,0,,가짜 {\c&H00E6FF&}낱말{\c&HFFFFFF&} 색 바꿈
+Dialogue: 1,0:00:02.00,0:00:04.00,S,,0,0,0,,{\fs120}{\c&H00C8FF&}큰 가짜!\N{\fs46}{\c&HFFFFFF&}small fake line
+Dialogue: 0,0:00:00.00,0:00:02.00,B,,0,0,0,,{\fad(150,0)}가짜 출처 상자
+Dialogue: 0,0:00:02.00,0:00:04.00,B,,0,0,0,,{\fad(200,0)}가짜 출처 둘
+Dialogue: 0,0:00:00.00,0:00:02.00,B,,0,0,0,,{\an8\pos(540,350)\fs54\fad(120,120)}{\c&H00E6FF&}1{\c&HFFFFFF&} 가짜 단계
+Dialogue: 2,0:00:00.00,0:00:02.00,B,,0,0,0,,{\an9\pos(1056,480)}가짜 영상 표기
+Dialogue: 2,0:00:00.00,0:00:02.00,B,,0,0,0,,{\an1\pos(30,1300)}가짜 이름표
+Dialogue: 0,0:00:00.50,0:00:04.00,X,,0,0,0,,{\pos(60,1100)\p1\fad(120,0)}m 24 0 l 936 0 b 950 0 960 10 960 24 l 960 156 b 960 170 950 180 936 180 l 24 180 b 10 180 0 170 0 156 l 0 24 b 0 10 10 0 24 0
+Dialogue: 1,0:00:00.50,0:00:04.00,B,,0,0,0,,{\an4\pos(164,1190)\fad(120,0)}가짜 항목
+Dialogue: 2,0:00:00.80,0:00:04.00,M,,0,0,0,,{\pos(100,1166)\p1\fscx40\fscy40\t(0,100,\fscx120\fscy120)\t(100,180,\fscx100\fscy100)}m 0 22 l 10 12 l 22 24 l 46 0 l 56 10 l 22 44{\p0}
+Dialogue: 4,0:00:01.00,0:00:04.00,M,,0,0,0,,{\pos(840,620)\p1\clip(840,0,840,1920)\t(0,200,\clip(840,0,1000,1920))}m 0 0 l 150 18 l 0 36 l 150 54 l 0 72 l 150 90 l 150 100 l 0 82 l 150 64 l 0 46 l 150 28 l 0 10{\p0}
+Dialogue: 3,0:00:00.18,0:00:00.30,H,,0,0,0,,{\an5\pos(739,1002)\frz-5.7\fscx50\fscy50\t(0,80,\fscx115\fscy115)\t(80,160,\fscx100\fscy100)}{\fs66}가짜 손글씨\N두 줄
+Dialogue: 3,0:00:00.30,0:00:00.42,H,,0,0,0,,{\an5\pos(741,1001)\frz-6.3}{\fs66}가짜 손글씨\N두 줄
+Dialogue: 3,0:00:00.42,0:00:00.54,H,,0,0,0,,{\an5\pos(743,1001)\frz-4.8}{\fs66}가짜 손글씨\N두 줄
+Dialogue: 3,0:00:00.54,0:00:00.66,H,,0,0,0,,{\an5\pos(738,998)\frz-7.4}{\fs66}가짜 손글씨\N두 줄
+Dialogue: 2,0:00:01.00,0:00:01.12,H,,0,0,0,,{\an5\pos(232,522)\frz-10\c&H0080EEFF&\fscx60\fscy60\t(0,140,\fscx108\fscy108)\t(140,220,\fscx100\fscy100)}가짜 낙서
+Dialogue: 2,0:00:01.12,0:00:01.24,H,,0,0,0,,{\an5\pos(237,518)\frz-6\c&H0080EEFF&}가짜 낙서
+Dialogue: 2,0:00:02.00,0:00:04.00,H,,0,0,0,,{\an5\pos(800,1500)\fs150\c&H00E6FF&\fscx40\fscy40\t(0,110,\fscx125\fscy125)\t(110,220,\fscx100\fscy100)\frz-8}삑!
+Dialogue: 3,0:00:00.98,0:00:01.10,BU,,0,0,0,,{\an5\pos(818,820)\frz4.9\fscx50\fscy50\t(0,80,\fscx115\fscy115)\t(80,160,\fscx100\fscy100)}가짜 말풍선
+Dialogue: 3,0:00:01.10,0:00:01.22,BU,,0,0,0,,{\an5\pos(819,820)\frz2.9}가짜 말풍선

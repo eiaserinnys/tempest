@@ -41,6 +41,10 @@ export const cut = z.object({
   dissolve_in: z.number().int().min(0), dissolve_out: z.number().int().min(0),
 });
 const anim = <T extends readonly [string, ...string[]]>(types: T) => z.object({ type: z.enum(types), dur: z.number().int().min(0) });
+const assValue = z.union([z.string(), z.number(), z.tuple([z.number(), z.number()]), z.tuple([z.number(), z.number(), z.number(), z.number()])]);
+const assTag = z.object({ name: z.string(), value: z.union([assValue, z.object({ start_ms: z.number(), end_ms: z.number(), tags: z.array(z.object({ name: z.string(), value: assValue })) })]) });
+const assOverride = z.object({ at: z.number().int().min(0), tags: z.array(assTag) });
+const assStep = z.object({ offset: z.number().int().min(0), pos: point.optional(), angle: z.number().optional(), scale_x: z.number().optional(), scale_y: z.number().optional() });
 export const textSlot = z.object({
   font: z.string().min(1).default('Pretendard-Black'),
   size: z.number().positive().optional(),
@@ -55,12 +59,25 @@ export const textSlot = z.object({
   shadow: z.boolean().default(true),
   glow: hexColor.nullable().default(null),
   pill: z.object({ bg: hexColor, fg: hexColor }).nullable().default(null),
+  bold: z.number().optional(),
+  primary_alpha: z.number().int().min(0).max(255).optional(),
+  secondary_color: z.string().optional(),
+  outline_alpha: z.number().int().min(0).max(255).optional(),
+  back_color: hexColor.optional(),
+  back_alpha: z.number().int().min(0).max(255).optional(),
+  border_style: z.union([z.literal(1), z.literal(3)]).optional(),
+  shadow_depth: z.number().optional(),
+  alignment: z.number().int().min(1).max(9).optional(),
+  margin_l: z.number().int().optional(), margin_r: z.number().int().optional(), margin_v: z.number().int().optional(),
 });
 export type TextSlot = z.infer<typeof textSlot>;
 export const slate = z.object({ id: z.string(), rev: z.number().int(), bg: z.string(), slot, text: z.record(z.string(), z.string()), preset: z.string() });
 export const textCue = z.object({
   id: z.string(), rev: z.number().int(), seq_in: z.number().int(), seq_out: z.number().int(), text: z.string(), slot: z.string().nullable(),
   pos: point.nullable().default(null), size: z.number().positive().nullable().default(null), color: hexColor.nullable().default(null),
+  layer: z.number().int().optional(), angle: z.number().optional(), scale_x: z.number().optional(), scale_y: z.number().optional(),
+  alignment: z.number().int().min(1).max(9).optional(),
+  ass_overrides: z.array(assOverride).optional(), steps: z.array(assStep).optional(),
 });
 export type TextCue = z.infer<typeof textCue>;
 export const audioClip = z.object({
@@ -76,6 +93,7 @@ export const editDoc = z.object({
   markers: z.object({ beat_grid: beatGrid.nullable(), list: z.array(marker) }),
   cuts: z.array(cut),
   slates: z.array(slate),
+  wrap_style: z.number().int().min(0).max(3).optional(),
   text_slots: z.record(z.string(), textSlot),
   texts: z.record(z.string(), z.array(textCue)),
   audio: z.object({

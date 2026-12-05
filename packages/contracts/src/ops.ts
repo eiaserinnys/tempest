@@ -1,11 +1,13 @@
 import { z } from 'zod';
-import { cutLayout, fps, hexColor, motion, outputPreset, rational, slot } from './doc.js';
+import { cutLayout, fps, hexColor, motion, outputPreset, rational, slot, textCue, textSlot } from './doc.js';
 
 const id = z.string().min(1);
 const frame = z.number().int();
 const none = z.object({});
 const record = z.record(z.string(), z.unknown());
-const point = z.tuple([z.number(), z.number()]);
+const textFields = textCue.omit({ id: true, rev: true, pos: true, size: true, color: true }).partial().extend({
+  pos: z.tuple([z.number(), z.number()]).nullable().optional(), size: z.number().positive().nullable().optional(), color: hexColor.nullable().optional(),
+});
 
 export const docOpArgs = {
   'project.set_sequence': z.object({ w: z.number().int().positive().optional(), h: z.number().int().positive().optional(), fps: fps.optional(), length: z.number().int().min(0).optional() }),
@@ -33,9 +35,10 @@ export const docOpArgs = {
   'slate.add': z.object({ id, bg: z.string(), slot, text: z.record(z.string(), z.string()), preset: z.string().optional() }),
   'slate.update': z.object({ bg: z.string().optional(), slot: slot.optional(), text: z.record(z.string(), z.string()).optional(), preset: z.string().optional() }),
   'slate.remove': none,
-  'text.add': z.object({ id, lang: id, seq_in: frame, seq_out: frame, text: z.string(), slot: z.string().optional(), pos: point.nullable().optional(), size: z.number().positive().nullable().optional(), color: hexColor.nullable().optional() }),
-  'text.update': z.object({ seq_in: frame.optional(), seq_out: frame.optional(), text: z.string().optional(), slot: z.string().nullable().optional(), pos: point.nullable().optional(), size: z.number().positive().nullable().optional(), color: hexColor.nullable().optional() }),
+  'text.add': textFields.extend({ id, lang: id, seq_in: frame, seq_out: frame, text: z.string() }),
+  'text.update': textFields,
   'text.remove': none,
+  'text.import_ass': z.object({ lang: id, cues: z.array(textCue), slots: z.record(z.string(), textSlot), replace: z.boolean(), wrap_style: z.number().int().min(0).max(3) }),
   'slot.update': z.object({ name: id, style: record }),
   'audio.set_track': z.object({ track: id, kind: z.string().optional(), level_db: z.number().optional() }),
   'audio.add_clip': z.object({ id, track: id, media: id, seq_in: frame, seq_out: frame, src_in_t: rational.optional(), atempo: z.number().positive().optional() }),

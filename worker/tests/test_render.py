@@ -62,13 +62,16 @@ def media_info(path, kind):
 
 @pytest.fixture
 def render(server, run_worker, tmp_path):
-    def run(doc, sources, w=None, h=None, preset='review'):
+    def run(doc, sources, w=None, h=None, preset='review', ass=None):
         w, h = w or doc['sequence']['w'], h or doc['sequence']['h']
         key = 'render/project-1/main__v3.mp4'
         inputs = {f'src:{name}': server.add_blob(path.name, path) for name, (path, _) in sources.items()}
         media = {name: media_info(path, kind) for name, (path, kind) in sources.items()}
+        if ass is None:
+            ass = subprocess.check_output(['node', str(Path(__file__).with_name('generate-ass.mjs'))],
+                                          input=json.dumps(doc, ensure_ascii=False).encode()).decode()
         server.job('render', inputs, {'output': {'name': 'main', 'lang': 'ko', 'w': w, 'h': h, 'preset': preset},
-                                      'version': 3, 'key': key, 'doc': doc, 'media': media})
+                                      'version': 3, 'key': key, 'doc': doc, 'media': media, 'ass': ass})
         run_worker()
         action, payload = server.wait(timeout=220)
         assert action == 'complete', payload
@@ -268,3 +271,64 @@ def test_shorts_caption_fonts_are_bundled(render):
     doc['sequence']['length'] = 10
     result, _ = render(doc, {})
     assert not [warning for warning in result['warnings'] if 'font not found' in warning]
+
+
+def test_ass_renders_missing_glyphs_with_bundled_fallback(render):
+    ass = '''[Script Info]
+ScriptType: v4.00+
+PlayResX: 640
+PlayResY: 360
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Gaegu,100,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:00.40,Default,,0,0,0,,※ →
+'''
+    doc = document(640, 360)
+    doc['sequence']['length'] = 10
+    result, output = render(doc, {}, ass=ass)
+    frame = picture(output, 5)
+    assert (frame[100:260, 200:320] > 80).any()
+    assert (frame[100:260, 320:440] > 80).any()
+    assert any('※' in warning or '→' in warning for warning in result['warnings'])
+
+
+def test_slate_ass_renders_background_and_text(render):
+    markers = {'beat_grid': {'bpm': 150, 'offset_frame': 0, 'bars': 4, 'source': None}, 'list': []}
+    slate = {'id': 's', 'rev': 0, 'bg': '#223355', 'slot': {'from_marker': 0, 'to_marker': 1},
+             'text': {'ko': '가짜'}, 'preset': 'slate'}
+    doc = document(640, 360, markers=markers, slates=[slate])
+    _, output = render(doc, {})
+    frame = picture(output, 5)
+    assert near(frame[20, 20], (51, 51, 51), 50)
+    assert frame[120:240, 220:420].max() > 180
+
+
+def test_existing_slot_effects_render(render):
+    styles = {
+        'fade_in': {'anim_in': {'type': 'fade', 'dur': 3}},
+        'pop': {'anim_in': {'type': 'pop', 'dur': 3}},
+        'slide': {'anim_in': {'type': 'slide', 'dur': 3}},
+        'fade_out': {'anim_out': {'type': 'fade', 'dur': 3}},
+        'glow': {'glow': '#00FF00'},
+        'pill': {'pill': {'bg': '#0000FF', 'fg': '#FFFFFF'}},
+        'outline': {'outline': {'color': '#FF0000', 'width': 4}},
+        'shadow': {'shadow': True},
+    }
+    slots = {name: {'font': 'Pretendard-Black', 'size': 32, 'pos': [160 + (index % 2) * 320, 45 + (index // 2) * 90],
+                    'color': '#FFFFFF', 'outline': None, 'shadow': False, **effect}
+             for index, (name, effect) in enumerate(styles.items())}
+    doc = document(640, 360, text_slots=slots, texts={'ko': [cue(name, 0, 20, '가짜', name) for name in styles]})
+    doc['sequence']['length'] = 20
+    _, output = render(doc, {})
+    frame = picture(output, 10)
+    for index in range(len(styles)):
+        x, y = 160 + (index % 2) * 320, 45 + (index // 2) * 90
+        assert frame[y - 40:y + 40, x - 100:x + 100].max() > 180
+    glow = frame[185:265, 60:260]
+    pill = frame[185:265, 380:580]
+    outline = frame[275:355, 60:260]
+    assert ((glow[:, :, 1] > 25) & (glow[:, :, 1] > glow[:, :, 0] + 15)).any()
+    assert ((pill[:, :, 2] > 120) & (pill[:, :, 2] > pill[:, :, 0] + 50)).any()
+    assert ((outline[:, :, 0] > 120) & (outline[:, :, 0] > outline[:, :, 1] + 50)).any()

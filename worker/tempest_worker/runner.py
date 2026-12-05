@@ -83,17 +83,17 @@ class JobContext:
             except OSError as exc:
                 LOG.warning('heartbeat failed: %s', exc)
 
-    def execute(self, args, probe=False, log=False, on_poll=None):
-        return self.execute_program(self.config.ffprobe if probe else self.config.ffmpeg, args, log, on_poll)
+    def execute(self, args, probe=False, log=False, on_poll=None, env=None):
+        return self.execute_program(self.config.ffprobe if probe else self.config.ffmpeg, args, log, on_poll, env)
 
     def sample_memory(self):
         with self.children_lock:
             total = resident_kb(os.getpid(), 'VmRSS') + sum(resident_kb(pid, 'VmHWM') for pid in self.children)
             self.peak_rss_kb = max(self.peak_rss_kb, total)
 
-    def execute_program(self, executable, args, log=False, on_poll=None):
+    def execute_program(self, executable, args, log=False, on_poll=None, env=None):
         self.check()
-        process = subprocess.Popen([executable, *map(str, args)], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        process = subprocess.Popen([executable, *map(str, args)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
         with self.children_lock:
             self.children.add(process.pid)
         try:

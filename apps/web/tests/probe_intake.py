@@ -1,5 +1,8 @@
+import hashlib
 import os
 import time
+from pathlib import Path
+from urllib.parse import quote
 
 from probe_media import upload as upload_bytes
 from probe_support import LINES_JS, LONG_TITLE, MIB, check, near
@@ -32,6 +35,9 @@ UNREADABLE_JS = '''() => {
   };
 }'''
 SEEDED = {}
+FAR_ORIGIN = 'http://originals.probe.invalid'
+SLOW_NAMES = ['slow_opening.mp4', 'slow_boss.mp4', 'slow_field.mov', '느린 마무리 장면.mp4', 'slow_logo.mp4']
+SLOW_SEC = 4
 
 
 def shoot_folder(server, extra=()):
@@ -286,6 +292,53 @@ def run(env, page, ctx):
     check(page.url.startswith(f'{env.dev.url}/library'), '내려받기가 화면을 옮겼습니다')
 
 
+def slow_library(env):
+    if 'slow' not in SEEDED:
+        used = env.dev.project('느린 원본 타임라인', 'trailer', '느린 내려받기')
+        originals = {name: os.urandom(64 * 1024) for name in SLOW_NAMES}
+        media = [env.seed.media(used, name, 'no-scenes', data) for name, data in originals.items()]
+        cuts = [{'op': 'cut.add', 'args': {'id': f'c{i}', 'media': m['id'], 'src_in_t': {'num': 0, 'den': 1}, 'src_out_t': {'num': 1, 'den': 1}, 'seq_in': i * 60}} for i, m in enumerate(media)]
+        env.dev.call('POST', f'/api/projects/{used["id"]}/batch', {'base_version': 0, 'batch_id': 'slow-cuts', 'ops': cuts})
+        SEEDED['slow'] = {'used': used, 'originals': originals}
+    return SEEDED['slow']
+
+
+def run_slow(env, page, ctx):
+    target = slow_library(env)
+    originals = target['originals']
+    names, held, downloads = {}, [], []
+
+    def far_list(route):
+        response = route.fetch()
+        items = response.json()
+        for item in items:
+            url = f'{FAR_ORIGIN}/{item["id"]}'
+            names[url] = item['download_name']
+            item['url'] = url
+        route.fulfill(response=response, json=items)
+
+    page.route('**/used_media', far_list)
+    page.route(f'{FAR_ORIGIN}/**', lambda route: held.append((time.monotonic() + SLOW_SEC, route)))
+    page.on('download', lambda item: downloads.append(item))
+    page.goto(f'{env.dev.url}/library?scope={target["used"]["category_id"]}')
+    page.locator('.src-row').first.wait_for()
+    page.get_by_role('button', name='사용한 원본 내려받기').click()
+    page.get_by_role('dialog').get_by_text(f'원본 {len(originals)}개').wait_for()
+    page.get_by_role('dialog').get_by_role('button', name='내려받기').click(no_wait_after=True)
+    deadline = time.monotonic() + 30
+    while len(downloads) < len(originals) and time.monotonic() < deadline:
+        page.wait_for_timeout(100)
+        while held and held[0][0] <= time.monotonic():
+            route = held.pop(0)[1]
+            name = names[route.request.url]
+            route.fulfill(status=200, content_type='application/octet-stream', body=originals[name],
+                          headers={'content-disposition': f"attachment; filename*=UTF-8''{quote(name)}"})
+    got = {item.suggested_filename: hashlib.sha256(Path(item.path()).read_bytes()).hexdigest() for item in downloads}
+    check(len(downloads) == len(originals), f'느린 응답: {len(originals)}개 가운데 {len(originals) - len(downloads)}개가 빠졌습니다: {sorted(got)}')
+    check(got == {name: hashlib.sha256(data).hexdigest() for name, data in originals.items()}, f'느린 응답: 받은 이름이나 내용이 원본과 다릅니다: {sorted(got)}')
+    check(page.url.startswith(f'{env.dev.url}/library'), '내려받기가 화면을 옮겼습니다')
+
+
 def busy_edges(env, page, ctx):
     page.emulate_media(reduced_motion='no-preference')
     open_library(env, page)
@@ -427,6 +480,6 @@ STATES = [
     ('folder-skipped-long', skipped_long, ()), ('folder-note-close', note_close, ()), ('folder-unread', unread, ()),
     ('folder-stalled-drop', stalled_drop, ()), ('folder-stalled-pick', stalled_pick, ()), ('folder-stalled-unread', stalled_unread, ()),
     ('download-button-used', button_used, ()), ('download-button-unused', button_unused, ()),
-    ('download-confirm', confirm, ('menu',)), ('download-run', run, ()), ('download-error', list_error, ('failed', 'menu')),
+    ('download-confirm', confirm, ('menu',)), ('download-run', run, ()), ('download-slow', run_slow, ()), ('download-error', list_error, ('failed', 'menu')),
     ('poster-cards', poster_images, ()), ('poster-loading', poster_loading, ()), ('poster-failed', poster_failed, ('failed',)),
 ]

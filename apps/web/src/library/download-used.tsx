@@ -9,12 +9,10 @@ const BETWEEN_MS = 1500;
 async function downloadInTurn(files: UsedMedia[], onStarted: (count: number) => void) {
   for (const [index, file] of files.entries()) {
     if (index > 0) await new Promise((resolve) => setTimeout(resolve, BETWEEN_MS));
-    const link = document.createElement('a');
-    link.href = file.url;
-    link.download = file.download_name;
-    document.body.append(link);
-    link.click();
-    link.remove();
+    const frame = document.createElement('iframe');
+    frame.hidden = true;
+    frame.src = file.url;
+    document.body.append(frame);
     onStarted(index + 1);
   }
 }

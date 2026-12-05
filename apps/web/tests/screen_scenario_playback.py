@@ -62,6 +62,122 @@ def open_project(env, page, target):
     page.locator('.pv-stage').wait_for()
 
 
+def still_project(env):
+    if hasattr(env, 'still_project'):
+        return env.still_project
+    target = env.dev.project(f'그림 재생 검증 {time.time_ns()}', 'trailer', '재생 검증')
+    image = io.BytesIO()
+    Image.new('RGB', (320, 180), (40, 90, 160)).save(image, format='PNG')
+    next_image = io.BytesIO()
+    Image.new('RGB', (320, 180), (160, 90, 40)).save(next_image, format='JPEG')
+    media = [env.seed.media(target, '영상.mp4', 'no-scenes'), env.seed.media(target, '그림.png', data=image.getvalue()),
+             env.seed.media(target, '다음 그림.jpg', data=next_image.getvalue())]
+    fps = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['doc']['sequence']['fps']
+    one = round(fps['num'] / fps['den'])
+    ops = [{'op': 'cut.add', 'args': {'id': f'c{i}', 'media': m['id'], 'src_in_t': {'num': 0, 'den': 1},
+            'src_out_t': {'num': 2, 'den': 1}, 'seq_in': i * 2 * one}} for i, m in enumerate(media)]
+    music = env.seed.media(target, '음악.wav', 'music', (env.seed.fixtures / 'theme.wav').read_bytes())
+    ops.append({'op': 'audio.add_clip', 'args': {'id': 'a_music', 'track': 'music', 'media': music['id'], 'seq_in': 0, 'seq_out': 6 * one}})
+    version = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['version']
+    env.dev.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': version, 'batch_id': 'still-seed', 'ops': ops})
+    env.still_project = (target, media, one)
+    return env.still_project
+
+
+def still_preload(env, page, ctx):
+    target, media, _ = still_project(env)
+    url = env.dev.call('GET', f'/api/media/{media[1]["id"]}')['url']
+    held = hold_media(page, url)
+    page.add_init_script('''(() => { window.previewImageRequests = []; const NativeImage = window.Image;
+      const created = new WeakSet(); const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+      window.Image = function(...args) { const image = new NativeImage(...args); created.add(image); return image; };
+      window.Image.prototype = NativeImage.prototype;
+      Object.defineProperty(HTMLImageElement.prototype, 'src', { ...src, set(url) {
+        if (created.has(this) || this.closest('.pv-stage')) window.previewImageRequests.push(url);
+        src.set.call(this, url);
+      }});
+    })()''')
+    open_project(env, page, target)
+    ready(page)
+    page.wait_for_timeout(1000)
+    requests = page.evaluate('() => window.previewImageRequests')
+    check(any(parse_qs(urlsplit(request).query).get('key') == parse_qs(urlsplit(url).query).get('key') for request in requests),
+          '정지 중 미리보기의 다음 그림 요청이 경계 전에 나가지 않았습니다')
+    for route in held:
+        route.continue_()
+
+
+def still_slow(env, page, ctx):
+    target, media, fps = still_project(env)
+    url = env.dev.call('GET', f'/api/media/{media[1]["id"]}')['url']
+    held = hold_media(page, url)
+    page.add_init_script('''(() => { window.decodedImages = new WeakSet(); const decode = HTMLImageElement.prototype.decode;
+      HTMLImageElement.prototype.decode = function() { return decode.call(this).then(() => { window.decodedImages.add(this); }); };
+    })()''')
+    open_project(env, page, target)
+    ready(page)
+    page.evaluate('''() => { window.badStillFrames = []; window.sampleStill = true; const sample = () => {
+      const stage = document.querySelector('.pv-stage');
+      const image = [...stage.querySelectorAll('.pv-still')].find(el => getComputedStyle(el).visibility === 'visible');
+      const video = stage.querySelector('.pv-video.on');
+      if (!(image && image.complete && image.naturalWidth > 0 && window.decodedImages.has(image)) && !(video && video.readyState >= 2 && !video.seeking))
+        window.badStillFrames.push(stage.dataset.frame);
+      if (window.sampleStill) requestAnimationFrame(sample);
+    }; requestAnimationFrame(sample); }''')
+    page.get_by_role('button', name='재생').click()
+    page.wait_for_function('() => document.querySelector(".pv-stage").dataset.item === "c1"', timeout=8000)
+    page.wait_for_timeout(450)
+    check(page.get_by_text('불러오는 중', exact=True).is_visible(), '300ms 뒤 불러오는 중 표시가 없습니다')
+    page.wait_for_timeout(1050)
+    page.screenshot(path=str(ctx['out'] / f'still-loading-{ctx["width"]}.png'))
+    bad = page.evaluate('() => window.badStillFrames')
+    check(not bad, f'그림 대기 중 빈 바탕이 보였습니다: {bad[:10]}')
+    frame = int(page.locator('.pv-stage').get_attribute('data-frame'))
+    check(frame <= 2 * fps, f'그림 대기 중 컷 시작을 지나갔습니다: {frame}')
+    check(page.locator('.pv-stage audio').evaluate('audio => audio.paused'), '그림 대기 중 음악이 멈추지 않았습니다')
+    check(held, '그림 응답을 붙잡지 못했습니다')
+    for route in held:
+        route.continue_()
+    page.wait_for_function('''boundary => { const stage = document.querySelector('.pv-stage');
+      const image = [...stage.querySelectorAll('.pv-still')].find(el => getComputedStyle(el).visibility === 'visible');
+      return image && image.complete && image.naturalWidth > 0 && +stage.dataset.frame > boundary;
+    }''', arg=2 * fps, timeout=10000)
+    bad = page.evaluate('() => { window.sampleStill = false; return window.badStillFrames; }')
+    check(not bad, f'그림 전환 중 빈 바탕이 보였습니다: {bad[:10]}')
+    check(not page.locator('.pv-stage audio').evaluate('audio => audio.paused'), '그림 준비 뒤 음악이 재개되지 않았습니다')
+    page.screenshot(path=str(ctx['out'] / f'still-ready-{ctx["width"]}.png'))
+    next_url = env.dev.call('GET', f'/api/media/{media[2]["id"]}')['url']
+    next_key = parse_qs(urlsplit(next_url).query)['key'][0]
+    page.wait_for_function('''key => { const image = document.querySelector('.pv-still.on');
+      return image && window.decodedImages.has(image) && new URL(image.currentSrc).searchParams.get('key') === key;
+    }''', arg=next_key, timeout=8000)
+
+
+def still_failure(env, page, ctx):
+    target, media, _ = still_project(env)
+    url = env.dev.call('GET', f'/api/media/{media[1]["id"]}')['url']
+    key = parse_qs(urlsplit(url).query)['key'][0]
+    calls, details = [], []
+    def fail(route):
+        if parse_qs(urlsplit(route.request.url).query).get('key', [None])[0] == key:
+            calls.append(1)
+            route.fulfill(status=403, body='expired')
+        else:
+            route.continue_()
+    page.route(f'**{urlsplit(url).path}**', fail)
+    page.on('response', lambda response: details.append(response.url) if f'/api/media/{media[1]["id"]}' in response.url else None)
+    open_project(env, page, target)
+    ready(page)
+    page.get_by_role('button', name='재생').click()
+    page.get_by_text('이 컷을 불러오지 못했어요').wait_for(timeout=15000)
+    check(len(details) == 2 and len(calls) >= 2, f'그림 상세 재조회 횟수 오류: 상세 {len(details)}, 요청 {len(calls)}')
+    check(page.get_by_role('button', name='다시 시도').is_visible(), '그림 오류에 다시 시도가 없습니다')
+    page.unroute(f'**{urlsplit(url).path}**', fail)
+    page.get_by_role('button', name='다시 시도').click()
+    page.locator('.pv-still.on').wait_for(timeout=10000)
+    check(page.get_by_role('button', name='멈춤').evaluate('el => el === document.activeElement'), '그림 재시도 뒤 재생 단추에 초점이 없습니다')
+
+
 def ready(page):
     page.wait_for_function('() => { const v = document.querySelector(".pv-video.on"); return v && v.readyState >= 2 && !v.seeking; }', timeout=15000)
 
@@ -242,6 +358,8 @@ def paused_slip(env, page, ctx):
 
 
 def failure(env, page, ctx, permanent):
+    if permanent:
+        still_failure(env, page, ctx)
     target, media, _ = make_project(env, 'ssy_shorts')
     url = env.dev.call('GET', f'/api/media/{media[0]["id"]}')['views']['proxy_url']
     key = parse_qs(urlsplit(url).query)['key'][0]
@@ -317,6 +435,8 @@ def scenario(probe):
             probe.state(f'pause-{kind}-{how}', lambda page, ctx, kind=kind, how=how: pause(env, page, ctx, kind, how), widths=[width], themes=['dark'])
         probe.state(f'thumbnail-{kind}', lambda page, ctx, kind=kind: thumbnail(env, page, ctx, kind), widths=[1440], themes=['dark'])
     probe.state('slow', lambda page, ctx: slow(env, page, ctx), widths=[1440, 390, 360], themes=['dark'])
+    probe.state('still-slow', lambda page, ctx: still_slow(env, page, ctx), widths=[1440, 390], themes=['dark'])
+    probe.state('still-preload', lambda page, ctx: still_preload(env, page, ctx), widths=[1440], themes=['dark'])
     probe.state('paused-seek', lambda page, ctx: paused_seek(env, page, ctx), widths=[1440], themes=['dark'])
     probe.state('quick-seek', lambda page, ctx: quick_seek(env, page, ctx), widths=[1440], themes=['dark'])
     probe.state('paused-slip', lambda page, ctx: paused_slip(env, page, ctx), widths=[1440], themes=['dark'])

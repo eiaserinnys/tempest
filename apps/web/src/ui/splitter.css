@@ -1,0 +1,11 @@
+.splitter { position: absolute; z-index: 8; touch-action: none; user-select: none; -webkit-user-select: none; }
+.splitter.x { width: var(--sp-3); transform: translateX(-50%); cursor: col-resize; }
+.splitter.y { height: var(--sp-3); transform: translateY(-50%); cursor: row-resize; }
+.splitter::after { content: ''; position: absolute; background: transparent; border-radius: var(--r-pill); }
+.splitter.x::after { top: 0; bottom: 0; left: calc(50% - var(--line-w)); width: calc(var(--line-w) * 2); }
+.tl-body > .splitter.x, .stl > .splitter.x { transform: translateX(-100%); }
+.tl-body > .splitter.x::after, .stl > .splitter.x::after { left: auto; right: calc(-1 * var(--line-w)); }
+.splitter.y::after { left: 0; right: 0; top: calc(50% - var(--line-w)); height: calc(var(--line-w) * 2); }
+.splitter:hover::after, .splitter.dragging::after, .splitter:focus-visible::after { background: var(--accent); }
+.splitter:focus-visible { outline: none; }
+@media (max-width: 1024px) { .splitter { display: none; } }

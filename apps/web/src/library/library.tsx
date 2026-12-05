@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Splitter } from '../ui/splitter';
 import { api, type Me, type Media } from '../api';
 import type { Catalog } from '../catalog';
 import { sec } from '../doc/time';
@@ -98,6 +99,7 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
         length={length} onLength={setLength} tags={[...tagCounts].sort((a, b) => b[1] - a[1])} picked={tags}
         onTag={(tag) => setTags(tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag])} processing={processing} onProcessing={setProcessing}
       />
+      <Splitter screen="library" name="left" label="라이브러리 거르기 크기" target=".lib-side" neighbor=".lib-main" variable="--split-left" edge="end" min={220} neighborMin={360} />
       <section className="panel lib-main" aria-label="라이브러리">
         <div className="lib-bar">
           <label className="input search">
@@ -120,6 +122,7 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
           {data.status === 'ready' && view === 'scenes' && <SceneGrid scenes={gridScenes} media={mediaById} views={data.views} uses={data.uses} selected={selectedId} onPick={(s) => setSelectedId(s.id)} conditions={conditions} onClearAll={() => { setText(''); setTags([]); setLength('all'); }} />}
         </div>
       </section>
+      <Splitter screen="library" name="right" label="라이브러리 상세 크기" target=".lib-detail" neighbor=".lib-main" variable="--split-right" edge="start" min={300} neighborMin={360} />
       <SceneDetail scene={selected} media={selected ? mediaById.get(selected.media) : undefined} views={data.views} uses={selected ? data.uses.get(selected.id) ?? [] : []} neighbors={neighbors} canEdit={me.role !== 'worker'} onPick={(s) => setSelectedId(s.id)} onEdit={editScene} />
     </main>
   );

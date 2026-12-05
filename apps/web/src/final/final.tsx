@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { api, type RenderResult, type RenderView } from '../api';
 import type { Catalog } from '../catalog';
 import { clock } from '../doc/time';
@@ -9,6 +9,7 @@ import { finalPath, navigate, useSearch } from '../router';
 import { LoadError } from '../screens/projects';
 import { useRadioGroup } from '../screens/radio';
 import { RenderLink } from '../screens/project-tabs';
+import { Splitter } from '../ui/splitter';
 import { dayLabel, leftLabel, spent, startFailure, startRender, useRenders, type Output } from './data';
 import '../shorts/shorts.css';
 
@@ -104,6 +105,10 @@ export function FinalScreen({ projectId, catalog, onRetry }: Props) {
   const target = doc.state.status === 'ready' ? doc.state.value.doc.audio.target : null;
   const done = selected?.status === 'done' ? selected.job_id : null;
   const full = useAsync(() => (done ? api.renderResult(done) : Promise.resolve(null)), [done]);
+  const project = catalog.status === 'ready' ? catalog.projects.find((item) => item.id === projectId) : undefined;
+  const result = full.state.status === 'ready' && full.state.value ? full.state.value.result : selected?.result;
+  const ratio = result?.w && result.h ? result.w / result.h : project?.kind === 'eb_shorts' || project?.kind === 'ssy_shorts' ? 9 / 16 : 16 / 9;
+  const playerStyle = { '--final-ratio': ratio } as CSSProperties;
 
   if (catalog.status === 'error') return <main className="final solo"><LoadError message="프로젝트 목록을 불러오지 못했어요" onRetry={onRetry} /></main>;
   if (state.status === 'error') return <main className="final solo"><LoadError message="렌더 목록을 불러오지 못했어요" onRetry={retry} /></main>;
@@ -118,7 +123,8 @@ export function FinalScreen({ projectId, catalog, onRetry }: Props) {
         {order.length > 0 && <div className="olist current">{order.map((r) => <OutputRow key={r.job_id} render={r} lang={langOf(r.output)} on={r.job_id === selected?.job_id} onPick={() => setPicked(r.job_id)} />)}</div>}
         {past.length > 0 && <><span className="section-label">지난 판</span><div className="olist past">{past.map((r) => <OutputRow key={r.job_id} render={r} lang={langOf(r.output)} on={r.job_id === selected?.job_id} onPick={() => setPicked(r.job_id)} />)}</div></>}
       </aside>
-      <section className="panel pane player-pane" aria-label="완성본 재생">
+      <Splitter screen="final" name="left" label="완성본 출력 크기" target="aside:first-child" neighbor=".player-pane" variable="--split-left" edge="end" min={300} neighborMin={360} />
+      <section className="panel pane player-pane" aria-label="완성본 재생" style={playerStyle}>
         {order.length > 1 && (
           <span className="seg" role="radiogroup" aria-label="완성본 언어">
             {order.map((r) => <button key={r.job_id} type="button" className={r.job_id === selected?.job_id ? 'on' : undefined} {...langRadio(r.job_id)}>{langOf(r.output)}</button>)}
@@ -136,6 +142,7 @@ export function FinalScreen({ projectId, catalog, onRetry }: Props) {
         )}
         {!selected && <div className="vplayer waiting"><VideoIcon large /></div>}
       </section>
+      <Splitter screen="final" name="right" label="완성본 측정치 크기" target="aside[aria-label='측정치']" neighbor=".player-pane" variable="--split-right" edge="start" min={300} neighborMin={360} />
       <aside className="panel pane" aria-label="측정치">
         <h2 className="panel-title">{selected ? <>{langOf(selected.output)}<span className="sep" aria-hidden="true" />판 {selected.version}</> : '측정치'}</h2>
         {done && full.state.status === 'ready' && full.state.value && <Measures result={full.state.value} target={target} />}

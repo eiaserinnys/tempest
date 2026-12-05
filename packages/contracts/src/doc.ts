@@ -94,6 +94,7 @@ export const editDoc = z.object({
   cuts: z.array(cut),
   slates: z.array(slate),
   wrap_style: z.number().int().min(0).max(3).optional(),
+  kerning: z.boolean().optional(),
   text_slots: z.record(z.string(), textSlot),
   texts: z.record(z.string(), z.array(textCue)),
   audio: z.object({

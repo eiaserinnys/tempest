@@ -164,6 +164,7 @@ function importOps(sequence: Sequence, tps: number, sources: Map<string, Source>
       }
     }
   }
+  if (imported.texts) ops.push({ op: 'text.set_kerning', args: { kerning: true } });
   return { ops, imported, skipped, trimmed, warnings: [...warnings] };
 }
 

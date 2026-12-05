@@ -193,4 +193,21 @@ describe('.prproj titles and cut shapes', () => {
     expect(again.texts.EN.map((item: { id: string }) => item.id)).toContain('mine');
     expect(Object.keys(again.text_slots)).toHaveLength(2);
   });
+
+  it('turns kerning on only when the imported sequence brings text', async () => {
+    const app = setup(); const p = await project(app, 'Trailer');
+    await source(app, p.id, 'shot_a.mp4', 10);
+    const prproj = await upload(app, p.id, 'edit.prproj', Buffer.from('gzip-xml'));
+    const titled = parse.sequences[0];
+    const plain = { ...titled, id: 'seq-plain', name: 'Plain', tracks: titled.tracks.filter((track) => track.clips.every((item) => item.ref_kind === 'file')) };
+    expect((await complete(app, await claim(app, ['prproj_parse']), { ...parse, sequences: [titled, plain] })).statusCode).toBe(200);
+    const run = (sequence: string) => call(app, 'POST', `/api/projects/${p.id}/import_prproj`, { media_id: prproj.id, sequence, base_version: 0 });
+    const load = async () => (await call(app, 'GET', `/api/projects/${p.id}/doc`)).json().doc;
+
+    expect((await run('seq-plain')).json()).toMatchObject({ imported: { texts: 0 } });
+    expect(await load()).not.toHaveProperty('kerning');
+    expect((await run('seq-title')).statusCode).toBe(200);
+    expect((await load()).kerning).toBe(true);
+    expect((await call(app, 'GET', `/api/projects/${p.id}/texts/EN/ass`)).body).toContain('Kerning: yes');
+  });
 });

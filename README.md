@@ -76,7 +76,7 @@ bash worker/scripts/test.sh
 | `GET /api/renders/:job_id` | 읽기 | 렌더 결과와 7일 서명 링크(`url`, `expires_at`) |
 | `POST /api/media/:id/prproj/map` | 쓰기 | `.prproj` 시퀀스(`sequence`: id나 이름)의 참조 대응표와 글자가 쓰는 글꼴(`fonts`: 이름, 프로젝트에 있는지) |
 | `POST /api/media/:id/prproj/bind` | 쓰기 | 참조를 미디어에 직접 잇기(`ref_id`, `media_id`) |
-| `POST /api/projects/:id/import_prproj` | 쓰기 | 시퀀스를 묶음 하나로 가져오기(`media_id`, `sequence`, `exclude_tracks`, `text_lang`, `base_version`). 파일 클립의 비율, 위치, 불투명도, 디졸브를 컷에 싣고 Essential Graphics 글자는 `text_lang`(기본 `EN`)의 자막으로 넣는다. 다시 가져오면 앞선 가져오기로 생긴 컷, 오디오 클립, 글자, `prproj_` 슬롯을 바꿔 넣고 손으로 더한 것은 둔다. 올린 `.ttf`, `.otf`는 프로젝트 글꼴이 되어 그 프로젝트 렌더에 쓰인다. 사용 안 함 클립, 음 소거 트랙, 제외 트랙에만 쓰인 참조는 대응하지 않는다. 남은 `unmatched`가 있으면 409. 원본 끝이 미디어 길이를 1초 이하로 넘으면 줄이고 `trimmed`에 세며, 1초를 넘으면 409와 `too_short` |
+| `POST /api/projects/:id/import_prproj` | 쓰기 | 시퀀스를 묶음 하나로 가져오기(`media_id`, `sequence`, `exclude_tracks`, `text_lang`, `base_version`). 파일 클립의 비율, 위치, 불투명도, 디졸브를 컷에 싣고 Essential Graphics 글자는 `text_lang`(기본 `EN`)의 자막으로 넣고, 글자를 하나라도 넣으면 같은 묶음의 `text.set_kerning`으로 문서 커닝을 켠다(렌더와 ASS 내려받기의 `[Script Info]`에 `Kerning: yes`). 다시 가져오면 앞선 가져오기로 생긴 컷, 오디오 클립, 글자, `prproj_` 슬롯을 바꿔 넣고 손으로 더한 것은 둔다. 올린 `.ttf`, `.otf`는 프로젝트 글꼴이 되어 그 프로젝트 렌더에 쓰인다. 사용 안 함 클립, 음 소거 트랙, 제외 트랙에만 쓰인 참조는 대응하지 않는다. 남은 `unmatched`가 있으면 409. 원본 끝이 미디어 길이를 1초 이하로 넘으면 줄이고 `trimmed`에 세며, 1초를 넘으면 409와 `too_short` |
 | `POST /api/projects/:id/texts/import_srt` | 쓰기 | SRT를 자막 큐로(`lang`, `srt`, `slot`, `offset_frames`, `base_version`) |
 | `GET /api/projects/:id/texts/:lang/srt` | 읽기 | 그 언어 자막을 SRT로 |
 | `POST /api/jobs/claim`, `/api/jobs/:id/heartbeat`, `put-url`, `complete`, `fail` | 처리 워커 | 작업 큐(규약 2판) |

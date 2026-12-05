@@ -1,6 +1,10 @@
 .btn.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-text); }
 
 .ed.short > .short-main { flex: 1 1 auto; }
+@media (width > 1024px) and (height < 1000px) {
+  .shell.fill:has(.ed.short) { height: auto; min-height: 100vh; }
+  .ed.short > .short-main { min-height: calc(var(--sp-12) * 11 + var(--sp-8)); }
+}
 .ed.short > .agent-bar, .ed.short > .short-tl { flex: none; }
 .short-main { min-height: 0; display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr) var(--detail-w); gap: var(--frame-gap); }
 

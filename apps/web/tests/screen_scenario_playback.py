@@ -14,6 +14,32 @@ from probe_media import Seed
 from probe_support import ServerProcess, check
 
 
+DEFER_VIDEO_SRC = '''(() => {
+    const proto = HTMLMediaElement.prototype;
+    const src = Object.getOwnPropertyDescriptor(proto, 'src');
+    const play = proto.play;
+    const pending = new WeakMap();
+    const started = new WeakSet();
+    Object.defineProperty(proto, 'src', {
+        ...src,
+        set(url) {
+            if (this instanceof HTMLVideoElement && !started.has(this)) pending.set(this, url);
+            else src.set.call(this, url);
+        },
+    });
+    proto.play = function () {
+        started.add(this);
+        if (pending.has(this)) {
+            const time = this.currentTime;
+            src.set.call(this, pending.get(this));
+            this.currentTime = time;
+            pending.delete(this);
+        }
+        return play.call(this);
+    };
+})()'''
+
+
 def make_project(env, kind):
     if not hasattr(env, 'playback_projects'):
         env.playback_projects = {}
@@ -58,8 +84,9 @@ def feedback_contrast(page, label):
       return {x: b.x, y: b.y, width: b.width, height: b.height}; }''')
     pixels = list(Image.open(io.BytesIO(page.screenshot(clip=rect))).convert('RGB').getdata())
     background = Counter(pixels).most_common(1)[0][0]
-    expected = page.evaluate('() => getComputedStyle(document.documentElement).getPropertyValue("--surface-2").trim()')
-    expected_rgb = tuple(int(expected[i:i + 2], 16) for i in (1, 3, 5))
+    shape = text.evaluate('el => { const s = getComputedStyle(el); return {pad: parseFloat(s.paddingLeft), radius: parseFloat(s.borderTopLeftRadius), bg: s.backgroundColor}; }')
+    check(shape['pad'] > 0 and shape['radius'] > 0, f'{label}: 안내가 기존 배지 모양이 아닙니다 {shape}')
+    expected_rgb = tuple(int(v) for v in shape['bg'][shape['bg'].index('(') + 1:-1].split(',')[:3])
     check(background == expected_rgb, f'{label}: 글자 뒤 화면 화소 {background}, 불투명 표면 {expected_rgb}')
     def luminance(pixel):
         channels = [v / 255 for v in pixel]
@@ -67,6 +94,11 @@ def feedback_contrast(page, label):
         return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
     contrast = (max(map(luminance, pixels)) + 0.05) / (luminance(background) + 0.05)
     check(contrast >= 4.5, f'{label}: 화면 화소 대비 {contrast:.2f}:1')
+    stage = page.locator('.pv-stage').bounding_box()
+    badge = text.bounding_box()
+    check(badge['x'] >= stage['x'] and badge['x'] + badge['width'] <= stage['x'] + stage['width'],
+          f'{label}: 배지가 영상 틀에서 잘립니다')
+    print(f'{label} {page.viewport_size["width"]}: 대비 {contrast:.2f}:1, 패딩 {shape["pad"]}px, 곡률 {shape["radius"]}px')
 
 
 def pause(env, page, ctx, kind, how):
@@ -118,7 +150,7 @@ def slow(env, page, ctx):
     check(state['video'] and state['video']['ready'] >= 2 and not state['video']['seeking'], f'준비 안 된 영상이 표시됩니다: {state}')
     frame = page.locator('.pv-stage').get_attribute('data-frame')
     check(frame is not None and int(frame) <= 2 * fps + 2, f'불러오는 동안 컷 시작을 지나갔습니다: {frame}')
-    page.screenshot(path=str(ctx['out'] / 'slow-loading.png'))
+    page.screenshot(path=str(ctx['out'] / f'slow-loading-{ctx["width"]}.png'))
     check(held, '두 번째 컷 응답을 붙잡지 못했습니다')
     for route in held:
         route.continue_()
@@ -142,6 +174,32 @@ def paused_seek(env, page, ctx):
     for route in held:
         route.continue_()
     page.wait_for_function('(old) => { const v = document.querySelector(".pv-video.on"); return v && v.currentSrc !== old && v.readyState >= 2 && !v.seeking && v.paused; }', arg=previous)
+
+
+def deferred_video(env, page, ctx, playing):
+    target, media, fps = make_project(env, 'ssy_shorts')
+    url = env.dev.call('GET', f'/api/media/{media[1]["id"]}')['views']['proxy_url']
+    key = parse_qs(urlsplit(url).query)['key'][0]
+    page.add_init_script(DEFER_VIDEO_SRC)
+    open_project(env, page, target)
+    if playing:
+        page.get_by_role('button', name='재생').tap()
+        page.wait_for_function('''({key, boundary}) => {
+          const stage = document.querySelector('.pv-stage');
+          const video = stage.querySelector('video.on');
+          return stage.dataset.item === 'c1' && +stage.dataset.frame > boundary && video &&
+            !video.paused && new URL(video.currentSrc).searchParams.get('key') === key;
+        }''', arg={'key': key, 'boundary': 2 * fps}, timeout=5000)
+        page.get_by_text('불러오는 중', exact=True).wait_for(state='hidden', timeout=3000)
+        page.screenshot(path=str(ctx['out'] / 'deferred-playing.png'))
+        page.get_by_role('button', name='멈춤').tap()
+    else:
+        page.locator('.cut-row').nth(1).click()
+        page.wait_for_function('''key => {
+          const video = document.querySelector('.pv-video.on');
+          return video && video.paused && video.readyState >= 2 && !video.seeking &&
+            new URL(video.currentSrc).searchParams.get('key') === key;
+        }''', arg=key, timeout=3000)
 
 
 def quick_seek(env, page, ctx):
@@ -205,7 +263,7 @@ def failure(env, page, ctx, permanent):
         page.get_by_text('이 컷을 불러오지 못했어요').wait_for(timeout=15000)
         feedback_contrast(page, '이 컷을 불러오지 못했어요')
         check(page.get_by_role('button', name='다시 시도').is_visible(), '오류에 다시 시도가 없습니다')
-        page.screenshot(path=str(ctx['out'] / 'failed-preview.png'))
+        page.screenshot(path=str(ctx['out'] / f'failed-preview-{ctx["width"]}.png'))
         page.get_by_role('button', name='재생').click()
         page.wait_for_function('() => document.querySelector(".pv-stage").dataset.item === "c1"', timeout=8000)
         ready(page)
@@ -258,13 +316,15 @@ def scenario(probe):
         for how, width in (('button', 1440), ('space', 1440), ('tap', 390)):
             probe.state(f'pause-{kind}-{how}', lambda page, ctx, kind=kind, how=how: pause(env, page, ctx, kind, how), widths=[width], themes=['dark'])
         probe.state(f'thumbnail-{kind}', lambda page, ctx, kind=kind: thumbnail(env, page, ctx, kind), widths=[1440], themes=['dark'])
-    probe.state('slow', lambda page, ctx: slow(env, page, ctx), widths=[1440], themes=['dark'])
+    probe.state('slow', lambda page, ctx: slow(env, page, ctx), widths=[1440, 390, 360], themes=['dark'])
     probe.state('paused-seek', lambda page, ctx: paused_seek(env, page, ctx), widths=[1440], themes=['dark'])
     probe.state('quick-seek', lambda page, ctx: quick_seek(env, page, ctx), widths=[1440], themes=['dark'])
     probe.state('paused-slip', lambda page, ctx: paused_slip(env, page, ctx), widths=[1440], themes=['dark'])
     failed = ({'rule': 'console-error', 'selector': 'console', 'why': '만료 주소의 403을 시험에서 의도적으로 반환'},)
     probe.state('expired', lambda page, ctx: failure(env, page, ctx, False), widths=[1440], themes=['dark'], allow=failed)
-    probe.state('error-17', lambda page, ctx: failure(env, page, ctx, True), widths=[1440], themes=['dark'], allow=failed)
+    probe.state('error-17', lambda page, ctx: failure(env, page, ctx, True), widths=[1440, 390, 360], themes=['dark'], allow=failed)
+    probe.state('deferred-playing', lambda page, ctx: deferred_video(env, page, ctx, True), widths=[390], themes=['dark'])
+    probe.state('deferred-paused', lambda page, ctx: deferred_video(env, page, ctx, False), widths=[390], themes=['dark'])
     probe.state('focus-14', lambda page, ctx: focus_and_tab(env, page, ctx, False), widths=[1440], themes=['dark'])
     probe.state('tab-15', lambda page, ctx: focus_and_tab(env, page, ctx, True), widths=[1440], themes=['dark'])
     probe.state('narrow-16', lambda page, ctx: thumbnail(env, page, ctx, 'ssy_shorts'), widths=[360], themes=['dark'])

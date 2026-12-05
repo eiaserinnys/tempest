@@ -18,7 +18,7 @@ import { CutInspector, EmptyInspector, SlateInspector } from './inspector';
 import { fpsValue, Geometry, type Bar } from './layout';
 import { SlotMenu, UndoConfirm } from './menus';
 import { addSlate, dropScene, newId, removeItem, replaceCut, slip, trimFree, trimSlot, updateSlate } from './ops';
-import { Preview, type Source } from './preview';
+import { Preview, type PreviewControls, type Source } from './preview';
 import { Tracks } from './tracks';
 
 type Props = { me: Me; projectId: string; catalog: Catalog; onRetry: () => void };
@@ -55,6 +55,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const [selected, setSelected] = useState<string | null>(null);
   const [frame, setFrame] = useState(() => new Geometry(doc).all[0]?.start ?? 0);
   const [playing, setPlaying] = useState(false);
+  const preview = useRef<PreviewControls>(null);
   const [text, setText] = useState('');
   const [tag, setTag] = useState<string | null>(null);
   const [showUsed, setShowUsed] = useState(true);
@@ -140,6 +141,10 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   useProjectEvents([doc.project.id], onEvent);
 
   const holdRadio = useRadioGroup(HOLD, state.hold ? 'held' : 'open', (next) => void store.setHold(next === 'held'));
+  const togglePlayback = () => {
+    if (!playing) preview.current?.wakeVideos();
+    setPlaying(!playing);
+  };
   const keys = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
     if (target.closest('input, textarea, [role=menu], [role=alertdialog]')) return;
@@ -149,7 +154,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     if (mod || event.altKey) return;
     if (event.code === 'Comma' || event.code === 'Period') { event.preventDefault(); slipBy((event.code === 'Comma' ? -1 : 1) * (event.shiftKey ? 10 : 1)); return; }
     if ((event.key === 'Delete' || event.key === 'Backspace') && item) { event.preventDefault(); void remove(); return; }
-    if (event.key === ' ' && !target.closest('button, a')) { event.preventDefault(); setPlaying((p) => !p); return; }
+    if (event.key === ' ' && !target.closest('button, a')) { event.preventDefault(); togglePlayback(); return; }
     if (event.key === 'Escape' && selected) setSelected(null);
   };
   const keyRef = useRef(keys);
@@ -198,12 +203,12 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
         </div>
         <section className="panel pv" aria-label="미리보기">
           <div className="pv-head"><span className="sp" />{beat !== null && beat > 0 && <span className="meta">비트 {beat}</span>}<span className="tc">{timecode(frame, fps)}</span></div>
-          <Preview items={geo.shown} frame={frame} playing={playing} fps={fps} sources={sources} lang={langs[0]} end={Math.max(geo.end(), 1)}
+          <Preview ref={preview} items={geo.shown} frame={frame} playing={playing} fps={fps} sources={sources} lang={langs[0]} end={Math.max(geo.end(), 1)}
             music={musicClip ? { url: details.get(musicClip.media)?.url ?? null, startFrame: musicClip.seq_in, offset: sec(musicClip.src_in_t) } : null}
             refreshDetail={refreshDetail} onFrame={setFrame} onStop={() => setPlaying(false)} />
           <div className="transport">
             <button type="button" className="ibtn solid" aria-label="앞 컷" title="앞 컷" onClick={() => jump(-1)}><SkipBackIcon /></button>
-            <button type="button" className="ibtn solid big" aria-label={playing ? '멈춤' : '재생'} title={playing ? '멈춤' : '재생'} disabled={geo.all.length === 0} onClick={() => { if (!playing && frame >= geo.end()) setFrame(0); setPlaying(!playing); }}>{playing ? <PauseGlyph /> : <PlayGlyph />}</button>
+            <button type="button" className="ibtn solid big" aria-label={playing ? '멈춤' : '재생'} title={playing ? '멈춤' : '재생'} disabled={geo.all.length === 0} onClick={() => { if (!playing && frame >= geo.end()) setFrame(0); togglePlayback(); }}>{playing ? <PauseGlyph /> : <PlayGlyph />}</button>
             <button type="button" className="ibtn solid" aria-label="다음 컷" title="다음 컷" onClick={() => jump(1)}><SkipNextIcon /></button>
             <span className="meta ell">{geo.itemAt(frame)?.kind === 'cut' ? labelOf((geo.itemAt(frame) as { cut: Cut }).cut) : geo.itemAt(frame)?.kind === 'slate' ? '슬레이트' : ''}</span>
           </div>

@@ -119,6 +119,36 @@ def shorts_phone(env, page, ctx):
     page.evaluate('() => window.scrollTo(0, 0)')
 
 
+def shorts_height(env, page, ctx, height):
+    width = ctx['width']
+    page.set_viewport_size({'width': width, 'height': height})
+    target = Shorts(env).project(ctx, '낮은 창 미리보기')
+    shorts.open_shorts(env, page, target)
+    page.locator('.cut-row').nth(1).click()
+    stage = page.locator('.vstage').bounding_box()
+    title = page.locator('.vcap.top span').bounding_box()
+    caption = page.locator('.vcap.bottom span').bounding_box()
+    size = (round(stage['width']), round(stage['height']))
+    check(size == (252, 448) if height == 1000 else size[0] >= 252 and size[1] >= 448,
+          f'{width}x{height}: 숏츠 프레임 {size[0]}x{size[1]}, 기준 252x448')
+    check(abs(stage['width'] / stage['height'] - 9 / 16) < 0.001, f'{width}x{height}: 프레임이 9:16이 아닙니다')
+    check(title['y'] + title['height'] <= caption['y'], f'{width}x{height}: 제목과 자막이 겹칩니다')
+    if height < 1000:
+        scroll_y, timeline_bottom = page.locator('.short-tl').evaluate('''el => {
+          window.scrollTo(0, document.documentElement.scrollHeight);
+          return [scrollY, el.getBoundingClientRect().bottom];
+        }''')
+        check(scroll_y > 0 and timeline_bottom <= height, f'{width}x{height}: 스크롤로 타임라인 끝에 닿지 않습니다')
+    if height == 800:
+        page.route('**/api/projects/*/batch', json_route(500, {'error': 'boom'}))
+        page.get_by_role('radiogroup', name='배치').get_by_role('radio', name='정사각').click()
+        check_toast_in_view(page)
+    page.evaluate('() => window.scrollTo(0, 0)')
+    if height == 800:
+        page.screenshot(path=str(ctx['out'] / 'shorts-viewport-1440x800.png'))
+    print(f'{width}x{height}: 숏츠 프레임 {size[0]}x{size[1]}, 제목 끝 {title["y"] + title["height"]:.0f}, 자막 시작 {caption["y"]:.0f}')
+
+
 HEIGHT = {360: 740, 768: 1024, 834: 1194, 1024: 768}
 BLOSSOM = {'authorization': 'Bearer probe-agent', 'x-tempest-actor': 'agent:blossom'}
 HIDDEN_POINTS_JS = '''([el, shape]) => {
@@ -279,5 +309,8 @@ def scenario(probe):
     for label, scrolled in (('top', False), ('bottom', True)):
         probe.state(f'editor-cross-{label}', (lambda scrolled: lambda page, ctx: editor_cross(env, page, ctx, scrolled))(scrolled), widths=[360, 1024], themes=THEMES, allow=ALLOW['dialog'] + ALLOW['toast'])
     probe.state('shorts-phone-740', lambda page, ctx: shorts_phone(env, page, ctx), widths=[360], themes=THEMES)
+    for width, height in ((1440, 800), (1440, 900), (1280, 720), (1440, 1000)):
+        probe.state(f'shorts-height-{height}', lambda page, ctx, height=height: shorts_height(env, page, ctx, height),
+                    widths=[width], themes=THEMES, allow=(FAILED_CONSOLE,) if height == 800 else ())
     for kind in ('s4', 'shorts'):
         probe.state(f'tabs-{kind}', (lambda kind: lambda page, ctx: tab_walk(env, page, ctx, kind))(kind), widths=[1440, 1024, 834, 768, 721, 360], themes=THEMES)

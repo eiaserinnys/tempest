@@ -1,15 +1,16 @@
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type Ref } from 'react';
 import { clock } from '../doc/time';
 import type { Cut, EditDoc, MediaDetail } from '../doc/types';
 import { PauseGlyph, PlayGlyph, SkipBackIcon, SkipNextIcon, VideoIcon } from '../icons';
 import { useRadioGroup } from '../screens/radio';
 import { fpsValue, type Geometry } from '../timeline/layout';
-import { Preview, type Source } from '../timeline/preview';
+import { Preview, type PreviewControls, type Source } from '../timeline/preview';
 import { layoutOf, panelBoxes } from './layouts';
 import { cuesOf, isTitle } from './local-ops';
 
 type Point = [number, number];
 type Props = {
+  previewRef: Ref<PreviewControls>;
   doc: EditDoc; geo: Geometry; frame: number; playing: boolean; sources: Map<string, Source>; music: { url: string | null; startFrame: number; offset: number } | null;
   refreshDetail: (id: string) => Promise<MediaDetail | null>;
   lang: string; langs: string[]; onLang: (lang: string) => void; mask: boolean; onMask: (on: boolean) => void; label: (cut: Cut) => string;
@@ -58,7 +59,7 @@ export function Monitor(p: Props) {
       </div>
       <div className="vstage-wrap">
         <div ref={stage} className="vstage" style={style} data-fit={cut && !layoutOf(cut) ? 'contain' : 'cover'} data-flip={box?.flip ? 'true' : undefined}>
-          <Preview items={p.geo.items} frame={p.frame} playing={p.playing} fps={p.doc.sequence.fps} sources={p.sources} lang={p.lang} end={end} music={p.music} refreshDetail={p.refreshDetail} onFrame={p.onFrame} onStop={p.onStop} />
+          <Preview ref={p.previewRef} items={p.geo.items} frame={p.frame} playing={p.playing} fps={p.doc.sequence.fps} sources={p.sources} lang={p.lang} end={end} music={p.music} refreshDetail={p.refreshDetail} onFrame={p.onFrame} onStop={p.onStop} />
           {title && <div className="vcap top"><span>{title.text}</span></div>}
           {caption && <div className="vcap bottom"><span>{caption.text}</span></div>}
           {p.mask && <><span className="ui-hide side" aria-hidden="true" /><span className="ui-hide foot" aria-hidden="true" /></>}

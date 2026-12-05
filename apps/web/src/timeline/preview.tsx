@@ -1,16 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { proxyFrame, proxyFrameTime, sec } from '../doc/time';
 import type { Cut, MediaDetail, Rational } from '../doc/types';
+import { WarnIcon } from '../icons';
 import { fpsValue, type Item } from './layout';
 
 export type Source = { url: string | null; fps: Rational | null; still: string | null };
+export type PreviewControls = { wakeVideos: () => void };
 type Props = {
+  ref: Ref<PreviewControls>;
   items: Item[]; frame: number; playing: boolean; fps: Rational; sources: Map<string, Source>; lang: string; end: number;
   music: { url: string | null; startFrame: number; offset: number } | null;
   refreshDetail: (id: string) => Promise<MediaDetail | null>;
   onFrame: (frame: number) => void; onStop: () => void;
 };
-type Slot = { item: string; media: string; time: number; url: string };
+type Slot = { item: string; media: string; time: number; url: string; loadingStarted: boolean };
 type Display = { item: Item | null; still: string | null };
 
 const sourceTime = (cut: Cut, frame: number, fps: Rational) => sec(cut.src_in_t) + ((frame - cut.seq_in) / fpsValue(fps)) * cut.speed;
@@ -39,7 +42,19 @@ export function Preview(props: Props) {
   const setStatusOnce = (next: typeof status) => {
     if (statusRef.current !== next) { statusRef.current = next; setStatus(next); }
   };
-  const pauseAll = () => { videos.current.forEach((video) => video?.pause()); audio.current?.pause(); };
+  const pauseVideos = (except: HTMLVideoElement | null = null) => {
+    videos.current.forEach((video) => { if (video !== except) video?.pause(); });
+  };
+  const pauseAll = () => { pauseVideos(); audio.current?.pause(); };
+  useImperativeHandle(props.ref, () => ({
+    wakeVideos: () => videos.current.forEach((video, index) => {
+      if (!video) return;
+      void video.play().catch(() => undefined);
+      video.pause();
+      const slot = slots.current[index];
+      if (slot) slot.loadingStarted = false;
+    }),
+  }), []);
   const show = (index: number | null, item: Item | null, still: string | null) => {
     active.current = index;
     videos.current.forEach((video, i) => video?.classList.toggle('on', i === index));
@@ -75,8 +90,9 @@ export function Preview(props: Props) {
     const continuing = index === active.current && old?.item === item.id && (keepPausedFrame || Math.abs(video.currentTime - time) <= activeTolerance);
     if (!continuing && (!old || old.item !== item.id || old.media !== item.cut.media || Math.abs(old.time - time) > tolerance || Math.abs(video.currentTime - time) > tolerance)) {
       video.pause();
-      slots.current[index] = { item: item.id, media: item.cut.media, time, url: source.url };
-      if (!old || old.media !== item.cut.media || old.url !== source.url) video.src = source.url;
+      const sameSource = old?.media === item.cut.media && old.url === source.url;
+      slots.current[index] = { item: item.id, media: item.cut.media, time, url: source.url, loadingStarted: sameSource && old.loadingStarted };
+      if (!sameSource) video.src = source.url;
       if (Math.abs(video.currentTime - time) > tolerance) video.currentTime = time;
       video.playbackRate = item.cut.speed;
     }
@@ -97,6 +113,7 @@ export function Preview(props: Props) {
       const video = videos.current[index];
       if (!slot || slot.media !== media || !video || !detail?.views.proxy_url) { failed.current.add(media); return; }
       slot.url = detail.views.proxy_url;
+      slot.loadingStarted = false;
       video.src = slot.url;
       video.load();
       if (slot.time) video.currentTime = slot.time;
@@ -115,27 +132,37 @@ export function Preview(props: Props) {
     }
     if (item?.kind !== 'cut') {
       waitingSince.current = null;
-      videos.current.forEach((video) => video?.pause());
+      pauseVideos();
       show(null, item, null); setStatusOnce(null); preload(item, null); return true;
     }
     const source = p.sources.get(item.cut.media);
     if (source?.still) {
       waitingSince.current = null;
-      videos.current.forEach((video) => video?.pause());
+      pauseVideos();
       show(null, item, source.still); setStatusOnce(null); preload(item, null); return true;
     }
     if (failed.current.has(item.cut.media)) {
       waitingSince.current = null;
-      videos.current.forEach((video) => video?.pause());
+      pauseVideos();
       setStatusOnce('error'); preload(item, slots.current.findIndex((slot) => slot?.item === item.id)); return true;
     }
     const index = prepare(item, frame, playing);
     const video = index === null ? null : videos.current[index];
-    if (!video || video.readyState < 2 || video.seeking || refreshing.current.has(item.cut.media)) {
+    const slot = index === null ? null : slots.current[index];
+    const refreshingSource = refreshing.current.has(item.cut.media);
+    if (!video || video.readyState < 2 || video.seeking || refreshingSource) {
       if (!clock.current.waiting) clock.current.switchStarted = now;
       if (waitingSince.current === null) waitingSince.current = now;
       setStatusOnce(now - waitingSince.current >= 300 ? 'loading' : null);
-      pauseAll(); preload(item, index); return false;
+      const loadingVideo = video && video.readyState < 2 && index !== active.current && !refreshingSource ? video : null;
+      pauseVideos(loadingVideo);
+      audio.current?.pause();
+      if (loadingVideo && slot && !slot.loadingStarted) {
+        slot.loadingStarted = true;
+        void loadingVideo.play().catch(() => undefined);
+      }
+      preload(item, index);
+      return false;
     }
     waitingSince.current = null;
     attempts.current.delete(item.cut.media);
@@ -144,7 +171,7 @@ export function Preview(props: Props) {
       retryFocus.current = false;
     }
     if (active.current !== index || displayKey.current !== `${item.id}:`) {
-      videos.current.forEach((other, i) => { if (i !== index) other?.pause(); });
+      pauseVideos(video);
       show(index, item, null);
       if (playing && stage.current) {
         const ms = Math.round(now - (clock.current.switchStarted || now));
@@ -212,8 +239,8 @@ export function Preview(props: Props) {
       {slate && <div className="pv-slate"><span className="selectable">{text}</span></div>}
       {display.still && <img className="pv-still" src={display.still} alt="" />}
       {!display.item && status === null && <div className="pv-gap" />}
-      {status === 'loading' && <div className="pv-feedback pv-loading" role="status"><span>불러오는 중</span></div>}
-      {status === 'error' && <div className="pv-feedback"><span>이 컷을 불러오지 못했어요</span><button type="button" className="btn" onClick={retryCurrent}>다시 시도</button></div>}
+      {status === 'loading' && <div className="pv-feedback pv-loading" role="status"><span className="badge">불러오는 중</span></div>}
+      {status === 'error' && <div className="pv-feedback"><span className="badge"><WarnIcon />이 컷을 불러오지 못했어요</span><button type="button" className="btn" onClick={retryCurrent}>다시 시도</button></div>}
     </div>
   );
 }

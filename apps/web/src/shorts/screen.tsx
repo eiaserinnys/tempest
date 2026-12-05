@@ -9,7 +9,7 @@ import { LoadError } from '../screens/projects';
 import { cutThumb, useEditorData } from '../timeline/data';
 import { Geometry } from '../timeline/layout';
 import { dropScene } from '../timeline/ops';
-import type { Source } from '../timeline/preview';
+import type { PreviewControls, Source } from '../timeline/preview';
 import { AgentBar, ShortsBar } from './bar';
 import { CaptionPanel } from './captions';
 import { Dock, markClass, type DockTab } from './dock';
@@ -76,6 +76,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
   const [tab, setTab] = useState<InspectorTab>('layout');
   const [frame, setFrame] = useState(() => geo.items[0]?.start ?? 0);
   const [playing, setPlaying] = useState(false);
+  const preview = useRef<PreviewControls>(null);
   const [mask, setMask] = useState(false);
   const [snap, setSnap] = useState(true);
   const [changedOnly, setChangedOnly] = useState(false);
@@ -122,13 +123,17 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
   }, [store, refreshDetail, reloadLists]);
   useProjectEvents([doc.project.id], onEvent);
 
+  const togglePlayback = () => {
+    if (!playing) preview.current?.wakeVideos();
+    setPlaying(!playing);
+  };
   const keys = useRef<(event: KeyboardEvent) => void>(() => undefined);
   keys.current = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
     if (target.closest('input, textarea, [role=alertdialog]')) return;
     const mod = event.metaKey || event.ctrlKey;
     if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); void (event.shiftKey ? store.redo() : store.undoMine()); return; }
-    if (event.key === ' ' && !target.closest('button, a')) { event.preventDefault(); setPlaying((p) => !p); }
+    if (event.key === ' ' && !target.closest('button, a')) { event.preventDefault(); togglePlayback(); }
   };
   useEffect(() => {
     const listener = (event: KeyboardEvent) => keys.current(event);
@@ -145,9 +150,9 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
         <Dock tab={dockTab} onTab={setDockTab} doc={doc} agent={state.agent} selected={selectedCut} marks={marks} label={label} thumb={thumb}
           onCut={pickCut} onCue={(cueLang, id) => { const found = doc.texts[cueLang] as Cue[] | undefined; const cue = found?.find((c) => c.id === id); if (cue) pickCue(cueLang, cue, false); }}
           library={{ scenes, views, used, text, onText: setText, tags, picked: tag, onTag: setTag, showUsed, onShowUsed: setShowUsed, onPlace: place, canEdit }} />
-        <Monitor doc={doc} geo={geo} frame={frame} playing={playing} sources={sources} refreshDetail={refreshDetail} lang={lang} langs={langs} onLang={setLang} mask={mask} onMask={setMask} label={label}
+        <Monitor previewRef={preview} doc={doc} geo={geo} frame={frame} playing={playing} sources={sources} refreshDetail={refreshDetail} lang={lang} langs={langs} onLang={setLang} mask={mask} onMask={setMask} label={label}
           music={musicClip ? { url: details.get(musicClip.media)?.url ?? null, startFrame: musicClip.seq_in, offset: sec(musicClip.src_in_t) } : null}
-          onFrame={setFrame} onStop={() => setPlaying(false)} onPlay={() => { if (!playing && frame >= geo.end()) setFrame(0); setPlaying(!playing); }} onJump={jump}
+          onFrame={setFrame} onStop={() => setPlaying(false)} onPlay={() => { if (!playing && frame >= geo.end()) setFrame(0); togglePlayback(); }} onJump={jump}
           onPos={(target, pos) => edit([{ op: 'cut.set_motion', target_id: target.id, args: { pos } }])} canEdit={canEdit} />
         <Inspector tab={tab} onTab={setTab} doc={doc} cut={cut} media={mediaById} edit={edit} canEdit={canEdit}
           captions={<CaptionPanel doc={doc} projectId={doc.project.id} version={state.version} lang={lang} langs={langs} onLang={setLang} selected={selectedCue?.id ?? null} focus={selectedCue?.focus ?? false}

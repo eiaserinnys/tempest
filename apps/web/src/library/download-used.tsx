@@ -23,6 +23,7 @@ export function DownloadUsed({ projectId }: { projectId: string }) {
   const { state, reload, retry } = useAsync(() => api.usedMedia(projectId), [projectId]);
   const [open, setOpen] = useState(false);
   const [progress, setProgress] = useState<{ started: number; total: number } | null>(null);
+  const [finished, setFinished] = useState(0);
   const opener = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const files = state.status === 'ready' ? state.value : [];
@@ -45,6 +46,7 @@ export function DownloadUsed({ projectId }: { projectId: string }) {
     setProgress({ started: 0, total: files.length });
     await downloadInTurn(files, (started) => setProgress({ started, total: files.length }));
     setProgress(null);
+    setFinished(files.length);
   };
 
   return (
@@ -54,6 +56,9 @@ export function DownloadUsed({ projectId }: { projectId: string }) {
         disabled={state.status === 'loading' || (state.status === 'ready' && files.length === 0)} onClick={toggle}>
         {progress ? <SpinIcon /> : <DownloadIcon />}사용한 원본 내려받기
       </button>
+      <span className="sr-only" role="status" aria-live="polite">
+        {progress ? `원본 ${progress.started}/${progress.total} 내려받는 중` : finished > 0 && `원본 ${finished}개 내려받기를 모두 시작했어요`}
+      </span>
       {open && (
         <div ref={box} className="pop download-confirm" role="dialog" aria-label="사용한 원본 내려받기" onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); close(); } }}>
           {state.status === 'error'

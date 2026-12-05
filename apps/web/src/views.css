@@ -166,7 +166,8 @@
 .pv-feedback .badge > svg { color: var(--err); }
 .pv-loading .badge { background-image: linear-gradient(100deg, transparent 30%, var(--surface-4) 50%, transparent 70%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .pv-loading .badge { animation: none; background-image: none; } }
-.pv-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--bg); }
+.pv-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--bg); visibility: hidden; }
+.pv-still.on { visibility: visible; }
 .pv-slate, .pv-gap { position: absolute; inset: 0; background: #000; display: grid; place-items: center; }
 .pv-slate span { color: var(--text); font-size: var(--type-display); font-weight: var(--w-bold); letter-spacing: 0.12em; text-align: center; padding: var(--sp-4); }
 .insp { padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-4); overflow-y: auto; min-height: 0; min-width: 0; }

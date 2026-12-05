@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Splitter } from '../ui/splitter';
 import { api, type Me, type Media } from '../api';
 import type { Catalog } from '../catalog';
 import { EditorStore } from '../doc/editor-store';
@@ -203,6 +204,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
           <SceneDrawer scenes={scenes} views={views} used={used} text={text} onText={setText} tags={tags} picked={tag} onTag={setTag} showUsed={showUsed} onShowUsed={setShowUsed}
             fit={fit} onClearFit={() => setFit(null)} selected={null} onPick={() => undefined} onPlace={placeNext} canEdit={canEdit} />
         </div>
+        <Splitter screen="editor" name="left" label="편집 씬 목록 크기" target=".drawer-slot" neighbor=".pv" variable="--split-left" edge="end" min={200} neighborMin={360} />
         <section className="panel pv" aria-label="미리보기">
           <div className="pv-head"><span className="sp" />{beat !== null && beat > 0 && <span className="meta">비트 {beat}</span>}<span className="tc">{timecode(frame, fps)}</span></div>
           <Preview ref={preview} items={geo.shown} frame={frame} playing={playing} fps={fps} sources={sources} lang={langs[0]} end={Math.max(geo.end(), 1)}
@@ -218,10 +220,12 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
             <span className="meta ell">{geo.itemAt(frame)?.kind === 'cut' ? labelOf((geo.itemAt(frame) as { cut: Cut }).cut) : geo.itemAt(frame)?.kind === 'slate' ? '슬레이트' : ''}</span>
           </div>
         </section>
+        <Splitter screen="editor" name="right" label="편집 속성 크기" target=".insp" neighbor=".pv" variable="--split-right" edge="start" min={200} neighborMin={360} />
         {item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} canEdit={canEdit} onSlip={slipBy} onRemove={() => void remove()} />}
         {item?.kind === 'slate' && <SlateInspector slate={item.slate} fps={fps} lengthFrames={item.end - item.start} langs={langs} canEdit={canEdit} onText={(t) => void apply([updateSlate(item.slate, t)])} onRemove={() => void remove()} />}
         {!item && <EmptyInspector />}
       </div>
+      <Splitter screen="editor" name="bottom" label="편집 타임라인 높이" target=".ed-tl" neighbor=".ed-main" variable="--split-timeline" axis="y" edge="start" min={160} neighborMin={240} />
       <section className="panel ed-tl">
         <BeatBar grid={doc.markers.beat_grid} music={music} analyzing={analyzing !== null} canEdit={canEdit} hasMusicClip={Boolean(musicClip)}
           onPickMusic={(m) => void pickMusic(m)} onReanalyze={() => { if (musicClip) void analyze(musicClip.media); }} onGrid={setGrid} />

@@ -1,7 +1,7 @@
 /* S8-c Premiere 시퀀스에서 컷 가져오기 */
 .imp { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--frame-gap); padding: var(--frame-gap); min-width: 0; }
 .imp.solo { justify-content: center; }
-.imp-body { display: grid; grid-template-columns: minmax(0, 1fr) var(--detail-w); gap: var(--frame-gap); align-items: start; }
+.imp-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--split-right, var(--detail-w)); gap: var(--frame-gap); align-items: start; }
 .imp-main, .imp-side { padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
 .pane-head { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--ctl-h); }
 

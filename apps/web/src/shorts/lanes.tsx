@@ -1,4 +1,5 @@
 import type { PointerEvent, ReactNode } from 'react';
+import { Splitter } from '../ui/splitter';
 import { clock } from '../doc/time';
 import type { Cut, EditDoc } from '../doc/types';
 import { MusicIcon, TextIcon, VideoIcon } from '../icons';
@@ -66,6 +67,7 @@ export function Lanes(p: Props) {
         <span className="meta ell">{clock(p.frame / fps, 2)} / {clock(length / fps, 2)}<span className="sep" aria-hidden="true" />{length}프레임</span>
       </div>
       <div className="stl">
+        <Splitter screen="shorts" name="tracks" label="숏츠 트랙 머리 크기" target=".lh" neighbor=".lane" variable="--tl-head-w" edge="end" min={64} neighborMin={300} />
         <div className="lh ruler">{Math.round(fps * 100) / 100} fps</div>
         <div className="lane ruler" onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); p.onScrubStart(); seek(e); }}
           onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(e); }}

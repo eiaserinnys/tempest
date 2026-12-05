@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Splitter } from '../ui/splitter';
 import { api, ApiError, type Me } from '../api';
 import type { Catalog } from '../catalog';
 import { SceneStore } from '../doc/scene-store';
@@ -130,6 +131,7 @@ function Source({ me, media, catalog, onReload }: { me: Me; media: MediaDetail; 
               <span className="meta keys"><Kbd>←</Kbd><Kbd>→</Kbd>1프레임<span className="sep" aria-hidden="true" /><Kbd>↑</Kbd><Kbd>↓</Kbd>씬 이동</span>
             </div>
           </div>
+          <Splitter screen="source" name="right" label="원본 씬 목록 크기" target=".slist-wrap" neighbor=".src-left" variable="--split-right" edge="start" min={280} neighborMin={360} />
           <div className="slist-wrap" aria-label="씬 목록">
             <div className="section-label">씬 {scenes.length}</div>
             {state.status === 'loading' && <span className="skeleton line" />}
@@ -138,6 +140,7 @@ function Source({ me, media, catalog, onReload }: { me: Me; media: MediaDetail; 
             <SceneList scenes={scenes} views={media.views} selected={current?.id ?? null} canEdit={canEdit} onPick={pick} onLabel={async (scene, label, tags) => { if (await store.label(scene.id, label, tags) !== 'ok') throw new Error('not saved'); }} />
           </div>
         </div>
+        <Splitter screen="source" name="bottom" label="원본 씬 경계 높이" target=".bstrip" anchor=".bbar" neighbor=".src-body" variable="--split-strip" axis="y" edge="start" min={64} neighborMin={240} />
         <div className="bbar">
           <span className="section-label">씬 경계</span>
           {current && <span className="meta">{clock(sec(current.in_t), 2)} – {clock(sec(current.out_t), 2)}</span>}

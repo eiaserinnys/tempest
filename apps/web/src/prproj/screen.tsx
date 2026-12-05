@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { Splitter } from '../ui/splitter';
 import { api, ApiError, type Me, type Media } from '../api';
 import type { Catalog } from '../catalog';
 import { readFailure } from '../doc/batch';
@@ -159,6 +160,7 @@ export function PrprojScreen({ me, projectId, catalog, onRetry, uploader, items 
             </>
           )}
         </section>
+        <Splitter screen="import" name="right" label="가져오기 요약 크기" target=".imp-side" neighbor=".imp-main" variable="--split-right" edge="start" min={200} neighborMin={360} />
         <ImportSide plan={plan} pending={parsing} tracks={sequence ? tracksOf(sequence) : []} exclude={exclude} blocked={data.map.status === 'ready' ? blocked : null} busy={busy} canEdit={canEdit}
           onExclude={(name, off) => setExclude((old) => { const next = new Set(old); if (off) next.add(name); else next.delete(name); return next; })} onImport={() => void importCuts()} />
       </div>

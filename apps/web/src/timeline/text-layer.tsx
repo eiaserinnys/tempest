@@ -17,12 +17,21 @@ function slotOf(doc: EditDoc, cue: TextCue) {
   return (cue.slot && slots[cue.slot]) || slots.Default;
 }
 
-function fadeOpacity(doc: EditDoc, cue: TextCue, slot: TextSlot, frame: number) {
-  if (cue.ass_overrides) return 1;
-  const ms = (frames: number) => frames * doc.sequence.fps.den * 1000 / doc.sequence.fps.num;
+function fadeDurations(cue: TextCue, slot: TextSlot, ms: (frames: number) => number) {
+  if (cue.ass_overrides) {
+    const fad = cue.ass_overrides.flatMap((block) => block.tags).find((tag) => tag.name === 'fad');
+    return Array.isArray(fad?.value) ? fad.value as [number, number] : [0, 0];
+  }
   const duration = (frames: number, fallback: number) => (frames ? Math.round(ms(frames)) : fallback);
-  const fadeIn = slot.anim_in.type !== 'none' ? duration(slot.anim_in.dur, slot.anim_in.type === 'pop' ? 80 : 120) : 0;
-  const fadeOut = slot.anim_out.type === 'fade' ? duration(slot.anim_out.dur, 180) : 0;
+  return [
+    slot.anim_in.type !== 'none' ? duration(slot.anim_in.dur, slot.anim_in.type === 'pop' ? 80 : 120) : 0,
+    slot.anim_out.type === 'fade' ? duration(slot.anim_out.dur, 180) : 0,
+  ];
+}
+
+function fadeOpacity(doc: EditDoc, cue: TextCue, slot: TextSlot, frame: number) {
+  const ms = (frames: number) => frames * doc.sequence.fps.den * 1000 / doc.sequence.fps.num;
+  const [fadeIn, fadeOut] = fadeDurations(cue, slot, ms);
   return Math.min(1, fadeIn ? ms(frame - cue.seq_in) / fadeIn : 1, fadeOut ? ms(cue.seq_out - frame) / fadeOut : 1);
 }
 

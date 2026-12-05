@@ -36,7 +36,7 @@ def dark_still():
     return image.getvalue()
 
 
-def project(env, key, langs, style=STYLE, still=False):
+def project(env, key, langs, style=STYLE, still=False, extra={}):
     if not hasattr(env, 'text_projects'):
         env.text_projects = {}
     if key in env.text_projects:
@@ -50,7 +50,7 @@ def project(env, key, langs, style=STYLE, still=False):
     for lang, text in langs:
         cue = f't_{key}_{lang}'
         ops.append({'op': 'text.add', 'args': {'id': cue, 'lang': lang, 'slot': 'title', 'seq_in': 60, 'seq_out': 180,
-                                               'text': text or '비움'}})
+                                               'text': text or '비움', **extra}})
         if not text:
             ops.append({'op': 'text.remove', 'target_id': cue, 'expected_rev': 0})
     version = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['version']
@@ -268,6 +268,24 @@ def resize(env, page, ctx):
             check(found['scale'] < wide['scale'], '좁은 폭에서 글자가 줄지 않았습니다')
 
 
+def fade_imported(env, page, ctx):
+    fade_in, fade_out = 500, 800
+    cue_fields = {'pos': POS, 'size': 120, 'color': None, 'alignment': 2, 'layer': 0,
+                  'ass_overrides': [{'at': 0, 'tags': [{'name': 'q', 'value': 2}, {'name': 'fad', 'value': [fade_in, fade_out]}]}]}
+    target, _, cues = project(env, 'imported', [('EN', EN)], {'font': 'Gaegu-Bold', 'outline': None, 'shadow': False, 'bold': 0},
+                              extra=cue_fields)
+    cue = cues['EN']
+    open_text(env, page, target)
+    ms = lambda frames: frames / FPS * 1000
+    for what, at, expected in (('들어오는 페이드', 75, lambda f: ms(f - 60) / fade_in), ('나가는 페이드', 156, lambda f: ms(180 - f) / fade_out)):
+        frame = seek(page, at)
+        opacity = measure(page, cue)['opacity']
+        check(0.2 <= opacity <= 0.8 and abs(opacity - expected(frame)) <= 0.02, f'{what} 가운데 opacity가 {opacity:.3f}입니다(기대 {expected(frame):.3f})')
+        page.screenshot(path=str(ctx['out'] / f'text-fade-imported-{at}-{ctx["width"]}.png'))
+    seek(page, 110)
+    check(measure(page, cue)['opacity'] == 1, f'페이드 밖 opacity가 {measure(page, cue)["opacity"]}입니다')
+
+
 ERROR_ALLOW = ({'rule': 'console-error', 'selector': 'console', 'why': '글꼴 주소 요청의 500을 시험에서 의도적으로 반환'},)
 STATES = [
     ('text-overlay', overlay, [1440], ()),
@@ -277,4 +295,5 @@ STATES = [
     ('text-narrow-16', narrow, [360], ()),
     ('text-error-17', font_error, [1440], ERROR_ALLOW),
     ('text-resize-18', resize, [1440], ()),
+    ('text-fade-imported', fade_imported, [1440], ()),
 ]

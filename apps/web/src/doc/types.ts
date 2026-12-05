@@ -16,7 +16,7 @@ export type TextSlot = {
 };
 export type TextCue = {
   id: string; rev: number; seq_in: number; seq_out: number; text: string; slot: string | null;
-  pos: [number, number] | null; size: number | null; color: string | null; layer?: number; alignment?: number; ass_overrides?: unknown[];
+  pos: [number, number] | null; size: number | null; color: string | null; layer?: number; alignment?: number; ass_overrides?: { tags: { name: string; value: unknown }[] }[];
 };
 export type EditDoc = {
   schema: 'edit/3'; sequence: { w: number; h: number; fps: Rational; length: number };

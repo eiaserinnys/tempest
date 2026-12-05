@@ -7,6 +7,7 @@ import { HttpError, readers, transaction, writers, type Services } from './conte
 import { createChain, notifyJob } from './jobs-queue.js';
 import { mediaViews } from './media-view.js';
 import { ok, operation } from './operation.js';
+import { addToLibrary } from './project-media.js';
 import { actorOf, canSeeMedia, canUpload, visibleMedia } from './visibility.js';
 
 const id = z.string().min(1);
@@ -49,7 +50,7 @@ export const mediaOperations = [
       const upload = await store.init(key, partSize, input.size);
       try {
         db.exec('BEGIN');
-        db.prepare('INSERT INTO media (id, project_id, name, kind, origin, uploaded_by, size, storage_key, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(mediaId, input.project_id, input.name, knownMediaKind(input.name) ?? 'video', 'upload', actorOf(principal), input.size, key, 'uploading');
+        db.prepare('INSERT INTO media (id, project_id, name, kind, origin, uploaded_by, size, storage_key, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(mediaId, input.project_id, input.name, knownMediaKind(input.name) ?? 'video', 'upload', actorOf(principal), input.size, key, 'uploading', services.now());
         db.prepare('INSERT INTO uploads (upload_id, media_id, part_size, store_upload_id) VALUES (?, ?, ?, ?)').run(uploadId, mediaId, partSize, upload.uploadId);
         db.exec('COMMIT');
       } catch (error) { db.exec('ROLLBACK'); await store.abort(upload); throw error; }
@@ -80,6 +81,7 @@ export const mediaOperations = [
         db.prepare('UPDATE uploads SET parts = ? WHERE upload_id = ?').run(JSON.stringify(parts), item.row.upload_id);
         const created = createChain(db, now(), item.media);
         db.prepare('UPDATE media SET status = ?, sha256 = ? WHERE id = ?').run(created.length ? 'transcoding' : 'uploaded', input.sha256, item.media.id);
+        if (!item.media.uploaded_by.startsWith('invite:')) addToLibrary(db, item.media.project_id, [item.media.id], item.media.uploaded_by, now());
         return created;
       });
       for (const jobId of jobs) notifyJob(services, jobId);

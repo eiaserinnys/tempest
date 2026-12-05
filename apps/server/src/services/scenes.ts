@@ -10,7 +10,7 @@ import { canSeeMedia, visibleMedia } from './visibility.js';
 const id = z.string().min(1);
 const list = z.string().optional().transform((value) => (value ? value.split(',').map((item) => item.trim()).filter(Boolean) : []));
 const searchQuery = z.object({
-  category: z.string().optional(), project: z.string().optional(), tags: list, text: z.string().optional(), min_len: z.coerce.number().optional(), max_len: z.coerce.number().optional(),
+  category: z.string().optional(), project: z.string().optional(), library: z.string().optional(), tags: list, text: z.string().optional(), min_len: z.coerce.number().optional(), max_len: z.coerce.number().optional(),
   source: z.string().optional(), uploaded_by: z.string().optional(), limit: z.coerce.number().int().positive().max(5000).default(1000),
 });
 const notFound = () => new HttpError(404, { error: 'Not found' });
@@ -25,13 +25,14 @@ export const sceneOperations = [
     },
   }),
   operation({
-    tool: { name: 'scene_search', description: '대분류, 프로젝트, 태그(쉼표 구분), 글, 길이(초), 소스, 올린 사람으로 씬을 찾는다.' },
+    tool: { name: 'scene_search', description: '대분류, 프로젝트, 프로젝트 라이브러리, 태그(쉼표 구분), 글, 길이(초), 소스, 올린 사람으로 씬을 찾는다.' },
     route: { method: 'GET', url: '/api/scenes' }, roles: readers.roles, input: searchQuery,
     run: ({ db }, principal, q) => {
       const where: string[] = []; const params: (string | number)[] = [];
       const add = (clause: string, ...values: (string | number)[]) => { where.push(clause); params.push(...values); };
       if (q.category) add('p.category_id = ?', q.category);
       if (q.project) add('m.project_id = ?', q.project);
+      if (q.library) add('s.media_id IN (SELECT media_id FROM project_media WHERE project_id = ?)', q.library);
       if (q.source) add('s.media_id = ?', q.source);
       if (q.uploaded_by) add('m.uploaded_by = ?', q.uploaded_by);
       if (q.min_len !== undefined) add('s.len_sec >= ?', q.min_len);

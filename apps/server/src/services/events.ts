@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { readers, type Services } from './context.js';
 import { canSeeProject } from './visibility.js';
 
-export type ProjectEvent = { type: 'doc'; version: number; batch_id: string; by: string } | { type: 'job'; job: unknown } | { type: 'hold'; hold: boolean };
+export type ProjectEvent = { type: 'doc'; version: number; batch_id: string; by: string } | { type: 'job'; job: unknown } | { type: 'hold'; hold: boolean } | { type: 'library' };
 
 export class Events {
   private emitter = new EventEmitter().setMaxListeners(0);

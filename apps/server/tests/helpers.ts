@@ -15,9 +15,10 @@ export const agent: Headers = { authorization: 'Bearer agent-token', 'x-tempest-
 export const runner: Headers = { authorization: 'Bearer worker-token' };
 export const clock = { now: Date.now() };
 
-export function setup(options: { webRoot?: string } = {}) {
+export function setup(options: { webRoot?: string; seed?: (dbFile: string) => void } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'tempest-test-')); roots.push(root);
   const env = { NODE_ENV: 'test', BASE_URL: 'http://tempest.test', GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret', ALLOWED_EMAILS: 'director@example.com', SESSION_SECRET: 'session-secret', TEMPEST_BEARER_TOKEN: 'agent-token', TEMPEST_WORKER_TOKEN: 'worker-token', TEMPEST_DB_FILE: join(root, 'db.sqlite'), TEMPEST_FS_ROOT: join(root, 'objects'), TEMPEST_PART_SIZE: '1048576' };
+  options.seed?.(env.TEMPEST_DB_FILE);
   clock.now = Date.now();
   const app = buildApp(env, { now: () => clock.now, webRoot: options.webRoot }); apps.push(app); return app;
 }
@@ -25,7 +26,7 @@ export async function teardown() {
   await Promise.all(apps.splice(0).map((app) => app.close()));
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 }
-export function call(app: App, method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, payload?: unknown, headers: Headers = agent) {
+export function call(app: App, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, payload?: unknown, headers: Headers = agent) {
   return app.inject({ method, url, payload: payload as never, headers });
 }
 export async function project(app: App, title: string, kind = 'trailer') {

@@ -7,6 +7,7 @@ import { HttpError, readers, transaction, writers, type Services } from './conte
 import { docView, findProject, loadDoc, opContext, recordBatch, saveDoc, type BatchRow, type ProjectRow, type StoredInverse } from './doc-store.js';
 import { notifyJob } from './jobs-queue.js';
 import { ok, operation } from './operation.js';
+import { addToLibrary, usedMediaIds } from './project-media.js';
 import { applySceneOps, checkSceneRevs } from './scene-store.js';
 import { actorOf, canSeeProject } from './visibility.js';
 
@@ -36,6 +37,7 @@ export function applyBatch(services: Services, project: ProjectRow, principal: P
     try { applied = applyOps(current.doc, docOps.map(({ op }) => op), opContext(db)); }
     catch (error) { if (error instanceof OpError && error.opIndex !== undefined) throw new OpError(error.message, docOps[error.opIndex].index); throw error; }
     const version = current.version + 1; saveDoc(db, project.id, version, applied.doc);
+    addToLibrary(db, project.id, usedMediaIds(applied.doc), by, now());
     const inverse: StoredInverse = { doc: applied.inverse, scenes: scenes.inverse };
     recordBatch(db, { project_id: project.id, batch_id: batchId, kind: 'apply', version, ops: JSON.stringify(ops), inverse: JSON.stringify(inverse), touched: JSON.stringify([...applied.touched, ...scenes.touched]), undo_of: null, by, at: new Date(now()).toISOString() });
     return { version, batch_id: batchId, applied: applied.applied.map((item) => ({ ...item, op_index: docOps[item.op_index].index })) };

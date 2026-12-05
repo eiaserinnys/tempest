@@ -122,6 +122,45 @@ def paused_seek(env, page, ctx):
     page.wait_for_function('(old) => { const v = document.querySelector(".pv-video.on"); return v && v.currentSrc !== old && v.readyState >= 2 && !v.seeking && v.paused; }', arg=previous)
 
 
+def quick_seek(env, page, ctx):
+    target, media, _ = make_project(env, 'ssy_shorts')
+    url = env.dev.call('GET', f'/api/media/{media[1]["id"]}')['views']['proxy_url']
+    held = hold_media(page, url)
+    open_project(env, page, target)
+    ready(page)
+    page.locator('.cut-row').nth(1).click()
+    page.wait_for_timeout(150)
+    check(held, '짧게 기다릴 컷 요청이 없습니다')
+    check(page.locator('.pv-loading').count() == 0, '짧은 대기에 불러오는 중 표시가 떴습니다')
+    check(page.locator('.vstage .knob').is_visible(), '짧은 대기에 중심 조절점이 숨었습니다')
+    page.screenshot(path=str(ctx['out'] / 'quick-seek-1440.png'))
+    for route in held:
+        route.continue_()
+    page.wait_for_function('() => { const v = document.querySelector(".pv-video.on"); return document.querySelector(".pv-stage").dataset.item === "c1" && v && v.readyState >= 2 && !v.seeking; }')
+
+
+def paused_slip(env, page, ctx):
+    target = env.dev.project(f'한 프레임 슬립 {time.time_ns()}', 'trailer', '재생 검증')
+    media = env.seed.media(target, '슬립.mp4', 'no-scenes')
+    version = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['version']
+    op = {'op': 'cut.add', 'args': {'id': 'c_slip', 'media': media['id'], 'src_in_t': {'num': 3, 'den': 100},
+          'src_out_t': {'num': 203, 'den': 100}, 'seq_in': 0}}
+    env.dev.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': version, 'batch_id': 'slip-seed', 'ops': [op]})
+    open_project(env, page, target)
+    ready(page)
+    page.locator('.clip.cut .clip-body').first.click()
+    before = page.locator('.pv-video.on').evaluate('v => v.currentTime')
+    page.keyboard.press('Period')
+    page.wait_for_function('() => document.querySelector(".insp-src") !== null')
+    page.wait_for_timeout(1000)
+    ready(page)
+    after = page.locator('.pv-video.on').evaluate('v => v.currentTime')
+    proxy_frame = 1 / 25
+    check(abs((after - before) - proxy_frame) <= proxy_frame / 2,
+          f'정지 중 1프레임 슬립이 영상에 반영되지 않았습니다: {before:.4f} → {after:.4f}, 프록시 프레임 {proxy_frame:.4f}')
+    page.screenshot(path=str(ctx['out'] / 'paused-slip-1440.png'))
+
+
 def failure(env, page, ctx, permanent):
     target, media, _ = make_project(env, 'ssy_shorts')
     url = env.dev.call('GET', f'/api/media/{media[0]["id"]}')['views']['proxy_url']
@@ -198,6 +237,8 @@ def scenario(probe):
         probe.state(f'thumbnail-{kind}', lambda page, ctx, kind=kind: thumbnail(env, page, ctx, kind), widths=[1440], themes=['dark'])
     probe.state('slow', lambda page, ctx: slow(env, page, ctx), widths=[1440], themes=['dark'])
     probe.state('paused-seek', lambda page, ctx: paused_seek(env, page, ctx), widths=[1440], themes=['dark'])
+    probe.state('quick-seek', lambda page, ctx: quick_seek(env, page, ctx), widths=[1440], themes=['dark'])
+    probe.state('paused-slip', lambda page, ctx: paused_slip(env, page, ctx), widths=[1440], themes=['dark'])
     failed = ({'rule': 'console-error', 'selector': 'console', 'why': '만료 주소의 403을 시험에서 의도적으로 반환'},)
     probe.state('expired', lambda page, ctx: failure(env, page, ctx, False), widths=[1440], themes=['dark'], allow=failed)
     probe.state('error-17', lambda page, ctx: failure(env, page, ctx, True), widths=[1440], themes=['dark'], allow=failed)

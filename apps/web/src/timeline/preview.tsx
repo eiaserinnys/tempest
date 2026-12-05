@@ -30,8 +30,10 @@ export function Preview(props: Props) {
   const [display, setDisplay] = useState<Display>({ item: null, still: null });
   const displayKey = useRef('');
   const requested = useRef<string | null>(null);
-  const [status, setStatus] = useState<'loading' | 'error' | null>('loading');
-  const statusRef = useRef<typeof status>('loading');
+  const [status, setStatus] = useState<'loading' | 'error' | null>(null);
+  const statusRef = useRef<typeof status>(null);
+  const waitingSince = useRef<number | null>(null);
+  const pausedTarget = useRef<string | null>(null);
   const clock = useRef({ frame: props.frame, time: 0, running: false, waiting: true, raf: 0, switchStarted: 0 });
 
   const setStatusOnce = (next: typeof status) => {
@@ -48,24 +50,34 @@ export function Preview(props: Props) {
     const time = sourceTime(item.cut, frame, latest.current.fps);
     return source.fps ? proxyFrameTime(proxyFrame(time, source.fps), source.fps) : time;
   };
-  const prepare = (item: Extract<Item, { kind: 'cut' }>, frame: number, protectedIndex: number | null = null) => {
+  const targetKey = (frame: number) => {
+    const p = latest.current;
+    const item = p.items.find((entry) => entry.start <= frame && frame < entry.end);
+    if (item?.kind !== 'cut') return item?.id ?? '';
+    const source = p.sources.get(item.cut.media);
+    return `${item.id}:${item.cut.media}:${source ? targetTime(item, frame, source) : ''}`;
+  };
+  const prepare = (item: Extract<Item, { kind: 'cut' }>, frame: number, playing = false, protectedIndex: number | null = null) => {
     const source = latest.current.sources.get(item.cut.media);
     if (!source?.url) return null;
     const time = targetTime(item, frame, source);
+    const tolerance = 0.5 / fpsValue(source.fps ?? latest.current.fps);
+    const activeTolerance = playing ? 0.15 : tolerance;
+    const keepPausedFrame = !playing && pausedTarget.current === targetKey(frame);
     let index = slots.current.findIndex((slot, i) => i !== protectedIndex && slot?.item === item.id && slot.media === item.cut.media &&
-      (i === active.current ? Math.abs((videos.current[i]?.currentTime ?? -10) - time) < 0.15 : Math.abs(slot.time - time) < 0.04));
+      (i === active.current ? keepPausedFrame || Math.abs((videos.current[i]?.currentTime ?? -10) - time) <= activeTolerance : Math.abs(slot.time - time) <= tolerance));
     if (index < 0) index = slots.current.findIndex((slot, i) => i !== active.current && i !== protectedIndex && slot?.media === item.cut.media);
     if (index < 0) index = slots.current.findIndex((slot, i) => i !== active.current && i !== protectedIndex && !slot);
     if (index < 0) index = slots.current.findIndex((_slot, i) => i !== active.current && i !== protectedIndex);
     const video = videos.current[index];
     if (!video) return null;
     const old = slots.current[index];
-    const continuing = index === active.current && old?.item === item.id && Math.abs(video.currentTime - time) < 0.15;
-    if (!continuing && (!old || old.item !== item.id || old.media !== item.cut.media || Math.abs(old.time - time) >= 0.04)) {
+    const continuing = index === active.current && old?.item === item.id && (keepPausedFrame || Math.abs(video.currentTime - time) <= activeTolerance);
+    if (!continuing && (!old || old.item !== item.id || old.media !== item.cut.media || Math.abs(old.time - time) > tolerance || Math.abs(video.currentTime - time) > tolerance)) {
       video.pause();
       slots.current[index] = { item: item.id, media: item.cut.media, time, url: source.url };
       if (!old || old.media !== item.cut.media || old.url !== source.url) video.src = source.url;
-      if (Math.abs(video.currentTime - time) >= 0.01) video.currentTime = time;
+      if (Math.abs(video.currentTime - time) > tolerance) video.currentTime = time;
       video.playbackRate = item.cut.speed;
     }
     return index;
@@ -75,7 +87,7 @@ export function Preview(props: Props) {
     const next = latest.current.items.find((other) => other.start >= item.end && other.kind === 'cut' && !latest.current.sources.get(other.cut.media)?.still);
     if (next?.kind === 'cut' && next.id !== item.id) {
       const current = slots.current.findIndex((slot) => slot?.item === item.id);
-      prepare(next, next.start, current < 0 ? null : current);
+      prepare(next, next.start, false, current < 0 ? null : current);
     }
   };
   const retry = (media: string, index: number) => {
@@ -105,24 +117,30 @@ export function Preview(props: Props) {
       clock.current.switchStarted = now;
     }
     if (item?.kind !== 'cut') {
+      waitingSince.current = null;
       videos.current.forEach((video) => video?.pause());
       show(null, item, null); setStatusOnce(null); preload(item); return true;
     }
     const source = p.sources.get(item.cut.media);
     if (source?.still) {
+      waitingSince.current = null;
       videos.current.forEach((video) => video?.pause());
       show(null, item, source.still); setStatusOnce(null); preload(item); return true;
     }
     if (failed.current.has(item.cut.media)) {
+      waitingSince.current = null;
       videos.current.forEach((video) => video?.pause());
       setStatusOnce('error'); preload(item); return true;
     }
-    const index = prepare(item, frame);
+    const index = prepare(item, frame, playing);
     const video = index === null ? null : videos.current[index];
     if (!video || video.readyState < 2 || video.seeking || refreshing.current.has(item.cut.media)) {
       if (!clock.current.waiting) clock.current.switchStarted = now;
-      setStatusOnce('loading'); pauseAll(); preload(item); return false;
+      if (waitingSince.current === null) waitingSince.current = now;
+      setStatusOnce(now - waitingSince.current >= 300 ? 'loading' : null);
+      pauseAll(); preload(item); return false;
     }
+    waitingSince.current = null;
     attempts.current.delete(item.cut.media);
     if (retryFocus.current) {
       stage.current?.closest('section')?.querySelector<HTMLButtonElement>('.transport button[aria-label="재생"], .transport button[aria-label="멈춤"]')?.focus();
@@ -150,10 +168,12 @@ export function Preview(props: Props) {
       const p = latest.current;
       const c = clock.current;
       if (!p.playing) {
-        if (c.running) pauseAll();
+        if (c.running) { pauseAll(); pausedTarget.current = targetKey(p.frame); }
+        else if (pausedTarget.current !== null && pausedTarget.current !== targetKey(p.frame)) pausedTarget.current = null;
         c.running = false; c.frame = p.frame; c.time = now;
         c.waiting = !sync(p.frame, false, now);
       } else {
+        pausedTarget.current = null;
         if (!c.running) { c.running = true; c.frame = p.frame; c.time = now; c.switchStarted = now; c.waiting = true; }
         let frame = c.waiting ? c.frame : Math.floor(c.frame + (now - c.time) * fpsValue(p.fps) / 1000);
         const previous = p.items.find((item) => item.start <= c.frame && c.frame < item.end);
@@ -185,7 +205,8 @@ export function Preview(props: Props) {
     failed.current.delete(item.cut.media); attempts.current.delete(item.cut.media);
     const index = slots.current.findIndex((slot) => slot?.media === item.cut.media);
     if (index >= 0) retry(item.cut.media, index);
-    setStatusOnce('loading');
+    waitingSince.current = null;
+    setStatusOnce(null);
   };
   return (
     <div ref={stage} className="pv-stage" data-item={item?.id ?? ''} data-frame={props.frame}>

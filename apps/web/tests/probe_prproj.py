@@ -432,17 +432,18 @@ def v2_delete(env, page, ctx):
     cuts = page.locator('.tl-lane[data-track="V2"] .clip-body')
     cuts.first.wait_for()
     check(cuts.count() == 2, f'V2 컷이 {cuts.count()}개입니다')
-    cuts.first.focus()
+    cuts.nth(1).focus()
     page.keyboard.press('Enter')
     page.keyboard.press('Delete')
     page.wait_for_function('() => document.querySelectorAll(\'.tl-lane[data-track="V2"] .clip-body\').length === 1')
     page.wait_for_timeout(100)
     lane = page.evaluate('() => document.activeElement.closest(".tl-lane")?.dataset.track ?? null')
     check(lane == 'V2', f'V2 컷을 지운 뒤 초점이 {lane} 줄에 있습니다')
+    page.locator('section.tl').evaluate('el => { el.scrollLeft = 0; }')
 
 
 STATES = [
     ('prproj-map', upload_and_map, ()), ('prproj-unmatched', unmatched, ()), ('prproj-import', import_tracks, ()), ('prproj-parsing', parsing, ()),
     ('prproj-keys', keys, ()), ('media-retry', media_retry, ()), ('prproj-none', none, ()), ('prproj-wait', waiting, ()), ('prproj-fail', failed, ()),
-    ('prproj-seqs', sequences, ('list',)), ('editor-many-tracks', many_tracks, ()), ('editor-v2-delete', v2_delete, ('sticky',)),
+    ('prproj-seqs', sequences, ('list',)), ('editor-many-tracks', many_tracks, ()), ('editor-v2-delete', v2_delete, ()),
 ]

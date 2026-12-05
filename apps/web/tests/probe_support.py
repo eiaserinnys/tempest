@@ -38,7 +38,9 @@ class ServerProcess:
             'TEMPEST_AUTH': auth, 'TEMPEST_STORE': 'fs', 'TEMPEST_DB_FILE': str(self.temp / 'db.sqlite'),
             'TEMPEST_FS_ROOT': str(self.temp / 'objects'), 'TEMPEST_PART_SIZE': str(MIB),
         }
-        self.log = open(self.temp / f'server-{auth}.log', 'wb')
+        self.log_path = self.temp / f'server-{auth}.log'
+        self.reported = False
+        self.log = open(self.log_path, 'wb')
         self.process = subprocess.Popen(['node', str(server)], cwd=ROOT / 'apps/server', env=env, stdout=self.log, stderr=subprocess.STDOUT)
         print(f'서버 PID {self.process.pid} {self.url}')
         deadline = time.time() + 30
@@ -51,7 +53,19 @@ class ServerProcess:
                     raise RuntimeError((self.temp / f'server-{auth}.log').read_text(errors='replace'))
                 time.sleep(0.2)
 
+    def report_death(self):
+        code = self.process.poll()
+        if code is None or self.reported:
+            return
+        self.reported = True
+        self.log.flush()
+        tail = self.log_path.read_text(errors='replace').splitlines()[-40:]
+        print(f'서버 PID {self.process.pid} {self.url} 가 종료 코드 {code}로 이미 죽었습니다. {self.log_path.name} 끝 {len(tail)}줄:', flush=True)
+        for line in tail:
+            print(f'  | {line}', flush=True)
+
     def shutdown(self):
+        self.report_death()
         self.process.terminate()
         try:
             self.process.wait(10)
@@ -67,8 +81,13 @@ class ServerProcess:
     def call(self, method, path, body=None, headers=None):
         data = None if body is None else json.dumps(body).encode()
         request = urllib.request.Request(f'{self.url}{path}', data=data, method=method, headers={'content-type': 'application/json', **self.headers, **(headers or {})})
-        with urllib.request.urlopen(request, timeout=60) as response:
-            return json.loads(response.read() or b'null')
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return json.loads(response.read() or b'null')
+        except urllib.error.URLError as error:
+            if not isinstance(error, urllib.error.HTTPError):
+                self.report_death()
+            raise
 
     def status(self, method, path, body=None, headers=None):
         try:

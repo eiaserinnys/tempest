@@ -150,7 +150,10 @@ svg.i.lg { width: var(--icon-lg); height: var(--icon-lg); }
 .btn.lg { height: var(--ctl-h-lg); padding: 0 var(--sp-5); font-size: var(--type-card); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-.btn[disabled] { opacity: 0.42; cursor: default; }
+.btn[disabled], .btn[aria-disabled='true'] { opacity: 0.42; cursor: default; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 .ibtn { width: var(--ctl-h); height: var(--ctl-h); border-radius: var(--r-pill); border: 0; background: transparent; color: var(--text-2); display: inline-grid; place-items: center; flex: none; }
 .ibtn:hover { background: var(--surface-3); color: var(--text); }
 

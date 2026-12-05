@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, type UsedMedia } from '../api';
 import { formatBytes } from '../format';
 import { useAsync } from '../hooks';
-import { DownloadIcon } from '../icons';
+import { DownloadIcon, SpinIcon } from '../icons';
 
 const BETWEEN_MS = 1500;
 
@@ -50,8 +50,9 @@ export function DownloadUsed({ projectId }: { projectId: string }) {
   return (
     <>
       <button ref={opener} type="button" className="btn" aria-haspopup="dialog" aria-expanded={open} aria-disabled={progress !== null}
+        aria-label={progress ? `사용한 원본 내려받기, 내려받는 중 ${progress.started}/${progress.total}` : undefined}
         disabled={state.status === 'loading' || (state.status === 'ready' && files.length === 0)} onClick={toggle}>
-        <DownloadIcon />{progress ? `내려받는 중 ${progress.started}/${progress.total}` : '사용한 원본 내려받기'}
+        {progress ? <SpinIcon /> : <DownloadIcon />}사용한 원본 내려받기
       </button>
       {open && (
         <div ref={box} className="pop download-confirm" role="dialog" aria-label="사용한 원본 내려받기" onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); close(); } }}>

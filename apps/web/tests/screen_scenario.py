@@ -322,6 +322,7 @@ def scenario(probe):
             probe.state(name, with_env(fn), widths=WIDTHS, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     for name, fn in [('library-resize', library.resize), ('editor-resize', editor.resize), ('prproj-resize', prproj.resize), ('intake-resize', intake.resize)]:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)
+    probe.state('download-busy-edges', with_env(intake.busy_edges), widths=[1440, 1025, 360], themes=THEMES)
     for name, fn in split.STATES:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)
     for name, fn in split.EXTREME_STATES:

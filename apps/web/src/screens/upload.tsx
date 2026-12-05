@@ -56,12 +56,19 @@ export function UploadSkeleton() {
   );
 }
 
+const isActive = (item: Props['items'][number]) => item.state === 'queued' || item.state === 'uploading' || item.state === 'verifying';
+
 export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me }: Props) {
   const [media, setMedia] = useState<MediaState>({ status: 'loading' });
   const picker = useRef<HTMLInputElement>(null);
   const folderPicker = useRef<HTMLInputElement>(null);
   const folderButton = useRef<HTMLButtonElement>(null);
   const [folderNote, setFolderNote] = useState<{ skipped: string[]; unread: boolean }>({ skipped: [], unread: false });
+  const noteBox = useRef<HTMLDivElement>(null);
+  const uploading = items.some((item) => item.projectId === projectId && isActive(item));
+  const revealNote = () => noteBox.current?.scrollIntoView({ block: 'nearest' });
+  useEffect(() => { revealNote(); }, [folderNote]);
+  useEffect(() => { if (uploading) revealNote(); }, [uploading]);
   const loadMedia = useCallback(() => {
     setMedia({ status: 'loading' });
     api.media(projectId).then((list) => setMedia({ status: 'ready', media: list }), () => setMedia({ status: 'error' }));
@@ -90,7 +97,7 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
 
   const mine = items.filter((item) => item.projectId === projectId);
   const stalled = mine.filter((item) => item.state === 'stalled');
-  const active = mine.filter((item) => item.state === 'queued' || item.state === 'uploading' || item.state === 'verifying');
+  const active = mine.filter(isActive);
   const tracked = new Set(mine.map((item) => item.mediaId));
   const uploaded = media.status === 'ready' ? media.media.filter((m) => isSource(m) && !tracked.has(m.id)) : [];
   const total = active.reduce((sum, item) => sum + item.size, 0);
@@ -108,7 +115,23 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
   const closeNote = () => { setFolderNote({ skipped: [], unread: false }); folderButton.current?.focus(); };
   const actions = { pause: (key: string) => uploader.pause(key), retry: (key: string) => uploader.retry(key), remove: (key: string) => void uploader.remove(key) };
 
-  const dropZone = <DropZone onPick={pick} onFiles={add} onPickFolder={pickFolder} onFolders={dropFolders} folderButton={folderButton} />;
+  const dropArea = (
+    <>
+      <DropZone onPick={pick} onFiles={add} onPickFolder={pickFolder} onFolders={dropFolders} folderButton={folderButton} />
+      {(folderNote.skipped.length > 0 || folderNote.unread) && (
+        <div ref={noteBox} className="banner warn folder-note" role="status">
+          <WarnIcon large />
+          <div className="grow stack g1">
+            <strong>{folderNote.unread ? '폴더를 읽지 못했어요' : `건너뛴 파일 ${folderNote.skipped.length}개`}</strong>
+            {folderNote.unread
+              ? <span className="meta">다시 끌어 놓거나 폴더 고르기를 눌러 주세요</span>
+              : <span className="meta skipped-names selectable">{folderNote.skipped.join(', ')}</span>}
+          </div>
+          <button type="button" className="ibtn" aria-label="알림 닫기" title="닫기" onClick={closeNote}><CloseIcon /></button>
+        </div>
+      )}
+    </>
+  );
 
   return (
     <main className="pbody">
@@ -140,19 +163,7 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
             <button type="button" className="btn lg primary" onClick={pick}><FolderIcon />파일 다시 고르기</button>
           </div>
         )}
-        {stalled.length === 0 && dropZone}
-        {(folderNote.skipped.length > 0 || folderNote.unread) && (
-          <div className="banner warn folder-note" role="status">
-            <WarnIcon large />
-            <div className="grow stack g1">
-              <strong>{folderNote.unread ? '폴더를 읽지 못했어요' : `건너뛴 파일 ${folderNote.skipped.length}개`}</strong>
-              {folderNote.unread
-                ? <span className="meta">다시 끌어 놓거나 폴더 고르기를 눌러 주세요</span>
-                : <span className="meta skipped-names selectable">{folderNote.skipped.join(', ')}</span>}
-            </div>
-            <button type="button" className="ibtn" aria-label="알림 닫기" title="닫기" onClick={closeNote}><CloseIcon /></button>
-          </div>
-        )}
+        {stalled.length === 0 && dropArea}
         <section className="panel up-list" aria-label="올린 파일">
           <div className="up-head">
             <span className="section-label">내가 올린 파일 {mine.length + uploaded.length}</span>
@@ -174,7 +185,7 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
             <div className="up-note meta"><InfoIcon /><span>창을 닫으면 멈춰요. 다시 열고 같은 파일을 고르면 남은 조각부터 올려요.</span></div>
           )}
         </section>
-        {stalled.length > 0 && dropZone}
+        {stalled.length > 0 && dropArea}
       </div>
     </main>
   );

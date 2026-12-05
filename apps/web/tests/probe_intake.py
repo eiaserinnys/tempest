@@ -8,6 +8,11 @@ DROP_NAMES = ['boss_take.mp4', 'field_take.mov', 'loose_theme.wav', 'title_font.
 SKIPPED_NAMES = ['.DS_Store', 'shot_list_notes.docx']
 FOCUSED = 'el => el === document.activeElement'
 NO_OVERFLOW = '() => document.documentElement.scrollWidth <= innerWidth'
+NOTE_GAP = '''() => [document.querySelector('.folder-note').getBoundingClientRect().top - document.querySelector('.up-drop').getBoundingClientRect().bottom,
+  parseFloat(getComputedStyle(document.querySelector('.pcol')).rowGap)]'''
+BUSY_STATE = '''(el) => { const ring = el.querySelector('svg.spin'); return {text: el.textContent, label: el.getAttribute('aria-label') || '',
+  opacity: getComputedStyle(el).opacity, off: el.disabled, ring: ring ? ring.getBoundingClientRect().width : 0,
+  moving: el.getAnimations({subtree: true}).filter(a => a.animationName === 'spin').length}; }'''
 LONG_SKIPPED = [f'촬영 메모 {n:02d} 보스전 두 번째 판의 카메라 위치 정리.docx' for n in range(14)]
 POSTER_STATE = '''() => [...document.querySelectorAll('.pcard')].map(card => {
   const poster = card.querySelector('.poster').getBoundingClientRect();
@@ -89,6 +94,81 @@ def drop_mixed(env, page, ctx):
     check(row_names(page) == DROP_NAMES, f'놓은 폴더와 파일의 진행 행이 다릅니다: {row_names(page)}')
     check(page.get_by_text('건너뛴 파일 2개').count() == 1, '건너뛴 수 안내가 없습니다')
     check(sorted(page.locator('.skipped-names').inner_text().split(', ')) == SKIPPED_NAMES, '건너뛴 이름이 다릅니다')
+    check_note_follows_zone(page)
+
+
+def check_note_follows_zone(page):
+    gap, usual = page.evaluate(NOTE_GAP)
+    check(near([gap, usual]), f'끌어 놓는 곳과 안내 사이가 {gap}, 평소 간격이 {usual}입니다')
+
+
+def stalled_page(env, page):
+    page.route('**/blob/object?*', lambda route: None)
+    target = env.dev.project(f'멈춘 폴더 {time.time_ns()}', 'trailer', '폴더 올리기')
+    for n in range(16):
+        upload_bytes(env.dev, target['id'], f'earlier_take_{n:02d}.mp4', b'x' * 256)
+    allowed, held = [], []
+
+    def first(route):
+        if allowed:
+            held.append(route)
+        else:
+            allowed.append(1)
+            route.continue_()
+
+    tab = page.context.new_page()
+    tab.route('**/blob/object?*', first)
+    tab.goto(f'{env.dev.url}/p/{target["id"]}')
+    tab.locator('input[type=file]:not([webkitdirectory])').set_input_files(str(env.dev.write_file('dragon_flyby_v2.mp4', 2 * MIB)[0]))
+    tab.get_by_text('조각 1 / 2').wait_for()
+    for route in held:
+        route.abort('connectionclosed')
+    tab.close()
+    page.goto(f'{env.dev.url}/p/{target["id"]}')
+    page.get_by_text(target['title']).first.wait_for()
+    page.get_by_text('멈춘 파일 1개').wait_for()
+    page.locator('.up-row').nth(16).wait_for()
+    page.evaluate('() => window.scrollTo(0, document.documentElement.scrollHeight)')
+
+
+def check_stalled_note(page, ctx, name):
+    page.wait_for_timeout(800)
+    page.screenshot(path=str(ctx['out'] / f'{name}-viewport-{ctx["width"]}.png'))
+    note, zone, height = page.locator('.folder-note').bounding_box(), page.locator('.up-drop').bounding_box(), page.viewport_size['height']
+    check(note['y'] >= 0 and note['y'] + note['height'] <= height + 1, f'안내가 화면 밖입니다: 위 {note["y"]}, 아래 {note["y"] + note["height"]}')
+    check(zone['y'] < height and zone['y'] + zone['height'] > 0, f'끌어 놓는 곳이 화면에 보이지 않습니다: {zone}')
+    check_note_follows_zone(page)
+    banner, rows = page.locator('.banner', has_text='멈춘 파일').bounding_box(), page.locator('.up-list').bounding_box()
+    check(banner['y'] < rows['y'], '멈춘 파일 안내 줄이 목록 위에 없습니다')
+    check(page.evaluate(NO_OVERFLOW), '가로 넘침이 있습니다')
+
+
+def stalled_drop(env, page, ctx):
+    stalled_page(env, page)
+    drop(page, shoot_folder(env.dev))
+    page.locator('.up-row').nth(19).wait_for()
+    check_stalled_note(page, ctx, 'folder-stalled-drop')
+    close = page.locator('.folder-note').get_by_role('button', name='알림 닫기')
+    close.focus()
+    page.keyboard.press('Enter')
+    button = page.get_by_role('button', name='폴더 고르기')
+    box = button.bounding_box()
+    check(button.evaluate(FOCUSED) and box['y'] >= 0 and box['y'] + box['height'] <= page.viewport_size['height'], f'닫은 뒤 초점이 보이는 폴더 고르기에 없습니다: {box}')
+
+
+def stalled_pick(env, page, ctx):
+    stalled_page(env, page)
+    page.locator('input[webkitdirectory]').set_input_files(str(shoot_folder(env.dev)))
+    page.locator('.up-row').nth(19).wait_for()
+    check_stalled_note(page, ctx, 'folder-stalled-pick')
+
+
+def stalled_unread(env, page, ctx):
+    stalled_page(env, page)
+    page.evaluate(UNREADABLE_JS)
+    drop(page, shoot_folder(env.dev))
+    page.get_by_text('폴더를 읽지 못했어요').wait_for()
+    check_stalled_note(page, ctx, 'folder-stalled-unread')
 
 
 def drop_files(env, page, ctx):
@@ -196,14 +276,40 @@ def run(env, page, ctx):
     button.click()
     page.get_by_role('dialog').get_by_text('원본 3개').wait_for()
     page.get_by_role('dialog').get_by_role('button', name='내려받기').click()
-    busy = page.locator('.lib-bar button', has_text='내려받는 중')
+    busy = page.locator('.lib-bar button[aria-disabled="true"]')
     busy.wait_for()
     check(busy.evaluate(FOCUSED), '내려받기를 건 뒤 초점이 연 단추에 없습니다')
     page.screenshot(path=str(ctx['out'] / f'downloads-running-{ctx["width"]}.png'))
-    page.get_by_role('button', name='사용한 원본 내려받기').wait_for()
+    page.get_by_role('button', name='사용한 원본 내려받기', exact=True).wait_for()
     page.wait_for_timeout(500)
     check(downloads == ['boss_rush.mp4', 'boss_rush (2).mp4', '보스 돌진 두 번째 판.mp4'], f'내려받은 파일 이름이 다릅니다: {downloads}')
     check(page.url.startswith(f'{env.dev.url}/library'), '내려받기가 화면을 옮겼습니다')
+
+
+def busy_edges(env, page, ctx):
+    page.emulate_media(reduced_motion='no-preference')
+    open_library(env, page)
+    button = page.locator('.lib-bar button[aria-haspopup="dialog"]')
+    upload = page.locator('.lib-bar').get_by_role('link', name='올리기')
+    page.wait_for_function('() => !document.querySelector(".lib-bar button[aria-haspopup=dialog]").disabled')
+    edges = lambda: [edge for box in (button.bounding_box(), upload.bounding_box()) for edge in (box['x'], box['x'] + box['width'])]
+    same = lambda a, b: all(abs(x - y) <= 1 for x, y in zip(a, b))
+    idle = edges()
+    button.click()
+    page.get_by_role('dialog').get_by_role('button', name='내려받기').click()
+    page.locator('.lib-bar button[aria-disabled="true"]').wait_for()
+    page.mouse.move(0, 0)
+    busy, state = edges(), button.evaluate(BUSY_STATE)
+    page.screenshot(path=str(ctx['out'] / f'download-busy-viewport-{ctx["width"]}.png'))
+    check(same(idle, busy), f'{ctx["width"]}: 내려받는 중 단추 끝이 움직입니다 평소 {idle}, 진행 {busy}')
+    check(state['text'] == '사용한 원본 내려받기' and button.evaluate(LINES_JS) == 1, f'단추 글이 바뀌거나 꺾입니다: {state["text"]}')
+    check(float(state['opacity']) < 1 and not state['off'], f'꺼진 모양이 아니거나 disabled를 씁니다: {state}')
+    check(state['ring'] >= 13 and state['moving'] == 1, f'진행 고리가 없습니다: {state}')
+    check('내려받는 중' in state['label'] and '/3' in state['label'], f'접근 이름에 개수가 없습니다: {state["label"]}')
+    page.locator('.lib-bar button[aria-disabled="false"]').wait_for()
+    done, state = edges(), button.evaluate(BUSY_STATE)
+    check(same(idle, done), f'{ctx["width"]}: 끝난 뒤 단추 끝이 다릅니다 평소 {idle}, 뒤 {done}')
+    check(state['ring'] == 0 and state['moving'] == 0 and state['opacity'] == '1' and state['label'] == '', f'끝난 뒤 평소 상태가 아닙니다: {state}')
 
 
 def list_error(env, page, ctx):
@@ -313,6 +419,7 @@ def resize(env, page, ctx):
 STATES = [
     ('folder-pick', pick_folder, ()), ('folder-drop-mixed', drop_mixed, ()), ('folder-drop-files', drop_files, ()),
     ('folder-skipped-long', skipped_long, ()), ('folder-note-close', note_close, ()), ('folder-unread', unread, ()),
+    ('folder-stalled-drop', stalled_drop, ()), ('folder-stalled-pick', stalled_pick, ()), ('folder-stalled-unread', stalled_unread, ()),
     ('download-button-used', button_used, ()), ('download-button-unused', button_unused, ()),
     ('download-confirm', confirm, ('menu',)), ('download-run', run, ()), ('download-error', list_error, ('failed', 'menu')),
     ('poster-cards', poster_images, ()), ('poster-loading', poster_loading, ()), ('poster-failed', poster_failed, ('failed',)),

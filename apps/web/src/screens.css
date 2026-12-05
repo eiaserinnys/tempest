@@ -42,7 +42,9 @@
 .pcard { --skel: var(--surface-3); --skel-hi: var(--surface-4); position: relative; background: var(--surface-2); border-radius: var(--r-20); padding: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
 .pcard:has(.pcard-link:hover) { background: var(--surface-3); }
 .pcard .poster { position: relative; aspect-ratio: 16 / 9; border-radius: var(--r-12); overflow: hidden; display: flex; justify-content: center; background: var(--bg); }
-.pcard .poster-frame { height: 100%; aspect-ratio: 16 / 9; max-width: 100%; display: grid; place-items: center; background: var(--surface-3); color: var(--text-3); }
+.pcard .poster-frame { position: relative; height: 100%; aspect-ratio: 16 / 9; max-width: 100%; display: grid; place-items: center; background: var(--surface-3); color: var(--text-3); }
+.pcard .poster-frame > :is(img, .skeleton) { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
+.pcard .poster-frame > img { object-fit: cover; }
 .pcard .poster.vert .poster-frame { aspect-ratio: 9 / 16; }
 .pcard .poster .kind { position: absolute; left: var(--sp-2); top: var(--sp-2); z-index: 2; }
 .pcard .t { font-size: var(--type-card); font-weight: var(--w-bold); }
@@ -68,6 +70,8 @@
 .up-drop .big-ico { width: 52px; height: 52px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-text); display: grid; place-items: center; flex: none; }
 .up-drop .big-ico svg { width: var(--sp-6); height: var(--sp-6); }
 .up-drop .t { font-size: var(--type-section); font-weight: var(--w-bold); }
+.folder-note > .grow { flex: 1 1 0; }
+.skipped-names { max-height: calc(var(--sp-12) * 2); overflow-y: auto; }
 .up-list { padding: var(--sp-2) var(--sp-5) var(--sp-3); display: flex; flex-direction: column; }
 .up-list .load-error { margin: var(--sp-3) 0; }
 .up-head { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) 0; border-bottom: var(--line-w) solid var(--line); min-width: 0; flex-wrap: wrap; }

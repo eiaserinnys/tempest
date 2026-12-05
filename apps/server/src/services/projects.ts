@@ -5,6 +5,7 @@ import type { Principal } from '../auth.js';
 import { HttpError, writers, readers } from './context.js';
 import { findProject, loadDoc } from './doc-store.js';
 import { ok, operation } from './operation.js';
+import { posterUrl } from './project-media.js';
 import { actorOf, canSeeProject, invitedProjects } from './visibility.js';
 
 const name = z.string().trim().min(1);
@@ -52,9 +53,10 @@ export const projectOperations = [
   operation({
     tool: { name: 'project_list', description: '보이는 프로젝트 목록을 돌려준다. category_id로 좁힐 수 있다.' },
     route: { method: 'GET', url: '/api/projects' }, roles: readers.roles, input: z.object({ category_id: z.string().optional() }),
-    run: ({ db }, principal, input) => {
+    run: async ({ db, store }, principal, input) => {
       const allowed = invitedProjects(db, principal);
-      return ok(db.prepare('SELECT * FROM projects').all().filter((project) => (!input.category_id || project.category_id === input.category_id) && (!isWorker(principal) || allowed.includes(project.id as string))));
+      const visible = db.prepare('SELECT * FROM projects').all().filter((project) => (!input.category_id || project.category_id === input.category_id) && (!isWorker(principal) || allowed.includes(project.id as string)));
+      return ok(await Promise.all(visible.map(async (project) => ({ ...project, poster_url: await posterUrl(db, store, project.id as string) }))));
     },
   }),
   operation({

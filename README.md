@@ -56,6 +56,7 @@ bash worker/scripts/test.sh
 | `GET /api/categories` | 읽기 | 대분류 목록 |
 | `POST /api/projects`, `PATCH /api/projects/:id` | 쓰기 | 프로젝트 만들기(`category_id`, `kind`, `title`), 이름과 상태 바꾸기 |
 | `GET /api/projects`, `GET /api/projects/:id` | 읽기 | 프로젝트 목록과 하나 |
+| `GET /api/projects/:project_id/used_media` | 읽기 | 타임라인의 컷과 오디오 클립이 쓰는 원본 목록(이름, 크기, 종류, 원래 이름으로 받는 서명 URL, 12시간) |
 | `POST /api/invites` | 디렉터 | 작업자 초대(`name`, `project_ids`, `expires_days`) |
 | `POST /api/media/upload_init`, `upload_resume`, `upload_complete` | 읽기 | 멀티파트 올리기. 끝나면 처리 작업 사슬을 만들고 상태가 `transcoding` |
 | `GET /api/media`, `GET /api/media/:id` | 읽기 | 미디어 목록과 상세(서명 URL, 프록시, 썸네일, 씬 클립) |

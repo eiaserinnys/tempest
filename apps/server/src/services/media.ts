@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { extname } from 'node:path';
+import { knownMediaKind } from '@tempest/contracts';
 import { z } from 'zod';
 import type { Principal } from '../auth.js';
 import type { Part, Upload } from '../store/types.js';
@@ -13,13 +13,6 @@ const id = z.string().min(1);
 const partSchema = z.object({ part_number: z.number().int().positive(), etag: z.string().min(1) });
 type Media = { id: string; project_id: string; kind: string; uploaded_by: string; storage_key: string; size: number; status: string; pts_table_key: string | null; proxy: string | null; thumbs: string | null; [key: string]: unknown };
 type UploadRow = { upload_id: string; store_upload_id: string; part_size: number; media_id: string };
-function kind(name: string) {
-  const ext = extname(name).toLowerCase();
-  if (['.mp3', '.wav', '.aac', '.m4a', '.flac', '.ogg'].includes(ext)) return 'audio';
-  if (['.png', '.jpg', '.jpeg', '.webp', '.gif'].includes(ext)) return 'image';
-  if (['.ttf', '.otf'].includes(ext)) return 'font';
-  return ext === '.prproj' ? 'prproj' : 'video';
-}
 const notFound = () => new HttpError(404, { error: 'Not found' });
 const find = ({ db }: Services, mediaId: string) => db.prepare('SELECT * FROM media WHERE id = ?').get(mediaId) as Media | undefined;
 function visible({ db }: Services, principal: Principal, mediaId: string) {
@@ -56,7 +49,7 @@ export const mediaOperations = [
       const upload = await store.init(key, partSize, input.size);
       try {
         db.exec('BEGIN');
-        db.prepare('INSERT INTO media (id, project_id, name, kind, origin, uploaded_by, size, storage_key, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(mediaId, input.project_id, input.name, kind(input.name), 'upload', actorOf(principal), input.size, key, 'uploading');
+        db.prepare('INSERT INTO media (id, project_id, name, kind, origin, uploaded_by, size, storage_key, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(mediaId, input.project_id, input.name, knownMediaKind(input.name) ?? 'video', 'upload', actorOf(principal), input.size, key, 'uploading');
         db.prepare('INSERT INTO uploads (upload_id, media_id, part_size, store_upload_id) VALUES (?, ?, ?, ?)').run(uploadId, mediaId, partSize, upload.uploadId);
         db.exec('COMMIT');
       } catch (error) { db.exec('ROLLBACK'); await store.abort(upload); throw error; }

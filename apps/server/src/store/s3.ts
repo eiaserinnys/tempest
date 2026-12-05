@@ -2,7 +2,7 @@ import { AbortMultipartUploadCommand, CompleteMultipartUploadCommand, CreateMult
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { ObjectStore, Part, Upload } from './types.js';
 import type { Config } from '../config.js';
-import { contentType } from './content-type.js';
+import { attachment, contentType } from './content-type.js';
 
 type Client = Pick<S3Client, 'send'>;
 export class S3Store implements ObjectStore {
@@ -36,7 +36,6 @@ export class S3Store implements ObjectStore {
   async putUrl(key: string) { return this.presign(this.client as S3Client, new PutObjectCommand({ Bucket: this.config.R2_BUCKET, Key: key }), { expiresIn: 3600 }); }
   async readLocation(key: string) { return this.getUrl(key); }
   async getUrl(key: string, expiresSec = 3600, downloadName?: string) {
-    const name = downloadName && encodeURIComponent(downloadName).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
-    return this.presign(this.client as S3Client, new GetObjectCommand({ Bucket: this.config.R2_BUCKET, Key: key, ResponseContentDisposition: name ? `attachment; filename*=UTF-8''${name}` : undefined }), { expiresIn: expiresSec });
+    return this.presign(this.client as S3Client, new GetObjectCommand({ Bucket: this.config.R2_BUCKET, Key: key, ResponseContentDisposition: downloadName ? attachment(downloadName) : undefined }), { expiresIn: expiresSec });
   }
 }

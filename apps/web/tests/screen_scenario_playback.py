@@ -1,7 +1,11 @@
+import io
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -48,6 +52,23 @@ def hold_media(page, url):
     return held
 
 
+def feedback_contrast(page, label):
+    text = page.get_by_text(label, exact=True)
+    rect = text.evaluate('''el => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect();
+      return {x: b.x, y: b.y, width: b.width, height: b.height}; }''')
+    pixels = list(Image.open(io.BytesIO(page.screenshot(clip=rect))).convert('RGB').getdata())
+    background = Counter(pixels).most_common(1)[0][0]
+    expected = page.evaluate('() => getComputedStyle(document.documentElement).getPropertyValue("--surface-2").trim()')
+    expected_rgb = tuple(int(expected[i:i + 2], 16) for i in (1, 3, 5))
+    check(background == expected_rgb, f'{label}: 글자 뒤 화면 화소 {background}, 불투명 표면 {expected_rgb}')
+    def luminance(pixel):
+        channels = [v / 255 for v in pixel]
+        linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in channels]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    contrast = (max(map(luminance, pixels)) + 0.05) / (luminance(background) + 0.05)
+    check(contrast >= 4.5, f'{label}: 화면 화소 대비 {contrast:.2f}:1')
+
+
 def pause(env, page, ctx, kind, how):
     target, _, _ = make_project(env, kind)
     open_project(env, page, target)
@@ -92,6 +113,7 @@ def slow(env, page, ctx):
     page.wait_for_function('() => document.querySelector(".pv-stage").dataset.item === "c1"', timeout=8000)
     page.get_by_text('불러오는 중', exact=True).wait_for(timeout=3000)
     page.wait_for_timeout(1500)
+    feedback_contrast(page, '불러오는 중')
     state = page.locator('.pv-stage').evaluate('el => ({item: el.dataset.item, video: (() => { const v = el.querySelector("video.on"); return v && {ready: v.readyState, seeking: v.seeking}; })()})')
     check(state['video'] and state['video']['ready'] >= 2 and not state['video']['seeking'], f'준비 안 된 영상이 표시됩니다: {state}')
     frame = page.locator('.pv-stage').get_attribute('data-frame')
@@ -181,6 +203,7 @@ def failure(env, page, ctx, permanent):
     open_project(env, page, target)
     if permanent:
         page.get_by_text('이 컷을 불러오지 못했어요').wait_for(timeout=15000)
+        feedback_contrast(page, '이 컷을 불러오지 못했어요')
         check(page.get_by_role('button', name='다시 시도').is_visible(), '오류에 다시 시도가 없습니다')
         page.screenshot(path=str(ctx['out'] / 'failed-preview.png'))
         page.get_by_role('button', name='재생').click()

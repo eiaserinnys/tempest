@@ -215,7 +215,7 @@ export function Preview(props: Props) {
       {slate && <div className="pv-slate"><span className="selectable">{text}</span></div>}
       {display.still && <img className="pv-still" src={display.still} alt="" />}
       {!display.item && status === null && <div className="pv-gap" />}
-      {status === 'loading' && <div className="pv-feedback pv-loading" role="status">불러오는 중</div>}
+      {status === 'loading' && <div className="pv-feedback pv-loading" role="status"><span>불러오는 중</span></div>}
       {status === 'error' && <div className="pv-feedback"><span>이 컷을 불러오지 못했어요</span><button type="button" className="btn" onClick={retryCurrent}>다시 시도</button></div>}
     </div>
   );

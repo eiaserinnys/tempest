@@ -173,6 +173,10 @@
 :is(.pv, .mon):fullscreen, :is(.pv, .mon).preview-fullscreen-fallback { width: 100%; height: 100%; box-sizing: border-box; background: var(--surface-1); }
 :is(.pv, .mon).preview-fullscreen-fallback { position: fixed; inset: 0; z-index: 100; }
 :is(.pv, .mon):fullscreen .pv-stage, :is(.pv, .mon).preview-fullscreen-fallback .pv-stage { flex: 1 1 auto; aspect-ratio: auto; }
+.pv-layers { position: absolute; inset: 0; isolation: isolate; }
+.pv-layers.composed { container-type: size; }
+.composed > :is(.pv-frame, .placed) { --frame-w: min(100cqw, 100cqh * var(--seq-ratio)); --frame-h: calc(var(--frame-w) / var(--seq-ratio)); }
+.composed > .pv-frame { position: absolute; left: calc(50cqw - var(--frame-w) / 2); top: calc(50cqh - var(--frame-h) / 2); width: var(--frame-w); height: var(--frame-h); background: #000; }
 .pv-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; visibility: hidden; }
 .pv-video.on { visibility: visible; }
 .pv-feedback { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); color: var(--text); background: var(--scrim); }
@@ -181,6 +185,13 @@
 @media (prefers-reduced-motion: reduce) { .pv-loading .badge { animation: none; background-image: none; } }
 .pv-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--bg); visibility: hidden; }
 .pv-still.on { visibility: visible; }
+.composed > .pv-still.placed { background: transparent; }
+.composed > .placed {
+  inset: auto; width: calc(var(--frame-w) * var(--layer-scale)); height: calc(var(--frame-h) * var(--layer-scale));
+  left: calc(50cqw + var(--frame-w) * (var(--layer-x) - var(--layer-scale) / 2 - 0.5)); top: calc(50cqh + var(--frame-h) * (var(--layer-y) - var(--layer-scale) / 2 - 0.5));
+  clip-path: inset(max(0px, var(--frame-h) * (var(--layer-scale) / 2 - var(--layer-y))) max(0px, var(--frame-w) * (var(--layer-x) + var(--layer-scale) / 2 - 1))
+    max(0px, var(--frame-h) * (var(--layer-y) + var(--layer-scale) / 2 - 1)) max(0px, var(--frame-w) * (var(--layer-scale) / 2 - var(--layer-x))));
+}
 .pv-slate, .pv-gap { position: absolute; inset: 0; background: #000; display: grid; place-items: center; }
 .pv-slate span { color: var(--text); font-size: var(--type-display); font-weight: var(--w-bold); letter-spacing: 0.12em; text-align: center; padding: var(--sp-4); }
 .insp { padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-4); overflow-y: auto; min-height: 0; min-width: 0; }

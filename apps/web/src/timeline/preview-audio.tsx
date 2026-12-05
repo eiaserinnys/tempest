@@ -72,7 +72,7 @@ export function usePreviewAudio(props: Props) {
         const url = urlOf(p.details.get(clip.media));
         if (slot.clip?.id !== clip.id || slot.url !== url) {
           slot.element.pause(); slot.clip = clip; slot.url = url;
-          if (url) { slot.element.src = url; slot.element.load(); }
+          if (url) { slot.element.src = url; slot.element.load(); slot.element.currentTime = Math.max(0, sec(clip.src_in_t)); }
         } else slot.clip = clip;
         const active = playing && current.some((item) => item.id === clip.id) && Boolean(url) && !refreshing.current.has(clip.id);
         const muted = p.audio.mutes.some((mute) => mute.track === track && mute.from <= frame && frame < mute.to);

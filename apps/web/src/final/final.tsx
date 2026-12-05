@@ -34,7 +34,7 @@ function OutputRow({ render, lang, on, onPick }: { render: RenderView; lang: str
         <span className="ell orow-t">{lang}<span className="sep" aria-hidden="true" />판 {render.version}</span>
         {render.status === 'done' && render.result && <span className="meta">{clock(render.result.duration, 2)}<span className="sep" aria-hidden="true" />{dayLabel(render.created_at)}</span>}
         {(render.status === 'running' || render.status === 'queued') && <><span className="bar"><i style={{ width: `${pct}%` }} /></span><span className="meta">{pct}%<span className="sep" aria-hidden="true" />{leftLabel(render)}</span></>}
-        {render.status === 'failed' && <span className="meta err-text selectable orow-err">{render.error ?? '렌더하지 못했어요'}</span>}
+        {render.status === 'failed' && <span className="meta selectable orow-err">{render.error ?? '렌더하지 못했어요'}</span>}
       </span>
       <span className={`badge ${tone}`}>{render.status === 'done' ? <CheckIcon /> : render.status === 'failed' ? <WarnIcon /> : <span className="dot" />}{word}</span>
     </button>
@@ -87,11 +87,11 @@ export function FinalScreen({ projectId, catalog, onRetry }: Props) {
   const wantRender = useSearch().get('render') === '1';
   const { state, reload, retry } = useRenders(projectId);
   const doc = useAsync(() => api.doc(projectId), [projectId]);
-  const [starting, setStarting] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [starting, setStarting] = useState<{ busy: boolean; error: string | null; only?: string[] }>({ busy: false, error: null });
   const [picked, setPicked] = useState<string | null>(null);
-  const begin = () => {
-    setStarting({ busy: true, error: null });
-    startRender(projectId).then(async (started) => { await reload(); setPicked(started.jobs[0]?.id ?? null); setStarting({ busy: false, error: null }); }, (error) => setStarting({ busy: false, error: startFailure(error) }));
+  const begin = (only?: string[]) => {
+    setStarting({ busy: true, error: null, only });
+    startRender(projectId, only).then(async (started) => { await reload(); setPicked(started.jobs[0]?.id ?? null); setStarting({ busy: false, error: null }); }, (error) => setStarting({ busy: false, error: startFailure(error), only }));
   };
   useEffect(() => { if (wantRender) { navigate(finalPath(projectId), true); begin(); } }, [wantRender]);
   const outputs = doc.state.status === 'ready' ? doc.state.value.doc.outputs as Output[] : [];
@@ -113,7 +113,7 @@ export function FinalScreen({ projectId, catalog, onRetry }: Props) {
       <aside className="panel pane" aria-label="출력">
         <h2 className="panel-title">출력</h2>
         {starting.busy && <span className="meta">렌더를 거는 중이에요</span>}
-        {starting.error && <div className="load-error"><WarnIcon /><span className="grow">{starting.error}</span><button type="button" className="btn" onClick={begin}><RetryIcon />다시 시도</button></div>}
+        {starting.error && <div className="load-error"><WarnIcon /><span className="grow">{starting.error}</span><button type="button" className="btn" onClick={() => begin(starting.only)}><RetryIcon />다시 시도</button></div>}
         {!order.length && !starting.busy && <div className="dock-empty"><span className="t">아직 렌더한 적이 없어요</span><RenderLink projectId={projectId} /></div>}
         {order.length > 0 && <div className="olist current">{order.map((r) => <OutputRow key={r.job_id} render={r} lang={langOf(r.output)} on={r.job_id === selected?.job_id} onPick={() => setPicked(r.job_id)} />)}</div>}
         {past.length > 0 && <><span className="section-label">지난 판</span><div className="olist past">{past.map((r) => <OutputRow key={r.job_id} render={r} lang={langOf(r.output)} on={r.job_id === selected?.job_id} onPick={() => setPicked(r.job_id)} />)}</div></>}
@@ -130,7 +130,7 @@ export function FinalScreen({ projectId, catalog, onRetry }: Props) {
         {selected && selected.status !== 'done' && (
           <div className="vplayer waiting">
             {selected.status === 'failed'
-              ? <span className="stack fin-note"><WarnIcon /><span className="selectable">{selected.error ?? '렌더하지 못했어요'}</span><button type="button" className="btn" onClick={begin}><RetryIcon />다시 렌더</button></span>
+              ? <span className="stack fin-note"><WarnIcon /><span className="selectable">{selected.error ?? '렌더하지 못했어요'}</span><button type="button" className="btn" onClick={() => begin([selected.output])}><RetryIcon />다시 렌더</button></span>
               : <span className="stack fin-note"><VideoIcon /><span className="meta">{Math.round(selected.progress * 100)}%<span className="sep" aria-hidden="true" />{leftLabel(selected)}</span></span>}
           </div>
         )}
@@ -140,7 +140,6 @@ export function FinalScreen({ projectId, catalog, onRetry }: Props) {
         <h2 className="panel-title">{selected ? <>{langOf(selected.output)}<span className="sep" aria-hidden="true" />판 {selected.version}</> : '측정치'}</h2>
         {done && full.state.status === 'ready' && full.state.value && <Measures result={full.state.value} target={target} />}
         {done && full.state.status === 'loading' && <div className="stack"><span className="skeleton line" /><span className="skeleton line" /></div>}
-        {!done && <span className="meta">렌더가 끝나면 길이와 음량을 보여 줘요</span>}
       </aside>
     </main>
   );

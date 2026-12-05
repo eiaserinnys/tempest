@@ -50,7 +50,7 @@ function CueEdit({ cue, doc, edit, focus, canEdit }: { cue: Cue; doc: EditDoc; e
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); save(); }
           if (e.key === 'Escape') { e.preventDefault(); setDraft(cue.text); }
         }} />
-      <div className="row cue-times">
+      <div className="cue-times">
         <span className="meta">시작</span>
         <Stepper value={clock(cue.seq_in / fps, 2)} less="시작 1프레임 앞" more="시작 1프레임 뒤" onStep={(step) => shift('seq_in', step)} disabled={!canEdit} />
         <span className="meta">끝</span>

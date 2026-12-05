@@ -6,6 +6,24 @@ from probe_support import check, check_radio_keys, json_route
 from probe_shorts_seed import AGENT, Shorts
 
 NO_OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
+CUT_ROWS_JS = '''() => [...document.querySelectorAll('.cut-row')].map((row) => {
+  const name = row.querySelector('.cut-name');
+  const line = row.querySelector('.cut-text > .meta');
+  const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+  const tops = new Set();
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    for (const rect of range.getClientRects()) if (rect.width > 0) tops.add(Math.round(rect.top));
+  }
+  return { name: name.textContent, line: line.textContent, nameCut: name.scrollWidth > name.clientWidth, lines: tops.size, lineCut: line.scrollWidth > line.clientWidth };
+})'''
+CUE_TIMES_JS = '''() => {
+  const labels = [...document.querySelectorAll('.cue-times > .meta')];
+  const steppers = [...document.querySelectorAll('.cue-times .stepper')].map((el) => el.getBoundingClientRect());
+  const mid = (r) => r.top + r.height / 2;
+  return { sameLine: labels.every((label, i) => Math.abs(mid(label.getBoundingClientRect()) - mid(steppers[i])) < 4), left: Math.abs(steppers[0].left - steppers[1].left) };
+}'''
 CONFLICT = {'error': 'Conflict', 'conflict': [{'op_index': 0, 'target_id': 'c_seed1', 'expected_rev': 1, 'current_rev': 2, 'current': None}]}
 
 
@@ -66,7 +84,7 @@ def layout(env, page, ctx):
     page.route('**/api/projects/*/batch', lambda route: held.append(route))
     group = page.get_by_role('radiogroup', name='배치')
     group.get_by_role('radio', name='정사각').click()
-    page.locator('.cut-row').nth(1).locator('.badge', has_text='정사각').wait_for(timeout=500)
+    page.locator('.cut-row').nth(1).filter(has_text='정사각').wait_for(timeout=500)
     for _ in range(100):
         if held:
             break
@@ -77,11 +95,15 @@ def layout(env, page, ctx):
         route.continue_()
     page.unroute('**/api/projects/*/batch')
     wait_server(lambda: (cut(s, target, 'c_seed1')['layout'] or {}).get('preset'), 'square', '정사각 배치')
-    check(page.locator('.cut-row').nth(1).locator('.badge', has_text='정사각').count() == 1, '서버 저장 뒤 컷 목록 표시가 정사각이 아닙니다')
+    check(page.locator('.cut-row').nth(1).filter(has_text='정사각').count() == 1, '서버 저장 뒤 컷 목록 표시가 정사각이 아닙니다')
     x = page.get_by_role('spinbutton', name='중심 가로')
     x.fill('0.3')
     x.press('Enter')
     wait_server(lambda: cut(s, target, 'c_seed1')['motion']['pos'][0], 0.3, '중심 가로')
+    page.locator('.cut-row').nth(1).filter(has_text='0.30').wait_for()
+    for row in page.evaluate(CUT_ROWS_JS):
+        check(not row['nameCut'], f'컷 이름 {row["name"]!r}이 잘립니다')
+        check(row['lines'] == 1 and not row['lineCut'], f'컷 길이 줄 {row["line"]!r}이 한 줄에 들지 않습니다({row["lines"]}줄)')
     check_radio_keys(page, group, '배치')
     check(page.evaluate(NO_OVERFLOW_JS), '가로 넘침이 생깁니다')
 
@@ -94,6 +116,9 @@ def cues(env, page, ctx):
     page.locator('.cue-row', has_text='창문을 열자').click()
     box = page.get_by_role('textbox', name='자막 문구')
     check(box.evaluate('el => el === document.activeElement'), '큐를 고른 뒤 초점이 문구 칸에 없습니다')
+    times = page.evaluate(CUE_TIMES_JS)
+    check(times['sameLine'], '시작이나 끝 이름표와 시각이 다른 줄에 있습니다')
+    check(times['left'] < 1, f'시작과 끝 시각 단추의 왼쪽 선이 {times["left"]:.1f}px 어긋납니다')
     page.get_by_role('button', name='끝 1프레임 뒤').click()
     wait_server(lambda: cue(s, target, 't_cap1')['seq_out'], 46, '큐 끝 시각')
     box.fill('바뀌지 않아야 함')

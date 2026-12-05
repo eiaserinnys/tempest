@@ -73,6 +73,30 @@ def mixed(env, page, ctx):
     page.locator('.olist.current .orow', has_text='KO').click()
 
 
+def failed_pick(env, page, ctx):
+    s = Shorts(env)
+    target = s.project(ctx, '실패만 다시')
+    fixture = render_fixture(env.dev.temp)
+    for _ in start(s, target, ['KO', 'EN']):
+        job = claim_for(env.google, target['id'])
+        if job['args']['output']['name'] == 'KO':
+            finish_render(env.google, job, fixture)
+        else:
+            fail_render(env.google, job, 'ffmpeg가 세그먼트 3에서 멈췄어요')
+    open_final(env, page, target)
+    page.locator('.olist.current .orow', has_text='EN').click()
+    measures = page.get_by_role('complementary', name='측정치')
+    check(measures.get_by_text('렌더가 끝나면').count() == 0, '실패한 렌더의 측정치 칸에 렌더가 끝나면 문구가 뜹니다')
+    before = {r['job_id'] for r in renders(env, target)}
+    page.get_by_role('button', name='다시 렌더').click()
+    wait_server(lambda: len(renders(env, target)), 3, '다시 렌더 작업')
+    page.wait_for_timeout(500)
+    fresh = [r['output'] for r in renders(env, target) if r['job_id'] not in before]
+    check(fresh == ['EN'], f'다시 렌더가 고른 EN만이 아니라 {fresh}을 다시 겁니다')
+    page.locator('.olist.past .orow', has_text='EN').click()
+    check(measures.get_by_text('렌더가 끝나면').count() == 0, '실패한 렌더의 측정치 칸에 렌더가 끝나면 문구가 뜹니다')
+
+
 def none(env, page, ctx):
     target = Shorts(env).project(ctx, '렌더 없음')
     open_final(env, page, target)
@@ -104,5 +128,5 @@ def loading(env, page, ctx):
 
 
 STATES = [
-    ('final-render', render, ()), ('final-mixed', mixed, ()), ('final-none', none, ()), ('final-error', error, ('failed',)), ('final-loading', loading, ()),
+    ('final-render', render, ()), ('final-mixed', mixed, ()), ('final-failed-pick', failed_pick, ()), ('final-none', none, ()), ('final-error', error, ('failed',)), ('final-loading', loading, ()),
 ]

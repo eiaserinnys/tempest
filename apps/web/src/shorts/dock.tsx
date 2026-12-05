@@ -33,8 +33,10 @@ function CutList({ doc, selected, onSelect, label, thumb, marks }: CutsProps) {
           <button key={cut.id} type="button" className={`cut-row${cut.id === selected ? ' on' : ''}${markClass(`cut:${cut.id}`, marks)}`} aria-pressed={cut.id === selected} onClick={() => onSelect(cut)}>
             <span className="idx">{String(index + 1).padStart(2, '0')}</span>
             {src ? <img className="cut-thumb" src={src} alt="" /> : <span className="cut-thumb thumb-blank"><VideoIcon /></span>}
-            <span className="stack g1 cut-text"><span className="ell cut-name">{label(cut)}</span><span className="meta">{lengthLabel((cut.seq_out - cut.seq_in) / fps)}</span></span>
-            <span className="badge">{layoutLabel(cut)}<span className="sep" aria-hidden="true" />{cut.motion.pos[0].toFixed(2)}</span>
+            <span className="stack g1 cut-text">
+              <span className="ell cut-name">{label(cut)}</span>
+              <span className="meta ell">{lengthLabel((cut.seq_out - cut.seq_in) / fps)}<span className="sep" aria-hidden="true" />{layoutLabel(cut)} {cut.motion.pos[0].toFixed(2)}</span>
+            </span>
           </button>
         );
       })}

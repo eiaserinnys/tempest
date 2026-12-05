@@ -24,7 +24,8 @@ export function useRenders(projectId: string) {
   return { state, reload: load, retry: () => { setState({ status: 'loading', renders: [] }); void load(); } };
 }
 
-export async function startRender(projectId: string) {
+export async function startRender(projectId: string, only?: string[]) {
+  if (only) return api.startRender(projectId, only);
   const view = await api.doc(projectId);
   const outputs = (view.doc.outputs as Output[]).filter((output) => output.preset !== 'review');
   if (outputs.length) return api.startRender(projectId, outputs.map((output) => output.name));

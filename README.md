@@ -58,6 +58,11 @@ bash worker/scripts/test.sh
 | `GET /api/projects`, `GET /api/projects/:id` | 읽기 | 프로젝트 목록과 하나 |
 | `GET /api/projects/:project_id/used_media` | 읽기 | 타임라인의 컷과 오디오 클립이 쓰는 원본 목록(이름, 크기, 종류, 원래 이름으로 받는 서명 URL, 12시간) |
 | `POST /api/invites` | 디렉터 | 작업자 초대(`name`, `project_ids`, `expires_days`) |
+| `GET /api/invites` | 디렉터 | 끝난 것까지 모든 초대(`id`, `name`, `project_ids`, `expires_at`(초), `url`, `ended`) |
+| `DELETE /api/invites/:invite_id` | 디렉터 | 초대 끊기. `expires_at`을 지금으로 바꿔 `ended: true`인 초대를 돌려준다. 링크, 그 작업자 세션, 초대 프로젝트 조회가 바로 막히고 행은 남는다. 없는 id는 404 |
+| `GET /api/projects/:project_id/library` | 읽기 | 프로젝트 라이브러리에 담긴 소스(미디어 칸에 `added_by`, `added_at`, `used`, `poster_url`). `used`는 지금 편집 문서가 쓰는지다. `poster_url`은 길이의 가운데 시각이 든 씬의 그림, 그런 씬 그림이 없으면 가운데에 가장 가까운 1초 그림의 서명 URL이고 둘 다 없으면 `null` |
+| `POST /api/projects/:project_id/library` | 쓰기 | 소스 담기(`media_ids`). 새로 담긴 수 `added`. 없는 미디어가 있으면 404이고 아무것도 담지 않는다. 초대 작업자가 아닌 주체의 올리기와 편집 묶음이 쓰는 소스는 저절로 담긴다 |
+| `DELETE /api/projects/:project_id/library/:media_id` | 쓰기 | 소스 빼기. 지금 편집 문서가 쓰면 409와 `used: true` |
 | `POST /api/media/upload_init`, `upload_resume`, `upload_complete` | 읽기 | 멀티파트 올리기. 끝나면 처리 작업 사슬을 만들고 상태가 `transcoding` |
 | `GET /api/media`, `GET /api/media/:id` | 읽기 | 미디어 목록과 상세(서명 URL, 프록시, 썸네일, 씬 클립) |
 | `POST /api/media/:id/url` | 읽기 | 원본 서명 URL |
@@ -66,12 +71,12 @@ bash worker/scripts/test.sh
 | `POST /api/media/:id/analyze_music` | 쓰기 | 박자 분석 결과나 작업 |
 | `POST /api/media/:id/retry` | 쓰기 | `failed` 미디어의 처리 작업 사슬을 새로 걸어 `transcoding`으로 되돌림. 다른 상태면 409 |
 | `POST /api/media/:id/scene_detect` | 쓰기 | 씬 다시 탐지. 라벨, 태그가 있거나 사람이 만든 씬이 있으면 `{force: true}` 없이 409 |
-| `GET /api/media/:id/scenes`, `GET /api/scenes` | 읽기 | 미디어의 씬, 씬 검색(`category`, `project`, `tags`, `text`, `min_len`, `max_len`, `source`, `uploaded_by`) |
+| `GET /api/media/:id/scenes`, `GET /api/scenes` | 읽기 | 미디어의 씬, 씬 검색(`category`, `project`, `tags`, `text`, `min_len`, `max_len`, `source`, `uploaded_by`, `library`: 그 프로젝트 라이브러리에 담긴 소스의 씬만) |
 | `GET /api/projects/:id/doc` | 읽기 | 편집 문서(`edit/3`)와 판 |
 | `POST /api/projects/:id/batch` | 쓰기 | op 묶음 적용(`base_version`, `batch_id`, `ops`) |
 | `POST /api/projects/:id/hold` | 쓰기 | 에이전트 쓰기 보류 걸기. 풀기(`hold: false`)는 디렉터만 |
 | `GET /api/projects/:id/history`, `POST .../history/undo`, `.../history/redo`, `.../history/checkpoint` | 읽기, 쓰기 | 묶음 이력과 되돌리기 |
-| `GET /api/projects/:id/events` | 읽기 | 문서, 작업, 보류 변경 SSE |
+| `GET /api/projects/:id/events` | 읽기 | 문서, 작업, 보류, 라이브러리 변경 SSE. 담기와 빼기 요청은 `library` 이벤트를 보내며 받은 쪽이 목록을 다시 읽는다 |
 | `POST /api/projects/:id/render` | 쓰기 | 지금 문서를 출력마다 렌더(`outputs: [이름]`). 쓰는 미디어가 `ready`가 아니면 409 |
 | `GET /api/projects/:id/renders` | 읽기 | 출력별 렌더 목록(상태, 진행률, 판, 결과 요약) |
 | `GET /api/renders/:job_id` | 읽기 | 렌더 결과와 7일 서명 링크(`url`, `expires_at`) |
@@ -94,12 +99,13 @@ bash worker/scripts/test.sh
 | `category_list`, `category_create` | `GET`, `POST /api/categories` | `name` |
 | `project_list`, `project_get`, `project_create` | `GET /api/projects`, `GET /api/projects/:id`, `POST /api/projects` | `category_id`, `project_id`, `kind`, `title` |
 | `project_set_hold` | `POST /api/projects/:id/hold` | `project_id`, `hold` |
-| `invite_create` | `POST /api/invites`(디렉터만) | `name`, `project_ids`, `expires_days` |
+| `invite_create`, `invite_list`, `invite_revoke` | `POST`, `GET /api/invites`, `DELETE /api/invites/:invite_id`(모두 디렉터만) | `name`, `project_ids`, `expires_days`, `invite_id` |
+| `library_list`, `library_add`, `library_remove` | `GET`, `POST /api/projects/:project_id/library`, `DELETE .../library/:media_id` | `project_id`, `media_ids`, `media_id` |
 | `media_upload_init`, `media_upload_resume`, `media_upload_complete` | `POST /api/media/upload_*` | `project_id`, `name`, `size`, `part_size`, `upload_id`, `etags`, `sha256` |
 | `media_list`, `media_get`, `media_move` | `GET /api/media`, `GET /api/media/:id`, `POST /api/media/:id/move` | `project_id`, `media_id` |
 | `media_frame`, `media_sheet`, `media_strip` | 없음(MCP 그림) | `media_id`, `frame` 또는 `from_frame`, `to_frame`, `count`(격자 기본 12장 4열, 띠 기본 8장 한 줄) |
 | `job_status` | `GET /api/jobs/:id` | `job_id` |
-| `scene_detect`, `scene_list`, `scene_search` | `POST /api/media/:id/scene_detect`, `GET /api/media/:id/scenes`, `GET /api/scenes` | `media_id`, `force`, 검색 칸(`tags`는 쉼표 구분) |
+| `scene_detect`, `scene_list`, `scene_search` | `POST /api/media/:id/scene_detect`, `GET /api/media/:id/scenes`, `GET /api/scenes` | `media_id`, `force`, 검색 칸(`library` 포함, `tags`는 쉼표 구분) |
 | `scene_update` | 없음(`scene.label` op 묶음) | `scene_id`, `label`, `tags`, `expected_rev` |
 | `marker_analyze_music` | `POST /api/media/:id/analyze_music` | `media_id` |
 | `media_retry` | `POST /api/media/:id/retry` | `media_id` |

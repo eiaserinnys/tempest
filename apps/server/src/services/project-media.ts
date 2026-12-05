@@ -20,6 +20,22 @@ export async function posterUrl(db: Database, store: ObjectStore, projectId: str
   return thumbs ? store.getUrl(thumbKey((JSON.parse(thumbs) as { prefix: string }).prefix, 0)) : null;
 }
 
+type Pictured = { id: string; probe: string | null; thumbs: string | null };
+
+async function mediaPosterUrl(db: Database, store: ObjectStore, media: Pictured) {
+  const duration = media.probe ? (JSON.parse(media.probe) as { duration: number | null }).duration : null;
+  if (duration === null) return null;
+  const middle = duration / 2;
+  const scene = db.prepare('SELECT thumb_key FROM scenes WHERE media_id = ? AND thumb_key IS NOT NULL AND in_sec <= ? AND in_sec + len_sec > ? ORDER BY in_sec DESC LIMIT 1')
+    .get(media.id, middle, middle) as { thumb_key: string } | undefined;
+  if (scene) return store.getUrl(scene.thumb_key);
+  if (!media.thumbs) return null;
+  const { prefix, count, interval } = JSON.parse(media.thumbs) as { prefix: string; count: number; interval: number };
+  if (count === 0) return null;
+  const nearest = Math.min(Math.round(middle / interval), count - 1);
+  return store.getUrl(thumbKey(prefix, Math.round(nearest * interval)));
+}
+
 export function usedMediaIds(doc: EditDoc) {
   const cuts = doc.cuts.flatMap((cut) => [cut.media, ...(cut.layout?.panels.map((panel) => panel.media) ?? []), cut.layout?.bg.kind === 'media' ? cut.layout.bg.media : null]);
   return [...new Set([...cuts, ...doc.audio.clips.map((clip) => clip.media)].filter((id) => typeof id === 'string'))];
@@ -71,14 +87,15 @@ export const projectMediaOperations = [
     },
   }),
   operation({
-    tool: { name: 'library_list', description: '프로젝트 라이브러리에 담긴 소스를 돌려준다. used는 지금 편집 문서가 쓰는지다.' },
+    tool: { name: 'library_list', description: '프로젝트 라이브러리에 담긴 소스를 돌려준다. used는 지금 편집 문서가 쓰는지, poster_url은 대표 그림 주소(없으면 null)다.' },
     route: { method: 'GET', url: '/api/projects/:project_id/library' }, roles: readers.roles, input: z.object({ project_id: z.string().min(1) }),
-    run: ({ db }, principal, input) => {
+    run: async ({ db, store }, principal, input) => {
       const project = readableProject(db, principal, input.project_id);
       const used = new Set(usedMediaIds(loadDoc(db, project).doc));
       const rows = db.prepare(`SELECT m.*, pm.added_by, pm.added_at FROM project_media pm JOIN media m ON m.id = pm.media_id
-        WHERE pm.project_id = ? AND m.trashed_at IS NULL ORDER BY pm.added_at, m.rowid`).all(project.id) as (MediaVisibility & Record<string, unknown>)[];
-      return ok(rows.filter((media) => canSeeMedia(db, principal, media)).map((media) => ({ ...media, used: used.has(media.id) })));
+        WHERE pm.project_id = ? AND m.trashed_at IS NULL ORDER BY pm.added_at, m.rowid`).all(project.id) as (MediaVisibility & Pictured)[];
+      return ok(await Promise.all(rows.filter((media) => canSeeMedia(db, principal, media))
+        .map(async (media) => ({ ...media, used: used.has(media.id), poster_url: await mediaPosterUrl(db, store, media) }))));
     },
   }),
   operation({

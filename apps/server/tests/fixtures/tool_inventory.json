@@ -72,6 +72,16 @@
     ]
   },
   {
+    "name": "invite_list",
+    "inputs": []
+  },
+  {
+    "name": "invite_revoke",
+    "inputs": [
+      "invite_id"
+    ]
+  },
+  {
     "name": "job_status",
     "inputs": [
       "job_id"

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
-import { batch, call, claim, complete, director, probeResult, project, proxyResult, setup, teardown, upload, type App } from './helpers.js';
+import { batch, call, claim, complete, director, finish, probeResult, project, proxyResult, setup, teardown, upload, type App } from './helpers.js';
 
 afterEach(teardown);
 const t = (num: number, den = 1) => ({ num, den });
@@ -22,6 +22,18 @@ async function detected(app: App, projectId: string, name: string) {
 const library = async (app: App, projectId: string) => (await call(app, 'GET', `/api/projects/${projectId}/library`)).json() as Row[];
 const sceneSources = async (app: App, projectId: string) =>
   ((await call(app, 'GET', `/api/scenes?library=${projectId}&limit=5000`)).json() as { media: string }[]).map((s) => s.media).sort();
+async function pictured(app: App, projectId: string, name: string, scenes: { in_frame: number; out_frame: number }[]) {
+  const media = await upload(app, projectId, name, Buffer.from(name));
+  await finish(app, media.id, 'probe', probeResult(media.id, 14));
+  await finish(app, media.id, 'thumbs', { prefix: `thumb/${media.id}/`, count: 14, interval: 1 });
+  await finish(app, media.id, 'proxy', proxyResult(media.id, 840));
+  await finish(app, media.id, 'scene_detect', { scenes });
+  for (const _ of scenes) {
+    const job = await claim(app, ['scene_clip']);
+    expect((await complete(app, job, { key: `scene/${job.args.scene_id}.mp4`, thumb_key: `scene/${media.id}/${job.args.in_frame}.jpg`, frames: 1 })).statusCode).toBe(200);
+  }
+  return media;
+}
 const cut = (mediaId: string) => ({ op: 'cut.add', args: { id: 'c1', media: mediaId, src_in_t: t(0), src_out_t: t(1), seq_in: 0 } });
 
 describe('project library', () => {
@@ -64,6 +76,21 @@ describe('project library', () => {
     const mine = await upload(app, p.id, 'mine.mp4', Buffer.from('mine'), director);
     await upload(app, p.id, 'theirs.mp4', Buffer.from('theirs'), await worker(app, p.id));
     expect((await library(app, p.id)).map((m) => m.id)).toEqual([mine.id]);
+  });
+
+  it('library-poster: shows the middle scene picture, else the middle second picture, else nothing', async () => {
+    const app = setup(); const p = await project(app, 'A');
+    const scened = await pictured(app, p.id, 'scened.mp4', [{ in_frame: 0, out_frame: 240 }, { in_frame: 240, out_frame: 600 }, { in_frame: 600, out_frame: 840 }]);
+    const plain = await pictured(app, p.id, 'plain.mp4', []);
+    const bare = await upload(app, p.id, 'bare.mp4', Buffer.from('bare'));
+    const rows = (await call(app, 'GET', `/api/projects/${p.id}/library`)).json() as { id: string; poster_url: string | null }[];
+    const key = (id: string) => {
+      const url = rows.find((row) => row.id === id)!.poster_url;
+      return url && new URL(url).searchParams.get('key');
+    };
+    expect(key(scened.id)).toBe(`scene/${scened.id}/240.jpg`);
+    expect(key(plain.id)).toBe(`thumb/${plain.id}/000007.jpg`);
+    expect(key(bare.id)).toBeNull();
   });
 
   it('library-migration: puts the sources of existing cuts into the library', async () => {

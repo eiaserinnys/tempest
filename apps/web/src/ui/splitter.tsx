@@ -77,7 +77,7 @@ function useSplit(p: Props) {
   const down = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault(); event.stopPropagation();
-    event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.focus({ preventScroll: true, focusVisible: false } as FocusOptions); event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = { start: axis === 'x' ? event.clientX : event.clientY, value: metrics.value, selection: document.body.style.userSelect };
     document.body.style.userSelect = 'none';
     event.currentTarget.classList.add('dragging');

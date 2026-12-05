@@ -151,17 +151,17 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
         <Dock tab={dockTab} onTab={setDockTab} doc={doc} agent={state.agent} selected={selectedCut} marks={marks} label={label} thumb={thumb}
           onCut={pickCut} onCue={(cueLang, id) => { const found = doc.texts[cueLang] as Cue[] | undefined; const cue = found?.find((c) => c.id === id); if (cue) pickCue(cueLang, cue, false); }}
           library={{ scenes, views, used, text, onText: setText, tags, picked: tag, onTag: setTag, showUsed, onShowUsed: setShowUsed, onPlace: place, canEdit }} />
-        <Splitter screen="shorts" name="left" label="숏츠 목록 크기" target=".dock" neighbor=".mon" variable="--split-left" edge="end" min={200} neighborMin={360} />
+        <Splitter screen="shorts" name="left" label="숏츠 목록 크기" target=".dock" neighbor=".mon" variable="--split-left" edge="end" min={220} neighborMin={440} />
         <Monitor previewRef={preview} doc={doc} geo={geo} frame={frame} playing={playing} sources={sources} refreshDetail={refreshDetail} lang={lang} langs={langs} onLang={setLang} mask={mask} onMask={setMask} label={label}
           details={details}
           onFrame={setFrame} onStop={() => setPlaying(false)} onPlay={() => { if (!playing && frame >= geo.end()) setFrame(0); togglePlayback(); }} onJump={jump}
           onPos={(target, pos) => edit([{ op: 'cut.set_motion', target_id: target.id, args: { pos } }])} canEdit={canEdit} />
-        <Splitter screen="shorts" name="right" label="숏츠 속성 크기" target=".short-insp" neighbor=".mon" variable="--split-right" edge="start" min={200} neighborMin={360} />
+        <Splitter screen="shorts" name="right" label="숏츠 속성 크기" target=".short-insp" neighbor=".mon" variable="--split-right" edge="start" min={300} neighborMin={440} />
         <Inspector tab={tab} onTab={setTab} doc={doc} cut={cut} media={mediaById} edit={edit} canEdit={canEdit}
           captions={<CaptionPanel doc={doc} projectId={doc.project.id} version={state.version} lang={lang} langs={langs} onLang={setLang} selected={selectedCue?.id ?? null} focus={selectedCue?.focus ?? false}
             onSelect={(cue) => pickCue(lang, cue, true)} edit={edit} reload={() => store.load()} canEdit={canEdit} marks={mark} />} />
       </div>
-      <Splitter screen="shorts" name="bottom" label="숏츠 타임라인 높이" target=".short-tl" neighbor=".short-main" variable="--split-timeline" axis="y" edge="start" min={160} neighborMin={240} />
+      <Splitter screen="shorts" name="bottom" label="숏츠 타임라인 높이" target=".short-tl" neighbor=".short-main" variable="--split-timeline" axis="y" edge="start" min={160} neighborMin={440} />
       <Lanes doc={doc} geo={geo} frame={frame} lang={lang} langs={langs} selectedCut={selectedCut} selectedCue={selectedCue?.id ?? null} snap={snap} onSnap={setSnap} marks={mark} label={label}
         onSeek={setFrame} onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
         onCut={pickCut} onCue={(cueLang, cue) => pickCue(cueLang, cue, false)} />

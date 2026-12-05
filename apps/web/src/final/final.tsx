@@ -123,7 +123,7 @@ export function FinalScreen({ projectId, catalog, onRetry }: Props) {
         {order.length > 0 && <div className="olist current">{order.map((r) => <OutputRow key={r.job_id} render={r} lang={langOf(r.output)} on={r.job_id === selected?.job_id} onPick={() => setPicked(r.job_id)} />)}</div>}
         {past.length > 0 && <><span className="section-label">지난 판</span><div className="olist past">{past.map((r) => <OutputRow key={r.job_id} render={r} lang={langOf(r.output)} on={r.job_id === selected?.job_id} onPick={() => setPicked(r.job_id)} />)}</div></>}
       </aside>
-      <Splitter screen="final" name="left" label="완성본 출력 크기" target="aside:first-child" neighbor=".player-pane" variable="--split-left" edge="end" min={200} neighborMin={360} />
+      <Splitter screen="final" name="left" label="완성본 출력 크기" target="aside:first-child" neighbor=".player-pane" variable="--split-left" edge="end" min={300} neighborMin={360} />
       <section className="panel pane player-pane" aria-label="완성본 재생" style={playerStyle}>
         {order.length > 1 && (
           <span className="seg" role="radiogroup" aria-label="완성본 언어">
@@ -142,7 +142,7 @@ export function FinalScreen({ projectId, catalog, onRetry }: Props) {
         )}
         {!selected && <div className="vplayer waiting"><VideoIcon large /></div>}
       </section>
-      <Splitter screen="final" name="right" label="완성본 측정치 크기" target="aside[aria-label='측정치']" neighbor=".player-pane" variable="--split-right" edge="start" min={200} neighborMin={360} />
+      <Splitter screen="final" name="right" label="완성본 측정치 크기" target="aside[aria-label='측정치']" neighbor=".player-pane" variable="--split-right" edge="start" min={300} neighborMin={360} />
       <aside className="panel pane" aria-label="측정치">
         <h2 className="panel-title">{selected ? <>{langOf(selected.output)}<span className="sep" aria-hidden="true" />판 {selected.version}</> : '측정치'}</h2>
         {done && full.state.status === 'ready' && full.state.value && <Measures result={full.state.value} target={target} />}

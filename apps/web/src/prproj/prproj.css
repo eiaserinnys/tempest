@@ -31,11 +31,11 @@
 
 .map-scroll { min-width: 0; }
 .map-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; }
-.map-tbl .c-state { width: var(--tile-w); }
-.map-tbl .c-lib { width: 28%; }
-.map-tbl .c-len { width: calc(var(--sp-12) * 2); }
-.map-tbl .c-use { width: calc(var(--sp-12) + var(--sp-6)); }
-.map-tbl .c-act { width: var(--up-rate-w); }
+.map-tbl .c-state { width: calc(var(--sp-12) + var(--sp-8) + var(--sp-2)); }
+.map-tbl .c-lib { width: 22%; }
+.map-tbl .c-len { width: calc(var(--sp-12) + var(--sp-4)); }
+.map-tbl .c-use { width: calc(var(--sp-12) + var(--sp-2)); }
+.map-tbl .c-act { width: calc(var(--up-rate-w) - var(--sp-5)); }
 .map-tbl th { text-align: left; font-size: var(--type-meta); font-weight: var(--w-medium); color: var(--text-2); padding: var(--sp-2); border-bottom: var(--line-w) solid var(--line); white-space: nowrap; }
 .map-tbl td { padding: var(--sp-2); vertical-align: top; border-bottom: var(--line-w) solid var(--line); min-width: 0; }
 .map-tbl .num { text-align: right; }

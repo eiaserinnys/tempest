@@ -323,6 +323,8 @@ def scenario(probe):
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)
     for name, fn in split.STATES:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)
+    for name, fn in split.EXTREME_STATES:
+        probe.state(name, with_env(fn), widths=[1440, 1025], themes=THEMES)
     for name, fn, width, allow in [('split-focus-14', split.focus_14, 1440, ()), ('split-tab-15', split.tab_15, 1440, ()),
                                     ('split-narrow-16', split.narrow_16, 360, ()), ('split-error-17', split.error_17, 1440,
                                      ({'rule': 'console-error', 'selector': 'console', 'why': '대상 밖 기존 결함: 시험 서버의 의도된 500 응답을 브라우저가 콘솔에 기록'},)),

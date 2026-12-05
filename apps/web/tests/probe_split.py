@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import probe_editor as editor
 import probe_final as final
@@ -6,7 +7,7 @@ import probe_library as library
 import probe_prproj as prproj
 import probe_shorts as shorts
 import probe_source as source
-from probe_media import ffmpeg
+from probe_media import ffmpeg, label_scenes
 from probe_shorts_seed import Shorts, claim_for, finish_render
 from probe_support import check
 
@@ -212,3 +213,163 @@ def resize_18(env, page, ctx):
 STATES = [('split-library', library_split), ('split-source', source_split), ('split-editor', editor_split),
           ('split-shorts', shorts_split), ('split-final', final_split), ('split-import', import_split),
           ('final-ratio', final_ratio), ('drawer-search', drawer_search)]
+
+
+def drag_extreme(page, name, dx=0, dy=0):
+    handle = page.get_by_role('separator', name=name)
+    handle.wait_for(timeout=15000)
+    box = handle.bounding_box()
+    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + dx, y + dy, steps=8)
+    page.mouse.up()
+    page.mouse.move(4, 600)
+    page.wait_for_timeout(100)
+    return handle
+
+
+def check_panels(page, selectors):
+    overflowing = page.evaluate('''sels => sels.filter(sel => { const p = document.querySelector(sel); return p.scrollWidth > p.clientWidth; })''', selectors)
+    badges_overlap = page.evaluate('''() => [...document.querySelectorAll('.drawer .thumb')].some(el => { const a=el.querySelector('.used-badge'), b=el.querySelector('.dur'); if (!a || !b) return false; const x=a.getBoundingClientRect(), y=b.getBoundingClientRect(); return x.left<y.right && y.left<x.right && x.top<y.bottom && y.top<x.bottom; })''')
+    check(not overflowing and not badges_overlap, f'최소 폭에서 패널 가로 스크롤 또는 씬 배지 겹침: {overflowing}')
+
+
+def extreme_shot(page, ctx, name):
+    page.screenshot(path=str(Path(ctx['out']) / f'{ctx["name"]}-{name}-{ctx["width"]}.png'))
+
+
+def check_pointer_focus(handle):
+    pointer = handle.evaluate('el => el.matches(":focus-visible")')
+    handle.page.keyboard.press('Tab')
+    handle.page.keyboard.press('Shift+Tab')
+    keyboard = handle.evaluate('el => el === document.activeElement && el.matches(":focus-visible")')
+    handle.press('ArrowRight')
+    retained = handle.evaluate('el => el === document.activeElement && el.matches(":focus-visible")')
+    check(not pointer and keyboard and retained, '마우스·키보드 조작의 경계 포커스 표시가 올바르지 않습니다')
+
+
+def check_top(page, panel, controls):
+    inside = page.evaluate('''([panel, controls]) => { const p = document.querySelector(panel).getBoundingClientRect(); return controls.every(sel => { const e = document.querySelector(sel), r = e.getBoundingClientRect(); return r.top >= p.top && r.bottom <= p.bottom; }); }''', [panel, controls])
+    check(inside, f'{panel}: 최소 높이에서 조작 줄이 잘립니다')
+
+
+def editor_ext(env, page, ctx):
+    target = editor.project(env, ctx, '분할 극한 편집', cuts=2)
+    editor.open_editor(env, page, target)
+    editor.select_cut(page, 0)
+    drag_extreme(page, '편집 씬 목록 크기', dx=-2000)
+    handle = drag_extreme(page, '편집 속성 크기', dx=2000)
+    extreme_shot(page, ctx, 'sides-min')
+    check_panels(page, ['.drawer-slot', '.insp'])
+    check_pointer_focus(handle)
+    handle.dblclick()
+    drag_extreme(page, '편집 씬 목록 크기', dx=2000)
+    columns = page.locator('.drawer-grid').evaluate('el => getComputedStyle(el).gridTemplateColumns.split(" ").length')
+    check(columns > 2, f'씬 서랍을 넓혀도 {columns}열입니다')
+    page.get_by_role('separator', name='편집 씬 목록 크기').dblclick()
+    columns = page.locator('.drawer-grid').evaluate('el => getComputedStyle(el).gridTemplateColumns.split(" ").length')
+    expected = 2 if ctx['width'] > 1200 else 1
+    check(columns == expected, f'기본 씬 서랍이 {columns}열입니다 (기대 {expected})')
+    drag_extreme(page, '편집 타임라인 높이', dy=-2000)
+    extreme_shot(page, ctx, 'top-min')
+    check_top(page, '.pv', ['.pv-head', '.pv .transport'])
+    check_top(page, '.insp', ['.insp .keys'])
+
+
+def shorts_ext(env, page, ctx):
+    target = Shorts(env).project(ctx, '분할 극한 숏츠')
+    label_scenes(env.dev, env.seed.media(target, f'split-scenes-{ctx["width"]}.mp4'))
+    shorts.open_shorts(env, page, target)
+    drag_extreme(page, '숏츠 목록 크기', dx=-2000)
+    handle = drag_extreme(page, '숏츠 속성 크기', dx=2000)
+    extreme_shot(page, ctx, 'sides-min')
+    check_panels(page, ['.dock', '.short-insp'])
+    check_pointer_focus(handle)
+    handle.dblclick()
+    page.get_by_role('radiogroup', name='왼쪽 보기').get_by_role('radio', name='라이브러리').click()
+    page.locator('.dock .drawer-grid .scene-tile').first.wait_for()
+    check_panels(page, ['.dock'])
+    drag_extreme(page, '숏츠 목록 크기', dx=2000)
+    columns = page.locator('.dock .drawer-grid').evaluate('el => getComputedStyle(el).gridTemplateColumns.split(" ").length')
+    check(columns > 1, f'숏츠 씬 서랍을 넓혀도 {columns}열입니다')
+    extreme_shot(page, ctx, 'drawer-wide')
+    check_panels(page, ['.mon-top'])
+    page.get_by_role('separator', name='숏츠 목록 크기').dblclick()
+    drag_extreme(page, '숏츠 타임라인 높이', dy=-2000)
+    ruler = page.locator('.stl .lane.ruler').bounding_box()
+    page.mouse.click(ruler['x'] + ruler['width'] * .06, ruler['y'] + ruler['height'] / 2)
+    extreme_shot(page, ctx, 'top-min')
+    check_top(page, '.mon', ['.mon-top', '.mon .transport'])
+    height = page.locator('.vstage').bounding_box()['height']
+    fits = page.locator('.vstage').evaluate('''el => { const p=el.getBoundingClientRect(); return [...el.querySelectorAll('.vcap span')].every(n => { const r=n.getBoundingClientRect(); return r.left>=p.left && r.right<=p.right && r.top>=p.top && r.bottom<=p.bottom; }); }''')
+    check(height >= 300 and fits, f'숏츠 틀 높이 또는 제목과 자막 범위가 부족합니다: {height}px')
+
+
+def library_ext(env, page, ctx):
+    library.open_library(env, page, view='scenes')
+    page.locator('.scene-tile').first.click()
+    drag_extreme(page, '라이브러리 거르기 크기', dx=-2000)
+    handle = drag_extreme(page, '라이브러리 상세 크기', dx=2000)
+    extreme_shot(page, ctx, 'sides-min')
+    check_panels(page, ['.lib-side', '.lib-detail'])
+    check_pointer_focus(handle)
+
+
+def source_ext(env, page, ctx):
+    source.open_source(env, page, env.library()['ready'])
+    handle = drag_extreme(page, '원본 씬 목록 크기', dx=2000)
+    extreme_shot(page, ctx, 'side-min')
+    check_panels(page, ['.slist-wrap'])
+    check_pointer_focus(handle)
+
+
+def final_ext(env, page, ctx):
+    s = Shorts(env)
+    target = s.project(ctx, '분할 극한 완성본')
+    fixture = env.dev.temp / 'fixtures' / 'split-final.mp4'
+    fixture.parent.mkdir(parents=True, exist_ok=True)
+    ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25:duration=2', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(fixture))
+    for _ in final.start(s, target, ['KO']):
+        finish_render(env.google, claim_for(env.google, target['id']), fixture)
+    final.open_final(env, page, target)
+    page.locator('.final-video').wait_for()
+    drag_extreme(page, '완성본 출력 크기', dx=-2000)
+    handle = drag_extreme(page, '완성본 측정치 크기', dx=2000)
+    extreme_shot(page, ctx, 'sides-min')
+    check_panels(page, ['.final > aside:first-child', '.final > aside[aria-label="측정치"]'])
+    check_pointer_focus(handle)
+
+
+def import_ext(env, page, ctx):
+    target, _, _ = prproj.prepared(env, ctx['width'], bound=True)
+    prproj.open_import(env, page, target)
+    prproj.choose(page, 'EA 가편집')
+    handle = drag_extreme(page, '가져오기 요약 크기', dx=2000)
+    check_panels(page, ['.imp-side'])
+    check_pointer_focus(handle)
+    handle.dblclick()
+    drag_extreme(page, '가져오기 요약 크기', dx=-2000)
+    extreme_shot(page, ctx, 'center-min')
+    check_panels(page, ['.imp-main'])
+
+
+def trim_edge(env, page, ctx):
+    target, _, _ = prproj.prepared(env, ctx['width'], bound=True)
+    prproj.open_import(env, page, target)
+    prproj.choose(page, 'EA 가편집')
+    prproj.import_button(page).click()
+    page.wait_for_url('**/edit')
+    page.locator('.tl-lane[data-track="V1"] .clip-body').first.click()
+    edge = page.locator('.tl-lane[data-track="V1"] .clip.cut .edge.in').first
+    edge.wait_for()
+    hit = edge.evaluate('''el => { const r=el.getBoundingClientRect(); return [1, 3, 5, r.width/2].every(dx => document.elementFromPoint(r.left+dx,r.top+r.height/2) === el); }''')
+    check(hit, '0초 컷의 앞 자르기 손잡이를 패널 경계가 가립니다')
+    target = Shorts(env).project(ctx, '숏츠 경계')
+    shorts.open_shorts(env, page, target)
+    hit = page.locator('.stl .clip.v').first.evaluate('''el => { const r=el.getBoundingClientRect(); return !document.elementFromPoint(r.left+1,r.top+r.height/2)?.matches('[role=separator]'); }''')
+    check(hit, '숏츠 0초 컷을 패널 경계가 가립니다')
+
+
+EXTREME_STATES = [('editor-ext', editor_ext), ('shorts-ext', shorts_ext), ('final-ext', final_ext),
+                  ('library-ext', library_ext), ('source-ext', source_ext), ('import-ext', import_ext), ('trim-edge', trim_edge)]

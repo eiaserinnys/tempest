@@ -1,10 +1,12 @@
+import { compare } from '@tempest/edit-doc';
 import { z } from 'zod';
+import type { Database } from '../db.js';
 import { HttpError, readers, writers } from './context.js';
 import { applyBatch } from './docs.js';
 import { findProject, newBatchId } from './doc-store.js';
 import { enqueue, findJob, jobView, latestJob, notifyJob } from './jobs-queue.js';
 import { ok, operation } from './operation.js';
-import { findScene, sceneView, type SceneRow } from './scene-store.js';
+import { findScene, inT, outT, sceneView, type SceneRow } from './scene-store.js';
 import { canSeeMedia, visibleMedia } from './visibility.js';
 
 const id = z.string().min(1);
@@ -14,6 +16,11 @@ const searchQuery = z.object({
   source: z.string().optional(), uploaded_by: z.string().optional(), limit: z.coerce.number().int().positive().max(5000).default(1000),
 });
 const notFound = () => new HttpError(404, { error: 'Not found' });
+
+function hasSceneGap(db: Database, mediaId: string) {
+  const rows = db.prepare('SELECT * FROM scenes WHERE media_id = ? ORDER BY in_sec').all(mediaId) as SceneRow[];
+  return rows.some((row, index) => compare(inT(row), index ? outT(rows[index - 1]) : { num: 0, den: 1 }) > 0);
+}
 
 export const sceneOperations = [
   operation({
@@ -69,7 +76,7 @@ export const sceneOperations = [
       const media = visibleMedia(db, principal, input.media_id);
       if (!media) throw notFound();
       const kept = db.prepare("SELECT COUNT(*) AS n FROM scenes WHERE media_id = ? AND (label IS NOT NULL OR tags != '[]' OR by != 'detector')").get(media.id) as { n: number };
-      if (kept.n > 0 && !input.force) throw new HttpError(409, { error: 'Media has labelled or edited scenes; send force to replace them', scenes: kept.n });
+      if ((kept.n > 0 || hasSceneGap(db, media.id)) && !input.force) throw new HttpError(409, { error: 'Media has labelled or edited scenes; send force to replace them', scenes: kept.n });
       const proxy = latestJob(db, media.id, 'proxy');
       if (!proxy) throw new HttpError(409, { error: 'Media has no proxy job' });
       const { media_id: _media, force: _force, ...args } = input;

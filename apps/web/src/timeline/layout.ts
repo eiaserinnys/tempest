@@ -8,6 +8,7 @@ export type Item = { kind: 'cut'; id: string; cut: Cut; start: number; end: numb
 export type Bar = { index: number; slot: Slot; start: number; end: number; empty: boolean };
 
 export function fpsValue(fps: Rational) { return fps.num / fps.den; }
+export const trackKind = (grid: BeatGrid | null, track: number): 'beat' | 'free' => (grid && track === 1 ? 'beat' : 'free');
 
 function topmost(items: Item[]): Item[] {
   const edges = [...new Set(items.flatMap((item) => [item.start, item.end]))].sort((a, b) => a - b);

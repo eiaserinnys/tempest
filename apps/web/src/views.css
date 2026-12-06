@@ -176,7 +176,7 @@
 .drawer-head { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--ctl-h); min-width: 0; flex: none; }
 .drawer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--tile-bin), 100%), 1fr)); gap: var(--sp-3) var(--sp-2); overflow-y: auto; min-height: 0; align-content: start; }
 .drawer-grid .scene-tile, .src-grid .scene-tile { width: auto; }
-.drawer-grid .thumb[draggable=true] { cursor: grab; }
+.drawer-grid .thumb[draggable=true], .src-grid .thumb[draggable=true] { cursor: grab; }
 .drawer-empty { grid-column: 1 / -1; padding: var(--sp-4) 0; text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); }
 .drawer-grid > .pv-feedback { position: static; grid-column: 1 / -1; background: none; padding: var(--sp-4) 0; }
 @media (min-width: 1025px) {

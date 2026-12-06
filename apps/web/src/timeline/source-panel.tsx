@@ -20,7 +20,11 @@ export function SourcePanel(p: Props) {
   const whole: Scene = { id: `whole:${p.file.id}`, media: p.file.id, rev: 0, in_t: rat(0), out_t: fromSec(duration), label: '전체', tags: [], by: '', clip_key: null, thumb_key: null, detected_by: null };
   const grid = useRef<HTMLDivElement>(null);
   const chosen = choicePiece(p.file, p.scenes, p.picked);
-  useEffect(() => { grid.current?.querySelector('.scene-tile.on')?.scrollIntoView({ block: 'nearest' }); }, [p.picked]);
+  useEffect(() => {
+    const on = grid.current?.querySelector<HTMLElement>('.scene-tile.on');
+    on?.scrollIntoView({ block: 'nearest' });
+    if (grid.current?.contains(document.activeElement)) on?.querySelector<HTMLElement>('.thumb')?.focus({ preventScroll: true });
+  }, [p.picked]);
   const wholePiece = choicePiece(p.file, p.scenes, null);
   const key = (piece: Piece | null) => (event: KeyboardEvent) => { if (event.key === 'Enter' && p.canEdit && piece) { event.preventDefault(); p.onPut(piece); } };
   const click = (piece: Piece | null, id: string | null) => (event: MouseEvent) => { p.onPick(id); if (event.detail === 2 && p.canEdit && piece) p.onPut(piece); };

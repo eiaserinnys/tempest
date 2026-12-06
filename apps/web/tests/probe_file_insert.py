@@ -314,6 +314,60 @@ def resize_18(env, page, ctx):
     check(pressed(page) == 2 and view_radio(page, '소스').get_attribute('aria-checked') == 'true', '다시 넓히자 키가 듣지 않거나 상태가 바뀝니다')
 
 
+ACTIVE_PRESSED_JS = '() => { const el = document.activeElement; return !!el && el.classList.contains("thumb") && el.getAttribute("aria-pressed") === "true" && !!el.closest(".src-grid"); }'
+CURSOR_JS = '(el) => getComputedStyle(el).cursor'
+
+
+def focus_follows_pick(env, page, ctx):
+    target = grid_project(env, ctx, '초점 따라가기')
+    scenes = bin_probe.data(env)['scenes'][bin_probe.data(env)['media'][0]['id']]
+    bin_probe.open_trailer(env, page, target)
+    tiles(page).nth(2).wait_for()
+    pick_file(page, NAMES[0])
+    scene_tiles(page).first.locator('.thumb').click()
+    page.keyboard.press('ArrowDown')
+    page.keyboard.press('ArrowDown')
+    check(pressed(page) == 2, f'아래 화살표 두 번이 셋째 타일을 고르지 않았습니다: {pressed(page)}')
+    check(page.evaluate(ACTIVE_PRESSED_JS), '화살표로 고른 뒤 초점이 고른 타일에 없습니다')
+    check(page.locator('.src-panel .scene-tile .thumb[aria-pressed="true"]').count() == 1, '고른 타일이 하나가 아닙니다')
+    page.keyboard.press('Enter')
+    wait_cuts(env, target, 2)
+    first = newest(env, target, {'c_seed0'})
+    check(first['scene'] == scenes[1]['id'], f'트레일러 Enter가 고른 씬을 넣지 않았습니다: {first["scene"]}')
+    page.keyboard.press('ArrowUp')
+    page.keyboard.press('ArrowUp')
+    check(pressed(page) == 0 and page.evaluate(ACTIVE_PRESSED_JS), '위 화살표로 「전체」를 고른 뒤 초점이 따라오지 않습니다')
+    page.keyboard.press('Enter')
+    wait_cuts(env, target, 3)
+    check(newest(env, target, {'c_seed0', first['id']})['scene'] is None, '트레일러 Enter가 고른 「전체」를 넣지 않았습니다')
+    page.screenshot(path=str(ctx['out'] / 'source-focus-pick-trailer.png'))
+
+    short = bin_probe.project(env, ctx, '초점 따라가기 숏츠', kind='ssy_shorts', cuts=2)
+    bin_probe.open_shorts(env, page, short)
+    tiles(page).nth(2).wait_for()
+    pick_file(page, NAMES[0])
+    scene_tiles(page).nth(2).locator('.thumb').click()
+    page.keyboard.press('ArrowUp')
+    check(pressed(page) == 1 and page.evaluate(ACTIVE_PRESSED_JS), '숏츠에서 위 화살표로 고른 뒤 초점이 고른 타일에 없습니다')
+    page.keyboard.press('ArrowUp')
+    check(pressed(page) == 0 and page.evaluate(ACTIVE_PRESSED_JS), '숏츠에서 「전체」를 고른 뒤 초점이 따라오지 않습니다')
+    page.keyboard.press('Enter')
+    wait_cuts(env, short, 3)
+    check(newest(env, short, {'c_seed0', 'c_seed1'})['scene'] is None, '숏츠 Enter가 고른 「전체」를 넣지 않았습니다')
+    page.screenshot(path=str(ctx['out'] / 'source-focus-pick-shorts.png'))
+
+
+def drag_cursor(env, page, ctx):
+    target = grid_project(env, ctx, '끌기 커서')
+    bin_probe.open_trailer(env, page, target)
+    tiles(page).nth(2).wait_for()
+    file_cursor = tile(page, NAMES[0]).locator('.thumb').evaluate(CURSOR_JS)
+    pick_file(page, NAMES[0])
+    whole_cursor = scene_tiles(page).first.locator('.thumb').evaluate(CURSOR_JS)
+    scene_cursor = scene_tiles(page).nth(1).locator('.thumb').evaluate(CURSOR_JS)
+    check(file_cursor == whole_cursor == scene_cursor, f'끌기 커서가 같지 않습니다: 파일 {file_cursor}, 「전체」 {whole_cursor}, 씬 {scene_cursor}')
+
+
 STATES = [
     ('bin-insert-file-free', insert_free, [1440], ()),
     ('bin-insert-file-slot', insert_slot, [1440], ('toast',)),
@@ -323,4 +377,6 @@ STATES = [
     ('file-insert-narrow-16', narrow_16, [360], ('toast',)),
     ('file-insert-error-17', error_17, [1440], ('failed', 'toast')),
     ('file-insert-resize-18', resize_18, [1440], ()),
+    ('source-focus-follows-pick', focus_follows_pick, [1440], ()),
+    ('source-drag-cursor', drag_cursor, [1440], ()),
 ]

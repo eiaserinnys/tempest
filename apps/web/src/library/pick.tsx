@@ -28,6 +28,7 @@ export function PickBar({ projects, target, onTarget, library, shown }: BarProps
   const loading = library.status === 'loading';
   const busy = loading || shown.some((id) => library.pending.has(id));
   const blocked = loading || waiting.length === 0 || waiting.some((id) => library.pending.has(id));
+  const icon = busy ? <SpinIcon /> : <PlusIcon />;
   return (
     <div className="lib-pick">
       <Picker className="pick-target" listLabel="담을 프로젝트" buttonLabel={`담을 프로젝트 ${target?.title ?? '고르지 않음'}`} icon={<FolderIcon />} options={options} value={target?.id ?? ''} onChange={onTarget} />
@@ -35,7 +36,10 @@ export function PickBar({ projects, target, onTarget, library, shown }: BarProps
         <div className="lib-pick-actions">
           {library.status !== 'error' && (
             <button type="button" className="btn" aria-disabled={blocked || undefined} onClick={() => { if (!blocked) library.add(waiting); }}>
-              {busy ? <SpinIcon /> : <PlusIcon />}{loading ? '보이는 소스 모두 담기' : `보이는 소스 ${waiting.length}개 모두 담기`}
+              <span className="swap">
+                <span className={loading ? undefined : 'off'}>{loading ? icon : <PlusIcon />}보이는 소스 모두 담기</span>
+                <span className={loading ? 'off' : undefined}>{loading ? <PlusIcon /> : icon}보이는 소스 {waiting.length}개 모두 담기</span>
+              </span>
             </button>
           )}
           <a className="btn" href={editorPath(target.id)} onClick={followLink}><BackIcon />편집으로 돌아가기</a>

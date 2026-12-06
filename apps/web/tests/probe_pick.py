@@ -259,6 +259,30 @@ def loading(env, page, ctx):
     check(row(page, '나비.mp4').locator('.src-head .spin').count() == 1, '담은 목록을 받는 동안 진행 표시가 없습니다')
     check(unpicked_switch(page).count() == 1, '담은 목록을 받는 동안 「안 담은 것만」이 없습니다')
 
+    def bar(_):
+        page.wait_for_timeout(200)
+        return {'첫 줄 top': page.locator('.src-row').first.bounding_box()['y'], '담을 프로젝트 폭': page.locator('.pick-target').bounding_box()['width']}
+
+    before, after = around_load(env, page, data, (390, 844), bar)
+    check(before == after, f'390: 받는 동안과 받은 뒤 막대 배치가 다릅니다: {before} -> {after}')
+    before, after = around_load(env, page, data, (1440, 900), bar)
+    check(before['담을 프로젝트 폭'] == after['담을 프로젝트 폭'], f'1440: 받는 동안과 받은 뒤 담을 프로젝트 폭이 다릅니다: {before} -> {after}')
+
+
+def around_load(env, page, data, size, look):
+    url = f'**/api/projects/{data["target"]["id"]}/library'
+    held = []
+    page.unroute(url)
+    page.route(url, lambda route: held.append(route) if route.request.method == 'GET' else route.continue_())
+    open_pick(env, page, data, size=size)
+    loading_look = look('loading')
+    for route in held:
+        route.continue_()
+    bulk(page).wait_for()
+    ready_look = look('ready')
+    page.unroute(url)
+    return loading_look, ready_look
+
 
 def check_spins(page, button, what):
     width = button().bounding_box()['width']
@@ -450,6 +474,14 @@ def shots_review(env, page, ctx, data):
             row_button(page, '나비.mp4', '담기').wait_for()
             button().click()
             save(f'{name}-{width}')
+
+    def save_bar(state):
+        page.locator('.lib-bar').evaluate('el => el.scrollIntoView({block: "start"})')
+        save(f'{state}-bar-{page.viewport_size["width"]}')
+
+    fresh = seed(env)
+    for size in [(390, 844), (360, 800), (1100, 800), (1440, 900)]:
+        around_load(env, page, fresh, size, save_bar)
 
 
 STATES = [

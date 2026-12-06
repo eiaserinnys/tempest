@@ -12,8 +12,8 @@ export function PickToggle({ library, mediaId, addLabel = '담기' }: { library:
   const waiting = loading || library.pending.has(mediaId);
   const press = () => { if (waiting) return; if (added) library.remove(mediaId); else library.add([mediaId]); };
   return (
-    <button type="button" className="btn pick-toggle" aria-pressed={added} aria-disabled={waiting || undefined} disabled={used} title={used ? USED_REASON : undefined} onClick={press}>
-      {loading ? <SpinIcon /> : added ? <CheckIcon /> : <PlusIcon />}{added ? '담김' : addLabel}
+    <button type="button" className={added ? 'btn on pick-toggle' : 'btn pick-toggle'} aria-pressed={added} aria-disabled={waiting || undefined} disabled={used} title={used ? USED_REASON : undefined} onClick={press}>
+      {waiting ? <SpinIcon /> : added ? <CheckIcon /> : <PlusIcon />}{added ? '담김' : addLabel}
     </button>
   );
 }
@@ -26,6 +26,7 @@ export function PickBar({ projects, target, onTarget, library, shown }: BarProps
     .map((project) => ({ id: project.id, content: face(project.title), face: <><span className="meta picker-n">담을 프로젝트</span>{face(project.title)}</> }));
   const waiting = shown.filter((id) => !library.used.has(id));
   const loading = library.status === 'loading';
+  const busy = loading || shown.some((id) => library.pending.has(id));
   const blocked = loading || waiting.length === 0 || waiting.some((id) => library.pending.has(id));
   return (
     <div className="lib-pick">
@@ -34,7 +35,7 @@ export function PickBar({ projects, target, onTarget, library, shown }: BarProps
         <div className="lib-pick-actions">
           {library.status !== 'error' && (
             <button type="button" className="btn" aria-disabled={blocked || undefined} onClick={() => { if (!blocked) library.add(waiting); }}>
-              {loading ? <><SpinIcon />보이는 소스 모두 담기</> : <><PlusIcon />보이는 소스 {waiting.length}개 모두 담기</>}
+              {busy ? <SpinIcon /> : <PlusIcon />}{loading ? '보이는 소스 모두 담기' : `보이는 소스 ${waiting.length}개 모두 담기`}
             </button>
           )}
           <a className="btn" href={editorPath(target.id)} onClick={followLink}><BackIcon />편집으로 돌아가기</a>

@@ -86,8 +86,9 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
   const needle = text.trim();
   const searched = useAsync(() => (view === 'scenes' && category ? api.searchScenes({ category, tags, text: needle, minLen: band.min, maxLen: band.max }) : Promise.resolve(null)), [view, category, tags.join(','), needle, length, data.scenes]);
   const shownScenes = data.scenes.filter((s) => matchScene(s, filter, mediaById.get(s.media)?.name ?? ''));
-  const gridScenes = searched.state.status === 'ready' && searched.state.value
-    ? searched.state.value.filter((s) => filter.media.has(s.media)) : shownScenes;
+  const found = searched.state.status === 'ready' ? searched.state.value?.filter((s) => filter.media.has(s.media)) : undefined;
+  const foundIds = new Set(found?.map((s) => s.id));
+  const gridScenes = found ? [...found, ...shownScenes.filter((s) => !foundIds.has(s.id))] : shownScenes;
   const byMedia = new Map<string, Scene[]>();
   for (const s of shownScenes) byMedia.set(s.media, [...(byMedia.get(s.media) ?? []), s]);
   const filtering = Boolean(needle || tags.length || length !== 'all');
@@ -133,7 +134,7 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
         uploaders={[...countBy((m) => m.uploaded_by, inScope)]} hidden={hidden}
         onUploader={(by, on) => setHidden((old) => { const next = new Set(old); if (on) next.delete(by); else next.add(by); return next; })}
         within={within} onWithin={setWithin} sort={view === 'sources' ? sort : null} onSort={setSort}
-        unpickedOnly={target && library.status === 'ready' ? unpickedOnly : null} onUnpickedOnly={setUnpickedOnly}
+        unpickedOnly={target && library.status !== 'error' ? unpickedOnly : null} onUnpickedOnly={setUnpickedOnly}
         length={length} onLength={setLength} tags={[...tagCounts].sort((a, b) => b[1] - a[1])} picked={tags}
         onTag={(tag) => setTags(tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag])} processing={processing} onProcessing={setProcessing}
       />

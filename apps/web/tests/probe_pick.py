@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 
 from probe_media import upload
-from probe_support import LINES_JS, LONG_FILE, LONG_TITLE, check, check_inside_window, json_route
+from probe_support import LINES_JS, LONG_FILE, LONG_TITLE, check, check_inside_window, check_opens_in_window, json_route
 
 NAMES = ['나비.mp4', '가을.mp4', '다리.mp4']
 NEWEST_FIRST = ['다리.mp4', '가을.mp4', '나비.mp4']
@@ -171,8 +171,15 @@ def filters(env, page, ctx):
     until(page, lambda: tiles.count() == 15, f'씬 격자 타일이 15개가 아닙니다: {tiles.count()}')
     unpicked_switch(page).click()
     until(page, lambda: tiles.count() == 10, f'「안 담은 것만」이 씬 격자에 미치지 않습니다: {tiles.count()}')
+    unpicked_switch(page).click()
+    until(page, lambda: tiles.count() == 15, f'스위치를 끈 씬 격자 타일이 15개가 아닙니다: {tiles.count()}')
     page.get_by_role('searchbox', name='라벨, 태그, 파일 찾기').fill('나비')
-    page.get_by_text('맞는 씬이 없어요').wait_for()
+    page.wait_for_timeout(1000)
+    captions = page.locator('.scene-grid .tile-src > .ell:last-child').all_inner_texts()
+    check(tiles.count() == 5 and set(captions) == {'나비.mp4'}, f'씬 격자 「나비」 찾기에 나비.mp4의 씬이 보이지 않습니다: {tiles.count()}칸 {set(captions)}')
+    unpicked_switch(page).click()
+    until(page, lambda: tiles.count() == 0, f'담은 나비를 뺐는데 씬 격자가 0칸이 아닙니다: {tiles.count()}')
+    check(bulk(page).inner_text().strip() == '보이는 소스 0개 모두 담기', f'씬 격자에 없는 소스를 모두 담기가 셉니다: {bulk(page).inner_text()}')
     page.clock.set_fixed_time(datetime.now() + timedelta(days=10))
     open_pick(env, page, data)
     radio(page, '올린 날', '7일').click()
@@ -250,7 +257,37 @@ def loading(env, page, ctx):
     open_pick(env, page, data)
     check(row_button(page, '나비.mp4', '담기').is_disabled(), '담은 목록을 받는 동안 담기가 눌립니다')
     check(row(page, '나비.mp4').locator('.src-head .spin').count() == 1, '담은 목록을 받는 동안 진행 표시가 없습니다')
-    check(unpicked_switch(page).count() == 0, '담은 목록을 모르는데 「안 담은 것만」이 보입니다')
+    check(unpicked_switch(page).count() == 1, '담은 목록을 받는 동안 「안 담은 것만」이 없습니다')
+
+
+def check_spins(page, button, what):
+    width = button().bounding_box()['width']
+    check(button().locator('.spin').count() == 0, f'{what}: 누르기 전에 진행 표시가 있습니다')
+    button().click()
+    page.wait_for_timeout(300)
+    spins = button().locator('.spin').count()
+    check(spins == 1, f'{what}: 요청 중 진행 표시가 하나가 아닙니다: {spins}')
+    check(abs(button().bounding_box()['width'] - width) <= 0.5, f'{what}: 요청 중 폭이 바뀝니다: {width} -> {button().bounding_box()["width"]}')
+
+
+def pending(env, page, ctx):
+    data = seed(env)
+    page.route(f'**/api/projects/{data["target"]["id"]}/library', lambda route: None if route.request.method == 'POST' else route.continue_())
+    open_pick(env, page, data)
+    row_button(page, '나비.mp4', '담기').wait_for()
+    check_spins(page, lambda: row_button(page, '나비.mp4', '담기'), '줄 「담기」')
+    open_pick(env, page, data)
+    row_button(page, '나비.mp4', '담기').wait_for()
+    check_spins(page, lambda: bulk(page), '모두 담기')
+
+
+def list_position(env, page, ctx):
+    data = seed(env)
+    listbox = page.get_by_role('listbox', name='담을 프로젝트')
+    for size, still in [((390, 844), False), ((1440, 900), True)]:
+        open_pick(env, page, data, size=size)
+        row_button(page, '나비.mp4', '담기').wait_for()
+        check_opens_in_window(page, picker(page), listbox, f'{size[0]} 담을 프로젝트', still)
 
 
 def focus_14(env, page, ctx):
@@ -381,11 +418,44 @@ def shots(env, page, ctx):
             page.get_by_role('complementary', name='씬').scroll_into_view_if_needed()
         save('detail')
         page.evaluate('() => window.scrollTo(0, 0)')
+    shots_review(env, page, ctx, data)
+
+
+def shots_review(env, page, ctx, data):
+    def save(name):
+        page.wait_for_timeout(400)
+        page.screenshot(path=str(ctx['out'] / f'pick-{name}.png'))
+
+    listbox = page.get_by_role('listbox', name='담을 프로젝트')
+    for width, height in [(1440, 900), (1100, 800), (1025, 800), (390, 844), (360, 800)]:
+        open_pick(env, page, data, size=(width, height))
+        row_button(page, '나비.mp4', '담기').wait_for()
+        page.locator('.lib-bar').evaluate('el => el.scrollIntoView({block: "start"})')
+        save(f'bar-{width}')
+        page.evaluate('() => window.scrollTo(0, 0)')
+        picker(page).click()
+        listbox.wait_for()
+        save(f'list-{width}')
+        page.keyboard.press('Escape')
+        open_pick(env, page, data, view='scenes', size=(width, height))
+        page.get_by_role('searchbox', name='라벨, 태그, 파일 찾기').fill('나비')
+        page.wait_for_timeout(800)
+        page.locator('.scene-grid-wrap').evaluate('el => el.scrollIntoView({block: "nearest"})')
+        save(f'grid-search-{width}')
+    url = f'**/api/projects/{data["target"]["id"]}/library'
+    page.route(url, lambda route: None if route.request.method == 'POST' else route.continue_())
+    for width, height in [(1440, 900), (390, 844)]:
+        for name, button in [('pending-row', lambda: row_button(page, '나비.mp4', '담기')), ('pending-bulk', lambda: bulk(page))]:
+            open_pick(env, page, data, size=(width, height))
+            row_button(page, '나비.mp4', '담기').wait_for()
+            button().click()
+            save(f'{name}-{width}')
 
 
 STATES = [
     ('library-pick', pick, ('scope',)), ('library-pick-filters', filters, ()), ('library-pick-remove', remove, ('toast', 'failed')),
     ('library-pick-exceptions', exceptions, ()), ('library-pick-loading', loading, ()), ('library-pick-focus', focus_14, ()),
     ('library-pick-keys', keys_15, ()), ('library-pick-narrow', narrow_16, ()), ('library-pick-error', error_17, ('toast', 'failed')),
-    ('library-pick-resize', resize_18, ()), ('library-pick-shots', shots, ()),
+    ('library-pick-resize', resize_18, ()), ('library-pick-pending', pending, ()), ('library-pick-list', list_position, ()),
+    ('library-pick-shots', shots, ()),
 ]

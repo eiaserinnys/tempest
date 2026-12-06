@@ -28,6 +28,7 @@ export function Picker({ listLabel, buttonLabel, icon, options, value, onChange,
     const list = box.current!.querySelector<HTMLElement>('[role=listbox]')!;
     const selected = list.querySelector<HTMLElement>('[aria-selected=true]')!;
     list.scrollTop = selected.offsetTop - (list.clientHeight - selected.offsetHeight) / 2;
+    list.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     selected.focus({ preventScroll: true });
     markHidden(list);
     const outside = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(false); };

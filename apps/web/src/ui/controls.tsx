@@ -29,12 +29,14 @@ export function Person({ by }: { by: string }) {
 }
 
 
+const calm = (notice: Notice) => notice.kind === 'agent' || notice.kind === 'info';
+
 export function NoticeBar({ notice, onClose, children }: { notice: Notice | null; onClose: () => void; children?: ReactNode }) {
   return (
     <div className="toast-anchor" role="status">
       {notice && (
-        <div className={notice.kind === 'agent' ? 'toast agent' : 'toast'}>
-          {notice.kind !== 'agent' && <WarnIcon />}
+        <div className={calm(notice) ? 'toast agent' : 'toast'}>
+          {!calm(notice) && <WarnIcon />}
           <span className="grow selectable">{notice.text}</span>
           {children}
           <button type="button" className="ibtn" aria-label="알림 닫기" title="닫기" onClick={onClose}><CloseIcon /></button>

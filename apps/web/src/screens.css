@@ -138,3 +138,6 @@
   .up-row .up-rate { display: flex; justify-content: flex-end; text-align: end; }
   .up-row .up-rate > .stack { align-items: flex-end; }
 }
+.row-menu { position: relative; display: inline-flex; }
+.row-menu .pop { top: 100%; right: 0; margin-top: var(--sp-1); width: max-content; max-width: min(var(--pop-w), calc(100vw - var(--sp-12))); }
+.row-menu .menu-item { white-space: nowrap; }

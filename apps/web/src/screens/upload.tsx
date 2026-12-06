@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent, type Ref } from 'react';
 import { api, ApiError, type Me, type Media } from '../api';
+import type { Notice } from '../doc/types';
 import type { Catalog } from '../catalog';
 import { formatBytes, formatLeft, formatRate } from '../format';
 import { CloseIcon, FolderIcon, FolderUpIcon, InfoIcon, UploadIcon, WarnIcon } from '../icons';
@@ -8,12 +9,15 @@ import { expandEntries, sortFiles, type Sorted } from '../upload/folder';
 import type { Uploader, UploadView } from '../upload/uploader';
 import { useJobProgress } from '../library/jobs';
 import { isSource } from '../library/model';
+import { NoticeBar } from '../ui/controls';
 import { InviteLinks } from './invite-links';
+import { MediaMenu, type Destination } from './media-menu';
 import { LoadError } from './projects';
 import { MediaRow, UploadRow } from './upload-row';
 
 type Props = { projectId: string; catalog: Catalog; onRetry: () => void; uploader: Uploader; items: UploadView[]; me: Me };
 const MAX_DEST = 4;
+type Toast = { notice: Notice; action?: { label: string; run: () => void; focus?: boolean } };
 type MediaState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; media: Media[] };
 
 export function UploadRowSkeleton() {
@@ -57,6 +61,13 @@ export function UploadSkeleton() {
   );
 }
 
+const failedToast = (text: string, retry?: () => void): Toast => ({ notice: { kind: 'failed', text }, action: retry && { label: '다시 시도', run: retry } });
+function trashFailure(error: unknown, retry: () => void): Toast {
+  if (error instanceof ApiError && error.status === 409 && Array.isArray(error.body.projects)) return failedToast(`${(error.body.projects as string[]).join(', ')}에서 쓰는 파일이라 지울 수 없어요`);
+  if (error instanceof ApiError && error.status === 403) return failedToast('내가 올린 파일만 지울 수 있어요');
+  return failedToast('지우지 못했어요', retry);
+}
+
 const isActive = (item: Props['items'][number]) => item.state === 'queued' || item.state === 'uploading' || item.state === 'verifying';
 
 export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me }: Props) {
@@ -78,6 +89,47 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
   const refreshMedia = useCallback(() => { api.media(projectId).then((list) => setMedia({ status: 'ready', media: list }), () => undefined); }, [projectId]);
   const jobs = useJobProgress(media.status === 'ready' ? media.media : [], refreshMedia);
   const [notes, setNotes] = useState<Map<string, string>>(new Map());
+  const [gone, setGone] = useState<Set<string>>(new Set());
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [refocus, setRefocus] = useState<string | null>(null);
+  const toastAction = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (toast?.action?.focus) toastAction.current?.focus(); }, [toast]);
+  useEffect(() => {
+    if (!refocus) return;
+    const button = document.querySelector<HTMLElement>(`[data-media="${refocus}"] .row-menu > .ibtn`);
+    if (button) { button.focus(); setRefocus(null); }
+  });
+  const hide = (mediaId: string) => {
+    setGone((old) => new Set(old).add(mediaId));
+    setMedia((old) => (old.status === 'ready' ? { ...old, media: old.media.filter((m) => m.id !== mediaId) } : old));
+  };
+  const show = (mediaId: string) => {
+    setGone((old) => { const next = new Set(old); next.delete(mediaId); return next; });
+    refreshMedia();
+    setRefocus(mediaId);
+  };
+  const trash = async (mediaId: string, name: string) => {
+    setToast(null);
+    try { await api.deleteMedia(mediaId); } catch (error) { setToast(trashFailure(error, () => void trash(mediaId, name))); return; }
+    hide(mediaId);
+    setToast({ notice: { kind: 'info', text: `${name} 지웠어요` }, action: { label: '되돌리기', focus: true, run: () => void restore(mediaId) } });
+  };
+  const restore = async (mediaId: string) => {
+    try { await api.restoreMedia(mediaId); } catch { setToast(failedToast('되돌리지 못했어요', () => void restore(mediaId))); return; }
+    setToast(null);
+    show(mediaId);
+  };
+  const move = async (mediaId: string, name: string, to: Destination) => {
+    setToast(null);
+    try { await api.moveMedia(mediaId, to.id); } catch { setToast(failedToast('옮기지 못했어요', () => void move(mediaId, name, to))); return; }
+    hide(mediaId);
+    setToast({ notice: { kind: 'info', text: `${name} 옮겼어요 (${to.title})` }, action: { label: '되돌리기', focus: true, run: () => void moveBack(mediaId, name) } });
+  };
+  const moveBack = async (mediaId: string, name: string) => {
+    try { await api.moveMedia(mediaId, projectId); } catch { setToast(failedToast('되돌리지 못했어요', () => void moveBack(mediaId, name))); return; }
+    setToast(null);
+    show(mediaId);
+  };
   const reprocess = async (target: Media) => {
     try {
       await api.retryMedia(target.id);
@@ -96,7 +148,11 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
   const category = project && catalog.status === 'ready' ? catalog.categories.find((c) => c.id === project.category_id) : undefined;
   const siblings = project && catalog.status === 'ready' ? catalog.projects.filter((p) => p.category_id === project.category_id && p.status === 'open') : [];
 
-  const mine = items.filter((item) => item.projectId === projectId);
+  const mine = items.filter((item) => item.projectId === projectId && !(item.mediaId && gone.has(item.mediaId)));
+  const others: Destination[] = siblings.filter((p) => p.id !== projectId).map((p) => ({ id: p.id, title: p.title }));
+  const menu = (mediaId: string, name: string) => (
+    <MediaMenu onTrash={() => void trash(mediaId, name)} destinations={others} onMove={me.role === 'director' ? (to) => void move(mediaId, name, to) : null} />
+  );
   const stalled = mine.filter((item) => item.state === 'stalled');
   const active = mine.filter(isActive);
   const tracked = new Set(mine.map((item) => item.mediaId));
@@ -169,6 +225,9 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
         )}
         {stalled.length === 0 && dropArea}
         <section className="panel up-list" aria-label="올린 파일">
+          <NoticeBar notice={toast?.notice ?? null} onClose={() => setToast(null)}>
+            {toast?.action && <button ref={toastAction} type="button" className="btn" onClick={toast.action.run}>{toast.action.label}</button>}
+          </NoticeBar>
           <div className="up-group" role="group" aria-label="내가 올린 파일">
             <div className="up-head">
               <span className="section-label">내가 올린 파일 {mine.length + uploaded.length}</span>
@@ -183,8 +242,8 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
             </div>
             {media.status === 'loading' && <UploadRowSkeleton />}
             {media.status === 'error' && <LoadError message="올린 파일 목록을 불러오지 못했어요" onRetry={loadMedia} />}
-            {mine.map((item) => <UploadRow key={item.key} item={item} actions={actions} />)}
-            {uploaded.map((m) => <MediaRow key={m.id} media={m} job={jobs.get(m.id)} note={notes.get(m.id) ?? null} onReprocess={me.role === 'worker' ? null : () => void reprocess(m)} />)}
+            {mine.map((item) => <UploadRow key={item.key} item={item} actions={actions} menu={item.mediaId ? menu(item.mediaId, item.name) : null} />)}
+            {uploaded.map((m) => <MediaRow key={m.id} media={m} job={jobs.get(m.id)} note={notes.get(m.id) ?? null} onReprocess={me.role === 'worker' ? null : () => void reprocess(m)} menu={menu(m.id, m.name)} />)}
             {media.status === 'ready' && mine.length + uploaded.length === 0 && <p className="meta up-empty">아직 올린 파일이 없어요</p>}
             {active.length > 0 && (
               <div className="up-note meta"><InfoIcon /><span>창을 닫으면 멈춰요. 다시 열고 같은 파일을 고르면 남은 조각부터 올려요.</span></div>
@@ -194,7 +253,7 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
             <div className="up-group" role="group" aria-label="팀원이 올린 파일">
               <div className="up-head"><span className="section-label">팀원이 올린 파일 {teammates.length}</span></div>
               {teammates.length === 0 && <p className="meta up-empty">아직 올린 파일이 없어요</p>}
-              {teammates.map((m) => <MediaRow key={m.id} media={m} job={jobs.get(m.id)} note={notes.get(m.id) ?? null} onReprocess={() => void reprocess(m)} showUploader />)}
+              {teammates.map((m) => <MediaRow key={m.id} media={m} job={jobs.get(m.id)} note={notes.get(m.id) ?? null} onReprocess={() => void reprocess(m)} showUploader menu={menu(m.id, m.name)} />)}
             </div>
           )}
         </section>

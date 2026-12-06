@@ -17,6 +17,7 @@ import probe_prproj as prproj  # noqa: E402
 import probe_source as source  # noqa: E402
 import probe_split as split  # noqa: E402
 import probe_text as trailer_text  # noqa: E402
+import probe_trash as trash  # noqa: E402
 import probe_upload as upload  # noqa: E402
 from probe_media import Seed  # noqa: E402
 from probe_support import (LINES_JS, LONG_TITLE, ServerProcess, category_button, check, check_chips, check_inside_window,  # noqa: E402
@@ -386,5 +387,5 @@ def scenario(probe):
                                      ({'rule': 'console-error', 'selector': 'console', 'why': '대상 밖 기존 결함: 시험 서버의 의도된 500 응답을 브라우저가 콘솔에 기록'},)),
                                     ('split-resize-18', split.resize_18, 1440, ())]:
         probe.state(name, with_env(fn), widths=[width], themes=THEMES, allow=allow)
-    for name, fn, widths, allow in [*cut_move.STATES, *trailer_text.STATES]:
+    for name, fn, widths, allow in [*cut_move.STATES, *trailer_text.STATES, *trash.STATES]:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=allow)

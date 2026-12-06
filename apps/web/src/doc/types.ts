@@ -39,5 +39,5 @@ export type MediaViews = { proxy_url: string | null; pts_url: string | null; thu
 export type Probe = { duration: number; width: number | null; height: number | null; fps_num: number | null; fps_den: number | null };
 export type ProxyInfo = { key: string; width: number; height: number; fps_num: number; fps_den: number; frames: number };
 export type MediaDetail = import('../api').Media & { url: string | null; views: MediaViews };
-export type Notice = { kind: 'conflict' | 'slip-limit' | 'held' | 'rejected' | 'failed' | 'agent'; text: string; batchId?: string; version?: number };
+export type Notice = { kind: 'conflict' | 'slip-limit' | 'held' | 'rejected' | 'failed' | 'agent' | 'info'; text: string; batchId?: string; version?: number };
 export type Outcome = 'ok' | 'conflict' | 'held' | 'rejected' | 'failed';

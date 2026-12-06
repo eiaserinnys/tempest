@@ -152,7 +152,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
   const keys = useRef<(event: KeyboardEvent) => void>(() => undefined);
   keys.current = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
-    if (target.closest('input, textarea, [role=alertdialog]')) return;
+    if (target.closest('input, textarea, dialog, [role=alertdialog]')) return;
     const mod = event.metaKey || event.ctrlKey;
     if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); void (event.shiftKey ? store.redo() : store.undoMine()); return; }
     if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen'))) { event.preventDefault(); if (inSource) monitor.current?.toggle(); else togglePlayback(); return; }

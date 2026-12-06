@@ -114,6 +114,7 @@
   .ptop .home strong, .who-name { display: none; }
   .ptop.has-tabs .top-nav, .ptop.has-tabs .path, .ptop.has-tabs > .vsep, .ptop.has-tabs .who-me, .ed-tabs .tab-full { display: none; }
   .ed-tabs .tab-short { display: inline; }
+  .ed-tabs > a { padding: 0 var(--sp-2); }
   .path-part:not(:last-child), .path-part .crumb-sep { display: none; }
   .up-total { flex: 1 1 100%; justify-content: flex-start; }
   .bar.total { flex: 1 1 100%; width: auto; }

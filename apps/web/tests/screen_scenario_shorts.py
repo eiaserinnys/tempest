@@ -12,6 +12,7 @@ import probe_drawer as drawer  # noqa: E402
 import probe_file_insert as file_insert  # noqa: E402
 import probe_insert as insert  # noqa: E402
 import probe_library as library  # noqa: E402
+import probe_project_settings as project_settings  # noqa: E402
 import probe_shorts as shorts  # noqa: E402
 from probe_media import Seed  # noqa: E402
 from probe_shorts_seed import Shorts  # noqa: E402
@@ -27,6 +28,8 @@ ALLOW = {
     'conflict': ({'rule': 'console-error', 'selector': 'console', 'why': '다른 쪽이 먼저 고쳤다는 409를 일부러 돌려준 상태'},),
     'toast': TOAST,
     'scrolled': ({'rule': 'contrast', 'selector': '.src-grid .tile-label', 'why': '스크롤 칸 가장자리에서 잘려 아래 단추 자리로 재어지는 글자'},),
+    'modal': ({'rule': 'overlap', 'selector': ':not(.modal, .modal *)', 'why': '열린 설정 창이 뒤 화면을 덮는 것은 의도한 겹침'},
+              {'rule': 'contrast', 'selector': ':not(.modal, .modal *)', 'why': '열린 설정 창의 바탕막이 덮은 뒤 화면 글자'}),
     'dialog': ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '열린 되돌리기 확인 창이 뒤 화면을 덮는 것은 의도한 겹침'},
                {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 확인 창의 그림자가 덮은 뒤 화면 글자'}),
 }
@@ -305,6 +308,8 @@ def scenario(probe):
     for module in (shorts, final):
         for name, fn, tags in module.STATES:
             probe.state(name, with_env(fn), widths=WIDTHS, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
+    for name, fn, widths, tags in project_settings.STATES:
+        probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     probe.state('shorts-resize', with_env(shorts.resize), widths=[1440], themes=THEMES)
     for name, fn, widths, _, tags in insert.STATES + drawer.STATES:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))

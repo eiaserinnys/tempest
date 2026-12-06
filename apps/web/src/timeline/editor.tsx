@@ -179,7 +179,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const showView = (next: 'timeline' | 'source') => { setPlaying(false); if (next === 'source') bin.source.toSource(); else showTimeline(); };
   const keys = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
-    if (target.closest('input, textarea, [role=menu], [role=alertdialog]')) return;
+    if (target.closest('input, textarea, dialog, [role=menu], [role=alertdialog]')) return;
     const mod = event.metaKey || event.ctrlKey;
     if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); void (event.shiftKey ? store.redo() : store.undoMine()); return; }
     if (mod && event.key.toLowerCase() === 'y') { event.preventDefault(); void store.redo(); return; }

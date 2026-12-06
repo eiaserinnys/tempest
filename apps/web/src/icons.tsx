@@ -44,3 +44,4 @@ export const TagIcon = (p: Props) => <Icon {...p}><path d="M4 4h7l9 9-7 7-9-9z" 
 export const DownloadIcon = (p: Props) => <Icon {...p}><path d="M12 4v11" /><path d="m7 10 5 5 5-5" /><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></Icon>;
 export const FileIcon = (p: Props) => <Icon {...p}><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M8 16V8h3a2.5 2.5 0 0 1 0 5H8" /><path d="M14.5 16v-5" /><path d="M14.5 12.5a2 2 0 0 1 2-1.5" /></Icon>;
 export const SequenceIcon = (p: Props) => <Icon {...p}><rect x="3" y="5" width="18" height="15" rx="2" /><path d="M3 10h18" /><path d="m7 5 3 5" /><path d="m13 5 3 5" /></Icon>;
+export const SettingsIcon = (p: Props) => <Icon {...p}><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></Icon>;

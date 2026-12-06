@@ -10,6 +10,7 @@ import probe_intake as intake  # noqa: E402
 import probe_invite as invite  # noqa: E402
 import probe_library as library  # noqa: E402
 import probe_pick as pick  # noqa: E402
+import probe_people as people  # noqa: E402
 import probe_picker as picker  # noqa: E402
 import probe_prproj as prproj  # noqa: E402
 import probe_source as source  # noqa: E402
@@ -361,6 +362,8 @@ def scenario(probe):
     for name, fn in [('library-resize', library.resize), ('editor-resize', editor.resize), ('prproj-resize', prproj.resize), ('intake-resize', intake.resize), ('invite-resize', invite.resize)]:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)
     probe.state('invite-narrow', with_env(invite.narrow), widths=[360], themes=THEMES)
+    for name, fn, tags in people.STATES:
+        probe.state(name, with_env(fn), widths=[1440] if name.endswith('resize') else [1440, 1100, 390], themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     for name, fn, width, allow in [
         ('library-scope-picker', library.scope_picker, 1440, (SCOPE_OVER, SCOPE_SHADE)), ('library-thumb-size', library.thumb_size, 1440, ()),
         ('library-scope-focus', library.scope_focus, 1440, (SCOPE_OVER, SCOPE_SHADE)), ('library-scope-keys', library.scope_keys, 1440, ()),

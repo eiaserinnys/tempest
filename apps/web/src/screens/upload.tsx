@@ -100,7 +100,10 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
   const stalled = mine.filter((item) => item.state === 'stalled');
   const active = mine.filter(isActive);
   const tracked = new Set(mine.map((item) => item.mediaId));
-  const uploaded = media.status === 'ready' ? media.media.filter((m) => isSource(m) && !tracked.has(m.id)) : [];
+  const actor = me.email ?? me.actor;
+  const shown = media.status === 'ready' ? media.media.filter((m) => isSource(m) && !tracked.has(m.id)) : [];
+  const uploaded = shown.filter((m) => m.uploaded_by === actor);
+  const teammates = shown.filter((m) => m.uploaded_by !== actor);
   const total = active.reduce((sum, item) => sum + item.size, 0);
   const sent = active.reduce((sum, item) => sum + item.sentBytes, 0);
   const rate = active.reduce((sum, item) => sum + item.bytesPerSecond, 0);
@@ -166,24 +169,32 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
         )}
         {stalled.length === 0 && dropArea}
         <section className="panel up-list" aria-label="올린 파일">
-          <div className="up-head">
-            <span className="section-label">내가 올린 파일 {mine.length + uploaded.length}</span>
-            <span className="sp" />
+          <div className="up-group" role="group" aria-label="내가 올린 파일">
+            <div className="up-head">
+              <span className="section-label">내가 올린 파일 {mine.length + uploaded.length}</span>
+              <span className="sp" />
+              {active.length > 0 && (
+                <div className="row g3 up-total">
+                  <div className="bar total"><i style={{ width: `${total ? (sent / total) * 100 : 0}%` }} /></div>
+                  <span>남은 {formatBytes(total - sent)}</span>
+                  {rate > 0 && <span className="meta">{left}<span className="sep" aria-hidden="true" />{formatRate(rate)}</span>}
+                </div>
+              )}
+            </div>
+            {media.status === 'loading' && <UploadRowSkeleton />}
+            {media.status === 'error' && <LoadError message="올린 파일 목록을 불러오지 못했어요" onRetry={loadMedia} />}
+            {mine.map((item) => <UploadRow key={item.key} item={item} actions={actions} />)}
+            {uploaded.map((m) => <MediaRow key={m.id} media={m} job={jobs.get(m.id)} note={notes.get(m.id) ?? null} onReprocess={me.role === 'worker' ? null : () => void reprocess(m)} />)}
+            {media.status === 'ready' && mine.length + uploaded.length === 0 && <p className="meta up-empty">아직 올린 파일이 없어요</p>}
             {active.length > 0 && (
-              <div className="row g3 up-total">
-                <div className="bar total"><i style={{ width: `${total ? (sent / total) * 100 : 0}%` }} /></div>
-                <span>남은 {formatBytes(total - sent)}</span>
-                {rate > 0 && <span className="meta">{left}<span className="sep" aria-hidden="true" />{formatRate(rate)}</span>}
-              </div>
+              <div className="up-note meta"><InfoIcon /><span>창을 닫으면 멈춰요. 다시 열고 같은 파일을 고르면 남은 조각부터 올려요.</span></div>
             )}
           </div>
-          {media.status === 'loading' && <UploadRowSkeleton />}
-          {media.status === 'error' && <LoadError message="올린 파일 목록을 불러오지 못했어요" onRetry={loadMedia} />}
-          {mine.map((item) => <UploadRow key={item.key} item={item} actions={actions} />)}
-          {uploaded.map((m) => <MediaRow key={m.id} media={m} job={jobs.get(m.id)} note={notes.get(m.id) ?? null} onReprocess={me.role === 'worker' ? null : () => void reprocess(m)} />)}
-          {media.status === 'ready' && mine.length + uploaded.length === 0 && <p className="meta up-empty">아직 올린 파일이 없어요</p>}
-          {active.length > 0 && (
-            <div className="up-note meta"><InfoIcon /><span>창을 닫으면 멈춰요. 다시 열고 같은 파일을 고르면 남은 조각부터 올려요.</span></div>
+          {me.role !== 'worker' && media.status === 'ready' && (
+            <div className="up-group" role="group" aria-label="팀원이 올린 파일">
+              <div className="up-head"><span className="section-label">팀원이 올린 파일 {teammates.length}</span></div>
+              {teammates.map((m) => <MediaRow key={m.id} media={m} job={jobs.get(m.id)} note={notes.get(m.id) ?? null} onReprocess={() => void reprocess(m)} showUploader />)}
+            </div>
           )}
         </section>
         {stalled.length > 0 && dropArea}

@@ -103,6 +103,10 @@ export const projectOperations = [
     run: ({ db, config }) => ok((db.prepare('SELECT * FROM invites ORDER BY rowid').all() as InviteRow[]).map((row) => inviteView(config, row))),
   }),
   operation({
+    route: { method: 'GET', url: '/api/people' }, roles: readers.roles, input: z.object({}),
+    run: ({ db }) => ok((db.prepare('SELECT id, name FROM invites ORDER BY rowid').all() as { id: string; name: string }[]).map((row) => ({ by: `invite:${row.id}`, name: row.name }))),
+  }),
+  operation({
     tool: { name: 'invite_revoke', description: '작업자 초대를 지금 끝낸다. 링크와 그 세션이 바로 막히고 초대 기록은 남는다. 디렉터만 쓸 수 있다.' },
     route: { method: 'DELETE', url: '/api/invites/:invite_id' }, roles: ['director'], input: z.object({ invite_id: id }),
     run: ({ db, config }, _principal, input) => {

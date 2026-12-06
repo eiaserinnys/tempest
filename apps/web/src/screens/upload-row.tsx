@@ -2,6 +2,7 @@ import type { Media } from '../api';
 import { progressLabel, progressPercent, type JobProgress } from '../library/jobs';
 import { extension, formatBytes, formatLeft, formatRate } from '../format';
 import { CheckIcon, CloseIcon, PauseIcon, PlayIcon, RetryIcon, VideoIcon } from '../icons';
+import { Person } from '../ui/controls';
 import type { UploadError, UploadView } from '../upload/uploader';
 
 const ERRORS: Record<UploadError, string> = {
@@ -16,14 +17,14 @@ function Sep() {
   return <span className="sep" aria-hidden="true" />;
 }
 
-function FileCell({ name, size }: { name: string; size: number }) {
+function FileCell({ name, size, by }: { name: string; size: number; by?: string }) {
   const ext = extension(name);
   return (
     <>
       <div className="fico"><VideoIcon large /></div>
       <div className="stack g1 up-name">
         <span className="name ell selectable" title={name}>{name}</span>
-        <span className="meta">{formatBytes(size)}{ext && <><Sep />{ext}</>}</span>
+        <span className="meta">{formatBytes(size)}{ext && <><Sep />{ext}</>}{by && <><Sep /><Person by={by} /></>}</span>
       </div>
     </>
   );
@@ -43,12 +44,12 @@ const SETTLED: Partial<Record<Media['status'], { label: string; tone: 'warn' | '
   transcoding: { label: '처리 중', tone: 'warn' }, ready: { label: '준비됨', tone: 'ok' }, failed: { label: '처리 실패', tone: 'err' },
 };
 
-export function MediaRow({ media, job, note, onReprocess }: { media: Media; job: JobProgress | undefined; note: string | null; onReprocess: (() => void) | null }) {
+export function MediaRow({ media, job, note, onReprocess, showUploader }: { showUploader?: boolean; media: Media; job: JobProgress | undefined; note: string | null; onReprocess: (() => void) | null }) {
   const settled = SETTLED[media.status];
-  if (!settled) return <div className="up-row"><FileCell name={media.name} size={media.size} /><Done /></div>;
+  if (!settled) return <div className="up-row"><FileCell name={media.name} size={media.size} by={showUploader ? media.uploaded_by : undefined} /><Done /></div>;
   return (
     <div className="up-row">
-      <FileCell name={media.name} size={media.size} />
+      <FileCell name={media.name} size={media.size} by={showUploader ? media.uploaded_by : undefined} />
       <div className="prog">
         {settled.tone === 'ok' && <div className="bar"><i className="ok" style={{ width: '100%' }} /></div>}
         {settled.tone === 'warn' && <><div className="bar"><i className="warn" style={{ width: `${job ? progressPercent(job) : 0}%` }} /></div>{job && <div className="meta">{progressLabel(job)}</div>}</>}

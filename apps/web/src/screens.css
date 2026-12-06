@@ -28,7 +28,7 @@
 .anchor { position: relative; flex: none; }
 .new-project { right: 0; top: calc(100% + var(--sp-2)); width: min(var(--pop-w), calc(100vw - var(--sp-8))); }
 .new-project .menu-head { padding-left: 0; padding-right: 0; }
-.new-project .menu-head .seg { flex: 1 1 auto; }
+.new-project .menu-head .picker { flex: 1 1 auto; }
 .pop-foot { padding: 0 var(--sp-1) var(--sp-1); }
 .proj-scroll { display: flex; flex-direction: column; gap: var(--sp-2); padding-bottom: var(--sp-5); }
 .pg-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--inset) 0; min-height: var(--ctl-h); min-width: 0; }

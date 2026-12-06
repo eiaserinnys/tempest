@@ -39,7 +39,7 @@ export function ProjectsScreen({ me, catalog, onRetry, onChanged }: Props) {
               <button ref={opener} type="button" className="btn primary" disabled={!ready?.categories.length} aria-expanded={creating} onClick={() => setCreating((open) => !open)}>
                 <PlusIcon />새 프로젝트<ChevronIcon />
               </button>
-              {creating && ready && <NewProjectPop categories={ready.categories} draft={openDraft} onDraft={setDraft} onCreated={onChanged} onClose={closePop} />}
+              {creating && ready && <NewProjectPop categories={ready.categories} projects={ready.projects} draft={openDraft} onDraft={setDraft} onCreated={onChanged} onClose={closePop} />}
             </div>
           )}
         </ProjectsBar>

@@ -9,19 +9,23 @@ import probe_editor as editor  # noqa: E402
 import probe_intake as intake  # noqa: E402
 import probe_invite as invite  # noqa: E402
 import probe_library as library  # noqa: E402
+import probe_picker as picker  # noqa: E402
 import probe_prproj as prproj  # noqa: E402
 import probe_source as source  # noqa: E402
 import probe_split as split  # noqa: E402
 import probe_text as trailer_text  # noqa: E402
 import probe_upload as upload  # noqa: E402
 from probe_media import Seed  # noqa: E402
-from probe_support import (LINES_JS, LONG_TITLE, ServerProcess, check, check_chips, check_radio_keys, distinct,  # noqa: E402
-                           json_route, near, pixel)
+from probe_support import (LINES_JS, LONG_TITLE, ServerProcess, category_button, check, check_chips, check_inside_window,  # noqa: E402
+                           check_radio_keys, distinct, json_route, near, pick_category, pixel)
 
 WIDTHS = [1440, 360]
 THEMES = ['dark']
 POP_OVER = {'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '열린 새 프로젝트 창이 뒤 화면을 덮는 것은 의도한 겹침'}
 POP_SHADE = {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 창의 그림자가 덮은 뒤 화면 글자'}
+SCOPE_OVER = {'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '펼친 대분류 목록이 아래 칸을 덮는 것은 의도한 겹침'}
+SCOPE_SHADE = {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '펼친 목록의 그림자가 덮은 뒤 화면 글자'}
+SCOPE_FADE = {'rule': 'contrast', 'selector': '.picker-list[data-up] .menu-item > span, .picker-list[data-down] .menu-item > span', 'why': '목록 끝에 걸친 줄을 일부러 흐리게 둔 글자'}
 STATUS_CONSOLE = {'rule': 'console-error', 'selector': 'console', 'why': '/api/me의 401, 403, 410 응답을 브라우저가 기록한 것. 이 상태를 보이려고 일부러 만든 응답'}
 FAILED_CONSOLE = {'rule': 'console-error', 'selector': 'console', 'why': '실패 응답을 일부러 만든 상태'}
 ALLOW = {
@@ -34,7 +38,7 @@ ALLOW = {
     'menu': ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '열린 빈 칸 메뉴가 뒤 트랙을 덮는 것은 의도한 겹침'},
              {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 메뉴의 그림자가 덮은 뒤 트랙 글자'}),
     'list': ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '펼친 시퀀스 목록이 아래 대응표를 덮는 것은 의도한 겹침'},
-             {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '펼친 목록의 그림자가 덮은 아래 대응표 글자'}),
+             {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '펼친 목록의 그림자가 덮은 아래 대응표 글자'}, SCOPE_FADE),
     'partial-duration': ({'rule': 'contrast', 'selector': '.drawer-grid > .scene-tile:nth-child(7) .dur, .drawer-grid > .scene-tile:nth-child(8) .dur',
                           'why': '대상 밖 기존 결함: 화면 프로브가 스크롤 경계에 걸린 시간 글자 15px 중 2.25px만 대비 측정'},),
     'partial-badge': ({'rule': 'contrast', 'selector': '.drawer-grid > .scene-tile:nth-child(2) .used-badge',
@@ -49,11 +53,35 @@ EDGES_JS = '''() => {
 }'''
 
 
+def check_picker_keys(page, pop):
+    button = category_button(pop)
+    listbox = pop.get_by_role('listbox', name='대분류')
+    focused = 'el => el === document.activeElement'
+    button.focus()
+    page.keyboard.press('Shift+Tab')
+    page.keyboard.press('Tab')
+    check(button.evaluate(focused), '새 프로젝트 대분류: Tab이 고르기 단추로 들어오지 않습니다')
+    page.keyboard.press('ArrowDown')
+    options = listbox.get_by_role('option')
+    start = next(i for i in range(options.count()) if options.nth(i).get_attribute('aria-selected') == 'true')
+    check(options.nth(start).evaluate(focused), '새 프로젝트 대분류: 펼친 뒤 초점이 고른 option에 없습니다')
+    step = 'ArrowDown' if start + 1 < options.count() else 'ArrowUp'
+    after = start + 1 if step == 'ArrowDown' else start - 1
+    page.keyboard.press(step)
+    check(options.nth(after).evaluate(focused), '새 프로젝트 대분류: 화살표가 다음 option으로 가지 않습니다')
+    chosen = options.nth(after).locator('.grow').inner_text()
+    page.keyboard.press('Enter')
+    check(listbox.count() == 0 and button.evaluate(focused) and button.inner_text().strip() == chosen, '새 프로젝트 대분류: Enter가 고르지 않습니다')
+    page.keyboard.press('Tab')
+    check(not button.evaluate(focused), '새 프로젝트 대분류: 다음 Tab이 고르기를 빠져나가지 않습니다')
+    return chosen
+
+
 def scenario(probe):
     server = ServerProcess()
     google = ServerProcess('google', server)
     probe.servers.extend([google, server])
-    env = library.Env(server, google, Seed(server, google))
+    env = library.Env(server, google, Seed(server, google), probe.servers)
     probe.context_options(locale='ko-KR', reduced_motion='reduce')
     seeded = {}
 
@@ -164,28 +192,37 @@ def scenario(probe):
         check(name.evaluate('el => el === document.activeElement'), '새 프로젝트 창의 첫 초점이 이름 칸이 아닙니다')
         label = pop.locator('.menu-head > .meta')
         check(label.evaluate(LINES_JS) == 1, '「대분류」 이름표가 한 줄이 아닙니다')
-        check_chips(pop.get_by_role('radiogroup', name='대분류'), '새 프로젝트 대분류')
+        picker = category_button(pop)
+        face = picker.locator('.grow')
+        check(face.evaluate(LINES_JS) == 1 and picker.bounding_box()['height'] <= 33, '새 프로젝트 대분류 고르기가 한 줄이 아닙니다')
+        check(face.evaluate('el => el.scrollWidth <= el.clientWidth + 1'), '새 프로젝트 대분류 이름이 잘립니다')
+        check(page.evaluate('() => document.documentElement.scrollWidth <= innerWidth'), '새 프로젝트 대분류: 가로 넘침')
+        picker.click()
+        check_inside_window(page, pop.get_by_role('listbox', name='대분류'), '새 프로젝트 대분류 목록')
+        for option in pop.get_by_role('option').all():
+            check(option.locator('.grow').evaluate(LINES_JS) == 1, f'새 프로젝트 대분류: 「{option.inner_text()}」가 여러 줄입니다')
+        page.keyboard.press('Escape')
         name.fill('쓰다 만 이름')
-        pop.get_by_role('radio', name='서소영의 작업실').click()
+        pick_category(pop, '서소영의 작업실')
         pop.get_by_role('radio', name='EB 숏츠', exact=True).click()
         page.locator('.page-title').click()
         check(page.locator('.pop').count() == 0, '바깥을 눌러도 창이 닫히지 않습니다')
         opener.click()
         check(name.input_value() == '쓰다 만 이름', '바깥 누름으로 닫았다 다시 열자 이름이 사라집니다')
-        check(pop.get_by_role('radio', name='서소영의 작업실').get_attribute('aria-checked') == 'true', '바깥 누름 뒤 대분류가 남지 않습니다')
+        check(category_button(pop).inner_text().strip() == '서소영의 작업실', '바깥 누름 뒤 대분류가 남지 않습니다')
         check(pop.get_by_role('radio', name='EB 숏츠', exact=True).get_attribute('aria-checked') == 'true', '바깥 누름 뒤 종류가 남지 않습니다')
         page.keyboard.press('Escape')
         check(page.locator('.pop').count() == 0, 'Esc로 창이 닫히지 않습니다')
         check(opener.evaluate('el => el === document.activeElement'), '닫은 뒤 초점이 새 프로젝트 단추로 돌아가지 않습니다')
         opener.click()
         check(name.input_value() == '', 'Esc로 닫았는데 이름이 남아 있습니다')
-        check_radio_keys(page, pop.get_by_role('radiogroup', name='대분류'), '새 프로젝트 대분류')
+        chosen = check_picker_keys(page, pop)
         check_radio_keys(page, pop.get_by_role('radiogroup', name='종류'), '새 프로젝트 종류')
         title = f'프로브 프로젝트 {ctx["width"]}'
         name.fill(title)
         pop.get_by_role('radio', name='EB 숏츠', exact=True).click()
         name.press('Enter')
-        page.locator('.pcard', has_text=title).wait_for()
+        page.get_by_role('region', name=chosen, exact=True).locator('.pcard', has_text=title).wait_for()
         check(page.locator('.pop').count() == 0, '만든 뒤 창이 닫히지 않습니다')
         opener.click()
         check(name.input_value() == '', '만든 뒤 다시 연 창에 이름이 남아 있습니다')
@@ -327,6 +364,14 @@ def scenario(probe):
     for name, fn in [('library-resize', library.resize), ('editor-resize', editor.resize), ('prproj-resize', prproj.resize), ('intake-resize', intake.resize), ('invite-resize', invite.resize)]:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)
     probe.state('invite-narrow', with_env(invite.narrow), widths=[360], themes=THEMES)
+    for name, fn, width, allow in [
+        ('library-scope-picker', library.scope_picker, 1440, (SCOPE_OVER, SCOPE_SHADE)), ('library-thumb-size', library.thumb_size, 1440, ()),
+        ('library-scope-focus', library.scope_focus, 1440, (SCOPE_OVER, SCOPE_SHADE)), ('library-scope-keys', library.scope_keys, 1440, ()),
+        ('library-scope-narrow', library.scope_narrow, 360, (SCOPE_OVER, SCOPE_SHADE)), ('library-scope-resize', library.scope_resize, 1440, (POP_OVER, POP_SHADE)),
+    ]:
+        probe.state(name, with_env(fn), widths=[width], themes=THEMES, allow=allow)
+    for name, fn in picker.STATES:
+        probe.state(name, with_env(fn), widths=[1440], themes=THEMES, allow=(SCOPE_OVER, SCOPE_SHADE, SCOPE_FADE))
     probe.state('download-busy-edges', with_env(intake.busy_edges), widths=[1440, 1025, 360], themes=THEMES)
     for name, fn in split.STATES:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)

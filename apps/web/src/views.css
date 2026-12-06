@@ -84,7 +84,8 @@
 .src-head { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; flex-wrap: wrap; }
 .src-name { font-size: var(--type-card); font-weight: var(--w-bold); max-width: 100%; }
 .src-name:hover { text-decoration: underline; text-underline-offset: 3px; }
-.src-strip { display: flex; gap: var(--sp-3); overflow-x: auto; padding-bottom: var(--sp-1); min-height: 92px; align-items: flex-start; }
+.src-strip { display: flex; gap: var(--sp-3); overflow-x: auto; padding-bottom: var(--sp-1); min-height: calc(var(--tile-strip) * 9 / 16 + var(--type-meta) * var(--lh-body) + var(--sp-1) * 2); align-items: flex-start; }
+.src-strip .scene-tile { width: var(--tile-strip); }
 .strip-note { align-self: center; }
 .scene-grid-wrap { padding: var(--sp-4) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-4); }
 .conds { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
@@ -277,7 +278,7 @@ span.bfield { padding-right: var(--sp-1); }
 .tl-playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; z-index: 4; }
 
 @media (max-width: 1200px) {
-  :root { --detail-w: 300px; --side-w: 220px; }
+  :root { --detail-w: 300px; --side-w: 220px; --tile-lg: 208px; }
 }
 @media (max-width: 1024px) {
   .shell.fill { height: auto; min-height: 100vh; }

@@ -1,11 +1,12 @@
 import type { Category, Project } from '../api';
+import { CategoryPicker } from '../screens/category-picker';
 import { useRadioGroup } from '../screens/radio';
 import { Check, Person, Switch } from '../ui/controls';
 import { LENGTHS, type LengthBand } from './data';
 
 const BANDS = Object.keys(LENGTHS) as LengthBand[];
 type Props = {
-  categories: Category[]; category: string; onCategory: (id: string) => void;
+  categories: Category[]; allProjects: Project[]; category: string; onCategory: (id: string) => void;
   projects: Project[]; checked: Set<string>; onProject: (id: string, on: boolean) => void; projectCounts: Map<string, number>;
   uploaders: [string, number][]; hidden: Set<string>; onUploader: (by: string, on: boolean) => void;
   length: LengthBand; onLength: (band: LengthBand) => void;
@@ -14,15 +15,12 @@ type Props = {
 };
 
 export function LibraryFilters(p: Props) {
-  const categoryRadio = useRadioGroup(p.categories.map((c) => c.id), p.category, p.onCategory);
   const lengthRadio = useRadioGroup(BANDS, p.length, p.onLength);
   return (
     <aside className="panel lib-side" aria-label="거르기">
       <section className="lib-group">
         <h2 className="section-label">범위</h2>
-        <div className="seg wrap" role="radiogroup" aria-label="대분류">
-          {p.categories.map((c) => <button key={c.id} type="button" className={c.id === p.category ? 'on' : undefined} {...categoryRadio(c.id)}><span className="ell">{c.name}</span></button>)}
-        </div>
+        <CategoryPicker categories={p.categories} projects={p.allProjects} value={p.category} onChange={p.onCategory} />
         <div className="stack g1">
           {p.projects.map((project) => (
             <Check key={project.id} checked={p.checked.has(project.id)} onChange={(on) => p.onProject(project.id, on)} count={p.projectCounts.get(project.id) ?? 0}>

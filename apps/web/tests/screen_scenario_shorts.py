@@ -289,7 +289,7 @@ def scenario(probe):
     server = ServerProcess()
     google = ServerProcess('google', server)
     probe.servers.extend([google, server])
-    env = library.Env(server, google, Seed(server, google))
+    env = library.Env(server, google, Seed(server, google), probe.servers)
     probe.context_options(locale='ko-KR', reduced_motion='reduce')
 
     def with_env(fn):

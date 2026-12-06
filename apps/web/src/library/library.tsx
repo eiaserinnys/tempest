@@ -22,6 +22,13 @@ import { SourceRows } from './source-rows';
 type View = 'sources' | 'scenes';
 const VIEWS = ['sources', 'scenes'] as const;
 type Props = { me: Me; catalog: Catalog; onRetry: () => void };
+const SCOPE_KEY = 'tempest:library:scope';
+function readScope() {
+  try { return localStorage.getItem(SCOPE_KEY); } catch { return null; }
+}
+function saveScope(id: string) {
+  try { localStorage.setItem(SCOPE_KEY, id); } catch { return; }
+}
 
 export function LibrarySkeleton() {
   return (
@@ -39,7 +46,8 @@ export function LibrarySkeleton() {
 export function LibraryScreen({ me, catalog, onRetry }: Props) {
   const search = useSearch();
   const ready = catalog.status === 'ready' ? catalog : null;
-  const category = search.get('scope') ?? ready?.categories.find((c) => ready.projects.some((p) => p.category_id === c.id))?.id ?? ready?.categories[0]?.id ?? null;
+  const remembered = useMemo(readScope, [search.toString()]);
+  const category = search.get('scope') ?? ready?.categories.find((c) => c.id === remembered)?.id ?? ready?.categories.find((c) => ready.projects.some((p) => p.category_id === c.id))?.id ?? ready?.categories[0]?.id ?? null;
   const view: View = search.get('view') === 'scenes' ? 'scenes' : 'sources';
   const projects = useMemo(() => ready?.projects.filter((p) => p.category_id === category) ?? [], [ready, category]);
   const { data, jobs, retry, editScene, reprocess, dismiss } = useLibraryData(category, projects);
@@ -92,7 +100,8 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
   return (
     <main className="lib">
       <LibraryFilters
-        categories={ready.categories} category={category} onCategory={(id) => navigate(libraryPath({ scope: id, ...(view === 'scenes' ? { view } : {}) }), true)}
+        categories={ready.categories} allProjects={ready.projects} category={category}
+        onCategory={(id) => { saveScope(id); navigate(libraryPath({ scope: id, ...(view === 'scenes' ? { view } : {}) }), true); }}
         projects={projects} checked={checked} projectCounts={countBy((m) => m.project_id, inScope)}
         onProject={(id, on) => setUnchecked((old) => { const next = new Set(old); if (on) next.delete(id); else next.add(id); return next; })}
         uploaders={[...countBy((m) => m.uploaded_by, inScope)]} hidden={hidden}

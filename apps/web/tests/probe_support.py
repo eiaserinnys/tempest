@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -116,6 +117,26 @@ def json_route(status, body):
 def check(condition, message):
     if not condition:
         raise AssertionError(message)
+
+
+def category_button(holder):
+    return holder.get_by_role('button', name=re.compile('^대분류 '))
+
+
+def category_option(listbox, name):
+    return listbox.get_by_role('option', name=re.compile(rf'^{re.escape(name)}\s*\d+$'))
+
+
+def pick_category(holder, name):
+    category_button(holder).click()
+    category_option(holder.get_by_role('listbox', name='대분류'), name).click()
+
+
+def check_inside_window(page, locator, what):
+    box = locator.bounding_box()
+    width, height = page.viewport_size['width'], page.viewport_size['height']
+    check(box['x'] >= -0.5 and box['y'] >= -0.5 and box['x'] + box['width'] <= width + 0.5 and box['y'] + box['height'] <= height + 0.5,
+          f'{what}이 창 밖으로 나갑니다: {box} / {width}x{height}')
 
 
 def near(values, tolerance=1):

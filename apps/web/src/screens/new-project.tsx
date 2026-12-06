@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { api, type Category, type ProjectKind } from '../api';
+import { api, type Category, type Project, type ProjectKind } from '../api';
 import { KIND_ORDER, KINDS } from '../kinds';
+import { CategoryPicker } from './category-picker';
 import { useRadioGroup } from './radio';
 
 export type Draft = { title: string; categoryId: string; kind: ProjectKind };
-type Props = { categories: Category[]; draft: Draft; onDraft: (draft: Draft) => void; onCreated: () => Promise<void>; onClose: (keepDraft: boolean) => void };
+type Props = { categories: Category[]; projects: Project[]; draft: Draft; onDraft: (draft: Draft) => void; onCreated: () => Promise<void>; onClose: (keepDraft: boolean) => void };
 
-export function NewProjectPop({ categories, draft, onDraft, onCreated, onClose }: Props) {
+export function NewProjectPop({ categories, projects, draft, onDraft, onCreated, onClose }: Props) {
   const [state, setState] = useState<'idle' | 'saving' | 'failed'>('idle');
   const pop = useRef<HTMLDivElement>(null);
   const name = useRef<HTMLInputElement>(null);
   const edit = (change: Partial<Draft>) => onDraft({ ...draft, ...change });
-  const categoryRadio = useRadioGroup(categories.map((c) => c.id), draft.categoryId, (categoryId) => edit({ categoryId }));
   const kindRadio = useRadioGroup(KIND_ORDER, draft.kind, (kind) => edit({ kind }));
   useEffect(() => {
     name.current?.focus();
@@ -35,13 +35,7 @@ export function NewProjectPop({ categories, draft, onDraft, onCreated, onClose }
         <input ref={name} className="input lg" aria-label="프로젝트 이름" placeholder="프로젝트 이름" value={draft.title} onChange={(event) => edit({ title: event.target.value })} />
         <div className="menu-head">
           <span className="meta">대분류</span>
-          <div className="seg wrap" role="radiogroup" aria-label="대분류">
-            {categories.map((category) => (
-              <button key={category.id} type="button" className={category.id === draft.categoryId ? 'on' : undefined} {...categoryRadio(category.id)}>
-                <span className="ell">{category.name}</span>
-              </button>
-            ))}
-          </div>
+          <CategoryPicker categories={categories} projects={projects} value={draft.categoryId} onChange={(categoryId) => edit({ categoryId })} />
         </div>
         <div className="stack g1" role="radiogroup" aria-label="종류">
           {KIND_ORDER.map((key) => {

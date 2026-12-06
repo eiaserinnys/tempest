@@ -9,6 +9,7 @@ import probe_editor as editor  # noqa: E402
 import probe_intake as intake  # noqa: E402
 import probe_invite as invite  # noqa: E402
 import probe_library as library  # noqa: E402
+import probe_pick as pick  # noqa: E402
 import probe_picker as picker  # noqa: E402
 import probe_prproj as prproj  # noqa: E402
 import probe_source as source  # noqa: E402
@@ -372,6 +373,9 @@ def scenario(probe):
         probe.state(name, with_env(fn), widths=[width], themes=THEMES, allow=allow)
     for name, fn in picker.STATES:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES, allow=(SCOPE_OVER, SCOPE_SHADE, SCOPE_FADE))
+    pick_allow = {**ALLOW, 'scope': (SCOPE_OVER, SCOPE_SHADE, SCOPE_FADE)}
+    for name, fn, tags in pick.STATES:
+        probe.state(name, with_env(fn), widths=[1440], themes=THEMES, allow=tuple(item for tag in tags for item in pick_allow[tag]))
     probe.state('download-busy-edges', with_env(intake.busy_edges), widths=[1440, 1025, 360], themes=THEMES)
     for name, fn in split.STATES:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)

@@ -10,7 +10,7 @@ import { sceneClip, type Use } from './data';
 import { SceneTile } from './scene-tile';
 
 type Props = {
-  scene: Scene | null; media: Media | undefined; views: Map<string, MediaViews>; uses: Use[]; neighbors: Scene[]; canEdit: boolean;
+  scene: Scene | null; media: Media | undefined; views: Map<string, MediaViews>; uses: Use[]; neighbors: Scene[]; canEdit: boolean; pick: ReactNode;
   onPick: (scene: Scene) => void; onEdit: (scene: Scene, args: Record<string, unknown>) => Promise<void>;
 };
 
@@ -36,7 +36,7 @@ export function ClipPlayer({ url, length, fps, action }: { url: string | null; l
   );
 }
 
-export function SceneDetail({ scene, media, views, uses, neighbors, canEdit, onPick, onEdit }: Props) {
+export function SceneDetail({ scene, media, views, uses, neighbors, canEdit, pick, onPick, onEdit }: Props) {
   const [editing, setEditing] = useState<'label' | 'tag' | null>(null);
   const rename = useRestoringFocus(editing === 'label');
   if (!scene) return <aside className="panel lib-detail empty-detail" aria-label="씬"><span className="thumb-blank big"><VideoIcon large /></span><span className="meta">씬을 고르면 여기서 재생해요</span></aside>;
@@ -67,7 +67,10 @@ export function SceneDetail({ scene, media, views, uses, neighbors, canEdit, onP
         {media && <><dt>올린 사람</dt><dd><Person by={media.uploaded_by} /></dd></>}
         {uses.length > 0 && <><dt>쓴 곳</dt><dd className="stack g1">{uses.map((use, i) => <span key={i} className="ell">{use.title}{use.from > 0 && <><span className="sep" aria-hidden="true" />비트 {use.from}–{use.to}</>}</span>)}</dd></>}
       </dl>
-      <a className="btn" href={sourcePath(scene.media, scene.id)} onClick={followLink}><VideoIcon />원본에서 보기</a>
+      <div className="detail-actions">
+        <a className="btn" href={sourcePath(scene.media, scene.id)} onClick={followLink}><VideoIcon />원본에서 보기</a>
+        {pick}
+      </div>
       {neighbors.length > 1 && (
         <section className="stack">
           <h3 className="section-label">앞뒤 씬</h3>

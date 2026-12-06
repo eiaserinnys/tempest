@@ -4,7 +4,7 @@ import { countMedia } from './catalog';
 import { librarySources } from './library/model';
 
 const media = (id: string, status: MediaStatus, project_id = 'p1'): Media => ({
-  id, project_id, name: `${id}.mp4`, kind: 'video', size: 1, status, uploaded_by: 'dev', sha256: null, probe: null, proxy: null, thumbs: null, music: null,
+  id, project_id, name: `${id}.mp4`, kind: 'video', size: 1, status, uploaded_by: 'dev', sha256: null, probe: null, proxy: null, thumbs: null, music: null, created_at: null,
 });
 const all = [media('a', 'uploading'), media('b', 'uploaded'), media('c', 'transcoding'), media('d', 'ready'), media('e', 'failed'), media('f', 'trashed')];
 

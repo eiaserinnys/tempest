@@ -3,7 +3,7 @@ import io
 from PIL import Image
 
 from probe_library import SCOPE_NAMES, open_scope
-from probe_support import category_button, category_option, check, pick_category
+from probe_support import category_button, category_option, check, check_opens_in_window, pick_category
 
 FADE = 28
 SEVENTH = sorted(SCOPE_NAMES)[6]
@@ -145,14 +145,23 @@ def document_still(env, page, ctx):
     side = open_scope(env, page, f'?scope={ids[SEVENTH]}')[2]
     button = category_button(side)
     box = button.bounding_box()
-    page.set_viewport_size({'width': 390, 'height': int(box['y'] + box['height']) + 80})
+    page.set_viewport_size({'width': 390, 'height': int(box['y'] + box['height']) + 250})
     page.evaluate('() => window.scrollTo(0, 0)')
     check(page.evaluate('() => document.documentElement.scrollHeight > innerHeight'), '문서가 스크롤될 만큼 길지 않습니다')
     button.click()
-    side.get_by_role('listbox', name='대분류').wait_for()
+    listbox = side.get_by_role('listbox', name='대분류')
+    listbox.wait_for()
     page.wait_for_timeout(200)
     moved = page.evaluate('() => scrollY')
-    check(moved == 0, f'390에서 펼치자 문서가 {moved}px 스크롤됩니다')
+    box = listbox.bounding_box()
+    height = page.viewport_size['height']
+    check(box['y'] >= -0.5 and box['y'] + box['height'] <= height + 0.5, f'390 낮은 창: 펼친 목록이 창 밖입니다: {box["y"]}~{box["y"] + box["height"]}, 창 {height}')
+    overflow = box['y'] + box['height'] + moved - height
+    check(moved <= overflow + 1, f'390 낮은 창: 목록이 넘친 {overflow}px보다 많이 {moved}px 움직입니다')
+    page.keyboard.press('Escape')
+    for width, height in [(390, 844), (1440, 900)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        check_opens_in_window(page, button, listbox, f'{width} 라이브러리 범위', True)
 
 
 STATES = [

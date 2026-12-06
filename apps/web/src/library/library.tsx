@@ -1,19 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Splitter } from '../ui/splitter';
 import { api, type Me, type Media } from '../api';
 import type { Catalog } from '../catalog';
 import { sec } from '../doc/time';
 import type { Scene } from '../doc/types';
 import { useAsync } from '../hooks';
-import { GridIcon, RowsIcon, SearchIcon, UploadIcon } from '../icons';
+import { GridIcon, RetryIcon, RowsIcon, SearchIcon, UploadIcon } from '../icons';
 import { followLink, libraryPath, navigate, projectPath, useSearch } from '../router';
 import { LoadError } from '../screens/projects';
 import { useRadioGroup } from '../screens/radio';
 import { NoticeBar } from '../ui/controls';
 import { DownloadUsed } from './download-used';
-import { LENGTHS, matchScene, useLibraryData, type LengthBand, type SceneFilter } from './data';
+import { LENGTHS, matchScene, useLibraryData, useProjectLibrary, type LengthBand, type SceneFilter } from './data';
 import { LibraryFilters } from './filters';
-import { librarySources } from './model';
+import { librarySources, sortSources, uploadedWithin, type SourceSort, type UploadedWithin } from './model';
+import { PickBar, PickToggle } from './pick';
 import { SceneDetail } from './scene-detail';
 import { SceneGrid, type Condition } from './scene-grid';
 import { TileSkeleton } from './scene-tile';
@@ -58,21 +59,36 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
   const [text, setText] = useState('');
   const [processing, setProcessing] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [within, setWithin] = useState<UploadedWithin>('all');
+  const [sort, setSort] = useState<SourceSort>('latest');
+  const [unpickedOnly, setUnpickedOnly] = useState(false);
+  const canPick = me.role !== 'worker';
+  const target = canPick ? projects.find((p) => p.id === search.get('to')) : undefined;
+  const library = useProjectLibrary(target?.id ?? null);
+  const hidingPicked = Boolean(target) && library.status === 'ready' && unpickedOnly;
+  const main = useRef<HTMLElement>(null);
+  const pressed = useRef<{ id: string; at: number } | null>(null);
   useEffect(() => { setUnchecked(new Set()); setSelectedId(null); }, [category]);
 
-  const go = (params: Record<string, string>) => navigate(libraryPath({ ...(category ? { scope: category } : {}), ...(view === 'scenes' ? { view } : {}), ...params }), true);
-  const viewRadio = useRadioGroup(VIEWS, view, (next) => go({ view: next === 'scenes' ? 'scenes' : '' }));
+  const go = (next: { view?: View; to?: string }) => {
+    const { view: shownView, to } = { view, to: target?.id, ...next };
+    navigate(libraryPath({ ...(category ? { scope: category } : {}), ...(shownView === 'scenes' ? { view: shownView } : {}), ...(to ? { to } : {}) }), true);
+  };
+  const viewRadio = useRadioGroup(VIEWS, view, (next) => go({ view: next }));
 
   const checked = new Set(projects.filter((p) => !unchecked.has(p.id)).map((p) => p.id));
-  const sources = librarySources(data.media, { projects: checked, uploaders: null, processing }).filter((m) => !hidden.has(m.uploaded_by));
+  const now = Date.now();
+  const sources = sortSources(librarySources(data.media, { projects: checked, uploaders: null, processing })
+    .filter((m) => !hidden.has(m.uploaded_by) && uploadedWithin(m, within, now) && !(hidingPicked && library.used.has(m.id))), sort);
   const mediaById = new Map<string, Media>(data.media.map((m) => [m.id, m]));
   const filter: SceneFilter = { text, tags, length, media: new Set(sources.map((m) => m.id)) };
   const band = LENGTHS[length];
   const needle = text.trim();
   const searched = useAsync(() => (view === 'scenes' && category ? api.searchScenes({ category, tags, text: needle, minLen: band.min, maxLen: band.max }) : Promise.resolve(null)), [view, category, tags.join(','), needle, length, data.scenes]);
   const shownScenes = data.scenes.filter((s) => matchScene(s, filter, mediaById.get(s.media)?.name ?? ''));
-  const gridScenes = searched.state.status === 'ready' && searched.state.value
-    ? searched.state.value.filter((s) => filter.media.has(s.media) || (needle && mediaById.get(s.media)?.name.includes(needle))) : shownScenes;
+  const found = searched.state.status === 'ready' ? searched.state.value?.filter((s) => filter.media.has(s.media)) : undefined;
+  const foundIds = new Set(found?.map((s) => s.id));
+  const gridScenes = found ? [...found, ...shownScenes.filter((s) => !foundIds.has(s.id))] : shownScenes;
   const byMedia = new Map<string, Scene[]>();
   for (const s of shownScenes) byMedia.set(s.media, [...(byMedia.get(s.media) ?? []), s]);
   const filtering = Boolean(needle || tags.length || length !== 'all');
@@ -93,6 +109,17 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
     ...(length !== 'all' ? [{ key: 'len', label: band.label, clear: () => setLength('all') }] : []),
   ];
   const single = checked.size === 1 ? [...checked][0] : null;
+  const narrowed = filtering || within !== 'all' || hidingPicked;
+  const toggleFor = target ? (media: Media) => <PickToggle library={library} mediaId={media.id} /> : null;
+
+  useLayoutEffect(() => {
+    const was = pressed.current;
+    if (!was || library.pending.has(was.id)) return;
+    pressed.current = null;
+    if (rows.some((m) => m.id === was.id) || document.activeElement !== document.body) return;
+    const next = main.current?.querySelectorAll<HTMLElement>('.src-head .pick-toggle');
+    (next?.[Math.min(was.at, next.length - 1)] ?? main.current?.querySelector<HTMLElement>('input[type=search]'))?.focus();
+  });
 
   if (catalog.status === 'error') return <main className="lib solo"><section className="panel lib-main"><LoadError message="프로젝트 목록을 불러오지 못했어요" onRetry={onRetry} /></section></main>;
   if (!ready || !category) return ready ? <main className="lib solo"><section className="panel lib-main"><div className="empty"><span className="t">대분류가 없어요</span></div></section></main> : <LibrarySkeleton />;
@@ -106,11 +133,13 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
         onProject={(id, on) => setUnchecked((old) => { const next = new Set(old); if (on) next.delete(id); else next.add(id); return next; })}
         uploaders={[...countBy((m) => m.uploaded_by, inScope)]} hidden={hidden}
         onUploader={(by, on) => setHidden((old) => { const next = new Set(old); if (on) next.delete(by); else next.add(by); return next; })}
+        within={within} onWithin={setWithin} sort={view === 'sources' ? sort : null} onSort={setSort}
+        unpickedOnly={target && library.status !== 'error' ? unpickedOnly : null} onUnpickedOnly={setUnpickedOnly}
         length={length} onLength={setLength} tags={[...tagCounts].sort((a, b) => b[1] - a[1])} picked={tags}
         onTag={(tag) => setTags(tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag])} processing={processing} onProcessing={setProcessing}
       />
       <Splitter screen="library" name="left" label="라이브러리 거르기 크기" target=".lib-side" neighbor=".lib-main" variable="--split-left" edge="end" min={220} neighborMin={360} />
-      <section className="panel lib-main" aria-label="라이브러리">
+      <section ref={main} className="panel lib-main" aria-label="라이브러리">
         <div className="lib-bar">
           <label className="input search">
             <SearchIcon />
@@ -126,18 +155,21 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
               {me.role !== 'worker' && <a className="btn" href={projectPath(single)} onClick={followLink}><UploadIcon />올리기</a>}
             </div>
           )}
-          <NoticeBar notice={data.notice} onClose={dismiss} />
+          {canPick && <PickBar projects={projects} target={target} onTarget={(to) => go({ to })} library={library} shown={rows.map((m) => m.id)} />}
+          <NoticeBar notice={library.notice ?? data.notice} onClose={library.notice ? library.dismiss : dismiss}>
+            {library.loadFailed && <button type="button" className="btn" onClick={library.retry}><RetryIcon />다시 시도</button>}
+          </NoticeBar>
         </div>
         <div className="lib-scroll">
           {data.status === 'loading' && <div className="src-rows"><div className="src-row"><div className="src-head"><span className="skeleton line short" /></div><div className="src-strip">{[0, 1, 2, 3].map((n) => <TileSkeleton key={n} />)}</div></div></div>}
           {data.status === 'error' && <LoadError message="소스와 씬을 불러오지 못했어요" onRetry={retry} />}
-          {data.status === 'ready' && rows.length === 0 && view === 'sources' && <div className="empty"><span className="t">{filtering ? '맞는 소스가 없어요' : '아직 올린 소스가 없어요'}</span>{single && !filtering && <a className="btn" href={projectPath(single)} onClick={followLink}><UploadIcon />올리기</a>}</div>}
-          {data.status === 'ready' && view === 'sources' && <SourceRows sources={rows} scenes={byMedia} views={data.views} jobs={jobs} uses={data.uses} selected={selectedId} onPick={(s) => setSelectedId(s.id)} onReprocess={me.role === 'worker' ? null : (m) => void reprocess(m.id)} />}
+          {data.status === 'ready' && rows.length === 0 && view === 'sources' && <div className="empty"><span className="t">{narrowed ? '맞는 소스가 없어요' : '아직 올린 소스가 없어요'}</span>{single && !narrowed && <a className="btn" href={projectPath(single)} onClick={followLink}><UploadIcon />올리기</a>}</div>}
+          {data.status === 'ready' && view === 'sources' && <SourceRows action={toggleFor} onActionPress={(m) => { pressed.current = { id: m.id, at: rows.findIndex((r) => r.id === m.id) }; }} sources={rows} scenes={byMedia} views={data.views} jobs={jobs} uses={data.uses} selected={selectedId} onPick={(s) => setSelectedId(s.id)} onReprocess={me.role === 'worker' ? null : (m) => void reprocess(m.id)} />}
           {data.status === 'ready' && view === 'scenes' && <SceneGrid scenes={gridScenes} media={mediaById} views={data.views} uses={data.uses} selected={selectedId} onPick={(s) => setSelectedId(s.id)} conditions={conditions} onClearAll={() => { setText(''); setTags([]); setLength('all'); }} />}
         </div>
       </section>
       <Splitter screen="library" name="right" label="라이브러리 상세 크기" target=".lib-detail" neighbor=".lib-main" variable="--split-right" edge="start" min={300} neighborMin={360} />
-      <SceneDetail scene={selected} media={selected ? mediaById.get(selected.media) : undefined} views={data.views} uses={selected ? data.uses.get(selected.id) ?? [] : []} neighbors={neighbors} canEdit={me.role !== 'worker'} onPick={(s) => setSelectedId(s.id)} onEdit={editScene} />
+      <SceneDetail scene={selected} media={selected ? mediaById.get(selected.media) : undefined} views={data.views} uses={selected ? data.uses.get(selected.id) ?? [] : []} neighbors={neighbors} canEdit={canPick} pick={target && selected ? <PickToggle library={library} mediaId={selected.media} addLabel="이 소스 담기" /> : null} onPick={(s) => setSelectedId(s.id)} onEdit={editScene} />
     </main>
   );
 }

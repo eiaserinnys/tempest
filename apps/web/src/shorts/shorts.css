@@ -1,5 +1,3 @@
-.btn.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-text); }
-
 .ed.short > .short-main { flex: 1 1 auto; }
 @media (width > 1024px) and (height < 1000px) {
   .shell.fill:has(.ed.short) { height: auto; min-height: 100vh; }

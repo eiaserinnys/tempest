@@ -3,8 +3,11 @@ import { CategoryPicker } from '../screens/category-picker';
 import { useRadioGroup } from '../screens/radio';
 import { Check, Person, Switch } from '../ui/controls';
 import { LENGTHS, type LengthBand } from './data';
+import { SOURCE_SORTS, UPLOADED_WITHIN, type SourceSort, type UploadedWithin } from './model';
 
 const BANDS = Object.keys(LENGTHS) as LengthBand[];
+const WITHINS = Object.keys(UPLOADED_WITHIN) as UploadedWithin[];
+const SORTS = Object.keys(SOURCE_SORTS) as SourceSort[];
 type Props = {
   categories: Category[]; allProjects: Project[]; category: string; onCategory: (id: string) => void;
   projects: Project[]; checked: Set<string>; onProject: (id: string, on: boolean) => void; projectCounts: Map<string, number>;
@@ -12,10 +15,15 @@ type Props = {
   length: LengthBand; onLength: (band: LengthBand) => void;
   tags: [string, number][]; picked: string[]; onTag: (tag: string) => void;
   processing: boolean; onProcessing: (on: boolean) => void;
+  within: UploadedWithin; onWithin: (within: UploadedWithin) => void;
+  sort: SourceSort | null; onSort: (sort: SourceSort) => void;
+  unpickedOnly: boolean | null; onUnpickedOnly: (on: boolean) => void;
 };
 
 export function LibraryFilters(p: Props) {
   const lengthRadio = useRadioGroup(BANDS, p.length, p.onLength);
+  const withinRadio = useRadioGroup(WITHINS, p.within, p.onWithin);
+  const sortRadio = useRadioGroup(SORTS, p.sort ?? 'latest', p.onSort);
   return (
     <aside className="panel lib-side" aria-label="거르기">
       <section className="lib-group">
@@ -38,6 +46,12 @@ export function LibraryFilters(p: Props) {
         </section>
       )}
       <section className="lib-group">
+        <h2 className="section-label">올린 날</h2>
+        <div className="seg wrap" role="radiogroup" aria-label="올린 날">
+          {WITHINS.map((within) => <button key={within} type="button" className={within === p.within ? 'on' : undefined} {...withinRadio(within)}>{UPLOADED_WITHIN[within]}</button>)}
+        </div>
+      </section>
+      <section className="lib-group">
         <h2 className="section-label">씬 길이</h2>
         <div className="seg wrap" role="radiogroup" aria-label="씬 길이">
           {BANDS.map((band) => <button key={band} type="button" className={band === p.length ? 'on' : undefined} {...lengthRadio(band)}>{LENGTHS[band].label}</button>)}
@@ -55,7 +69,18 @@ export function LibraryFilters(p: Props) {
           </div>
         </section>
       )}
-      <section className="lib-group last"><Switch checked={p.processing} onChange={p.onProcessing} label="처리 중 소스도 보기" /></section>
+      {p.sort && (
+        <section className="lib-group">
+          <h2 className="section-label">정렬</h2>
+          <div className="seg wrap" role="radiogroup" aria-label="정렬">
+            {SORTS.map((sort) => <button key={sort} type="button" className={sort === p.sort ? 'on' : undefined} {...sortRadio(sort)}>{SOURCE_SORTS[sort]}</button>)}
+          </div>
+        </section>
+      )}
+      <section className="lib-group last">
+        {p.unpickedOnly !== null && <Switch checked={p.unpickedOnly} onChange={p.onUnpickedOnly} label="안 담은 것만" />}
+        <Switch checked={p.processing} onChange={p.onProcessing} label="처리 중 소스도 보기" />
+      </section>
     </aside>
   );
 }

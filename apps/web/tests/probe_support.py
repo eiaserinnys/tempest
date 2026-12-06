@@ -132,6 +132,26 @@ def pick_category(holder, name):
     category_option(holder.get_by_role('listbox', name='대분류'), name).click()
 
 
+SCROLLS_JS = '''() => [scrollY, ...[...document.querySelectorAll('*')].filter((el) => !el.closest('[role=listbox]'))
+  .map((el, at) => [at, el.scrollTop]).filter(([, top]) => top > 0).map(([at, top]) => `${at}:${top}`)]'''
+
+
+def check_opens_in_window(page, button, listbox, what, still=False):
+    page.evaluate('() => window.scrollTo(0, 0)')
+    check_inside_window(page, button, f'{what} 단추')
+    before = page.evaluate(SCROLLS_JS)
+    button.click()
+    listbox.wait_for()
+    page.wait_for_timeout(200)
+    box = listbox.bounding_box()
+    height = page.viewport_size['height']
+    check(box['y'] >= -0.5 and box['y'] + box['height'] <= height + 0.5, f'{what}: 펼친 목록이 창 밖입니다: {box["y"]}~{box["y"] + box["height"]}, 창 {height}')
+    if still:
+        after = page.evaluate(SCROLLS_JS)
+        check(after == before, f'{what}: 목록이 창 안인데 스크롤이 움직입니다: {before} -> {after}')
+    page.keyboard.press('Escape')
+
+
 def check_inside_window(page, locator, what):
     box = locator.bounding_box()
     width, height = page.viewport_size['width'], page.viewport_size['height']

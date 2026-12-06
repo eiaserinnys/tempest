@@ -101,3 +101,53 @@ export function matchScene(scene: Scene, filter: SceneFilter, mediaName: string)
   const needle = filter.text.trim().toLowerCase();
   return !needle || (scene.label ?? '').toLowerCase().includes(needle) || scene.tags.some((tag) => tag.toLowerCase().includes(needle)) || mediaName.toLowerCase().includes(needle);
 }
+
+export const USED_REASON = '타임라인에서 쓰는 소스라 뺄 수 없어요';
+type Held = { projectId: string | null; status: 'loading' | 'error' | 'ready'; used: Map<string, boolean> };
+
+export function useProjectLibrary(projectId: string | null) {
+  const [held, setHeld] = useState<Held>({ projectId: null, status: 'loading', used: new Map() });
+  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const generation = useRef(0);
+  const load = useCallback(async () => {
+    const mine = ++generation.current;
+    if (!projectId) return;
+    try {
+      const items = await api.library(projectId);
+      if (mine !== generation.current) return;
+      setHeld({ projectId, status: 'ready', used: new Map(items.map((item) => [item.id, item.used])) });
+      setLoadFailed(false);
+    } catch {
+      if (mine !== generation.current) return;
+      setHeld({ projectId, status: 'error', used: new Map() });
+      setLoadFailed(true);
+    }
+  }, [projectId]);
+  useEffect(() => { setNotice(null); setLoadFailed(false); void load(); }, [load]);
+
+  const change = async (mediaIds: string[], request: () => Promise<unknown>, failure: string) => {
+    setPending((old) => new Set([...old, ...mediaIds]));
+    setNotice(null);
+    try {
+      await request();
+    } catch (error) {
+      const used = error instanceof ApiError && error.body.used === true;
+      setNotice({ kind: 'rejected', text: used ? USED_REASON : failure });
+    }
+    await load();
+    setPending((old) => new Set([...old].filter((id) => !mediaIds.includes(id))));
+  };
+
+  const current = held.projectId === projectId ? held : null;
+  return {
+    status: current?.status ?? 'loading', used: current?.used ?? new Map<string, boolean>(), pending, loadFailed,
+    notice: loadFailed ? { kind: 'failed', text: '담은 소스를 불러오지 못했어요' } as Notice : notice,
+    add: (mediaIds: string[]) => { if (projectId) void change(mediaIds, () => api.libraryAdd(projectId, mediaIds), '담지 못했어요'); },
+    remove: (mediaId: string) => { if (projectId) void change([mediaId], () => api.libraryRemove(projectId, mediaId), '빼지 못했어요'); },
+    retry: () => { setLoadFailed(false); setHeld((old) => ({ ...old, status: 'loading' })); void load(); },
+    dismiss: () => { setLoadFailed(false); setNotice(null); },
+  };
+}
+export type ProjectLibrary = ReturnType<typeof useProjectLibrary>;

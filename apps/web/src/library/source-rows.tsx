@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Media } from '../api';
 import { clock, probeOf } from '../doc/time';
 import type { MediaViews, Scene } from '../doc/types';
@@ -12,9 +13,10 @@ import { SceneTile, TileSkeleton } from './scene-tile';
 type Props = {
   sources: Media[]; scenes: Map<string, Scene[]>; views: Map<string, MediaViews>; jobs: Map<string, JobProgress>; uses: Map<string, Use[]>; selected: string | null; onPick: (scene: Scene) => void;
   onReprocess: ((media: Media) => void) | null;
+  action: ((media: Media) => ReactNode) | null; onActionPress: (media: Media) => void;
 };
 
-export function SourceRows({ sources, scenes, views, jobs, uses, selected, onPick, onReprocess }: Props) {
+export function SourceRows({ sources, scenes, views, jobs, uses, selected, onPick, onReprocess, action, onActionPress }: Props) {
   return (
     <div className="src-rows">
       {sources.map((media) => {
@@ -32,6 +34,7 @@ export function SourceRows({ sources, scenes, views, jobs, uses, selected, onPic
               {media.status === 'failed' && <span className="badge err"><span className="dot" />처리 실패</span>}
               {media.status === 'failed' && onReprocess && <button type="button" className="btn" onClick={() => onReprocess(media)}><RetryIcon />다시 처리</button>}
               {!busy && media.status !== 'failed' && <span className="badge">씬 {list.length}</span>}
+              {action && <span className="src-pick" onClickCapture={() => onActionPress(media)}>{action(media)}</span>}
             </div>
             <div className="src-strip">
               {list.map((scene) => <SceneTile key={scene.id} scene={scene} views={views.get(media.id)} selected={scene.id === selected} used={uses.has(scene.id) ? '씀' : null} onPick={() => onPick(scene)} />)}

@@ -23,8 +23,10 @@ export const docOpArgs = {
   'cut.slip': z.object({ delta_t: rational }),
   'cut.insert_after': z.object({ id, media: id, src_in_t: rational, src_out_t: rational, speed: z.number().positive().optional(), scene: id.optional() }),
   'cut.remove': none,
-  'cut.move': z.object({ seq_in: frame }),
-  'cut.trim': z.object({ src_in_t: rational.optional(), src_out_t: rational.optional() }),
+  'cut.move': z.object({ seq_in: frame.optional(), track: z.number().int().min(1).optional(), slot: slot.optional() })
+    .refine((v) => v.seq_in !== undefined || v.track !== undefined || v.slot !== undefined, 'seq_in, track or slot is required')
+    .refine((v) => v.seq_in === undefined || v.slot === undefined, 'seq_in and slot are exclusive'),
+  'cut.trim': z.object({ src_in_t: rational.optional(), src_out_t: rational.optional(), slot: slot.optional() }),
   'cut.replace_media': z.object({ media: id, src_in_t: rational.optional(), src_out_t: rational.optional() }),
   'cut.set_layout': z.object({ layout: cutLayout.nullable() }),
   'cut.set_motion': z.object({ scale: z.number().positive().optional(), pos: z.tuple([z.number(), z.number()]).optional() }),

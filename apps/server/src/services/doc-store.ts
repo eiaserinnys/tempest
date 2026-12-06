@@ -15,7 +15,7 @@ export const findProject = (db: Database, id: string) => db.prepare('SELECT * FR
 
 export function emptyDoc(kind: ProjectKind): EditDoc {
   return {
-    schema: 'edit/3', sequence: structuredClone(sequencePresets[kind]), markers: { beat_grid: null, list: [] }, cuts: [], slates: [], text_slots: {}, texts: { EN: [], KO: [] },
+    schema: 'edit/3', sequence: structuredClone(sequencePresets[kind]), markers: { beat_grid: null, list: [] }, cuts: [], cells: [], slates: [], text_slots: {}, texts: { EN: [], KO: [] },
     audio: { tracks: {}, clips: [], mutes: [], target: { lufs: -14, tp: -1.5 } }, outputs: [],
   };
 }

@@ -53,6 +53,7 @@ export function convertRate(source: EditDoc, to: Fps): EditDoc {
   if (doc.markers.beat_grid) doc.markers.beat_grid.offset_frame = scale(doc.markers.beat_grid.offset_frame);
   for (const marker of doc.markers.list) marker.frame = scale(marker.frame);
   for (const cut of doc.cuts) { span(cut, scale); cut.dissolve_in = scale(cut.dissolve_in); cut.dissolve_out = scale(cut.dissolve_out); }
+  for (const cell of doc.cells) span(cell, scale);
   for (const cue of Object.values(doc.texts).flat()) {
     span(cue, scale);
     for (const step of cue.steps ?? []) step.offset = scale(step.offset);

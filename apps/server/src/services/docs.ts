@@ -20,7 +20,7 @@ const jobIdsSince = (services: Services, rowid: number) => (services.db.prepare(
 export const lastJobRowid = (services: Services) => (services.db.prepare('SELECT COALESCE(MAX(rowid), 0) AS n FROM jobs').get() as { n: number }).n;
 export function notifyNewJobs(services: Services, since: number) { for (const id of jobIdsSince(services, since)) notifyJob(services, id); }
 
-export function applyBatch(services: Services, project: ProjectRow, principal: Principal, batchId: string, rawOps: Op[]) {
+export function applyBatch(services: Services, project: ProjectRow, principal: Principal, batchId: string, rawOps: Op[], baseVersion?: number) {
   const { db, events, now } = services; const by = actorOf(principal);
   if (project.hold && 'role' in principal && principal.role === 'agent') throw new HttpError(409, { held: true, error: 'Project is on hold for agent writes' });
   const done = db.prepare('SELECT version FROM batches WHERE project_id = ? AND batch_id = ?').get(project.id, batchId) as Pick<BatchRow, 'version'> | undefined;
@@ -28,6 +28,7 @@ export function applyBatch(services: Services, project: ProjectRow, principal: P
   const ops = withIds(rawOps); const since = lastJobRowid(services);
   const result = transaction(db, () => {
     const current = loadDoc(db, project);
+    if (baseVersion !== undefined && baseVersion < current.unitVersion) throw new HttpError(409, { conflict: [], reload: true, version: current.version, unit_version: current.unitVersion });
     const conflict = [...checkRevs(current.doc, ops), ...checkSceneRevs(db, ops)].sort((a, b) => a.op_index - b.op_index);
     if (conflict.length) throw new HttpError(409, { conflict });
     const indexed = ops.map((op, index) => ({ op, index }));
@@ -60,12 +61,12 @@ export const docOperations = [
     },
   }),
   operation({
-    tool: { name: 'batch_apply', description: '편집 op 묶음을 한 번에 적용한다. expected_rev가 어긋나면 conflict, 보류 중이면 held로 전체를 거절한다.' },
+    tool: { name: 'batch_apply', description: '편집 op 묶음을 한 번에 적용한다. expected_rev가 어긋나면 conflict, 보류 중이면 held로 전체를 거절한다. 프레임 인자는 편집 프레임(문서 sequence.fps)이다. base_version에는 doc_get으로 읽은 version을 넣는다. 409에 reload가 있으면 doc_get으로 다시 읽고 보낸다.' },
     route: { method: 'POST', url: '/api/projects/:project_id/batch' }, roles: writers.roles, input: batchRequest.extend({ project_id: id }),
     run: (services, principal, input) => {
       const project = findProject(services.db, input.project_id);
       if (!project) throw notFound();
-      return ok(applyBatch(services, project, principal, input.batch_id, input.ops));
+      return ok(applyBatch(services, project, principal, input.batch_id, input.ops, input.base_version));
     },
   }),
   operation({

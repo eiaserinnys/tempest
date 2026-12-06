@@ -67,7 +67,7 @@ function Measures({ result: full, target }: { result: RenderResult; target: { lu
   return (
     <>
       <div className="stack">
-        <div className="mrow"><span className="k">길이</span><span className="v selectable">{clock(result.duration, 2)}<span className="meta">{result.frames}프레임</span></span><span /></div>
+        <div className="mrow"><span className="k">길이</span><span className="v selectable">{clock(result.duration, 2)}<span className="meta">{result.frames}프레임 · {Math.round((result.fps_num / result.fps_den) * 100) / 100} fps</span></span><span /></div>
         <div className="mrow"><span className="k">음량</span><span className="v selectable">{result.lufs.toFixed(1)} LUFS{target && <span className="meta">목표 {target.lufs} ±{LUFS_TOLERANCE}</span>}</span>{verdict(loudOk)}</div>
         <div className="mrow"><span className="k">피크</span><span className="v selectable">{result.peak_dbtp.toFixed(1)} dBTP{target && <span className="meta">{target.tp} 이하</span>}</span>{verdict(peakOk)}</div>
         <div className="mrow"><span className="k">파일</span><span className="v selectable">{formatBytes(result.size)}<span className="meta">{spent(result.elapsed_sec)}</span></span><span /></div>

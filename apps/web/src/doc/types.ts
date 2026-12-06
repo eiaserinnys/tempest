@@ -19,7 +19,7 @@ export type TextCue = {
   pos: [number, number] | null; size: number | null; color: string | null; layer?: number; alignment?: number; ass_overrides?: { tags: { name: string; value: unknown }[] }[];
 };
 export type EditDoc = {
-  schema: 'edit/3'; sequence: { w: number; h: number; fps: Rational; length: number };
+  schema: 'edit/3'; sequence: { w: number; h: number; fps: Rational; out_fps: Rational; length: number };
   markers: { beat_grid: BeatGrid | null; list: { id: string; rev: number; frame: number; label: string | null }[] };
   cuts: Cut[]; slates: Slate[]; wrap_style?: number; kerning?: boolean; text_slots: Record<string, unknown>; texts: Record<string, unknown[]>;
   audio: { tracks: Record<string, { kind: string; level_db: number }>; clips: AudioClip[]; mutes: { track: string; from: number; to: number }[]; target: { lufs: number; tp: number } };

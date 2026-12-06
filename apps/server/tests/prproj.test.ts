@@ -76,7 +76,7 @@ describe('.prproj import', () => {
     expect(imported.json()).toMatchObject({ version: 1, imported: { cuts: 4, audio_clips: 1 }, skipped: { generated: 1, disabled: 1, muted: 2, excluded: 1 } });
 
     const doc = (await call(app, 'GET', `/api/projects/${p.id}/doc`)).json().doc;
-    expect(doc.sequence).toEqual({ w: 2560, h: 1440, fps: { num: 60000, den: 1001 }, length: 600 });
+    expect(doc.sequence).toEqual({ w: 2560, h: 1440, fps: { num: 60000, den: 1001 }, out_fps: { num: 60000, den: 1001 }, length: 600 });
     const cuts = doc.cuts.map((c: Record<string, unknown>) => ({ media: c.media, track: c.track, speed: c.speed, origin: c.origin, seq_in: c.seq_in, seq_out: c.seq_out, src_in_t: c.src_in_t }));
     expect(cuts).toEqual(expect.arrayContaining([
       { media: shot.id, track: 1, speed: 1, origin: 'prproj', seq_in: 0, seq_out: 120, src_in_t: { num: 0, den: 1 } },
@@ -255,5 +255,39 @@ describe('.prproj sound', () => {
     expect(await parseJobs()).toEqual(['done', 'queued']);
     expect((await complete(app, await claim(app, ['prproj_parse']), parse)).statusCode).toBe(200);
     expect((await run()).statusCode).toBe(200);
+  });
+});
+
+describe('.prproj import keeps the project edit fps', () => {
+  const sequenceAt = (frameTicks: number, startFrame: number, endFrame: number) => ({
+    parser_version: 2, ticks_per_second: TPS,
+    sequences: [{ id: 'seq', name: 'seq', w: 2560, h: 1440, frame_ticks: frameTicks, length_ticks: 600 * frameTicks, tracks: [
+      { kind: 'video', index: 1, muted: false, clips: [{ ref_id: 'r_a', ref_kind: 'file', name: 'shot_a.mp4', start_ticks: startFrame * frameTicks, end_ticks: endFrame * frameTicks, in_ticks: 0, out_ticks: (endFrame - startFrame) * frameTicks, speed: 1, disabled: false }] },
+    ] }],
+    refs: [{ ref_id: 'r_a', ref_kind: 'file', name: 'shot_a.mp4', path: 'D:/src/shot_a.mp4' }],
+  });
+  async function imported(frameTicks: number, startFrame: number, endFrame: number) {
+    const app = setup(); const p = await project(app, 'Trailer');
+    await source(app, p.id, 'shot_a.mp4', 10);
+    const prproj = await upload(app, p.id, 'edit.prproj', Buffer.from('gzip-xml'));
+    expect((await complete(app, await claim(app, ['prproj_parse']), sequenceAt(frameTicks, startFrame, endFrame))).statusCode).toBe(200);
+    const run = await call(app, 'POST', `/api/projects/${p.id}/import_prproj`, { media_id: prproj.id, sequence: 'seq', base_version: 0 });
+    expect(run.statusCode).toBe(200);
+    return { app, p, doc: (await call(app, 'GET', `/api/projects/${p.id}/doc`)).json().doc };
+  }
+
+  it('prproj-24: a 24 fps sequence sets out_fps only and frames follow the 59.94 edit rate', async () => {
+    const { app, p, doc } = await imported(TPS / 24, 24, 48);
+    expect(doc.sequence).toMatchObject({ fps: { num: 60000, den: 1001 }, out_fps: { num: 24, den: 1 } });
+    expect(doc.cuts).toHaveLength(1); expect(doc.cuts[0]).toMatchObject({ seq_in: 60, seq_out: 120 });
+    const undone = await call(app, 'POST', `/api/projects/${p.id}/history/undo`, {});
+    expect(undone.statusCode).toBe(200);
+    expect((await call(app, 'GET', `/api/projects/${p.id}/doc`)).json().doc.cuts).toHaveLength(0);
+  });
+
+  it('prproj-29.97: a 29.97 sequence lands on twice its frame numbers', async () => {
+    const { doc } = await imported(2 * F, 60, 90);
+    expect(doc.sequence).toMatchObject({ fps: { num: 60000, den: 1001 }, out_fps: { num: 30000, den: 1001 } });
+    expect(doc.cuts[0]).toMatchObject({ seq_in: 120, seq_out: 180 });
   });
 });

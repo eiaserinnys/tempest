@@ -55,12 +55,25 @@ def project_font_folders(ctx, fonts):
     return folders
 
 
-def compose(ctx, picture, sound, ass, frame, total, video_options, warnings):
+def output_rate(sequence):
+    out = sequence.get('out_fps') or sequence['fps']
+    return out['num'], out['den']
+
+
+def output_frames(total, sequence, out_num, out_den):
+    edit = sequence['fps']
+    return -(-total * out_num * edit['den'] // (out_den * edit['num']))
+
+
+def compose(ctx, picture, sound, ass, frame, total, video_options, warnings, sequence):
     subtitles = ctx.directory / 'captions.ass'
     subtitles.write_text(ass, encoding='utf-8')
     env = font_environment(ctx, ass, warnings, project_font_folders(ctx, ctx.job['args'].get('fonts', [])))
     name = str(subtitles).replace('\\', '\\\\').replace(':', '\\:').replace("'", "'\\\\''")
-    filters = f"[0:v]ass=filename='{name}',trim=end_frame={total},format=yuv420p[v]"
+    out_num, out_den = output_rate(sequence)
+    count = output_frames(total, sequence, out_num, out_den)
+    resample = f',settb={frame.time_base},setpts=N,fps={out_num}/{out_den}:round=up,trim=end_frame={count}' if out_num * frame.den != frame.num * out_den else ''
+    filters = f"[0:v]ass=filename='{name}',trim=end_frame={total}{resample},format=yuv420p[v]"
 
     report = ctx.directory / 'progress.txt'
     output = ctx.directory / 'render.mp4'
@@ -69,10 +82,10 @@ def compose(ctx, picture, sound, ass, frame, total, video_options, warnings):
         if report.exists():
             done = [line[6:] for line in report.read_text().splitlines() if line.startswith('frame=')]
             if done:
-                ctx.progress = 0.7 + 0.25 * min(1.0, int(done[-1]) / total)
+                ctx.progress = 0.7 + 0.25 * min(1.0, int(done[-1]) / count)
 
     ctx.execute(['-hide_banner', '-loglevel', 'error', '-y', '-progress', report, '-i', picture, '-i', sound,
-                 '-filter_complex', filters, '-map', '[v]', '-map', '1:a', '-r', frame.rate, '-c:v', 'libx264', *video_options, '-pix_fmt', 'yuv420p', '-c:a', 'copy',
+                 '-filter_complex', filters, '-map', '[v]', '-map', '1:a', '-r', f'{out_num}/{out_den}', '-c:v', 'libx264', *video_options, '-pix_fmt', 'yuv420p', '-c:a', 'copy',
                  '-movflags', '+faststart', output], on_poll=advance, env=env)
     return output
 
@@ -90,7 +103,8 @@ def render(ctx):
     picture = picture_track(ctx, doc, frame, assets, total)
     sound = master(ctx, doc, assets, frame, total, audio_bitrate, warnings)
     ctx.progress = 0.7
-    result = compose(ctx, picture, sound, args['ass'], frame, total, video_options, warnings)
+    result = compose(ctx, picture, sound, args['ass'], frame, total, video_options, warnings, sequence)
+    out_num, out_den = output_rate(sequence)
     measured = json.loads(ctx.execute(['-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries',
                                        'stream=nb_read_packets:format=duration', '-of', 'json', result], probe=True))
     loudness, peak = measure(ctx, result)
@@ -99,6 +113,6 @@ def render(ctx):
     ctx.sample_memory()
     return {'key': key, 'duration': float(measured['format']['duration']),
             'frames': int(measured['streams'][0]['nb_read_packets']), 'w': frame.w, 'h': frame.h,
-            'fps_num': frame.num, 'fps_den': frame.den, 'lufs': loudness, 'peak_dbtp': peak,
+            'fps_num': out_num, 'fps_den': out_den, 'lufs': loudness, 'peak_dbtp': peak,
             'size': result.stat().st_size, 'max_rss_mb': round(ctx.peak_rss_kb / 1024, 1),
             'elapsed_sec': round(time.monotonic() - started, 3), 'warnings': list(dict.fromkeys(warnings))}

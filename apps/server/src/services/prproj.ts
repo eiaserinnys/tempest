@@ -122,15 +122,14 @@ function cutShape(sequence: Sequence, clip: Clip) {
   return fitted ? opacity : { ...opacity, motion: { scale, pos } };
 }
 
-function importOps(sequence: Sequence, tps: number, sources: Map<string, Source>, exclude: Set<string>, fonts: ProjectFont[], textLang: string) {
-  const fps = rat(tps, sequence.frame_ticks);
-  const frame = (ticks: number) => Math.round(ticks / sequence.frame_ticks); const time = (ticks: number) => rat(ticks, tps);
+function importOps(sequence: Sequence, tps: number, sources: Map<string, Source>, exclude: Set<string>, fonts: ProjectFont[], textLang: string, fps: EditDoc['sequence']['fps']) {
+  const frame = (ticks: number) => Math.round((ticks / tps) * (fps.num / fps.den)); const time = (ticks: number) => rat(ticks, tps);
   const milliseconds = (frames: number) => Math.round((frames * fps.den * 1000) / fps.num);
   const dissolves = (clip: Clip) => ({
     head: clip.head_ticks ? frame(clip.start_ticks + clip.head_ticks) - frame(clip.start_ticks) : 0,
     tail: clip.tail_ticks ? frame(clip.end_ticks) - frame(clip.end_ticks - clip.tail_ticks) : 0,
   });
-  const ops: Op[] = [{ op: 'project.set_sequence', args: { w: sequence.w, h: sequence.h, fps, length: frame(sequence.length_ticks) } }];
+  const ops: Op[] = [{ op: 'project.set_sequence', args: { w: sequence.w, h: sequence.h, out_fps: rat(tps, sequence.frame_ticks), length: frame(sequence.length_ticks) } }];
   const imported = { cuts: 0, audio_clips: 0, texts: 0 }; const skipped = { generated: 0, disabled: 0, muted: 0, excluded: 0 }; let trimmed = 0;
   const warnings = new Set<string>(); const slots = new Set<string>();
   const addTitles = (track: Track, clip: Clip) => {
@@ -233,8 +232,9 @@ export const prprojOperations = [
       const sources = new Map(map.matched.map((item) => [item.ref_id, { media_id: item.media_id, name: item.name, duration: (duration.get(item.media_id) as { duration: number | null }).duration }]));
       const short = tooShort(sequence, parse.ticks_per_second, sources, exclude);
       if (short.length) throw new HttpError(409, { error: 'Sources shorter than their clips', too_short: short });
-      const { ops, imported, skipped, trimmed, warnings } = importOps(sequence, parse.ticks_per_second, sources, exclude, projectFonts(db, project.id), input.text_lang);
-      const clear: Op = { op: 'prproj.clear', args: { audio_ids: samePlacementIds(loadDoc(db, project).doc, ops) } };
+      const current = loadDoc(db, project);
+      const { ops, imported, skipped, trimmed, warnings } = importOps(sequence, parse.ticks_per_second, sources, exclude, projectFonts(db, project.id), input.text_lang, current.doc.sequence.fps);
+      const clear: Op = { op: 'prproj.clear', args: { audio_ids: samePlacementIds(current.doc, ops) } };
       return ok({ ...applyBatch(services, project, principal, newBatchId(), [clear, ...ops]), imported, skipped, trimmed, warnings });
     },
   }),

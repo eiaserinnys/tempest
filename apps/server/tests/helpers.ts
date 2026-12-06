@@ -1,7 +1,8 @@
 import { createHash, createHmac } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { expect } from 'vitest';
 import { buildApp } from '../src/app.js';
 
@@ -9,6 +10,7 @@ export type App = ReturnType<typeof buildApp>;
 type Headers = Record<string, string>;
 const roots: string[] = [];
 const apps: App[] = [];
+const envs = new Map<App, NodeJS.ProcessEnv>();
 const session = (data: object) => { const payload = Buffer.from(JSON.stringify(data)).toString('base64url'); return `tempest_session=${payload}.${createHmac('sha256', 'session-secret').update(payload).digest('base64url')}`; };
 export const director: Headers = { cookie: session({ email: 'director@example.com', role: 'director', exp: Math.floor(Date.now() / 1000) + 86400 * 90 }) };
 export const agent: Headers = { authorization: 'Bearer agent-token', 'x-tempest-actor': 'agent:test' };
@@ -20,7 +22,33 @@ export function setup(options: { webRoot?: string; seed?: (dbFile: string) => vo
   const env = { NODE_ENV: 'test', BASE_URL: 'http://tempest.test', GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret', ALLOWED_EMAILS: 'director@example.com', SESSION_SECRET: 'session-secret', TEMPEST_BEARER_TOKEN: 'agent-token', TEMPEST_WORKER_TOKEN: 'worker-token', TEMPEST_DB_FILE: join(root, 'db.sqlite'), TEMPEST_FS_ROOT: join(root, 'objects'), TEMPEST_PART_SIZE: '1048576' };
   options.seed?.(env.TEMPEST_DB_FILE);
   clock.now = Date.now();
-  const app = buildApp(env, { now: () => clock.now, webRoot: options.webRoot }); apps.push(app); return app;
+  const app = buildApp(env, { now: () => clock.now, webRoot: options.webRoot }); apps.push(app); envs.set(app, env); return app;
+}
+export async function restart(app: App) {
+  const env = envs.get(app)!; apps.splice(apps.indexOf(app), 1); await app.close();
+  const next = buildApp(env, { now: () => clock.now }); apps.push(next); envs.set(next, env); return { app: next, dbFile: env.TEMPEST_DB_FILE! };
+}
+export const dbFileOf = (app: App) => envs.get(app)!.TEMPEST_DB_FILE!;
+
+export type LegacyDoc = { project: string; kind: string; version: number; doc: object; batches?: { batch_id: string; inverse: object }[] };
+export function legacySeed(docs: LegacyDoc[]) {
+  return (dbFile: string) => {
+    const db = new DatabaseSync(dbFile);
+    db.exec('CREATE TABLE schema_migrations (name TEXT PRIMARY KEY)');
+    const dir = new URL('../migrations/', import.meta.url);
+    for (const name of readdirSync(dir).filter((file) => file.endsWith('.sql') && file < '005').sort()) {
+      db.exec(readFileSync(new URL(name, dir), 'utf8')); db.prepare('INSERT INTO schema_migrations (name) VALUES (?)').run(name);
+    }
+    db.prepare("INSERT INTO categories (id, name, created_by) VALUES ('cat', 'Legacy', 'seed')").run();
+    for (const item of docs) {
+      db.prepare("INSERT INTO projects (id, category_id, kind, title, status) VALUES (?, 'cat', ?, ?, 'open')").run(item.project, item.kind, item.project);
+      db.prepare('INSERT INTO edit_docs (project_id, version, json) VALUES (?, ?, ?)').run(item.project, item.version, JSON.stringify(item.doc));
+      for (const batch of item.batches ?? []) {
+        db.prepare("INSERT INTO batches (project_id, batch_id, kind, version, ops, inverse, touched, by, at) VALUES (?, ?, 'apply', ?, '[]', ?, '[]', 'seed', '2026-01-01T00:00:00.000Z')").run(item.project, batch.batch_id, item.version, JSON.stringify({ doc: batch.inverse, scenes: {} }));
+      }
+    }
+    db.close();
+  };
 }
 export async function teardown() {
   await Promise.all(apps.splice(0).map((app) => app.close()));

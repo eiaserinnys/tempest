@@ -50,7 +50,7 @@ describe('subtitles', () => {
     const imported = await call(app, 'POST', `/api/projects/${p.id}/texts/import_srt`, { lang: 'KO', srt, slot: 'sub', offset_frames: 0, base_version: 0 });
     expect(imported.statusCode).toBe(200);
     const doc = (await call(app, 'GET', `/api/projects/${p.id}/doc`)).json().doc;
-    expect(doc.texts.KO.map((c: Record<string, unknown>) => [c.seq_in, c.seq_out, c.text, c.slot])).toEqual([[25, 62, '첫 줄\n둘째 줄', 'sub'], [76, 100, 'Hello', 'sub']]);
+    expect(doc.texts.KO.map((c: Record<string, unknown>) => [c.seq_in, c.seq_out, c.text, c.slot])).toEqual([[50, 124, '첫 줄\n둘째 줄', 'sub'], [152, 200, 'Hello', 'sub']]);
     const exported = await call(app, 'GET', `/api/projects/${p.id}/texts/KO/srt`);
     expect(exported.statusCode).toBe(200);
     expect(exported.body).toBe(srt);

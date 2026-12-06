@@ -1,0 +1,2 @@
+CREATE TABLE edit_docs_pre60 AS SELECT * FROM edit_docs;
+ALTER TABLE edit_docs ADD COLUMN unit_version INTEGER NOT NULL DEFAULT 0;

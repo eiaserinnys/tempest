@@ -13,7 +13,7 @@ it('합성 ASS의 손글씨 사건을 하나의 계단 cue로 합친다', () => 
 
 it('kerning이 켜진 문서만 [Script Info]에 Kerning: yes를 쓴다', () => {
   const doc = editDoc.parse({
-    schema: 'edit/3', sequence: { w: 2560, h: 1440, fps: { num: 25, den: 1 }, length: 0 }, markers: { beat_grid: null, list: [] },
+    schema: 'edit/3', sequence: { w: 2560, h: 1440, fps: { num: 25, den: 1 }, out_fps: { num: 25, den: 1 }, length: 0 }, markers: { beat_grid: null, list: [] },
     cuts: [], slates: [], text_slots: {}, texts: { EN: [] }, audio: { tracks: {}, clips: [], mutes: [], target: { lufs: -14, tp: -1.5 } }, outputs: [],
   }) as EditDoc;
   const scriptInfo = (value: EditDoc) => writeAss(value, 'EN').split('[V4+ Styles]')[0];

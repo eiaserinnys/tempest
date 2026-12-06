@@ -120,7 +120,7 @@ def cues(env, page, ctx):
     check(times['sameLine'], '시작이나 끝 이름표와 시각이 다른 줄에 있습니다')
     check(times['left'] < 1, f'시작과 끝 시각 단추의 왼쪽 선이 {times["left"]:.1f}px 어긋납니다')
     page.get_by_role('button', name='끝 1프레임 뒤').click()
-    wait_server(lambda: cue(s, target, 't_cap1')['seq_out'], 46, '큐 끝 시각')
+    wait_server(lambda: cue(s, target, 't_cap1')['seq_out'], 91, '큐 끝 시각')
     box.fill('바뀌지 않아야 함')
     box.press('Escape')
     check(box.input_value() == '창문을 열자 눈이 쏟아졌다', 'Esc가 고치던 문구를 되돌리지 않습니다')
@@ -307,9 +307,56 @@ def resize(env, page, ctx):
     check(page.get_by_role('textbox', name='자막 문구').input_value() == '쓰다 만 자막', '넓은 폭으로 돌아오자 쓰던 자막이 사라집니다')
 
 
+def caption_fade_sec(env, page, ctx):
+    s = Shorts(env)
+    target = s.project(ctx, '페이드 초')
+    sequence = s.doc(target)['doc']['sequence']
+    check(sequence['fps'] == {'num': 50, 'den': 1} and sequence['out_fps'] == {'num': 25, 'den': 1}, f'서소영 숏츠 새 문서가 50/25가 아닙니다: {sequence}')
+    open_shorts(env, page, target)
+    radio(page, '고칠 것', '자막')
+    page.locator('.cue-row', has_text='창문을 열자').click()
+    fade = page.get_by_role('button', name=re.compile('^페이드'))
+
+    def anim():
+        slot = s.doc(target)['doc']['text_slots'].get('caption') or {}
+        return slot.get('anim_in')
+
+    fade.click()
+    wait_server(anim, {'type': 'fade', 'dur': 12}, '페이드 켜기(0.24초)')
+    check(fade.inner_text().strip() == '페이드 12f', f'페이드 단추 글자가 12f가 아닙니다: {fade.inner_text()}')
+    fade.click()
+    wait_server(anim, {'type': 'none', 'dur': 0}, '페이드 끄기')
+    fade.click()
+    wait_server(anim, {'type': 'fade', 'dur': 12}, '페이드 다시 켜기')
+    check(page.evaluate(NO_OVERFLOW_JS), '가로 넘침이 생깁니다')
+
+
+def edit_rate_stale(env, page, ctx):
+    s = Shorts(env)
+    target = s.project(ctx, '편집 단위 판')
+    page.route('**/api/projects/*/events', lambda route: route.abort())
+    open_shorts(env, page, target)
+    page.locator('.cut-row').nth(1).click()
+    stale = s.doc(target)['version']
+    changed = env.dev.call('POST', f'/api/projects/{target["id"]}/edit_rate', {'fps': 60, 'base_version': stale})
+    check(changed['changed'] is True and changed['unit_version'] == stale + 1, f'편집 단위 바꾸기 응답이 다릅니다: {changed}')
+    sequence = s.doc(target)['doc']['sequence']
+    check(sequence['fps'] == {'num': 60, 'den': 1} and sequence['out_fps'] == {'num': 25, 'den': 1}, f'바꾼 뒤 문서의 단위가 다릅니다: {sequence}')
+    version = s.doc(target)['version']
+    status = env.dev.status('POST', f'/api/projects/{target["id"]}/batch', {'base_version': stale, 'batch_id': f'stale-{time.time_ns()}', 'ops': [{'op': 'audio.set_target', 'args': {'lufs': -16}}]})
+    check(status == 409, f'바꾸기 전 판으로 보낸 묶음이 거절되지 않았습니다({status})')
+    check(s.doc(target)['version'] == version and s.doc(target)['doc']['audio']['target']['lufs'] == -14, '거절된 묶음이 문서를 바꿨습니다')
+    radio(page, '배치', '정사각')
+    page.get_by_text('편집 단위가 바뀌어 새로 불러왔어요').wait_for()
+    check((cut(s, target, 'c_seed1')['layout'] or {}).get('preset') != 'square', '옛 판으로 보낸 배치가 서버에 들어갔습니다')
+    check(s.doc(target)['doc']['sequence']['fps'] == {'num': 60, 'den': 1}, '열려 있던 화면의 저장이 편집 단위를 되돌렸습니다')
+    radio(page, '배치', '정사각')
+    wait_server(lambda: (cut(s, target, 'c_seed1')['layout'] or {}).get('preset'), 'square', '새로 불러온 뒤 저장')
+
+
 STATES = [
     ('shorts-open', opening, ()), ('shorts-layout', layout, ()), ('shorts-cues', cues, ()), ('shorts-captions-empty', captions_empty, ()),
     ('shorts-music', music, ()), ('shorts-empty', empty, ()), ('shorts-agent', agent, ()), ('shorts-agent-undo', agent_undo, ()),
     ('shorts-agent-cross', agent_cross, ('dialog',)), ('shorts-held', held, ()), ('shorts-conflict', conflict, ('conflict', 'toast')),
-    ('shorts-failed', failed, ('failed', 'toast')), ('shorts-loading', loading, ()), ('shorts-error', error, ('failed',)),
+    ('shorts-failed', failed, ('failed', 'toast')), ('caption-fade-sec', caption_fade_sec, ()), ('edit-rate-stale', edit_rate_stale, ('conflict', 'toast')), ('shorts-loading', loading, ()), ('shorts-error', error, ('failed',)),
 ]

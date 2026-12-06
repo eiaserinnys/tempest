@@ -3,7 +3,7 @@ import { lengthLabel } from '../doc/time';
 import type { Cut, EditDoc } from '../doc/types';
 import { VideoIcon } from '../icons';
 import { useRadioGroup } from '../screens/radio';
-import { SceneDrawer } from '../timeline/drawer';
+import { FileDrawer } from '../timeline/drawer';
 import { fpsValue } from '../timeline/layout';
 import type { AgentDraft } from './draft';
 import { layoutLabel } from './layouts';
@@ -75,7 +75,7 @@ function ChangeList({ doc, agent, label, onCut, onCue }: ChangesProps) {
 type Props = {
   tab: DockTab; onTab: (tab: DockTab) => void; doc: EditDoc; agent: AgentDraft | null; selected: string | null; marks: Marks;
   onCut: (cut: Cut) => void; onCue: (lang: string, id: string) => void; label: (cut: Cut) => string; thumb: (cut: Cut) => string | null;
-  library: Omit<ComponentProps<typeof SceneDrawer>, 'fit' | 'onClearFit'>;
+  library: Omit<ComponentProps<typeof FileDrawer>, 'fit' | 'onClearFit'>;
 };
 
 export function Dock(p: Props) {
@@ -94,7 +94,7 @@ export function Dock(p: Props) {
       </div>
       {tab === 'cuts' && <CutList doc={p.doc} selected={p.selected} onSelect={p.onCut} label={p.label} thumb={p.thumb} marks={p.marks} />}
       {tab === 'changes' && p.agent && <ChangeList doc={p.doc} agent={p.agent} label={p.label} onCut={p.onCut} onCue={p.onCue} />}
-      {tab === 'library' && <SceneDrawer {...p.library} fit={null} onClearFit={() => undefined} />}
+      {tab === 'library' && <FileDrawer {...p.library} fit={null} onClearFit={() => undefined} />}
     </aside>
   );
 }

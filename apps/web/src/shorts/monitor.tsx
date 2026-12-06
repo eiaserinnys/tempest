@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type Ref } from 'react';
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
 import { clock } from '../doc/time';
 import type { Cut, EditDoc, MediaDetail } from '../doc/types';
 import { PauseGlyph, PlayGlyph, SkipBackIcon, SkipNextIcon, VideoIcon } from '../icons';
@@ -10,7 +10,7 @@ import { cuesOf, isTitle } from './local-ops';
 
 type Point = [number, number];
 type Props = {
-  previewRef: Ref<PreviewControls>;
+  previewRef: Ref<PreviewControls>; head: ReactNode; sourceView: ReactNode | null;
   doc: EditDoc; geo: Geometry; frame: number; playing: boolean; sources: Map<string, Source>; details: Map<string, MediaDetail>;
   refreshDetail: (id: string) => Promise<MediaDetail | null>;
   lang: string; langs: string[]; onLang: (lang: string) => void; mask: boolean; onMask: (on: boolean) => void; label: (cut: Cut) => string;
@@ -49,6 +49,8 @@ export function Monitor(p: Props) {
   return (
     <section className="panel mon" aria-label="미리보기">
       <div className="mon-top">
+        {p.head}
+        <span className="mon-hold" hidden={p.sourceView !== null}>
         <span className="seg" role="radiogroup" aria-label="미리보기 언어">
           {p.langs.map((lang) => <button key={lang} type="button" className={lang === p.lang ? 'on' : undefined} {...langRadio(lang)}>{lang}</button>)}
         </span>
@@ -56,7 +58,9 @@ export function Monitor(p: Props) {
         <span className="sp" />
         {cut && <span className="meta ell mon-cut">컷 {index}<span className="sep" aria-hidden="true" />{p.label(cut)}</span>}
         <span className="tc">{clock(p.frame / fpsValue(p.doc.sequence.fps), 2)}</span>
+        </span>
       </div>
+      <div className="mon-hold" hidden={p.sourceView !== null}>
       <div className="vstage-wrap">
         <div ref={stage} className="vstage" style={style} data-fit={cut && !layoutOf(cut) ? 'contain' : 'cover'} data-flip={box?.flip ? 'true' : undefined}>
           <Preview ref={p.previewRef} items={p.geo.items} frame={p.frame} playing={p.playing} fps={p.doc.sequence.fps} sources={p.sources} lang={p.lang} end={end} audio={p.doc.audio} details={p.details} refreshDetail={p.refreshDetail} onFrame={p.onFrame} onStop={p.onStop} />
@@ -81,6 +85,8 @@ export function Monitor(p: Props) {
         <button type="button" className="ibtn solid big" aria-label={p.playing ? '멈춤' : '재생'} title={p.playing ? '멈춤' : '재생'} disabled={p.geo.items.length === 0} onClick={p.onPlay}>{p.playing ? <PauseGlyph /> : <PlayGlyph />}</button>
         <button type="button" className="ibtn solid" aria-label="다음 컷" title="다음 컷" onClick={() => p.onJump(1)}><SkipNextIcon /></button>
       </div>
+      </div>
+      {p.sourceView}
     </section>
   );
 }

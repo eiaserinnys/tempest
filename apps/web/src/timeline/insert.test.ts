@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { applyOps } from '../../../../packages/edit-doc/src/apply';
 import type { Cut, EditDoc, Op, Scene } from '../doc/types';
-import { drawerScenes } from './drawer';
+import type { LibraryItem } from '../api';
+import { binFiles, fileScenes } from './drawer';
 import { Geometry } from './layout';
 import { insertScene } from './ops';
 
@@ -43,11 +44,23 @@ describe('장면 넣기', () => {
   });
 });
 
-describe('장면 서랍 거르기', () => {
-  it('소스를 고르면 그 소스 장면만 원본 시간 순으로 남고 글자 검색이 함께 걸린다', () => {
-    const scenes = [scene('late', 'm2', 8, 9, '보스 돌진'), scene('other', 'm1', 0, 1, '보스 등장'), scene('early', 'm2', 2, 3, '마을 산책'), scene('mid', 'm2', 5, 6, '보스 등장')];
-    const filter = { text: '', tag: null, source: 'm2', used: new Map<string, number>(), showUsed: true, fit: null };
-    expect(drawerScenes(scenes, filter).map((s) => s.id)).toEqual(['early', 'mid', 'late']);
-    expect(drawerScenes(scenes, { ...filter, text: '보스' }).map((s) => s.id)).toEqual(['mid', 'late']);
+const file = (id: string, name: string, added_at: number): LibraryItem => ({
+  id, project_id: 'p', name, kind: 'video', size: 1, status: 'ready', uploaded_by: 'test', sha256: null, probe: null, proxy: null, thumbs: null, music: null, created_at: null,
+  added_by: 'test', added_at, used: false, poster_url: null,
+});
+
+describe('파일 서랍 거르기', () => {
+  const files = [file('m1', '필드 촬영', 1), file('m2', '보스전', 2), file('m3', '마을', 3)];
+  const scenes = [scene('late', 'm2', 8, 9, '보스 돌진'), scene('other', 'm1', 0, 1, '보스 등장'), scene('early', 'm2', 2, 3, '마을 산책'), scene('mid', 'm2', 5, 6, '보스 등장')];
+  const filter = { text: '', sort: 'recent' as const, fit: null };
+
+  it('파일 이름과 씬 이름으로 찾고 최근 담은 순으로 늘어놓는다', () => {
+    expect(binFiles(files, scenes, filter).map((f) => f.id)).toEqual(['m3', 'm2', 'm1']);
+    expect(binFiles(files, scenes, { ...filter, text: '보스' }).map((f) => f.id)).toEqual(['m2', 'm1']);
+    expect(binFiles(files, scenes, { ...filter, text: '보스', sort: 'name' }).map((f) => f.id)).toEqual(['m2', 'm1']);
+  });
+
+  it('고른 파일의 씬은 원본 시간 순으로 남는다', () => {
+    expect(fileScenes(scenes, 'm2').map((s) => s.id)).toEqual(['early', 'mid', 'late']);
   });
 });

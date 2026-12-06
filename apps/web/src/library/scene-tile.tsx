@@ -4,33 +4,35 @@ import type { MediaViews, Scene } from '../doc/types';
 import { VideoIcon } from '../icons';
 
 type Props = {
-  scene: Scene; views: MediaViews | undefined; selected: boolean; used?: string | null; size?: 'sm' | 'lg';
+  scene: Scene; views: MediaViews | undefined; selected: boolean; used?: string | null; size?: 'sm' | 'lg'; poster?: string | null; dim?: boolean; current?: boolean;
   caption?: React.ReactNode; onPick: (event: MouseEvent) => void; onDragStart?: (event: DragEvent) => void; onDragEnd?: () => void; onKeyDown?: (event: KeyboardEvent) => void;
 };
 
 export const SCENE_DRAG = 'application/x-tempest-scene';
 
-export function SceneTile({ scene, views, selected, used, size = 'sm', caption, onPick, onDragStart, onDragEnd, onKeyDown }: Props) {
+export const nearestThumb = (strip: MediaViews['thumbs'], at: number) => (strip.length === 0 ? null : strip.reduce((best, item) => (Math.abs(item.t - at) < Math.abs(best.t - at) ? item : best), strip[0]));
+
+export function SceneTile({ scene, views, selected, used, size = 'sm', poster, dim, current, caption, onPick, onDragStart, onDragEnd, onKeyDown }: Props) {
   const [scrub, setScrub] = useState<number | null>(null);
   const inSec = sec(scene.in_t); const length = sec(scene.out_t) - inSec;
-  const thumb = views?.scenes.find((s) => s.id === scene.id)?.thumb_url ?? null;
+  const thumb = poster ?? views?.scenes.find((s) => s.id === scene.id)?.thumb_url ?? null;
   const strip = views?.thumbs ?? [];
   const at = scrub === null ? null : inSec + scrub * length;
-  const frame = at === null || strip.length === 0 ? null : strip.reduce((best, item) => (Math.abs(item.t - at) < Math.abs(best.t - at) ? item : best), strip[0]);
+  const frame = at === null ? null : nearestThumb(strip, at);
   const move = (event: PointerEvent<HTMLElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     setScrub(Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)));
   };
-  const label = scene.label ?? '라벨 없음';
+  const label = scene.label ?? `${clock(inSec)}~${clock(inSec + length)}`;
   return (
-    <div className={`scene-tile ${size}${selected ? ' on' : ''}${used ? ' used' : ''}`}>
+    <div className={`scene-tile ${size}${selected ? ' on' : ''}${used ? ' used' : ''}${dim ? ' dim' : ''}`}>
       <button
-        type="button" className="thumb" aria-label={`${label} ${lengthLabel(length)}`} aria-pressed={selected}
+        type="button" className="thumb" aria-label={`${label} ${lengthLabel(length)}`} aria-pressed={selected} aria-current={current ? 'true' : undefined}
         draggable={Boolean(onDragStart)} onDragStart={onDragStart} onDragEnd={onDragEnd} onClick={onPick} onKeyDown={onKeyDown}
         onPointerMove={strip.length ? move : undefined} onPointerLeave={() => setScrub(null)}
       >
         {frame ? <img src={frame.url} alt="" draggable={false} /> : thumb ? <img src={thumb} alt="" draggable={false} /> : <span className="thumb-blank"><VideoIcon /></span>}
-        {used && <span className="badge on-scrim used-badge">{used}</span>}
+        {used && !(at !== null && frame) && <span className="badge on-scrim used-badge">{used}</span>}
         {at !== null && frame && <><span className="badge on-scrim scrub-time">{clock(at - inSec)}</span><i className="scrub-line" style={{ left: `${(scrub ?? 0) * 100}%` }} /></>}
         <span className="badge on-scrim dur">{lengthLabel(length)}</span>
       </button>

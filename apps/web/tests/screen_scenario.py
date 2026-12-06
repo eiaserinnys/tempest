@@ -40,10 +40,6 @@ ALLOW = {
              {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 메뉴의 그림자가 덮은 뒤 트랙 글자'}),
     'list': ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '펼친 시퀀스 목록이 아래 대응표를 덮는 것은 의도한 겹침'},
              {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '펼친 목록의 그림자가 덮은 아래 대응표 글자'}, SCOPE_FADE),
-    'partial-duration': ({'rule': 'contrast', 'selector': '.drawer-grid > .scene-tile:nth-child(7) .dur, .drawer-grid > .scene-tile:nth-child(8) .dur',
-                          'why': '대상 밖 기존 결함: 화면 프로브가 스크롤 경계에 걸린 시간 글자 15px 중 2.25px만 대비 측정'},),
-    'partial-badge': ({'rule': 'contrast', 'selector': '.drawer-grid > .scene-tile:nth-child(2) .used-badge',
-                       'why': '스크롤 경계에 걸린 배지 일부를 잰 대비 측정'},),
 }
 BOXES_JS = '''(sels) => sels.map(s => { const r = document.querySelector(s).getBoundingClientRect(); return {top: r.top, bottom: r.bottom, height: r.height}; })'''
 EDGES_JS = '''() => {
@@ -380,7 +376,7 @@ def scenario(probe):
     for name, fn in split.STATES:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)
     for name, fn in split.EXTREME_STATES:
-        probe.state(name, with_env(fn), widths=[1440, 1025], themes=THEMES, allow=ALLOW['partial-badge'] if name == 'editor-ext' else ())
+        probe.state(name, with_env(fn), widths=[1440, 1025], themes=THEMES, allow=())
     for name, fn, width, allow in [('split-focus-14', split.focus_14, 1440, ()), ('split-tab-15', split.tab_15, 1440, ()),
                                     ('split-narrow-16', split.narrow_16, 360, ()), ('split-error-17', split.error_17, 1440,
                                      ({'rule': 'console-error', 'selector': 'console', 'why': '대상 밖 기존 결함: 시험 서버의 의도된 500 응답을 브라우저가 콘솔에 기록'},)),

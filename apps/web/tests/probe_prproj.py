@@ -453,5 +453,5 @@ def v2_delete(env, page, ctx):
 STATES = [
     ('prproj-map', upload_and_map, ()), ('prproj-unmatched', unmatched, ()), ('prproj-import', import_tracks, ()), ('prproj-parsing', parsing, ()),
     ('prproj-keys', keys, ()), ('media-retry', media_retry, ()), ('prproj-none', none, ()), ('prproj-wait', waiting, ()), ('prproj-fail', failed, ()),
-    ('prproj-seqs', sequences, ('list',)), ('editor-many-tracks', many_tracks, ('partial-duration',)), ('editor-v2-delete', v2_delete, ()),
+    ('prproj-seqs', sequences, ('list',)), ('editor-many-tracks', many_tracks, ()), ('editor-v2-delete', v2_delete, ()),
 ]

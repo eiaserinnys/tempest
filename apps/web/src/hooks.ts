@@ -8,7 +8,7 @@ export function useStore<S>(store: Emitter<S>) {
 
 export type ProjectEvent =
   | { type: 'hello'; version: number } | { type: 'doc'; version: number; batch_id: string; by: string }
-  | { type: 'job'; job: JobView } | { type: 'hold'; hold: boolean };
+  | { type: 'job'; job: JobView } | { type: 'hold'; hold: boolean } | { type: 'library' };
 
 export function useProjectEvents(projectIds: string[], onEvent: (event: ProjectEvent) => void) {
   const handler = useRef(onEvent);
@@ -18,7 +18,7 @@ export function useProjectEvents(projectIds: string[], onEvent: (event: ProjectE
     if (!key || typeof EventSource === 'undefined') return;
     const sources = key.split(',').map((projectId) => {
       const source = new EventSource(`/api/projects/${encodeURIComponent(projectId)}/events`);
-      for (const type of ['hello', 'doc', 'job', 'hold']) {
+      for (const type of ['hello', 'doc', 'job', 'hold', 'library']) {
         source.addEventListener(type, (message) => handler.current({ type, ...JSON.parse((message as MessageEvent<string>).data) } as ProjectEvent));
       }
       return source;

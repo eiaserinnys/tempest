@@ -80,6 +80,9 @@
   --side-w: 248px;
   --detail-w: 340px;
   --tile-w: 112px;
+  --tile-bin: 128px;
+  --bin-w: 360px;
+  --src-w: 320px;
   --tile-strip: 168px;
   --tile-lg: 256px;
   --tl-head-w: 96px;

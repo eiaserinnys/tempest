@@ -168,11 +168,13 @@ def music(env, page, ctx):
 def empty(env, page, ctx):
     s = Shorts(env)
     target = s.project(ctx, '컷 없는 숏츠', cuts=0)
-    label_scenes(env.dev, env.seed.media(target, f'snow_walk_{time.time_ns()}.mp4'))
+    snow = f'snow_walk_{time.time_ns()}.mp4'
+    label_scenes(env.dev, env.seed.media(target, snow))
     open_shorts(env, page, target)
     page.get_by_text('컷이 없어요').wait_for()
     radio(page, '왼쪽 보기', '라이브러리')
-    page.locator('.drawer .scene-tile', has_text='보스 돌진').first.locator('.thumb').focus()
+    page.locator('.drawer .file-tile', has_text=snow).locator('.thumb').click()
+    page.locator('.src-panel .scene-tile', has_text='보스 돌진').first.locator('.thumb').focus()
     page.keyboard.press('Enter')
     page.locator('.short-tl .clip.v').first.wait_for()
     wait_server(lambda: len(s.doc(target)['doc']['cuts']), 1, '라이브러리에서 넣은 컷')

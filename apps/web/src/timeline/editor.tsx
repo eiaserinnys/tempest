@@ -13,14 +13,17 @@ import { LoadError } from '../screens/projects';
 import { useRadioGroup } from '../screens/radio';
 import { NoticeBar } from '../ui/controls';
 import { BeatBar } from './beatbar';
+import { useBin } from './bin';
 import { cutThumb, useEditorData } from './data';
-import { SceneDrawer } from './drawer';
+import { FileDrawer, fileScenes } from './drawer';
 import { CutInspector, EmptyInspector, SlateInspector } from './inspector';
 import { fpsValue, Geometry, type Bar } from './layout';
 import { SlotMenu, UndoConfirm } from './menus';
 import { langsOf } from '../shorts/local-ops';
 import { addSlate, dropScene, insertScene, newId, removeItem, replaceCut, slip, trimFree, trimSlot, updateSlate } from './ops';
 import { Preview, type PreviewControls, type Source } from './preview';
+import { SourceMonitor, ViewSeg, type SourceMonitorHandle } from './source-monitor';
+import { SourcePanel } from './source-panel';
 import { TextLayer } from './text-layer';
 import { Tracks } from './tracks';
 
@@ -54,16 +57,15 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const state = useStore(store);
   const doc = state.doc!;
   const geo = useMemo(() => new Geometry(doc), [doc]);
-  const { media, scenes, scenesFailed, details, reloadLists, refreshDetail } = useEditorData(categoryId, doc);
+  const { media, files, scenes, failed, details, reloadLists, reloadLibrary, refreshDetail } = useEditorData(doc.project.id, doc);
+  const bin = useBin({ projectId: doc.project.id, files, cuts: doc.cuts, reloadLibrary });
+  const monitor = useRef<SourceMonitorHandle>(null);
+  const inSource = bin.source.view === 'source' && bin.picked !== null;
   const [selected, setSelected] = useState<string | null>(null);
   const [frame, setFrame] = useState(() => new Geometry(doc).all[0]?.start ?? 0);
   const [playing, setPlaying] = useState(false);
   const preview = useRef<PreviewControls>(null);
-  const [text, setText] = useState('');
-  const [tag, setTag] = useState<string | null>(null);
-  const [showUsed, setShowUsed] = useState(true);
   const [fit, setFit] = useState<number | null>(null);
-  const [source, setSource] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ bar: Bar; anchor: HTMLElement } | null>(null);
   const [refocus, setRefocus] = useState<{ start: number; track: number } | null>(null);
   const [analyzing, setAnalyzing] = useState<string | null>(null);
@@ -144,6 +146,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const onEvent = useCallback((event: ProjectEvent) => {
     if (event.type === 'doc') void store.remote(event);
     if (event.type === 'hold') store.holdChanged(event.hold);
+    if (event.type === 'library') void reloadLibrary();
     if (event.type === 'job' && event.job.media_id) {
       const job = event.job;
       if (job.kind === 'music_analyze' && job.media_id === analyzing && job.status !== 'running' && job.status !== 'queued') {
@@ -157,7 +160,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
         pending.timer = window.setTimeout(() => { for (const id of pending.media) refreshDetail(id); pending.media.clear(); void reloadLists(); }, 300);
       }
     }
-  }, [store, analyzing, refreshDetail, reloadLists]);
+  }, [store, analyzing, refreshDetail, reloadLists, reloadLibrary]);
   useProjectEvents([doc.project.id], onEvent);
 
   const holdRadio = useRadioGroup(HOLD, state.hold ? 'held' : 'open', (next) => void store.setHold(next === 'held'));
@@ -165,6 +168,8 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     if (!playing) preview.current?.wakeVideos();
     setPlaying(!playing);
   };
+  const showTimeline = () => { bin.source.toTimeline(); };
+  const showView = (next: 'timeline' | 'source') => { setPlaying(false); if (next === 'source') bin.source.toSource(); else showTimeline(); };
   const keys = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
     if (target.closest('input, textarea, [role=menu], [role=alertdialog]')) return;
@@ -172,6 +177,10 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); void (event.shiftKey ? store.redo() : store.undoMine()); return; }
     if (mod && event.key.toLowerCase() === 'y') { event.preventDefault(); void store.redo(); return; }
     if (mod || event.altKey) return;
+    if (inSource) {
+      if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen'))) { event.preventDefault(); monitor.current?.toggle(); }
+      return;
+    }
     if (event.code === 'Comma' || event.code === 'Period') { event.preventDefault(); slipBy((event.code === 'Comma' ? -1 : 1) * (event.shiftKey ? 10 : 1)); return; }
     if ((event.key === 'Delete' || event.key === 'Backspace') && item) { event.preventDefault(); void remove(); return; }
     if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen'))) { event.preventDefault(); togglePlayback(); return; }
@@ -190,7 +199,6 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     setPlaying(false); setFrame(next ?? (dir > 0 ? geo.end() : 0));
   };
   const beat = geo.grid ? geo.beatAt(frame) + 1 : null;
-  const tags = [...new Set((scenes ?? []).flatMap((s) => s.tags))].slice(0, 12);
 
   return (
     <main className="ed">
@@ -213,17 +221,19 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
         <a className="btn" href={projectPath(doc.project.id)} onClick={followLink}><UploadIcon />올리기</a>
         {state.pendingUndo && <UndoConfirm overwrites={state.pendingUndo.overwrites} onConfirm={() => void store.undo(state.pendingUndo!.batchId, true)} onCancel={store.cancelUndo} />}
       </div>
-      <NoticeBar notice={state.notice} onClose={store.dismiss}>
-        {state.notice?.kind === 'agent' && state.notice.batchId && canEdit && <button type="button" className="btn" onClick={() => void store.undo(state.notice!.batchId)}><UndoIcon />되돌리기</button>}
+      <NoticeBar notice={bin.notice ?? state.notice} onClose={bin.notice ? bin.dismiss : store.dismiss}>
+        {!bin.notice && state.notice?.kind === 'agent' && state.notice.batchId && canEdit && <button type="button" className="btn" onClick={() => void store.undo(state.notice!.batchId)}><UndoIcon />되돌리기</button>}
       </NoticeBar>
       <div className="ed-main">
         <div ref={search} className="drawer-slot">
-          <SceneDrawer scenes={scenes} failed={scenesFailed} onRetry={() => void reloadLists()} views={views} used={used} text={text} onText={setText} tags={tags} picked={tag} onTag={setTag} showUsed={showUsed} onShowUsed={setShowUsed}
-            source={source} onSource={setSource} nameOf={nameOf} fit={fit} onClearFit={() => setFit(null)} onPlace={insert} canEdit={canEdit} />
+          <FileDrawer files={files} scenes={scenes} failed={failed} onRetry={() => void reloadLists()} views={views} used={bin.fileUsed} text={bin.text} onText={bin.setText} sort={bin.sort} onSort={bin.setSort}
+            picked={bin.source.pick?.file ?? null} onPick={bin.source.show} projectId={doc.project.id} categoryId={categoryId} fit={fit} onClearFit={() => setFit(null)} />
         </div>
         <Splitter screen="editor" name="left" label="편집 씬 목록 크기" target=".drawer-slot" neighbor=".pv" variable="--split-left" edge="end" min={220} neighborMin={360} />
         <section className="panel pv" aria-label="미리보기">
           <div className="pv-head">
+            <ViewSeg view={inSource ? 'source' : 'timeline'} canSource={bin.picked !== null} onView={showView} />
+            <span className="pv-hold" hidden={inSource}>
             {cueLangs.length > 1 && (
               <span className="seg" role="radiogroup" aria-label="미리보기 언어">
                 {cueLangs.map((lang) => <button key={lang} type="button" className={lang === previewLang ? 'on' : undefined} {...langRadio(lang)}>{lang}</button>)}
@@ -232,7 +242,9 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
             <span className="sp" />
             {beat !== null && beat > 0 && <span className="meta">비트 {beat}</span>}
             <span className="tc">{timecode(frame, fps)}</span>
+            </span>
           </div>
+          <div className="pv-hold" hidden={inSource}>
           <Preview ref={preview} items={geo.all} sequence={doc.sequence} frame={frame} playing={playing} fps={fps} sources={sources} lang={previewLang} end={Math.max(geo.end(), 1)}
             audio={doc.audio} details={details}
             refreshDetail={refreshDetail} onFrame={setFrame} onStop={() => setPlaying(false)}>
@@ -247,11 +259,16 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
             </div>
             <span className="meta ell">{geo.itemAt(frame)?.kind === 'cut' ? labelOf((geo.itemAt(frame) as { cut: Cut }).cut) : geo.itemAt(frame)?.kind === 'slate' ? '슬레이트' : ''}</span>
           </div>
+          </div>
+          {inSource && bin.picked && <SourceMonitor handle={monitor} file={bin.picked} detail={details.get(bin.picked.id)} scenes={fileScenes(scenes, bin.picked.id)} picked={bin.source.pick!.scene}
+            onPick={bin.source.pickScene} refreshDetail={refreshDetail} onScene={bin.setCurrent} />}
         </section>
         <Splitter screen="editor" name="right" label="편집 속성 크기" target=".insp" neighbor=".pv" variable="--split-right" edge="start" min={220} neighborMin={360} />
-        {item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} canEdit={canEdit} onSlip={slipBy} onRemove={() => void remove()} />}
-        {item?.kind === 'slate' && <SlateInspector slate={item.slate} fps={fps} lengthFrames={item.end - item.start} langs={langs} canEdit={canEdit} onText={(t) => void apply([updateSlate(item.slate, t)])} onRemove={() => void remove()} />}
-        {!item && <EmptyInspector />}
+        {inSource && bin.picked && <SourcePanel file={bin.picked} views={views.get(bin.picked.id)} scenes={fileScenes(scenes, bin.picked.id)} picked={bin.source.pick!.scene} current={bin.current} used={used}
+          fileUsed={(bin.fileUsed.get(bin.picked.id) ?? 0) > 0} fit={fit} canEdit={canEdit} onPick={bin.source.pickScene} onPut={insert} onRemove={() => void bin.remove()} />}
+        {!inSource && item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} canEdit={canEdit} onSlip={slipBy} onRemove={() => void remove()} />}
+        {!inSource && item?.kind === 'slate' && <SlateInspector slate={item.slate} fps={fps} lengthFrames={item.end - item.start} langs={langs} canEdit={canEdit} onText={(t) => void apply([updateSlate(item.slate, t)])} onRemove={() => void remove()} />}
+        {!inSource && !item && <EmptyInspector />}
       </div>
       <Splitter screen="editor" name="bottom" label="편집 타임라인 높이" target=".ed-tl" neighbor=".ed-main" variable="--split-timeline" axis="y" edge="start" min={160} neighborMin={360} />
       <section className="panel ed-tl">
@@ -260,7 +277,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
         {geo.all.length === 0 && <p className="meta tl-empty">{geo.grid ? '씬을 빈 칸에 끌어 놓으세요' : '씬을 여기에 끌어 놓으세요'}</p>}
         <div className="tl-wrap">
           <Tracks geo={geo} frame={frame} selected={selected} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips}
-            onSelect={(id) => { setSelected(id); const picked = geo.all.find((i) => i.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={setFrame}
+            onSelect={(id) => { showTimeline(); setSelected(id); const picked = geo.all.find((i) => i.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { showTimeline(); setFrame(f); }}
             onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
             onDropScene={(sceneId, slot) => { const scene = sceneById.get(sceneId); if (scene && canEdit) place(scene, slot); }}
             onMove={(cut, target) => { const { id, ops } = replaceCut(cut, { slot: target.slot, seq_in: target.seqIn }); void apply(ops, id); }}

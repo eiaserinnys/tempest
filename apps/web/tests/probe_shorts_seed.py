@@ -36,6 +36,7 @@ class Shorts:
     def project(self, ctx, name, kind='ssy_shorts', cuts=3, cues=True):
         lib = self.env.library()
         target = self.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', kind, '서소영의 작업실')
+        self.dev.call('POST', f'/api/projects/{target["id"]}/library', {'media_ids': [lib['ready']['id']]})
         ops = [{'op': 'cut.add_from_scene', 'args': {'id': f'c_seed{i}', 'scene_id': lib['scenes'][i]['id']}} for i in range(cuts)]
         if cues and cuts:
             ops += [{'op': 'text.add', 'args': {'id': 't_title', 'lang': 'KO', 'seq_in': 0, 'seq_out': 60, 'text': '소영이의 겨울 아침', 'slot': 'title'}},

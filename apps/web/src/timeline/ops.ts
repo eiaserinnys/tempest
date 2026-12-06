@@ -1,32 +1,49 @@
-import { addT, frameT, fromSec, sec, subT } from '../doc/time';
+import type { LibraryItem } from '../api';
+import { addT, frameT, fromSec, probeOf, rat, sec, subT } from '../doc/time';
 import type { Cut, Op, Rational, Scene, Slot } from '../doc/types';
-import type { Geometry } from './layout';
+import { fpsValue, type Bar, type Geometry } from './layout';
 
 export const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
 const edit = (op: string, target: { id: string; rev: number }, args: Record<string, unknown> = {}): Op => ({ op, target_id: target.id, expected_rev: target.rev, args });
 
-export function dropScene(sceneId: string, slot: Slot | null, seqIn: number | null): { id: string; ops: Op[] } {
-  const id = newId('c');
-  return { id, ops: [{ op: 'cut.add_from_scene', args: { id, scene_id: sceneId, ...(slot ? { slot } : { seq_in: seqIn ?? undefined }) } }] };
+export type Piece = { media: string; scene: string | null; in_t: Rational; out_t: Rational };
+export const SHORT = 'short';
+export type Placement = { id: string; ops: Op[] } | typeof SHORT;
+
+export const scenePiece = (scene: Scene): Piece => ({ media: scene.media, scene: scene.id, in_t: scene.in_t, out_t: scene.out_t });
+export const filePiece = (media: string, duration: number): Piece => ({ media, scene: null, in_t: rat(0), out_t: rat(Math.floor(duration * 1_000_000), 1_000_000) });
+
+export function choicePiece(file: LibraryItem, scenes: Scene[], picked: string | null): Piece | null {
+  if (picked !== null) { const scene = scenes.find((s) => s.id === picked); return scene ? scenePiece(scene) : null; }
+  const duration = probeOf(file.probe)?.duration ?? 0;
+  return duration > 0 ? filePiece(file.id, duration) : null;
 }
 
-export const sceneFrames = (scene: Scene, fps: Rational, duration: number | null) =>
-  Math.round((Math.min(sec(scene.out_t), duration ?? Infinity) - sec(scene.in_t)) * (fps.num / fps.den));
+export const pieceFrames = (piece: Piece, fps: Rational, duration: number | null) =>
+  Math.round((Math.min(sec(piece.out_t), duration ?? Infinity) - sec(piece.in_t)) * (fps.num / fps.den));
 
-function addAt(geo: Geometry, scene: Scene, start: number, track: number, push: boolean, duration: number | null): { id: string; ops: Op[] } {
+export function dropPiece(geo: Geometry, piece: Piece, bar: Bar | null): Placement {
   const id = newId('c');
-  const outT = duration !== null && sec(scene.out_t) > duration ? fromSec(duration) : scene.out_t;
-  const add: Op = track === 1
-    ? { op: 'cut.add_from_scene', args: { id, scene_id: scene.id, seq_in: start } }
-    : { op: 'cut.add', args: { id, media: scene.media, scene: scene.id, src_in_t: scene.in_t, src_out_t: outT, seq_in: start, track } };
-  const ripple: Op = { op: 'cut.ripple', args: { from_frame: start, delta: sceneFrames(scene, geo.fps, duration) } };
+  const place = bar ? { slot: bar.slot } : { seq_in: geo.end() };
+  if (piece.scene) return { id, ops: [{ op: 'cut.add_from_scene', args: { id, scene_id: piece.scene, ...place } }] };
+  if (bar && sec(piece.out_t) - sec(piece.in_t) < (bar.end - bar.start) / fpsValue(geo.fps) - 1e-9) return SHORT;
+  return { id, ops: [{ op: 'cut.add', args: { id, media: piece.media, src_in_t: piece.in_t, src_out_t: piece.out_t, ...place } }] };
+}
+
+function addAt(geo: Geometry, piece: Piece, start: number, track: number, push: boolean, duration: number | null): { id: string; ops: Op[] } {
+  const id = newId('c');
+  const outT = duration !== null && sec(piece.out_t) > duration ? fromSec(duration) : piece.out_t;
+  const add: Op = piece.scene && track === 1
+    ? { op: 'cut.add_from_scene', args: { id, scene_id: piece.scene, seq_in: start } }
+    : { op: 'cut.add', args: { id, media: piece.media, ...(piece.scene ? { scene: piece.scene } : {}), src_in_t: piece.in_t, src_out_t: outT, seq_in: start, track } };
+  const ripple: Op = { op: 'cut.ripple', args: { from_frame: start, delta: pieceFrames(piece, geo.fps, duration) } };
   return { id, ops: push ? [ripple, add] : [add] };
 }
 
-export function insertScene(geo: Geometry, anchor: Cut | null, scene: Scene, duration: number | null): { id: string; ops: Op[] } {
-  if (anchor && !geo.grid) return addAt(geo, scene, anchor.seq_out, anchor.track ?? 1, true, duration);
+export function insertPiece(geo: Geometry, anchor: Cut | null, piece: Piece, duration: number | null): Placement {
+  if (anchor && !geo.grid) return addAt(geo, piece, anchor.seq_out, anchor.track ?? 1, true, duration);
   const bar = anchor ? geo.bars.find((b) => b.empty && b.start >= anchor.seq_out) : geo.firstEmpty();
-  return dropScene(scene.id, bar?.slot ?? null, bar ? null : geo.end());
+  return dropPiece(geo, piece, bar ?? null);
 }
 
 export function dropPlan(geo: Geometry, frame: number, length: number): { start: number; push: boolean } {
@@ -35,9 +52,9 @@ export function dropPlan(geo: Geometry, frame: number, length: number): { start:
   return { start, push: !geo.free(start, start + length) };
 }
 
-export function dropAt(geo: Geometry, frame: number, scene: Scene, duration: number | null) {
-  const { start, push } = dropPlan(geo, frame, sceneFrames(scene, geo.fps, duration));
-  return addAt(geo, scene, start, 1, push, duration);
+export function dropAt(geo: Geometry, frame: number, piece: Piece, duration: number | null) {
+  const { start, push } = dropPlan(geo, frame, pieceFrames(piece, geo.fps, duration));
+  return addAt(geo, piece, start, 1, push, duration);
 }
 
 export function replaceCut(cut: Cut, change: { slot?: Slot | null; seq_in?: number; src_in_t?: Rational; src_out_t?: Rational }): { id: string; ops: Op[] } {

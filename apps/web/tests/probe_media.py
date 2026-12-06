@@ -40,12 +40,20 @@ def build_fixtures(root):
     return out
 
 
+def short_proxy(root, seconds):
+    out = Path(root) / 'fixtures' / f'short_{seconds}.webm'
+    if not out.exists():
+        ffmpeg('-f', 'lavfi', '-i', f'testsrc2=size=320x180:rate={FPS}:duration={seconds}', '-c:v', 'libvpx-vp9', '-b:v', '400k', '-deadline', 'realtime', '-cpu-used', '8', '-pix_fmt', 'yuv420p', '-an', str(out))
+    return out
+
+
 class Worker:
     def __init__(self, server, fixtures):
         self.server = server
         self.fixtures = fixtures
         self.plans = {}
         self.proxies = {}
+        self.lengths = {}
 
     def call(self, path, body):
         return self.server.call('POST', path, body, headers={'authorization': 'Bearer probe-worker'})
@@ -84,7 +92,8 @@ class Worker:
             urllib.request.urlretrieve(job['inputs']['source'], path)
             self.complete(job, read_font(path))
         elif kind == 'probe':
-            self.complete(job, {**PROBE, 'duration': 30} if plan == 'music' else PROBE)
+            length = self.lengths.get(media)
+            self.complete(job, {**PROBE, 'duration': 30} if plan == 'music' else {**PROBE, 'duration': length, 'frames': round(length * FPS)} if length else PROBE)
         elif kind == 'music_analyze':
             self.complete(job, {'bpm': 107, 'offset': 0.2, 'beats': [], 'bars': [], 'beats_per_bar': 4})
         elif kind == 'thumbs':
@@ -96,7 +105,7 @@ class Worker:
             held.add(job['id'])
         elif kind == 'proxy':
             key = self.put(job, f'proxy/{media}.webm', self.proxies.get(media, f / 'proxy.webm'))
-            self.complete(job, {'key': key, 'width': 320, 'height': 180, 'fps_num': FPS, 'fps_den': 1, 'frames': 300})
+            self.complete(job, {'key': key, 'width': 320, 'height': 180, 'fps_num': FPS, 'fps_den': 1, 'frames': round(self.lengths[media] * FPS) if media in self.lengths else 300})
         elif kind == 'scene_detect':
             scenes = [] if plan == 'no-scenes' else [{'in_frame': a, 'out_frame': b} for a, b in SCENES]
             self.complete(job, {'scenes': scenes})
@@ -136,9 +145,12 @@ class Seed:
         self.fixtures = build_fixtures(dev.temp)
         self.worker = Worker(google, self.fixtures)
 
-    def media(self, project, name, plan='ready', data=None, proxy=None):
+    def media(self, project, name, plan='ready', data=None, proxy=None, seconds=None):
         item = upload(self.dev, project['id'], name, data or f'{name}-{project["id"]}'.encode() * 64)
         self.worker.plans[item['id']] = plan
+        if seconds:
+            self.worker.lengths[item['id']] = seconds
+            proxy = short_proxy(self.dev.temp, seconds)
         if proxy:
             self.worker.proxies[item['id']] = proxy
         self.worker.drain()

@@ -5,10 +5,12 @@ import type { MediaViews } from '../doc/types';
 import { VideoIcon } from '../icons';
 import { nearestThumb } from '../library/scene-tile';
 import { Person } from '../ui/controls';
+import { startDrag } from './drag';
+import { filePiece, type Piece } from './ops';
 
-type Props = { file: LibraryItem; views: MediaViews | undefined; scenes: number; used: number; selected: boolean; onPick: (event: MouseEvent) => void };
+type Props = { file: LibraryItem; views: MediaViews | undefined; scenes: number; used: number; selected: boolean; canDrag: boolean; onPick: (event: MouseEvent) => void; onDrag?: (piece: Piece | null) => void };
 
-export function FileTile({ file, views, scenes, used, selected, onPick }: Props) {
+export function FileTile({ file, views, scenes, used, selected, canDrag, onPick, onDrag }: Props) {
   const [scrub, setScrub] = useState<number | null>(null);
   const duration = probeOf(file.probe)?.duration ?? null;
   const strip = views?.thumbs ?? [];
@@ -19,9 +21,11 @@ export function FileTile({ file, views, scenes, used, selected, onPick }: Props)
     setScrub(Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)));
   };
   const scrubbing = at !== null && frame !== null;
+  const piece = canDrag && duration !== null && duration > 0 && file.status !== 'failed' ? filePiece(file.id, duration) : null;
   return (
     <div className={`file-tile${selected ? ' on' : ''}`}>
       <button type="button" className="thumb" aria-label={duration === null ? file.name : `${file.name} ${lengthLabel(duration)}`} aria-pressed={selected}
+        draggable={piece !== null} onDragStart={piece ? (event) => { startDrag(event, { kind: 'media', id: file.id }); onDrag?.(piece); } : undefined} onDragEnd={piece ? () => onDrag?.(null) : undefined}
         onClick={onPick} onPointerMove={strip.length && duration !== null ? move : undefined} onPointerLeave={() => setScrub(null)}>
         {frame ? <img src={frame.url} alt="" draggable={false} /> : file.poster_url ? <img src={file.poster_url} alt="" draggable={false} /> : <span className="thumb-blank"><VideoIcon /></span>}
         {used > 0 && !scrubbing && <span className="badge on-scrim used-badge">씀 {used}</span>}

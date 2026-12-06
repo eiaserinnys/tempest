@@ -10,7 +10,7 @@ import { FullscreenButton } from './preview-fullscreen';
 
 export type SourceView = 'timeline' | 'source';
 export type SourcePick = { file: string; scene: string | null };
-export type SourceMonitorHandle = { toggle: () => void };
+export type SourceMonitorHandle = { toggle: () => void; step: (frames: number) => void };
 const VIEWS = ['timeline', 'source'] as const;
 
 export function useSourceView() {
@@ -32,6 +32,34 @@ export function ViewSeg({ view, canSource, onView }: { view: SourceView; canSour
       <button type="button" className={view === 'source' ? 'on' : undefined} disabled={!canSource} {...radio('source')}>소스</button>
     </span>
   );
+}
+
+type KeyArgs = { monitor: SourceMonitorHandle | null; scenes: Scene[]; scene: string | null; onScene: (scene: string | null) => void; put: () => void; back: () => void };
+const OWN_ARROWS = 'input, textarea, select, [role=radio], [role=separator], [role=slider]';
+
+export function sourceKey(event: KeyboardEvent, a: KeyArgs) {
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+  const target = event.target as HTMLElement;
+  const control = target.closest('button, a');
+  const { key } = event;
+  if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    if (target.closest(OWN_ARROWS)) return;
+    event.preventDefault();
+    a.monitor?.step((key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 10 : 1));
+  } else if (key === 'ArrowUp' || key === 'ArrowDown') {
+    if (target.closest(OWN_ARROWS)) return;
+    event.preventDefault();
+    const tiles = [null, ...a.scenes.map((s) => s.id)];
+    const next = tiles[Math.min(tiles.length - 1, Math.max(0, tiles.indexOf(a.scene) + (key === 'ArrowDown' ? 1 : -1)))];
+    if (next !== a.scene) a.onScene(next);
+  } else if (key === 'Enter') {
+    if (control && !control.closest('.file-tile')) return;
+    event.preventDefault();
+    a.put();
+  } else if (key === 'Escape') {
+    event.preventDefault();
+    a.back();
+  }
 }
 
 type Props = {
@@ -65,7 +93,11 @@ export function SourceMonitor({ file, detail, scenes, picked, onPick, refreshDet
     if (!playing && until !== null && time >= until - 0.05) player.current?.seekTime(from);
     player.current?.toggle();
   };
-  useImperativeHandle(handle, () => ({ toggle }));
+  const step = (frames: number) => {
+    const target = player.current;
+    if (target) target.seekFrame(Math.min(Math.max(0, Math.round(duration * (fps.num / fps.den)) - 1), Math.max(0, target.frame() + frames)));
+  };
+  useImperativeHandle(handle, () => ({ toggle, step }));
   const onFail = () => {
     failures.current += 1;
     if (failures.current > 1) { setGaveUp(true); return; }

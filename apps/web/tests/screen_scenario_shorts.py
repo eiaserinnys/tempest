@@ -9,6 +9,7 @@ import probe_final as final  # noqa: E402
 import probe_bin as bin_probe  # noqa: E402
 import probe_bin_review as bin_review  # noqa: E402
 import probe_drawer as drawer  # noqa: E402
+import probe_file_insert as file_insert  # noqa: E402
 import probe_insert as insert  # noqa: E402
 import probe_library as library  # noqa: E402
 import probe_shorts as shorts  # noqa: E402
@@ -307,7 +308,7 @@ def scenario(probe):
     probe.state('shorts-resize', with_env(shorts.resize), widths=[1440], themes=THEMES)
     for name, fn, widths, _, tags in insert.STATES + drawer.STATES:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
-    for name, fn, widths, tags in bin_probe.STATES + bin_review.STATES:
+    for name, fn, widths, tags in bin_probe.STATES + bin_review.STATES + file_insert.STATES:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     scrolled_failure = ALLOW['failed'] + ALLOW['toast']
     probe.state('shorts-toast-scrolled', lambda page, ctx: shorts_toast_scrolled(env, page, ctx), widths=[360], themes=THEMES, allow=scrolled_failure)

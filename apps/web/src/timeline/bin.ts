@@ -5,6 +5,7 @@ import type { BinSort } from './drawer';
 import { useSourceView } from './source-monitor';
 
 export const REMOVE_FAILED: Notice = { kind: 'failed', text: '파일을 빼지 못했어요' };
+export const SHORT_FILE: Notice = { kind: 'rejected', text: '칸보다 짧은 파일이에요' };
 
 type Args = { projectId: string; files: LibraryItem[] | null; cuts: Cut[]; reloadLibrary: () => Promise<void> };
 
@@ -34,5 +35,5 @@ export function useBin({ projectId, files, cuts, reloadLibrary }: Args) {
       setNotice(REMOVE_FAILED);
     }
   };
-  return { text, setText, sort, setSort, current, setCurrent, notice, dismiss: () => setNotice(null), source, fileUsed, picked, remove };
+  return { text, setText, sort, setSort, current, setCurrent, notice, tell: setNotice, dismiss: () => setNotice(null), source, fileUsed, picked, remove };
 }

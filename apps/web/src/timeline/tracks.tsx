@@ -3,13 +3,13 @@ import { Splitter } from '../ui/splitter';
 import { lengthLabel } from '../doc/time';
 import type { AudioClip, Cut, Slot } from '../doc/types';
 import { MusicIcon, PlusIcon, TextIcon, VideoIcon } from '../icons';
-import { SCENE_DRAG } from '../library/scene-tile';
+import { dragOf, type DragItem } from './drag';
 import { fpsValue, type Bar, type Geometry, type Item } from './layout';
 import { trackRows } from './track-rows';
 
 type Gesture = { kind: 'move' | 'in' | 'out'; item: Item; x0: number; moved: boolean; frame: number } | null;
 export type TrackActions = {
-  onSelect: (id: string | null) => void; onSeek: (frame: number) => void; onDropScene: (sceneId: string, slot: Slot | null) => void;
+  onSelect: (id: string | null) => void; onSeek: (frame: number) => void; onDrop: (item: DragItem, bar: Bar | null) => void;
   onScrubStart: () => void; onScrubEnd: () => void;
   onMove: (cut: Cut, target: { slot: Slot | null; seqIn: number }) => void; onTrim: (cut: Cut, edge: 'in' | 'out', target: { slot: Slot | null; delta: number }) => void;
   onSlotMenu: (bar: Bar, anchor: HTMLElement) => void;
@@ -74,18 +74,19 @@ export function Tracks(props: Props) {
     ...geo.items.map((item) => ({ kind: 'item' as const, start: item.start, item })),
   ].sort((a, b) => a.start - b.start);
 
-  const accepts = (event: DragEvent) => event.dataTransfer.types.includes(SCENE_DRAG);
-  const dropOn = (slot: Slot | null) => (event: DragEvent) => {
-    if (!accepts(event)) return;
+  const accepts = (event: DragEvent) => dragOf(event) !== null;
+  const dropOn = (bar: Bar | null) => (event: DragEvent) => {
+    const item = dragOf(event);
+    if (!item) return;
     event.preventDefault(); event.stopPropagation(); setHover(null);
-    props.onDropScene(event.dataTransfer.getData(SCENE_DRAG), slot);
+    props.onDrop(item, bar);
   };
 
   const renderSlot = (bar: Bar) => (
     <div
       key={bar.index} className={hover === bar.index ? 'slot-empty over' : 'slot-empty'} style={{ left: geo.x(bar.start), width: geo.x(bar.end) - geo.x(bar.start) }}
       data-slot={`${bar.slot.from_marker}-${bar.slot.to_marker}`}
-      onDragOver={(e) => { if (accepts(e)) { e.preventDefault(); setHover(bar.index); } }} onDragLeave={() => setHover(null)} onDrop={dropOn(bar.slot)}
+      onDragOver={(e) => { if (accepts(e)) { e.preventDefault(); setHover(bar.index); } }} onDragLeave={() => setHover(null)} onDrop={dropOn(bar)}
     >
       <button type="button" className="ibtn sm" data-start={bar.start} aria-label={`비트 ${bar.slot.from_marker + 1}–${bar.slot.to_marker + 1} 빈 칸`} aria-haspopup="menu" onClick={(e) => props.onSlotMenu(bar, e.currentTarget)}><PlusIcon /></button>
     </div>

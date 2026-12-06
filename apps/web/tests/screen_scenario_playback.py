@@ -431,7 +431,7 @@ def scenario(probe):
     server = ServerProcess()
     google = ServerProcess('google', server)
     probe.servers.extend([google, server])
-    env = library.Env(server, google, Seed(server, google))
+    env = library.Env(server, google, Seed(server, google), probe.servers)
     probe.context_options(locale='ko-KR', reduced_motion='reduce', has_touch=True)
     for kind in ('trailer', 'ssy_shorts'):
         probe.state(f'controls-audio-{kind}', lambda page, ctx, kind=kind: audio_tracks(env, page, ctx, kind), widths=[1440], themes=['dark'])

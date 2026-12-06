@@ -3,7 +3,7 @@ import { ChevronIcon } from '../icons';
 import './picker.css';
 
 type Props = {
-  listLabel: string; buttonLabel: string; icon: ReactNode; options: { id: string; content: ReactNode }[]; value: string; onChange: (id: string) => void; className?: string;
+  listLabel: string; buttonLabel: string; icon: ReactNode; options: { id: string; content: ReactNode; face?: ReactNode }[]; value: string; onChange: (id: string) => void; className?: string;
 };
 
 export function Picker({ listLabel, buttonLabel, icon, options, value, onChange, className }: Props) {
@@ -36,7 +36,7 @@ export function Picker({ listLabel, buttonLabel, icon, options, value, onChange,
     <div ref={box} className={className ? `picker ${className}` : 'picker'} onKeyDown={keys}>
       <button ref={button} type="button" className="input picker-btn" aria-haspopup="listbox" aria-expanded={open} aria-label={buttonLabel} onClick={() => setOpen(!open)}
         onKeyDown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setOpen(true); } }}>
-        {icon}{current.content}<ChevronIcon />
+        {icon}{current.face ?? current.content}<ChevronIcon />
       </button>
       {open && (
         <div className="pop picker-list" role="listbox" aria-label={listLabel}>

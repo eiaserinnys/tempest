@@ -290,7 +290,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
         <Splitter screen="editor" name="right" label="편집 속성 크기" target=".insp" neighbor=".pv" variable="--split-right" edge="start" min={220} neighborMin={360} />
         {inSource && bin.picked && <SourcePanel file={bin.picked} views={views.get(bin.picked.id)} scenes={fileScenes(scenes, bin.picked.id)} picked={bin.source.pick!.scene} current={bin.current} used={used}
           fileUsed={(bin.fileUsed.get(bin.picked.id) ?? 0) > 0} fit={fit} canEdit={canEdit} onPick={bin.source.pickScene} onPut={insert} onRemove={() => void bin.remove()} />}
-        {!inSource && item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} canEdit={canEdit} onSlip={slipBy} onRemove={() => void remove()} />}
+        {!inSource && item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} canEdit={canEdit} onSlip={slipBy} onEdit={(op) => apply([op])} onRemove={() => void remove()} />}
         {!inSource && item?.kind === 'slate' && <SlateInspector slate={item.slate} fps={fps} lengthFrames={item.end - item.start} langs={langs} canEdit={canEdit} onText={(t) => void apply([updateSlate(item.slate, t)])} onRemove={() => void remove()} />}
         {!inSource && !item && <EmptyInspector />}
       </div>

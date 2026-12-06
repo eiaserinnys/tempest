@@ -1,9 +1,25 @@
+import { useSyncExternalStore } from 'react';
 import type { PersonName } from './api';
 
 let invited = new Map<string, string>();
+const listeners = new Set<() => void>();
 
-export async function loadPeople(fetchPeople: () => Promise<PersonName[]>) {
-  invited = await fetchPeople().then((list) => new Map(list.map((person) => [person.by, person.name])), () => new Map());
+export async function refreshPeople(fetchPeople: () => Promise<PersonName[]>) {
+  const list = await fetchPeople().catch(() => null);
+  if (!list) return;
+  const next = new Map(list.map((person) => [person.by, person.name]));
+  if (next.size === invited.size && [...next].every(([by, name]) => invited.get(by) === name)) return;
+  invited = next;
+  listeners.forEach((listener) => listener());
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function usePeople() {
+  return useSyncExternalStore(subscribe, () => invited);
 }
 
 export function personName(by: string) {

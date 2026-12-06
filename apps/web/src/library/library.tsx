@@ -9,6 +9,7 @@ import { GridIcon, RetryIcon, RowsIcon, SearchIcon, UploadIcon } from '../icons'
 import { followLink, libraryPath, navigate, projectPath, useSearch } from '../router';
 import { LoadError } from '../screens/projects';
 import { useRadioGroup } from '../screens/radio';
+import { personName, usePeople } from '../people';
 import { NoticeBar } from '../ui/controls';
 import { DownloadUsed } from './download-used';
 import { LENGTHS, matchScene, useLibraryData, useProjectLibrary, type LengthBand, type SceneFilter } from './data';
@@ -62,6 +63,7 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
   const [within, setWithin] = useState<UploadedWithin>('all');
   const [sort, setSort] = useState<SourceSort>('latest');
   const [unpickedOnly, setUnpickedOnly] = useState(false);
+  usePeople();
   const canPick = me.role !== 'worker';
   const target = canPick ? projects.find((p) => p.id === search.get('to')) : undefined;
   const library = useProjectLibrary(target?.id ?? null);
@@ -101,6 +103,12 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
 
   const countBy = (key: (m: Media) => string, list: Media[]) => { const map = new Map<string, number>(); for (const m of list) map.set(key(m), (map.get(key(m)) ?? 0) + 1); return map; };
   const inScope = data.media.filter((m) => m.kind === 'video' && m.status !== 'uploading' && m.status !== 'trashed');
+  const byName = new Map<string, { bys: string[]; count: number }>();
+  for (const [by, count] of countBy((m) => m.uploaded_by, inScope)) {
+    const group = byName.get(personName(by)) ?? { bys: [], count: 0 };
+    byName.set(personName(by), { bys: [...group.bys, by], count: group.count + count });
+  }
+  const uploaders = [...byName.values()];
   const tagCounts = new Map<string, number>();
   for (const s of data.scenes) if (filter.media.has(s.media)) for (const tag of s.tags) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
   const conditions: Condition[] = [
@@ -131,8 +139,12 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
         onCategory={(id) => { saveScope(id); navigate(libraryPath({ scope: id, ...(view === 'scenes' ? { view } : {}) }), true); }}
         projects={projects} checked={checked} projectCounts={countBy((m) => m.project_id, inScope)}
         onProject={(id, on) => setUnchecked((old) => { const next = new Set(old); if (on) next.delete(id); else next.add(id); return next; })}
-        uploaders={[...countBy((m) => m.uploaded_by, inScope)]} hidden={hidden}
-        onUploader={(by, on) => setHidden((old) => { const next = new Set(old); if (on) next.delete(by); else next.add(by); return next; })}
+        uploaders={uploaders.map((group) => [group.bys[0], group.count])} hidden={new Set(uploaders.filter((group) => group.bys.every((by) => hidden.has(by))).map((group) => group.bys[0]))}
+        onUploader={(rep, on) => setHidden((old) => {
+          const next = new Set(old);
+          for (const by of uploaders.find((group) => group.bys[0] === rep)?.bys ?? [rep]) { if (on) next.delete(by); else next.add(by); }
+          return next;
+        })}
         within={within} onWithin={setWithin} sort={view === 'sources' ? sort : null} onSort={setSort}
         unpickedOnly={target && library.status !== 'error' ? unpickedOnly : null} onUnpickedOnly={setUnpickedOnly}
         length={length} onLength={setLength} tags={[...tagCounts].sort((a, b) => b[1] - a[1])} picked={tags}

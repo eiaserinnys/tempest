@@ -193,6 +193,7 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
           {me.role !== 'worker' && media.status === 'ready' && (
             <div className="up-group" role="group" aria-label="팀원이 올린 파일">
               <div className="up-head"><span className="section-label">팀원이 올린 파일 {teammates.length}</span></div>
+              {teammates.length === 0 && <p className="meta up-empty">아직 올린 파일이 없어요</p>}
               {teammates.map((m) => <MediaRow key={m.id} media={m} job={jobs.get(m.id)} note={notes.get(m.id) ?? null} onReprocess={() => void reprocess(m)} showUploader />)}
             </div>
           )}

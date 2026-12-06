@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, UNAUTHORIZED_EVENT, type Me } from './api';
 import { useCatalog } from './catalog';
 import { ChevronIcon, PlusIcon } from './icons';
-import { loadPeople } from './people';
+import { refreshPeople } from './people';
 import { LibraryScreen, LibrarySkeleton } from './library/library';
 import { PrprojScreen, PrprojSkeleton } from './prproj/screen';
 import { parseRoute, usePathname } from './router';
@@ -25,7 +25,7 @@ export function App() {
   const loadMe = useCallback(() => {
     setSession({ status: 'loading' });
     void resolveSession(location.pathname, api.me, localStorage).then(async (next) => {
-      if (next.status === 'ready') await loadPeople(api.people);
+      if (next.status === 'ready') await refreshPeople(api.people);
       setSession(next);
     });
   }, []);
@@ -64,7 +64,14 @@ function SessionProjectsBar() {
 }
 
 function Workspace({ me }: { me: Me }) {
-  const route = parseRoute(usePathname());
+  const pathname = usePathname();
+  const route = parseRoute(pathname);
+  const arrived = useRef(pathname);
+  useEffect(() => {
+    if (arrived.current === pathname) return;
+    arrived.current = pathname;
+    void refreshPeople(api.people);
+  }, [pathname]);
   const { catalog, reload, retry } = useCatalog();
   const { uploader, items } = useUploader();
   const crumbs: Crumb[] = [];

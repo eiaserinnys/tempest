@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { CheckIcon, CloseIcon, WarnIcon } from '../icons';
 import type { Notice } from '../doc/types';
-import { personName } from '../people';
+import { personName, usePeople } from '../people';
 
 export function Check({ checked, onChange, children, count }: { checked: boolean; onChange: (next: boolean) => void; children: ReactNode; count?: number }) {
   return (
@@ -23,6 +23,7 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
 }
 
 export function Person({ by }: { by: string }) {
+  usePeople();
   const name = personName(by);
   return <span className="person"><span className={by.startsWith('agent') ? 'av agent' : 'av'} aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span><span className="ell">{name}</span></span>;
 }

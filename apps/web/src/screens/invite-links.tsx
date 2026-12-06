@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, type Invite, type Project } from '../api';
+import { refreshPeople } from '../people';
 import type { Notice } from '../doc/types';
 import { dayLabel } from '../final/data';
 import { Check, NoticeBar } from '../ui/controls';
@@ -43,6 +44,7 @@ export function InviteLinks({ projectId, projects }: { projectId: string; projec
       const invite = await api.createInvite({ name: name.trim(), project_ids: [...picked], expires_days: Number(days) });
       if (list.status === 'ready') setList((old) => (old.status === 'ready' ? { ...old, invites: [...old.invites, { ...invite, ended: false }] } : old));
       else load();
+      void refreshPeople(api.people);
       setName('');
       setMade(invite.id);
     } catch {

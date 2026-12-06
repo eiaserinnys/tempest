@@ -1,7 +1,8 @@
+import re
 import time
 
 from probe_invite import invite, worker_window
-from probe_support import MIB, check, json_route
+from probe_support import MIB, check, json_route, pick_category
 
 GAON, NARAE = '가온', '나래'
 LONG_NAME = '외주 모션 그래픽 담당 김서하와 그 팀원 모두에게 보내는 아주 긴 받는 사람 이름_motion_graphics_partner_team'
@@ -114,7 +115,7 @@ def team_empty(env, page, ctx):
     seen = groups(page)
     check(list(seen) == ['내가 올린 파일', '팀원이 올린 파일'] and seen['팀원이 올린 파일']['count'] == '팀원이 올린 파일 0' and seen['팀원이 올린 파일']['rows'] == [],
           f'팀원 파일이 없을 때 「팀원이 올린」 빈 묶음이 보이지 않습니다: {seen}')
-    check(page.get_by_text('아직 올린 파일이 없어요').count() == 1, '내 묶음의 빈 안내가 없습니다')
+    check(page.evaluate('() => [...document.querySelectorAll(".up-group")].map(g => g.querySelectorAll(".up-empty").length)') == [1, 1], '묶음마다 빈 안내(.up-empty)가 하나씩 있지 않습니다')
 
 
 def long_names(env, page, ctx):
@@ -136,10 +137,20 @@ def people_error(env, page, ctx):
     worker_sends(env, page, first, target, file)
     page.route('**/api/people', json_route(500, {'error': 'boom'}))
     open_project(page, env.dev, target)
-    page.locator('.up-group', has_text='팀원이 올린 파일').locator('.up-row', has_text=file).wait_for()
+    row = page.locator('.up-group', has_text='팀원이 올린 파일').locator('.up-row', has_text=file)
+    row.wait_for()
     check(dict(groups(page)['팀원이 올린 파일']['rows']) == {file: '작업자'}, '이름 목록을 못 받았는데 「작업자」로 보이지 않습니다')
     check(page.locator('.up-drop').is_visible(), '이름 목록을 못 받자 올리기 화면이 열리지 않습니다')
+    before = row.bounding_box()
     page.unroute('**/api/people')
+    page.get_by_role('link', name='라이브러리').click()
+    page.locator('.lib').wait_for()
+    page.go_back()
+    row.wait_for()
+    page.wait_for_function('(file) => [...document.querySelectorAll(".up-row")].some(r => r.textContent.includes(file) && r.querySelector(".person .ell").textContent === "%s")' % GAON, arg=file)
+    after = row.bounding_box()
+    check(abs(before['height'] - after['height']) < 1 and abs(before['y'] - after['y']) < 1 and abs(before['width'] - after['width']) < 1,
+          f'이름이 바뀌자 줄 높이나 배치가 달라집니다: {before} → {after}')
 
 
 def resize(env, page, ctx):
@@ -157,5 +168,68 @@ def resize(env, page, ctx):
     check(page.evaluate(NO_OVERFLOW) and dict(groups(page)['팀원이 올린 파일']['rows']) == {file: GAON}, '넓은 폭으로 돌아오자 묶음이 다시 서지 않습니다')
 
 
+def new_invite(env, page, ctx):
+    page.set_default_timeout(15000)
+    category = f'새 링크 시험 {ctx["width"]}'
+    target = env.dev.project(f'새 링크 {ctx["width"]} {time.time_ns()}', 'trailer', category)
+    page.goto(f'{env.dev.url}/p/{target["id"]}')
+    section = page.get_by_role('region', name='팀원 올리기 링크')
+    section.wait_for()
+    section.get_by_role('textbox', name='받는 사람').fill('다온')
+    section.get_by_role('button', name='링크 만들기').click()
+    row = section.locator('.invite-row', has_text='다온')
+    row.wait_for()
+    url = row.locator('.selectable', has_text='/u/').inner_text()
+    file = f'다온_첫_{time.time_ns()}.mp4'
+    context, window = worker_window(env, page, url)
+    try:
+        window.set_default_timeout(15000)
+        send(env, page, window, env.google, target, file)
+    finally:
+        context.close()
+    page.get_by_role('link', name='라이브러리').click()
+    page.locator('.lib').wait_for()
+    pick_category(page.locator('.lib-side'), category)
+    source = page.locator('.src-row', has_text=file)
+    source.wait_for()
+    page.wait_for_function('(file) => [...document.querySelectorAll(".src-row")].some(r => r.textContent.includes(file) && r.querySelector(".person .ell").textContent === "다온")', arg=file)
+    check(source.locator('.person .ell').inner_text() == '다온', '새로고침 없이 라이브러리 줄의 올린 사람이 이름이 아닙니다')
+    filters = [t.strip() for t in page.locator('.lib-side .person .ell').all_inner_texts()]
+    check('다온' in filters, f'새로고침 없이 「올린 사람」 거르기에 이름이 없습니다: {filters}')
+    page.get_by_role('link', name='프로젝트').click()
+    page.locator('.pcard').first.wait_for()
+    page.locator('.pcard', has_text=target['title']).locator('.pcard-link').first.click()
+    page.locator('.btn', has_text='올리기').first.click()
+    team_row = page.locator('.up-group', has_text='팀원이 올린 파일').locator('.up-row', has_text=file)
+    team_row.wait_for()
+    check(team_row.locator('.person .ell').inner_text() == '다온', '새로고침 없이 올리기 화면 팀원 줄의 올린 사람이 이름이 아닙니다')
+    check(page.evaluate(NO_OVERFLOW), '올리기 화면에 가로 넘침이 있습니다')
+
+
+def same_name(env, page, ctx):
+    page.set_default_timeout(15000)
+    target = env.dev.project(f'같은 이름 {ctx["width"]} {time.time_ns()}', 'trailer', f'같은 이름 시험 {ctx["width"]}')
+    first = invite(env, target, GAON, 7)
+    a = f'가온_첫주_{time.time_ns()}.mp4'
+    worker_sends(env, page, first, target, a)
+    env.dev.call('DELETE', f'/api/invites/{first["id"]}', {})
+    second = invite(env, target, GAON, 30)
+    b = f'가온_둘째주_{time.time_ns()}.mp4'
+    worker_sends(env, page, second, target, b)
+    env.seed.worker.drain()
+    page.goto(f'{env.dev.url}/library?scope={target["category_id"]}')
+    page.locator('.src-row', has_text=a).wait_for()
+    page.locator('.src-row', has_text=b).wait_for()
+    side = page.locator('.lib-side')
+    box = side.get_by_role('checkbox', name=re.compile(GAON))
+    check(box.count() == 1, f'같은 이름 초대 둘인데 거르기에 「{GAON}」이 {box.count()}줄입니다')
+    check(box.first.inner_text().replace('\n', ' ').split()[-1] == '2', f'합친 개수가 2가 아닙니다: {box.first.inner_text()!r}')
+    box.first.click()
+    page.wait_for_function('([a, b]) => ![...document.querySelectorAll(".src-row")].some(r => r.textContent.includes(a) || r.textContent.includes(b))', arg=[a, b])
+    box.first.click()
+    page.locator('.src-row', has_text=a).wait_for()
+    page.locator('.src-row', has_text=b).wait_for()
+
+
 STATES = [('upload-mine', upload_mine, ()), ('uploader-names', uploader_names, ()), ('upload-team-empty', team_empty, ()),
-          ('upload-people-long', long_names, ()), ('upload-people-error', people_error, ('failed',)), ('upload-people-resize', resize, ())]
+          ('upload-people-long', long_names, ()), ('upload-people-error', people_error, ('failed',)), ('upload-people-resize', resize, ()), ('sel-new-invite', new_invite, ()), ('sel-same-name', same_name, ())]

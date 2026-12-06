@@ -26,8 +26,8 @@ export function FileTile({ file, views, scenes, used, selected, onPick }: Props)
         {frame ? <img src={frame.url} alt="" draggable={false} /> : file.poster_url ? <img src={file.poster_url} alt="" draggable={false} /> : <span className="thumb-blank"><VideoIcon /></span>}
         {used > 0 && !scrubbing && <span className="badge on-scrim used-badge">씀 {used}</span>}
         {scrubbing && <><span className="badge on-scrim scrub-time">{clock(at)}</span><i className="scrub-line" style={{ left: `${(scrub ?? 0) * 100}%` }} /></>}
-        {file.status === 'failed' && <span className="badge err state-badge">실패</span>}
-        {file.status !== 'failed' && file.status !== 'ready' && <span className="badge warn state-badge"><span className="dot" />처리 중</span>}
+        {file.status === 'failed' && <span className="badge on-scrim state-badge"><span className="dot err" />실패</span>}
+        {file.status !== 'failed' && file.status !== 'ready' && <span className="badge on-scrim state-badge"><span className="dot warn" />처리 중</span>}
         {scenes > 0 && <span className="badge on-scrim scene-n">씬 {scenes}</span>}
         {duration !== null && <span className="badge on-scrim dur">{lengthLabel(duration)}</span>}
       </button>

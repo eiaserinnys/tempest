@@ -20,7 +20,7 @@ export function SourcePanel(p: Props) {
   const key = useCallback((scene: Scene) => (event: KeyboardEvent) => { if (event.key === 'Enter' && p.canEdit) { event.preventDefault(); p.onPut(scene); } }, [p]);
   const click = (scene: Scene) => (event: MouseEvent) => { p.onPick(scene.id); if (event.detail === 2 && p.canEdit) p.onPut(scene); };
   const drag = (scene: Scene) => p.canEdit ? (event: DragEvent) => { event.dataTransfer.setData(SCENE_DRAG, scene.id); event.dataTransfer.effectAllowed = 'copy'; p.onDrag?.(scene); } : undefined;
-  const empty = p.scenes.length === 0 ? (p.file.status === 'ready' ? '씬이 없어요' : '씬을 찾는 중이에요') : null;
+  const empty = p.scenes.length > 0 ? null : p.file.status === 'ready' ? '씬이 없어요' : p.file.status === 'failed' ? '파일을 처리하지 못해 씬을 찾지 못했어요' : '씬을 찾는 중이에요';
   return (
     <aside className={`panel insp src-panel${p.className ? ` ${p.className}` : ''}`} aria-label="소스">
       <div className="insp-head">

@@ -10,7 +10,7 @@ import { cuesOf, isTitle } from './local-ops';
 
 type Point = [number, number];
 type Props = {
-  previewRef: Ref<PreviewControls>; head: ReactNode; sourceView: ReactNode | null;
+  previewRef: Ref<PreviewControls>; head: ReactNode; sourceView: ((clockSlot: HTMLElement | null) => ReactNode) | null;
   doc: EditDoc; geo: Geometry; frame: number; playing: boolean; sources: Map<string, Source>; details: Map<string, MediaDetail>;
   refreshDetail: (id: string) => Promise<MediaDetail | null>;
   lang: string; langs: string[]; onLang: (lang: string) => void; mask: boolean; onMask: (on: boolean) => void; label: (cut: Cut) => string;
@@ -23,6 +23,7 @@ const STEP: Record<string, Point> = { ArrowLeft: [-0.01, 0], ArrowRight: [0.01, 
 export function Monitor(p: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Point | null>(null);
+  const [clockSlot, setClockSlot] = useState<HTMLElement | null>(null);
   const langRadio = useRadioGroup(p.langs, p.lang, p.onLang);
   const item = p.geo.itemAt(p.frame);
   const cut = item?.kind === 'cut' ? item.cut : null;
@@ -59,6 +60,7 @@ export function Monitor(p: Props) {
         {cut && <span className="meta ell mon-cut">컷 {index}<span className="sep" aria-hidden="true" />{p.label(cut)}</span>}
         <span className="tc">{clock(p.frame / fpsValue(p.doc.sequence.fps), 2)}</span>
         </span>
+        <span ref={setClockSlot} className="src-clock" hidden={p.sourceView === null} />
       </div>
       <div className="mon-hold" hidden={p.sourceView !== null}>
       <div className="vstage-wrap">
@@ -86,7 +88,7 @@ export function Monitor(p: Props) {
         <button type="button" className="ibtn solid" aria-label="다음 컷" title="다음 컷" onClick={() => p.onJump(1)}><SkipNextIcon /></button>
       </div>
       </div>
-      {p.sourceView}
+      {p.sourceView?.(clockSlot)}
     </section>
   );
 }

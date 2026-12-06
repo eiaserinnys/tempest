@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type PointerEvent, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import type { LibraryItem } from '../api';
 import { clock, fpsOf, probeOf, proxyOf, sec } from '../doc/time';
 import type { MediaDetail, Scene } from '../doc/types';
@@ -35,10 +36,10 @@ export function ViewSeg({ view, canSource, onView }: { view: SourceView; canSour
 
 type Props = {
   file: LibraryItem; detail: MediaDetail | undefined; scenes: Scene[]; picked: string | null; onPick: (scene: string | null) => void;
-  refreshDetail: (id: string) => Promise<unknown>; onScene: (scene: string | null) => void; handle: Ref<SourceMonitorHandle>;
+  refreshDetail: (id: string) => Promise<unknown>; onScene: (scene: string | null) => void; handle: Ref<SourceMonitorHandle>; clockSlot: HTMLElement | null;
 };
 
-export function SourceMonitor({ file, detail, scenes, picked, onPick, refreshDetail, onScene, handle }: Props) {
+export function SourceMonitor({ file, detail, scenes, picked, onPick, refreshDetail, onScene, handle, clockSlot }: Props) {
   const player = useRef<PlayerHandle>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [time, setTime] = useState(0);
@@ -80,7 +81,10 @@ export function SourceMonitor({ file, detail, scenes, picked, onPick, refreshDet
     <div ref={stage} className="src-mon">
       <ProxyPlayer key={`${file.id}:${attempt}`} ref={player} url={url} fps={fps} onTime={onTime} run={`${file.id}:${picked ?? ''}:${attempt}`} from={from} until={until}
         onFail={onFail} onReady={() => { failures.current = 0; }}
-        fail={gaveUp ? <><span className="meta">재생하지 못했어요</span><button type="button" className="btn" onClick={retry}>다시 시도</button></> : undefined} />
+        fail={gaveUp ? <><span className="meta">재생하지 못했어요</span><button type="button" className="btn" onClick={retry}>다시 시도</button></> : undefined}>
+        <FullscreenButton stage={stage} />
+      </ProxyPlayer>
+      {clockSlot && createPortal(<><span className="tc">{clock(time, 2)}</span><span className="meta">/ {clock(duration, 2)}</span></>, clockSlot)}
       <div className="src-seek" role="slider" aria-label="탐색" aria-valuemin={0} aria-valuemax={Math.round(duration * 100) / 100} aria-valuenow={Math.round(time * 100) / 100} aria-valuetext={clock(time, 2)}
         onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); seekTo(event); }}
         onPointerMove={(event) => { if (event.buttons === 1) seekTo(event); }}>
@@ -90,13 +94,13 @@ export function SourceMonitor({ file, detail, scenes, picked, onPick, refreshDet
         <i className="seek-knob" style={{ left: at(time) }} />
       </div>
       <div className="transport">
-        <button type="button" className="ibtn solid" aria-label="앞 씬" title="앞 씬" disabled={index < 1} onClick={() => scenes[index - 1] && onPick(scenes[index - 1].id)}><SkipBackIcon /></button>
-        <button type="button" className="ibtn solid big" aria-label={playing ? '멈춤' : '재생'} title={playing ? '멈춤' : '재생'} onClick={toggle}>{playing ? <PauseGlyph /> : <PlayGlyph />}</button>
-        <button type="button" className="ibtn solid" aria-label="다음 씬" title="다음 씬" disabled={index < 0 || index >= scenes.length - 1} onClick={() => scenes[index + 1] && onPick(scenes[index + 1].id)}><SkipNextIcon /></button>
-        <span className="tc">{clock(time, 2)}</span>
-        <span className="meta ell">/ {clock(duration, 2)}</span>
-        <span className="sp" />
-        <FullscreenButton stage={stage} />
+        <span />
+        <div className="playback-buttons">
+          <button type="button" className="ibtn solid" aria-label="앞 씬" title="앞 씬" disabled={index < 1} onClick={() => scenes[index - 1] && onPick(scenes[index - 1].id)}><SkipBackIcon /></button>
+          <button type="button" className="ibtn solid big" aria-label={playing ? '멈춤' : '재생'} title={playing ? '멈춤' : '재생'} onClick={toggle}>{playing ? <PauseGlyph /> : <PlayGlyph />}</button>
+          <button type="button" className="ibtn solid" aria-label="다음 씬" title="다음 씬" disabled={index < 0 || index >= scenes.length - 1} onClick={() => scenes[index + 1] && onPick(scenes[index + 1].id)}><SkipNextIcon /></button>
+        </div>
+        <span className="meta ell">{current?.label ?? ''}</span>
       </div>
     </div>
   );

@@ -60,6 +60,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const { media, files, scenes, failed, details, reloadLists, reloadLibrary, refreshDetail } = useEditorData(doc.project.id, doc);
   const bin = useBin({ projectId: doc.project.id, files, cuts: doc.cuts, reloadLibrary });
   const monitor = useRef<SourceMonitorHandle>(null);
+  const [clockSlot, setClockSlot] = useState<HTMLElement | null>(null);
   const inSource = bin.source.view === 'source' && bin.picked !== null;
   const [selected, setSelected] = useState<string | null>(null);
   const [frame, setFrame] = useState(() => new Geometry(doc).all[0]?.start ?? 0);
@@ -243,6 +244,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
             {beat !== null && beat > 0 && <span className="meta">비트 {beat}</span>}
             <span className="tc">{timecode(frame, fps)}</span>
             </span>
+            <span ref={setClockSlot} className="src-clock" hidden={!inSource} />
           </div>
           <div className="pv-hold" hidden={inSource}>
           <Preview ref={preview} items={geo.all} sequence={doc.sequence} frame={frame} playing={playing} fps={fps} sources={sources} lang={previewLang} end={Math.max(geo.end(), 1)}
@@ -261,7 +263,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
           </div>
           </div>
           {inSource && bin.picked && <SourceMonitor handle={monitor} file={bin.picked} detail={details.get(bin.picked.id)} scenes={fileScenes(scenes, bin.picked.id)} picked={bin.source.pick!.scene}
-            onPick={bin.source.pickScene} refreshDetail={refreshDetail} onScene={bin.setCurrent} />}
+            onPick={bin.source.pickScene} refreshDetail={refreshDetail} onScene={bin.setCurrent} clockSlot={clockSlot} />}
         </section>
         <Splitter screen="editor" name="right" label="편집 속성 크기" target=".insp" neighbor=".pv" variable="--split-right" edge="start" min={220} neighborMin={360} />
         {inSource && bin.picked && <SourcePanel file={bin.picked} views={views.get(bin.picked.id)} scenes={fileScenes(scenes, bin.picked.id)} picked={bin.source.pick!.scene} current={bin.current} used={used}

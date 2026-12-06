@@ -5,7 +5,6 @@
 }
 .ed.short > .agent-bar, .ed.short > .short-tl { flex: none; }
 .short-main { position: relative; min-height: 0; display: grid; grid-template-columns: var(--split-left, var(--bin-w)) minmax(0, 1fr) var(--split-right, var(--detail-w)); gap: var(--frame-gap); }
-.short-main:has(> .src-panel) { grid-template-columns: var(--split-left, var(--bin-w)) minmax(0, 1fr) var(--split-right, var(--src-w)); }
 
 .agent-bar { position: relative; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4); border-radius: var(--r-frame); background: var(--surface-1); border: var(--line-w) solid var(--agent); min-width: 0; flex-wrap: wrap; }
 .agent-bar .av.agent { background: var(--agent); }
@@ -146,7 +145,7 @@ button.chg-item:hover { background: var(--surface-2); }
 .link-box .input { background: var(--surface-1); min-width: 0; }
 
 @media (max-width: 1024px) {
-  .short-main, .final, .short-main:has(> .src-panel) { grid-template-columns: minmax(0, 1fr); }
+  .short-main, .final { grid-template-columns: minmax(0, 1fr); }
   .dock-list { max-height: calc(var(--sp-12) * 7); }
   .vstage-wrap { flex: none; }
   .vstage, .vplayer { height: auto; width: min(100%, var(--detail-w)); flex: none; }

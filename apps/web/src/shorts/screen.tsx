@@ -63,6 +63,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
   const bin = useBin({ projectId: doc.project.id, files, cuts: doc.cuts, reloadLibrary });
   const monitor = useRef<SourceMonitorHandle>(null);
   const inSource = bin.source.view === 'source' && bin.picked !== null;
+  const pickedFile = bin.picked;
   const canEdit = me.role !== 'worker';
   const langs = useMemo(() => langsOf(doc), [doc]);
   const [lang, setLang] = useState(langs[0]);
@@ -171,7 +172,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
           library={{ files, scenes, failed, onRetry: () => void reloadLists(), views, used: bin.fileUsed, text: bin.text, onText: bin.setText, sort: bin.sort, onSort: bin.setSort, picked: bin.source.pick?.file ?? null, onPick: bin.source.show, categoryId, projectId: doc.project.id }} />
         <Splitter screen="shorts" name="left" label="숏츠 목록 크기" target=".dock" neighbor=".mon" variable="--split-left" edge="end" min={220} neighborMin={440} />
         <Monitor previewRef={preview} head={<ViewSeg view={inSource ? 'source' : 'timeline'} canSource={bin.picked !== null} onView={showView} />}
-          sourceView={inSource && bin.picked ? <SourceMonitor handle={monitor} file={bin.picked} detail={details.get(bin.picked.id)} scenes={fileScenes(scenes, bin.picked.id)} picked={bin.source.pick!.scene} onPick={bin.source.pickScene} refreshDetail={refreshDetail} onScene={bin.setCurrent} /> : null}
+          sourceView={inSource && pickedFile ? (clockSlot) => <SourceMonitor handle={monitor} clockSlot={clockSlot} file={pickedFile} detail={details.get(pickedFile.id)} scenes={fileScenes(scenes, pickedFile.id)} picked={bin.source.pick!.scene} onPick={bin.source.pickScene} refreshDetail={refreshDetail} onScene={bin.setCurrent} /> : null}
           doc={doc} geo={geo} frame={frame} playing={playing} sources={sources} refreshDetail={refreshDetail} lang={lang} langs={langs} onLang={setLang} mask={mask} onMask={setMask} label={label}
           details={details}
           onFrame={setFrame} onStop={() => setPlaying(false)} onPlay={() => { if (!playing && frame >= geo.end()) setFrame(0); togglePlayback(); }} onJump={jump}

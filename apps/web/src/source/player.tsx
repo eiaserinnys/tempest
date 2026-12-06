@@ -6,10 +6,10 @@ import { VideoIcon } from '../icons';
 export type PlayerHandle = { seekFrame: (frame: number) => void; seekTime: (seconds: number) => void; toggle: () => void; frame: () => number; playing: () => boolean };
 type Props = {
   url: string | null; fps: Rational | null; onTime: (seconds: number) => void; badge?: string;
-  run?: string; from?: number; until?: number | null; onFail?: () => void; onReady?: () => void; fail?: ReactNode;
+  run?: string; from?: number; until?: number | null; onFail?: () => void; onReady?: () => void; fail?: ReactNode; children?: ReactNode;
 };
 
-export const ProxyPlayer = forwardRef<PlayerHandle, Props>(function ProxyPlayer({ url, fps, onTime, badge, run, from = 0, until = null, onFail, onReady, fail }, ref) {
+export const ProxyPlayer = forwardRef<PlayerHandle, Props>(function ProxyPlayer({ url, fps, onTime, badge, run, from = 0, until = null, onFail, onReady, fail, children }, ref) {
   const video = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);
   const tick = useRef(0);
@@ -52,6 +52,7 @@ export const ProxyPlayer = forwardRef<PlayerHandle, Props>(function ProxyPlayer(
       {url && !failed
         ? <video ref={video} src={url} muted playsInline preload="auto" onSeeked={(e) => onTime(e.currentTarget.currentTime)} onLoadedMetadata={onReady} onError={() => { setFailed(true); onFail?.(); }} />
         : <span className="thumb-blank"><VideoIcon large />{failed && fail ? fail : <span className="meta">{failed ? '재생하지 못했어요' : '저해상도본을 만드는 중이에요'}</span>}</span>}
+      {children}
     </div>
   );
 });

@@ -8,8 +8,6 @@ type Props = {
   caption?: React.ReactNode; onPick: (event: MouseEvent) => void; onDragStart?: (event: DragEvent) => void; onDragEnd?: () => void; onKeyDown?: (event: KeyboardEvent) => void;
 };
 
-export const SCENE_DRAG = 'application/x-tempest-scene';
-
 export const nearestThumb = (strip: MediaViews['thumbs'], at: number) => (strip.length === 0 ? null : strip.reduce((best, item) => (Math.abs(item.t - at) < Math.abs(best.t - at) ? item : best), strip[0]));
 
 export function SceneTile({ scene, views, selected, used, size = 'sm', poster, dim, current, caption, onPick, onDragStart, onDragEnd, onKeyDown }: Props) {

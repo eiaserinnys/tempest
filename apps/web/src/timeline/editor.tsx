@@ -4,7 +4,7 @@ import { api, type Me, type Media } from '../api';
 import type { Catalog } from '../catalog';
 import { EditorStore } from '../doc/editor-store';
 import { fpsOf, gridFrame, probeOf, proxyOf, timecode } from '../doc/time';
-import type { Cut, MediaViews, Scene, Slot } from '../doc/types';
+import type { Cut, MediaViews } from '../doc/types';
 import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
 import { CheckIcon, PauseGlyph, PlayGlyph, RedoIcon, SkipBackIcon, SkipNextIcon, UndoIcon, UploadIcon } from '../icons';
 import { KINDS } from '../kinds';
@@ -13,16 +13,17 @@ import { LoadError } from '../screens/projects';
 import { useRadioGroup } from '../screens/radio';
 import { NoticeBar } from '../ui/controls';
 import { BeatBar } from './beatbar';
-import { useBin } from './bin';
+import { SHORT_FILE, useBin } from './bin';
 import { cutThumb, useEditorData } from './data';
 import { FileDrawer, fileScenes } from './drawer';
 import { CutInspector, EmptyInspector, SlateInspector } from './inspector';
+import { pieceOfDrag } from './drag';
 import { fpsValue, Geometry, type Bar } from './layout';
 import { SlotMenu, UndoConfirm } from './menus';
 import { langsOf } from '../shorts/local-ops';
-import { addSlate, dropScene, insertScene, newId, removeItem, replaceCut, slip, trimFree, trimSlot, updateSlate } from './ops';
+import { addSlate, choicePiece, dropPiece, insertPiece, newId, removeItem, replaceCut, SHORT, slip, trimFree, trimSlot, updateSlate, type Piece } from './ops';
 import { Preview, type PreviewControls, type Source } from './preview';
-import { SourceMonitor, ViewSeg, type SourceMonitorHandle } from './source-monitor';
+import { SourceMonitor, sourceKey, ViewSeg, type SourceMonitorHandle } from './source-monitor';
 import { SourcePanel } from './source-panel';
 import { TextLayer } from './text-layer';
 import { Tracks } from './tracks';
@@ -103,13 +104,18 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     if (outcome === 'ok' && select !== undefined) setSelected(select);
     return outcome;
   }, [store]);
-  const place = (scene: Scene, slot: Slot | null) => { const { id, ops } = dropScene(scene.id, slot, slot ? null : geo.end()); void apply(ops, id); };
-  const insert = (scene: Scene) => {
+  const durationOf = (media: string) => probeOf(details.get(media)?.probe ?? null)?.duration ?? null;
+  const place = (piece: Piece, bar: Bar | null) => {
+    const placed = dropPiece(geo, piece, bar);
+    if (placed === SHORT) bin.tell(SHORT_FILE); else void apply(placed.ops, placed.id);
+  };
+  const insert = (piece: Piece) => {
     placing.current = placing.current.then(async () => {
       const now = new Geometry(store.state.doc!);
       const at = now.all.find((i) => i.id === anchor.current);
-      const { id, ops } = insertScene(now, at?.kind === 'cut' ? at.cut : null, scene, probeOf(details.get(scene.media)?.probe ?? null)?.duration ?? null);
-      if (await apply(ops, id) === 'ok') anchor.current = id;
+      const placed = insertPiece(now, at?.kind === 'cut' ? at.cut : null, piece, durationOf(piece.media));
+      if (placed === SHORT) { bin.tell(SHORT_FILE); return; }
+      if (await apply(placed.ops, placed.id) === 'ok') anchor.current = placed.id;
     });
   };
   const slipBy = (frames: number) => { if (item?.kind === 'cut' && canEdit) void apply([slip(item.cut, frames, fps)]); };
@@ -179,7 +185,15 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     if (mod && event.key.toLowerCase() === 'y') { event.preventDefault(); void store.redo(); return; }
     if (mod || event.altKey) return;
     if (inSource) {
-      if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen'))) { event.preventDefault(); monitor.current?.toggle(); }
+      if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen'))) { event.preventDefault(); monitor.current?.toggle(); return; }
+      const file = bin.picked;
+      if (file) {
+        const fileScenesList = fileScenes(scenes, file.id);
+        sourceKey(event, {
+          monitor: monitor.current, scenes: fileScenesList, scene: bin.source.pick!.scene, onScene: bin.source.pickScene, back: () => showView('timeline'),
+          put: () => { const piece = choicePiece(file, fileScenesList, bin.source.pick!.scene); if (piece && canEdit) insert(piece); },
+        });
+      }
       return;
     }
     if (event.code === 'Comma' || event.code === 'Period') { event.preventDefault(); slipBy((event.code === 'Comma' ? -1 : 1) * (event.shiftKey ? 10 : 1)); return; }
@@ -228,7 +242,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
       <div className="ed-main">
         <div ref={search} className="drawer-slot">
           <FileDrawer files={files} scenes={scenes} failed={failed} onRetry={() => void reloadLists()} views={views} used={bin.fileUsed} text={bin.text} onText={bin.setText} sort={bin.sort} onSort={bin.setSort}
-            picked={bin.source.pick?.file ?? null} onPick={bin.source.show} projectId={doc.project.id} categoryId={categoryId} fit={fit} onClearFit={() => setFit(null)} />
+            picked={bin.source.pick?.file ?? null} onPick={bin.source.show} projectId={doc.project.id} categoryId={categoryId} fit={fit} onClearFit={() => setFit(null)} canEdit={canEdit} />
         </div>
         <Splitter screen="editor" name="left" label="편집 씬 목록 크기" target=".drawer-slot" neighbor=".pv" variable="--split-left" edge="end" min={220} neighborMin={360} />
         <section className="panel pv" aria-label="미리보기">
@@ -281,7 +295,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
           <Tracks geo={geo} frame={frame} selected={selected} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips}
             onSelect={(id) => { showTimeline(); setSelected(id); const picked = geo.all.find((i) => i.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { showTimeline(); setFrame(f); }}
             onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
-            onDropScene={(sceneId, slot) => { const scene = sceneById.get(sceneId); if (scene && canEdit) place(scene, slot); }}
+            onDrop={(item, bar) => { const piece = pieceOfDrag(item, sceneById, files); if (piece && canEdit) place(piece, bar); }}
             onMove={(cut, target) => { const { id, ops } = replaceCut(cut, { slot: target.slot, seq_in: target.seqIn }); void apply(ops, id); }}
             onTrim={(cut, edge, target) => {
               if (target.slot && cut.slot) { const { id, ops } = trimSlot(cut, target.slot, (b) => gridFrame(geo.grid!, b, fps), fps); void apply(ops, id); }

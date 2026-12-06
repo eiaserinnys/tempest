@@ -3,7 +3,7 @@ import { Splitter } from '../ui/splitter';
 import { clock } from '../doc/time';
 import type { Cut, EditDoc } from '../doc/types';
 import { MusicIcon, TextIcon, VideoIcon } from '../icons';
-import { SCENE_DRAG } from '../library/scene-tile';
+import { dragOf, type DragItem } from '../timeline/drag';
 import { fpsValue, type Geometry } from '../timeline/layout';
 import { dropPlan } from '../timeline/ops';
 import { cuesOf, isTitle, type Cue } from './local-ops';
@@ -12,7 +12,7 @@ import { trackKind } from './summary';
 type Props = {
   doc: EditDoc; geo: Geometry; frame: number; lang: string; langs: string[]; selectedCut: string | null; selectedCue: string | null; snap: boolean; onSnap: (on: boolean) => void;
   onSeek: (frame: number) => void; onCut: (cut: Cut) => void; onCue: (lang: string, cue: Cue) => void; marks: (key: string) => string; label: (cut: Cut) => string;
-  onScrubStart: () => void; onScrubEnd: () => void; dragLength: number | null; onDropScene: (sceneId: string, frame: number) => void;
+  onScrubStart: () => void; onScrubEnd: () => void; dragLength: number | null; onDrop: (item: DragItem, frame: number) => void;
 };
 
 export function lengthOf(doc: EditDoc, geo: Geometry) {
@@ -61,11 +61,11 @@ export function Lanes(p: Props) {
   const plan = over !== null && p.dragLength !== null ? dropPlan(p.geo, over, p.dragLength) : null;
   const ghost = plan?.start ?? null;
   const pushed = (start: number) => (plan?.push && start >= plan.start ? p.dragLength! : 0);
-  const accepts = (event: DragEvent) => event.dataTransfer.types.includes(SCENE_DRAG) && p.dragLength !== null;
+  const accepts = (event: DragEvent) => dragOf(event) !== null && p.dragLength !== null;
   const drop: HTMLAttributes<HTMLDivElement> = {
     onDragOver: (event) => { if (accepts(event)) { event.preventDefault(); setOver(dropFrame(event)); } },
     onDragLeave: (event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(null); },
-    onDrop: (event) => { if (!accepts(event)) return; event.preventDefault(); setOver(null); p.onDropScene(event.dataTransfer.getData(SCENE_DRAG), dropFrame(event)); },
+    onDrop: (event) => { const item = dragOf(event); if (!item || p.dragLength === null) return; event.preventDefault(); setOver(null); p.onDrop(item, dropFrame(event)); },
   };
   const cueLane = (head: string, lang: string, list: Cue[]) => {
     const { rows, split } = packRows(list);

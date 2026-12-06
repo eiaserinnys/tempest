@@ -4,17 +4,18 @@ import { Splitter } from '../ui/splitter';
 import type { Me } from '../api';
 import type { Catalog } from '../catalog';
 import { fpsOf, probeOf, proxyOf } from '../doc/time';
-import type { Cut, MediaViews, Scene } from '../doc/types';
+import type { Cut, MediaViews } from '../doc/types';
 import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
 import { finalPath, navigate } from '../router';
 import { LoadError } from '../screens/projects';
-import { useBin } from '../timeline/bin';
+import { SHORT_FILE, useBin } from '../timeline/bin';
 import { cutThumb, useEditorData } from '../timeline/data';
+import { pieceOfDrag, type DragItem } from '../timeline/drag';
 import { fileScenes } from '../timeline/drawer';
 import { Geometry } from '../timeline/layout';
-import { dropAt, insertScene, sceneFrames } from '../timeline/ops';
+import { choicePiece, dropAt, insertPiece, pieceFrames, SHORT, type Piece, type Placement } from '../timeline/ops';
 import type { PreviewControls, Source } from '../timeline/preview';
-import { SourceMonitor, ViewSeg, type SourceMonitorHandle } from '../timeline/source-monitor';
+import { SourceMonitor, sourceKey, ViewSeg, type SourceMonitorHandle } from '../timeline/source-monitor';
 import { SourcePanel } from '../timeline/source-panel';
 import { AgentBar, ShortsBar } from './bar';
 import { CaptionPanel } from './captions';
@@ -77,7 +78,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
   const [mask, setMask] = useState(false);
   const [snap, setSnap] = useState(true);
   const [changedOnly, setChangedOnly] = useState(false);
-  const [dragged, setDragged] = useState<Scene | null>(null);
+  const [dragged, setDragged] = useState<Piece | null>(null);
   const anchor = useRef(selectedCut);
   anchor.current = selectedCut;
   const placing = useRef<Promise<unknown>>(Promise.resolve());
@@ -98,12 +99,14 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
 
   const pickCut = (picked: Cut) => { bin.source.toTimeline(); setSelectedCut(picked.id); setPlaying(false); setFrame(picked.seq_in); if (tab === 'captions') setTab('layout'); };
   const pickCue = (cueLang: string, cue: Pick<Cue, 'id' | 'seq_in'>, focus: boolean) => { bin.source.toTimeline(); setLang(cueLang); setSelectedCue({ id: cue.id, focus }); setTab('captions'); setPlaying(false); setFrame(cue.seq_in); };
-  const durationOf = (scene: Scene) => probeOf(details.get(scene.media)?.probe ?? null)?.duration ?? null;
-  const put = (build: (now: Geometry) => ReturnType<typeof insertScene>) => {
+  const durationOf = (media: string) => probeOf(details.get(media)?.probe ?? null)?.duration ?? null;
+  const put = (build: (now: Geometry) => Placement) => {
     if (!canEdit) return;
     placing.current = placing.current.then(async () => {
       await store.settled();
-      const { id, ops } = build(new Geometry(store.state.doc!));
+      const placed = build(new Geometry(store.state.doc!));
+      if (placed === SHORT) { bin.tell(SHORT_FILE); return; }
+      const { id, ops } = placed;
       const previous = anchor.current;
       edit(ops);
       anchor.current = id;
@@ -114,11 +117,11 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
       setSelectedCut((current) => (current === id ? previous : current));
     });
   };
-  const place = (scene: Scene) => put((now) => insertScene(now, now.doc.cuts.find((c) => c.id === anchor.current) ?? null, scene, durationOf(scene)));
-  const dropOn = (sceneId: string, at: number) => {
-    const scene = sceneById.get(sceneId);
+  const place = (piece: Piece) => put((now) => insertPiece(now, now.doc.cuts.find((c) => c.id === anchor.current) ?? null, piece, durationOf(piece.media)));
+  const dropOn = (item: DragItem, at: number) => {
+    const piece = pieceOfDrag(item, sceneById, files);
     setDragged(null);
-    if (scene) put((now) => dropAt(now, at, scene, durationOf(scene)));
+    if (piece) put((now) => dropAt(now, at, piece, durationOf(piece.media)));
   };
   const render = async () => { await store.settled(); navigate(finalPath(doc.project.id, true)); };
   const jump = (dir: 1 | -1) => {
@@ -152,7 +155,15 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
     if (target.closest('input, textarea, [role=alertdialog]')) return;
     const mod = event.metaKey || event.ctrlKey;
     if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); void (event.shiftKey ? store.redo() : store.undoMine()); return; }
-    if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen'))) { event.preventDefault(); if (inSource) monitor.current?.toggle(); else togglePlayback(); }
+    if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen'))) { event.preventDefault(); if (inSource) monitor.current?.toggle(); else togglePlayback(); return; }
+    if (inSource && bin.picked) {
+      const file = bin.picked;
+      const list = fileScenes(scenes, file.id);
+      sourceKey(event, {
+        monitor: monitor.current, scenes: list, scene: bin.source.pick!.scene, onScene: bin.source.pickScene, back: () => showView('timeline'),
+        put: () => { const piece = choicePiece(file, list, bin.source.pick!.scene); if (piece) place(piece); },
+      });
+    }
   };
   useEffect(() => {
     const listener = (event: KeyboardEvent) => keys.current(event);
@@ -169,7 +180,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
       <div className="short-main">
         <Dock tab={dockTab} onTab={setDockTab} doc={doc} agent={state.agent} selected={selectedCut} marks={marks} label={label} thumb={thumb}
           onCut={pickCut} onCue={(cueLang, id) => { const found = doc.texts[cueLang] as Cue[] | undefined; const cue = found?.find((c) => c.id === id); if (cue) pickCue(cueLang, cue, false); }}
-          library={{ files, scenes, failed, onRetry: () => void reloadLists(), views, used: bin.fileUsed, text: bin.text, onText: bin.setText, sort: bin.sort, onSort: bin.setSort, picked: bin.source.pick?.file ?? null, onPick: bin.source.show, categoryId, projectId: doc.project.id }} />
+          library={{ files, scenes, failed, onRetry: () => void reloadLists(), views, used: bin.fileUsed, text: bin.text, onText: bin.setText, sort: bin.sort, onSort: bin.setSort, picked: bin.source.pick?.file ?? null, onPick: bin.source.show, categoryId, projectId: doc.project.id, canEdit, onDrag: setDragged }} />
         <Splitter screen="shorts" name="left" label="숏츠 목록 크기" target=".dock" neighbor=".mon" variable="--split-left" edge="end" min={220} neighborMin={440} />
         <Monitor previewRef={preview} head={<ViewSeg view={inSource ? 'source' : 'timeline'} canSource={bin.picked !== null} onView={showView} />}
           sourceView={inSource && pickedFile ? (clockSlot) => <SourceMonitor handle={monitor} clockSlot={clockSlot} file={pickedFile} detail={details.get(pickedFile.id)} scenes={fileScenes(scenes, pickedFile.id)} picked={bin.source.pick!.scene} onPick={bin.source.pickScene} refreshDetail={refreshDetail} onScene={bin.setCurrent} /> : null}
@@ -189,7 +200,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
       <Lanes doc={doc} geo={geo} frame={frame} lang={lang} langs={langs} selectedCut={selectedCut} selectedCue={selectedCue?.id ?? null} snap={snap} onSnap={setSnap} marks={mark} label={label}
         onSeek={(f) => { bin.source.toTimeline(); setFrame(f); }} onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
         onCut={pickCut} onCue={(cueLang, cue) => pickCue(cueLang, cue, false)}
-        dragLength={dragged && canEdit ? sceneFrames(dragged, doc.sequence.fps, durationOf(dragged)) : null} onDropScene={dropOn} />
+        dragLength={dragged && canEdit ? pieceFrames(dragged, doc.sequence.fps, durationOf(dragged.media)) : null} onDrop={dropOn} />
     </main>
   );
 }

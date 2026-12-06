@@ -7,6 +7,7 @@ import { sceneLength } from '../library/data';
 import { followLink, libraryPath } from '../router';
 import { useRadioGroup } from '../screens/radio';
 import { FileSkeleton, FileTile } from './file-tile';
+import type { Piece } from './ops';
 
 export type BinSort = 'recent' | 'name';
 const SORTS = ['recent', 'name'] as const;
@@ -31,7 +32,7 @@ export const fileScenes = (scenes: Scene[], media: string) => scenes.filter((s) 
 type Props = {
   files: LibraryItem[] | null; scenes: Scene[] | null; failed: boolean; onRetry: () => void; views: Map<string, MediaViews>; used: Map<string, number>;
   text: string; onText: (text: string) => void; sort: BinSort; onSort: (sort: BinSort) => void; picked: string | null; onPick: (media: string) => void;
-  categoryId: string; projectId: string; fit: number | null; onClearFit: () => void;
+  categoryId: string; projectId: string; fit: number | null; onClearFit: () => void; canEdit: boolean; onDrag?: (piece: Piece | null) => void;
 };
 
 export function FileDrawer(p: Props) {
@@ -70,7 +71,7 @@ export function FileDrawer(p: Props) {
           <div className="drawer-empty"><span className="meta">아직 담은 파일이 없어요</span><a className="btn" href={pickLink} onClick={followLink}>라이브러리에서 담기</a></div>
         )}
         {ready && p.files!.length > 0 && list.length === 0 && <span className="meta drawer-empty">{filtered ? '맞는 파일이 없어요' : ''}</span>}
-        {list.map((file) => <FileTile key={file.id} file={file} views={p.views.get(file.id)} scenes={counts.get(file.id) ?? 0} used={p.used.get(file.id) ?? 0} selected={file.id === p.picked} onPick={() => p.onPick(file.id)} />)}
+        {list.map((file) => <FileTile key={file.id} file={file} views={p.views.get(file.id)} scenes={counts.get(file.id) ?? 0} used={p.used.get(file.id) ?? 0} selected={file.id === p.picked} canDrag={p.canEdit} onPick={() => p.onPick(file.id)} onDrag={p.onDrag} />)}
       </div>
     </aside>
   );

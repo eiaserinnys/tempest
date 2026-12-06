@@ -25,6 +25,7 @@ ALLOW = {
     'failed': (FAILED_CONSOLE,),
     'conflict': ({'rule': 'console-error', 'selector': 'console', 'why': '다른 쪽이 먼저 고쳤다는 409를 일부러 돌려준 상태'},),
     'toast': TOAST,
+    'scrolled': ({'rule': 'contrast', 'selector': '.src-grid .tile-label', 'why': '스크롤 칸 가장자리에서 잘려 아래 단추 자리로 재어지는 글자'},),
     'dialog': ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '열린 되돌리기 확인 창이 뒤 화면을 덮는 것은 의도한 겹침'},
                {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 확인 창의 그림자가 덮은 뒤 화면 글자'}),
 }

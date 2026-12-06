@@ -242,8 +242,8 @@ def current_and_fit(env, page, ctx):
 
 
 STATES = [
-    ('bin-many', lambda env, page, ctx: many(env, page, ctx, 'trailer'), [1440, 1100, 1025, 360], ()),
-    ('bin-many-shorts', lambda env, page, ctx: many(env, page, ctx, 'ssy_shorts'), [1440, 1100], ()),
+    ('bin-many', lambda env, page, ctx: many(env, page, ctx, 'trailer'), [1440, 1100, 1025, 360], ('scrolled',)),
+    ('bin-many-shorts', lambda env, page, ctx: many(env, page, ctx, 'ssy_shorts'), [1440, 1100], ('scrolled',)),
     ('bin-layout', lambda env, page, ctx: layout(env, page, ctx, 'trailer'), [1440, 1200, 1100, 1025, 360], ()),
     ('bin-layout-shorts', lambda env, page, ctx: layout(env, page, ctx, 'ssy_shorts'), [1440, 1100, 1025, 360], ()),
     ('bin-split-saved', split_saved, [1440], ()),

@@ -56,12 +56,17 @@ export const cutHandlers: { [N in Extract<DocOpName, `cut.${string}`>]: Handler<
     return { id: args.id };
   },
   'cut.remove': (doc, _args, target) => { doc.cuts.splice(doc.cuts.indexOf(findCut(doc, target)), 1); },
-  'cut.move': (doc, args, target) => {
-    const cut = findCut(doc, target); if (args.seq_in < 0) throw new OpError('seq_in must not be negative');
-    cut.seq_out = args.seq_in + cut.seq_out - cut.seq_in; cut.seq_in = args.seq_in; cut.slot = null;
+  'cut.move': (doc, args, target, ctx) => {
+    const cut = findCut(doc, target);
+    if (args.track !== undefined) cut.track = args.track;
+    if (args.slot) { cut.slot = args.slot; reposition(doc, cut, ctx); }
+    else if (args.seq_in !== undefined) {
+      if (args.seq_in < 0) throw new OpError('seq_in must not be negative');
+      cut.seq_out = args.seq_in + cut.seq_out - cut.seq_in; cut.seq_in = args.seq_in; cut.slot = null;
+    }
   },
   'cut.trim': (doc, args, target, ctx) => {
-    const cut = findCut(doc, target); cut.slot = null;
+    const cut = findCut(doc, target); cut.slot = args.slot ?? null;
     cut.src_in_t = args.src_in_t ?? cut.src_in_t; cut.src_out_t = args.src_out_t ?? cut.src_out_t; reposition(doc, cut, ctx);
   },
   'cut.replace_media': (doc, args, target, ctx) => {

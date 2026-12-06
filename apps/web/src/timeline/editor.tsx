@@ -21,7 +21,7 @@ import { pieceOfDrag } from './drag';
 import { fpsValue, Geometry, type Bar } from './layout';
 import { SlotMenu, UndoConfirm } from './menus';
 import { langsOf } from '../shorts/local-ops';
-import { addSlate, choicePiece, dropPiece, insertPiece, newId, removeItem, replaceCut, SHORT, slip, trimFree, trimSlot, updateSlate, type Piece } from './ops';
+import { addSlate, choicePiece, dropPiece, insertPiece, newId, moveCut, removeItem, SHORT, slip, trimFree, trimSlot, updateSlate, type Piece } from './ops';
 import { Preview, type PreviewControls, type Source } from './preview';
 import { SourceMonitor, sourceKey, ViewSeg, type SourceMonitorHandle } from './source-monitor';
 import { SourcePanel } from './source-panel';
@@ -296,9 +296,9 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
             onSelect={(id) => { showTimeline(); setSelected(id); const picked = geo.all.find((i) => i.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { showTimeline(); setFrame(f); }}
             onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
             onDrop={(item, bar) => { const piece = pieceOfDrag(item, sceneById, files); if (piece && canEdit) place(piece, bar); }}
-            onMove={(cut, target) => { const { id, ops } = replaceCut(cut, { slot: target.slot, seq_in: target.seqIn }); void apply(ops, id); }}
+            onMove={(cut, target) => void apply([moveCut(cut, target)])}
             onTrim={(cut, edge, target) => {
-              if (target.slot && cut.slot) { const { id, ops } = trimSlot(cut, target.slot, (b) => gridFrame(geo.grid!, b, fps), fps); void apply(ops, id); }
+              if (target.slot && cut.slot) void apply([trimSlot(cut, target.slot, (b) => gridFrame(geo.grid!, b, fps), fps)]);
               else if (target.delta) void apply(trimFree(cut, edge, target.delta, fps));
             }}
             onSlotMenu={(bar, anchor) => setMenu({ bar, anchor })} />

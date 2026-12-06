@@ -57,20 +57,14 @@ export function dropAt(geo: Geometry, frame: number, piece: Piece, duration: num
   return addAt(geo, piece, start, 1, push, duration);
 }
 
-export function replaceCut(cut: Cut, change: { slot?: Slot | null; seq_in?: number; src_in_t?: Rational; src_out_t?: Rational }): { id: string; ops: Op[] } {
-  const id = newId('c');
-  const slot = change.slot === undefined ? cut.slot : change.slot;
-  const args: Record<string, unknown> = {
-    id, media: cut.media, src_in_t: change.src_in_t ?? cut.src_in_t, src_out_t: change.src_out_t ?? cut.src_out_t, speed: cut.speed, origin: cut.origin, track: cut.track,
-    ...(cut.scene ? { scene: cut.scene } : {}), ...(slot ? { slot } : { seq_in: change.seq_in ?? cut.seq_in }),
-  };
-  return { id, ops: [edit('cut.remove', cut), { op: 'cut.add', args }] };
+export function moveCut(cut: Cut, target: { slot: Slot | null; seqIn: number }): Op {
+  return edit('cut.move', cut, target.slot ? { slot: target.slot } : { seq_in: target.seqIn });
 }
 
-export function trimSlot(cut: Cut, slot: Slot, frames: (beat: number) => number, fps: Rational) {
+export function trimSlot(cut: Cut, slot: Slot, frames: (beat: number) => number, fps: Rational): Op {
   const shift = frames(slot.from_marker) - frames(cut.slot!.from_marker);
   const srcIn = shift >= 0 ? addT(cut.src_in_t, frameT(shift, fps, cut.speed)) : subT(cut.src_in_t, frameT(-shift, fps, cut.speed));
-  return replaceCut(cut, { slot, src_in_t: srcIn });
+  return edit('cut.trim', cut, { slot, src_in_t: srcIn });
 }
 
 export function trimFree(cut: Cut, edge: 'in' | 'out', delta: number, fps: Rational): Op[] {

@@ -8,7 +8,8 @@ import { fpsValue } from '../timeline/layout';
 import { Stepper } from './inspector';
 import { CAPTION_SLOT, cuesOf, isTitle, slotsOf, TITLE_SLOT, type Cue } from './local-ops';
 
-const FADE = 6;
+const FADE_SECONDS = 0.24;
+const fadeFrames = (doc: EditDoc) => Math.round(FADE_SECONDS * fpsValue(doc.sequence.fps));
 const PLACES = [TITLE_SLOT, CAPTION_SLOT] as const;
 type Place = (typeof PLACES)[number];
 
@@ -38,8 +39,9 @@ function CueEdit({ cue, doc, edit, focus, canEdit }: { cue: Cue; doc: EditDoc; e
   const radio = useRadioGroup(PLACES, place, (next) => { if (next !== place) edit(withSlot(doc, next, [{ op: 'text.update', target_id: cue.id, args: { slot: next } }])); });
   const slot = cue.slot ?? CAPTION_SLOT;
   const fading = slotsOf(doc)[slot]?.anim_in?.type === 'fade';
+  const frames = fadeFrames(doc);
   const fade = () => {
-    const anim = fading ? { type: 'none', dur: 0 } : { type: 'fade', dur: FADE };
+    const anim = fading ? { type: 'none', dur: 0 } : { type: 'fade', dur: frames };
     const ops: Op[] = [{ op: 'slot.update', args: { name: slot, style: { anim_in: anim, anim_out: anim } } }];
     edit(cue.slot ? ops : withSlot(doc, CAPTION_SLOT, [{ op: 'text.update', target_id: cue.id, args: { slot: CAPTION_SLOT } }, ...ops]));
   };
@@ -62,7 +64,7 @@ function CueEdit({ cue, doc, edit, focus, canEdit }: { cue: Cue; doc: EditDoc; e
           <button type="button" className={place === CAPTION_SLOT ? 'on' : undefined} disabled={!canEdit} {...radio(CAPTION_SLOT)}>하단 자막</button>
         </span>
         <span className="sp" />
-        <button type="button" className={fading ? 'chip on' : 'chip'} aria-pressed={fading} disabled={!canEdit} onClick={fade}>페이드 {FADE}f</button>
+        <button type="button" className={fading ? 'chip on' : 'chip'} aria-pressed={fading} disabled={!canEdit} onClick={fade}>페이드 {frames}f</button>
       </div>
     </div>
   );

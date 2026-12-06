@@ -11,7 +11,7 @@ function view(version: number, cuts: Cut[]): DocView {
   return {
     version, hold: false,
     doc: {
-      schema: 'edit/3', sequence: { w: 1080, h: 1920, fps: t(25), length: 0 }, markers: { beat_grid: null, list: [] }, cuts, slates: [], text_slots: {}, texts: {},
+      schema: 'edit/3', sequence: { w: 1080, h: 1920, fps: t(25), out_fps: t(25), length: 0 }, markers: { beat_grid: null, list: [] }, cuts, slates: [], text_slots: {}, texts: {},
       audio: { tracks: {}, clips: [], mutes: [], target: { lufs: -14, tp: -1.5 } }, outputs: [], project: { id: 'p1', category: 'c', kind: 'ssy_shorts', title: '숏츠', version, hold: false },
     },
   };

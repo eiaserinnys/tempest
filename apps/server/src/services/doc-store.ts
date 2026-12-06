@@ -21,11 +21,11 @@ export function emptyDoc(kind: ProjectKind): EditDoc {
 }
 
 export function loadDoc(db: Database, project: ProjectRow) {
-  const row = db.prepare('SELECT version, json FROM edit_docs WHERE project_id = ?').get(project.id) as { version: number; json: string } | undefined;
-  if (row) return { version: row.version, doc: editDoc.parse(JSON.parse(row.json)) };
+  const row = db.prepare('SELECT version, unit_version, json FROM edit_docs WHERE project_id = ?').get(project.id) as { version: number; unit_version: number; json: string } | undefined;
+  if (row) return { version: row.version, unitVersion: row.unit_version, doc: editDoc.parse(JSON.parse(row.json)) };
   const doc = emptyDoc(project.kind);
   db.prepare('INSERT INTO edit_docs (project_id, version, json) VALUES (?, 0, ?)').run(project.id, JSON.stringify(doc));
-  return { version: 0, doc };
+  return { version: 0, unitVersion: 0, doc };
 }
 
 export function saveDoc(db: Database, projectId: string, version: number, doc: EditDoc) {

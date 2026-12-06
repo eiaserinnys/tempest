@@ -114,7 +114,7 @@ def insert_free(env, page, ctx):
     boundary = max(c['seq_out'] for c in cuts(env, short) if c['id'] == 'c_seed0')
     ghost_lane = page.locator('.short-tl .lane:not(.ruler)').first
     box = ghost_lane.bounding_box()
-    total = max(cuts(env, short)[-1]['seq_out'], FPS * 10)
+    total = max(cuts(env, short)[-1]['seq_out'], FPS * 2 * 10)
     page.evaluate(PREVIEW_ON_DROP_JS)
     tile(page, NAMES[1]).locator('.thumb').drag_to(ghost_lane, target_position={'x': box['width'] * boundary / total, 'y': box['height'] / 2})
     preview = page.evaluate('() => window.__preview')

@@ -5,7 +5,7 @@ import { applyInverse, applyOps, layoutPreset, OpError, type OpContext } from '.
 const t = (num: number, den = 1) => ({ num, den });
 const oldDoc = {
   schema: 'edit/3',
-  sequence: { w: 1080, h: 1920, fps: t(25), length: 0 },
+  sequence: { w: 1080, h: 1920, fps: t(25), out_fps: t(25), length: 0 },
   markers: { beat_grid: null, list: [] },
   cuts: [{ id: 'c1', rev: 1, media: 'm1', scene: null, src_in_t: t(0), src_out_t: t(2), seq_in: 0, seq_out: 50, speed: 1, origin: 'new', slot: null, layout: null, motion: { scale: 1, pos: [0.5, 0.5] }, opacity: 1, dissolve_in: 0, dissolve_out: 0 }],
   slates: [],

@@ -49,7 +49,7 @@ def project(env, ctx, name, cuts=3, cues=0, kind='ssy_shorts'):
     target = env.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', kind, CATEGORY)
     add_library(env, target)
     ops = [{'op': 'cut.add_from_scene', 'args': {'id': f'c_seed{i}', 'scene_id': lib['scenes'][5 + i % 20]['id']}} for i in range(cuts)]
-    ops += [{'op': 'text.add', 'args': {'id': f't_{i}', 'lang': 'KO', 'seq_in': i * 40, 'seq_out': i * 40 + 30, 'text': f'자막 {i + 1}번 눈이 그치지 않던 아침', 'slot': 'caption'}} for i in range(cues)]
+    ops += [{'op': 'text.add', 'args': {'id': f't_{i}', 'lang': 'KO', 'seq_in': i * 80, 'seq_out': i * 80 + 60, 'text': f'자막 {i + 1}번 눈이 그치지 않던 아침', 'slot': 'caption'}} for i in range(cues)]
     if ops:
         Shorts(env).batch(target, ops)
     return target
@@ -291,7 +291,7 @@ def insert_drag(env, page, ctx):
     to_library(page)
     pick_source(page, 'boss_rush_take03.mp4')
     before = ordered(env, target)
-    total = max(before[-1]['seq_out'], 250)
+    total = max(before[-1]['seq_out'], 500)
     boundary = before[0]['seq_out']
     lane = drag_to_lane(page, '보스 돌진', (boundary + 3) / total)
     ghost = page.locator('.stl .clip-ghost').bounding_box()

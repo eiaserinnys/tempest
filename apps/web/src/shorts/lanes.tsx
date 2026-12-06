@@ -38,6 +38,7 @@ function packRows(cues: Cue[]) {
 
 export function Lanes(p: Props) {
   const fps = fpsValue(p.doc.sequence.fps);
+  const outFps = fpsValue(p.doc.sequence.out_fps);
   const length = lengthOf(p.doc, p.geo);
   const total = Math.max(length, Math.round(fps * 10));
   const at = (frame: number) => `${(frame / total) * 100}%`;
@@ -84,11 +85,11 @@ export function Lanes(p: Props) {
       <div className="tl-bar">
         <button type="button" className={p.snap ? 'chip on' : 'chip'} aria-pressed={p.snap} onClick={() => p.onSnap(!p.snap)}>컷 경계에 붙기</button>
         <span className="vsep" />
-        <span className="meta ell">{clock(p.frame / fps, 2)} / {clock(length / fps, 2)}<span className="sep" aria-hidden="true" />{length}프레임</span>
+        <span className="meta ell">{clock(p.frame / fps, 2)} / {clock(length / fps, 2)}<span className="sep" aria-hidden="true" />{Math.ceil((length * outFps) / fps)}프레임</span>
       </div>
       <div className="stl">
         <Splitter screen="shorts" name="tracks" label="숏츠 트랙 머리 크기" target=".lh" neighbor=".lane" variable="--tl-head-w" edge="end" min={64} neighborMin={300} />
-        <div className="lh ruler">{Math.round(fps * 100) / 100} fps</div>
+        <div className="lh ruler">{Math.round(outFps * 100) / 100} fps</div>
         <div className="lane ruler" onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); p.onScrubStart(); seek(e); }}
           onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(e); }}
           onPointerUp={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) { seek(e); p.onScrubEnd(); } }} onPointerCancel={p.onScrubEnd}>

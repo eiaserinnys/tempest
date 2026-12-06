@@ -7,6 +7,7 @@ export function batchId() { return `b_${crypto.randomUUID()}`; }
 
 export function readFailure(error: unknown): { outcome: Exclude<Outcome, 'ok'>; notice: Notice } {
   if (!(error instanceof ApiError)) return { outcome: 'failed', notice: { kind: 'failed', text: '서버에 저장하지 못했어요' } };
+  if (error.status === 409 && error.body.reload) return { outcome: 'conflict', notice: { kind: 'conflict', text: '편집 단위가 바뀌어 새로 불러왔어요' } };
   if (error.status === 409 && Array.isArray(error.body.conflict)) return { outcome: 'conflict', notice: { kind: 'conflict', text: '다른 곳에서 먼저 고쳐서 새로 불러왔어요' } };
   if (error.status === 409 && error.body.held) return { outcome: 'held', notice: { kind: 'held', text: '보류 중이라 저장하지 않았어요' } };
   if (error.status === 400 && LIMIT.test(error.message)) return { outcome: 'rejected', notice: { kind: 'slip-limit', text: '원본 끝을 넘어서 옮기지 않았어요' } };

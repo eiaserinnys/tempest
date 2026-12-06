@@ -31,7 +31,7 @@ def cut(name, media, seq_in, seq_out, src_in=0, speed=1, **extra):
 
 
 def document(w=1080, h=1920, **extra):
-    base = {'schema': 'edit/3', 'sequence': {'w': w, 'h': h, 'fps': {'num': FPS, 'den': 1}, 'length': 0},
+    base = {'schema': 'edit/3', 'sequence': {'w': w, 'h': h, 'fps': {'num': FPS, 'den': 1}, 'out_fps': {'num': FPS, 'den': 1}, 'length': 0},
             'markers': {'beat_grid': None, 'list': []}, 'cuts': [], 'slates': [], 'text_slots': {}, 'texts': {},
             'audio': {'tracks': {'a1': {'kind': 'music', 'level_db': 0}}, 'clips': [], 'mutes': [],
                       'target': {'lufs': -14, 'tp': -1}}, 'outputs': []}
@@ -381,7 +381,7 @@ def test_imported_titles_sit_where_premiere_puts_them(render):
               for text, align, pos in (('Left Title', 0, [0.05, 0.3]), ('Center Title', 2, [0.5, 0.5]),
                                        ('Right Title', 1, [0.95, 0.7]), ('Onward,\nEvery Door', 2, [0.5, 0.55]))]
     titles = [{'layer': layer, 'seq_in': 10 * index, 'seq_out': 10 * index + 10} for index, layer in enumerate(layers)]
-    sequence = {'w': width, 'h': height, 'fps': {'num': FPS, 'den': 1}, 'length': 40}
+    sequence = {'w': width, 'h': height, 'fps': {'num': FPS, 'den': 1}, 'out_fps': {'num': FPS, 'den': 1}, 'length': 40}
     ass = subprocess.check_output(['node', str(Path(__file__).with_name('generate-titles.mjs'))],
                                   input=json.dumps({'sequence': sequence, 'metrics': info, 'titles': titles}).encode()).decode()
     doc = document(width, height)

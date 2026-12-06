@@ -8,6 +8,7 @@ from probe_media import ffmpeg
 AGENT = {'authorization': 'Bearer probe-agent', 'x-tempest-actor': 'agent:seosoyoung'}
 WORKER = {'authorization': 'Bearer probe-worker'}
 FPS = 25
+EDIT = 2
 LONG_CUE = '눈이 그치지 않아서 소영이는 목도리를 두 번 감고 아주 오래 걸어서 언덕 너머 가로등이 켜질 때까지 돌아오지 않았다'
 
 
@@ -39,9 +40,9 @@ class Shorts:
         self.dev.call('POST', f'/api/projects/{target["id"]}/library', {'media_ids': [lib['ready']['id']]})
         ops = [{'op': 'cut.add_from_scene', 'args': {'id': f'c_seed{i}', 'scene_id': lib['scenes'][i]['id']}} for i in range(cuts)]
         if cues and cuts:
-            ops += [{'op': 'text.add', 'args': {'id': 't_title', 'lang': 'KO', 'seq_in': 0, 'seq_out': 60, 'text': '소영이의 겨울 아침', 'slot': 'title'}},
-                    {'op': 'text.add', 'args': {'id': 't_cap1', 'lang': 'KO', 'seq_in': 10, 'seq_out': 45, 'text': '창문을 열자 눈이 쏟아졌다', 'slot': 'caption'}},
-                    {'op': 'text.add', 'args': {'id': 't_cap2', 'lang': 'KO', 'seq_in': 50, 'seq_out': 90, 'text': LONG_CUE, 'slot': 'caption'}}]
+            ops += [{'op': 'text.add', 'args': {'id': 't_title', 'lang': 'KO', 'seq_in': 0, 'seq_out': 60 * EDIT, 'text': '소영이의 겨울 아침', 'slot': 'title'}},
+                    {'op': 'text.add', 'args': {'id': 't_cap1', 'lang': 'KO', 'seq_in': 10 * EDIT, 'seq_out': 45 * EDIT, 'text': '창문을 열자 눈이 쏟아졌다', 'slot': 'caption'}},
+                    {'op': 'text.add', 'args': {'id': 't_cap2', 'lang': 'KO', 'seq_in': 50 * EDIT, 'seq_out': 90 * EDIT, 'text': LONG_CUE, 'slot': 'caption'}}]
         if ops:
             self.batch(target, ops)
         return target
@@ -54,10 +55,10 @@ class Shorts:
         music = self.music(target)
         voice = self.music(target, 'narration_take2.wav')
         ops = [{'op': 'cut.add_from_scene', 'args': {'id': f'c_ag{i}', 'scene_id': lib['scenes'][i]['id']}} for i in (3, 4)]
-        ops += [{'op': 'text.add', 'args': {'id': f't_ag{i}', 'lang': 'KO', 'seq_in': 100 + i * 30, 'seq_out': 125 + i * 30, 'text': f'에이전트 자막 {i + 1}', 'slot': 'caption'}} for i in range(4)]
+        ops += [{'op': 'text.add', 'args': {'id': f't_ag{i}', 'lang': 'KO', 'seq_in': (100 + i * 30) * EDIT, 'seq_out': (125 + i * 30) * EDIT, 'text': f'에이전트 자막 {i + 1}', 'slot': 'caption'}} for i in range(4)]
         ops += [{'op': 'audio.set_track', 'args': {'track': 'narration', 'kind': 'narration', 'level_db': 0}},
-                {'op': 'audio.add_clip', 'args': {'id': 'a_music', 'track': 'music', 'media': music['id'], 'seq_in': 0, 'seq_out': 200}},
-                {'op': 'audio.add_clip', 'args': {'id': 'a_voice', 'track': 'narration', 'media': voice['id'], 'seq_in': 10, 'seq_out': 190, 'atempo': 1.08}}]
+                {'op': 'audio.add_clip', 'args': {'id': 'a_music', 'track': 'music', 'media': music['id'], 'seq_in': 0, 'seq_out': 200 * EDIT}},
+                {'op': 'audio.add_clip', 'args': {'id': 'a_voice', 'track': 'narration', 'media': voice['id'], 'seq_in': 10 * EDIT, 'seq_out': 190 * EDIT, 'atempo': 1.08}}]
         result = self.batch(target, ops, self.dev, AGENT, 'agent')
         return result['version']
 

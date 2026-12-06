@@ -9,7 +9,7 @@ export const hexColor = z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'color must be #RR
 const unit = z.number().min(0).max(1);
 const point = z.tuple([z.number(), z.number()]);
 
-export const sequence = z.object({ w: z.number().int().positive(), h: z.number().int().positive(), fps, length: z.number().int().min(0) });
+export const sequence = z.object({ w: z.number().int().positive(), h: z.number().int().positive(), fps, out_fps: fps, length: z.number().int().min(0) });
 export const beatGrid = z.object({ bpm: z.number().positive(), offset_frame: z.number().int(), bars: z.number().int().positive(), source: z.string().nullable() });
 export const marker = z.object({ id: z.string(), rev: z.number().int(), frame: z.number().int(), label: z.string().nullable() });
 export const crop = z.object({ cx: unit, cy: unit, h: z.number().positive().max(1) });
@@ -111,8 +111,8 @@ export type Cut = z.infer<typeof cut>;
 export const projectKind = z.enum(['trailer', 'promo_fhd', 'eb_shorts', 'ssy_shorts']);
 export type ProjectKind = z.infer<typeof projectKind>;
 export const sequencePresets: Record<ProjectKind, z.infer<typeof sequence>> = {
-  trailer: { w: 2560, h: 1440, fps: { num: 60000, den: 1001 }, length: 0 },
-  promo_fhd: { w: 1920, h: 1080, fps: { num: 60000, den: 1001 }, length: 0 },
-  eb_shorts: { w: 1080, h: 1920, fps: { num: 60000, den: 1001 }, length: 0 },
-  ssy_shorts: { w: 1080, h: 1920, fps: { num: 25, den: 1 }, length: 0 },
+  trailer: { w: 2560, h: 1440, fps: { num: 60000, den: 1001 }, out_fps: { num: 60000, den: 1001 }, length: 0 },
+  promo_fhd: { w: 1920, h: 1080, fps: { num: 60000, den: 1001 }, out_fps: { num: 60000, den: 1001 }, length: 0 },
+  eb_shorts: { w: 1080, h: 1920, fps: { num: 60000, den: 1001 }, out_fps: { num: 60000, den: 1001 }, length: 0 },
+  ssy_shorts: { w: 1080, h: 1920, fps: { num: 50, den: 1 }, out_fps: { num: 25, den: 1 }, length: 0 },
 };

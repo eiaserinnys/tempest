@@ -140,13 +140,14 @@ export function Tracks(props: Props) {
   };
 
   const ghostBox = (box: Ghost) => <i className={box.block ? 'clip-ghost blocked' : 'clip-ghost'} style={{ left: geo.x(box.seqIn), width: geo.x(box.end) - geo.x(box.seqIn) }} />;
+  const newTrackBand = !!gesture?.moved && gesture.kind === 'move' && gesture.item.kind === 'cut';
   const ghostOn = (track: number) => ghost && !ghost.fresh && ghost.track === track ? ghostBox(ghost) : null;
 
   return (
     <section ref={scroll} className="tl" aria-label="타임라인">
       <div className="tl-body">
         <div className="tl-heads">
-          <span className="tl-head ruler-head meta">{grid ? '비트' : '초'}</span>
+          <span className={newTrackBand ? 'tl-head ruler-head meta fresh' : 'tl-head ruler-head meta'}>{newTrackBand ? '새 트랙' : grid ? '비트' : '초'}</span>
           {rows.map((row) => (
             <span key={`${row.kind}:${row.track}`} className={row.kind === 'video' ? 'tl-head' : 'tl-head a'} data-track={row.kind === 'video' ? row.label : row.track} data-kind={row.kind === 'video' ? trackKind(grid, row.track) : undefined}>
               {row.kind === 'video' ? <VideoIcon /> : <MusicIcon />}<span className="ell">{row.label}</span>
@@ -166,7 +167,7 @@ export function Tracks(props: Props) {
             )) : Array.from({ length: seconds + 1 }, (_, s) => (
               <span key={s} className={s % 5 === 0 ? 'tick major' : 'tick'} style={{ left: geo.x(s * fpsValue(geo.fps)) }}>{s % 5 === 0 && <span className="tick-n">{s}s</span>}</span>
             ))}
-            {gesture?.moved && gesture.kind === 'move' && gesture.item.kind === 'cut' && <div className="tl-newtrack" aria-hidden="true"><span className="meta">새 트랙</span>{ghost?.fresh && ghostBox(ghost)}</div>}
+            {newTrackBand && <div className="tl-newtrack" aria-hidden="true">{ghost?.fresh && ghostBox(ghost)}</div>}
           </div>
           {rows.map((row) => {
             if (row.kind === 'audio') {

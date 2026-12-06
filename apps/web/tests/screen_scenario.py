@@ -386,5 +386,6 @@ def scenario(probe):
         probe.state(name, with_env(fn), widths=[width], themes=THEMES, allow=allow)
     for name, fn, widths, allow in [*cut_move.STATES, *trailer_text.STATES]:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=allow)
+    drag_allow = {**ALLOW, 'lifted': drag.LIFTED}
     for name, fn, widths, tags in drag.STATES:
-        probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
+        probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in drag_allow[tag]))

@@ -121,7 +121,8 @@ def new_track(env, page, ctx):
     check(page.locator('.tl-newtrack').count() == 0, '끌기 전에 「새 트랙」 띠가 보입니다')
     hold(page, body_center(page, 'c_a'), (body_center(page, 'c_a')[0], ruler_y(page)))
     strip = page.locator('.tl-newtrack')
-    check(strip.count() == 1 and strip.is_visible() and strip.inner_text().strip() == '새 트랙', '끄는 동안 「새 트랙」 띠가 보이지 않습니다')
+    check(strip.count() == 1 and strip.is_visible() and strip.inner_text().strip() == '', '끄는 동안 「새 트랙」 띠가 보이지 않거나 띠 안에 글이 있습니다')
+    check(page.locator('.ruler-head').inner_text().strip() == '새 트랙', f'끄는 동안 눈금자 머리 칸이 「새 트랙」이 아닙니다: {page.locator(".ruler-head").inner_text()}')
     check(page.locator('.tl-newtrack .clip-ghost').count() == 1, '새 트랙 띠에 놓일 자리 유령이 없습니다')
     shot(page, ctx, 'mid')
     release(page)
@@ -129,6 +130,7 @@ def new_track(env, page, ctx):
     check(moved['track'] == 3, f'새 트랙 번호가 최대+1이 아닙니다: {moved["track"]}')
     page.wait_for_function(f'() => document.querySelectorAll(".tl-head[data-kind]").length === {heads + 1}')
     check(page.locator('.tl-newtrack').count() == 0, '놓은 뒤에도 「새 트랙」 띠가 남아 있습니다')
+    check(page.locator('.ruler-head').inner_text().strip() == '초', '놓은 뒤 눈금자 머리 칸이 「초」로 돌아오지 않았습니다')
 
 
 def shift_drag(env, page, ctx):
@@ -280,9 +282,59 @@ def resize(env, page, ctx):
     check(page.evaluate('() => document.documentElement.scrollWidth <= innerWidth'), '창을 넓히자 가로 넘침이 생깁니다')
 
 
+RULER_JS = '''() => {
+  const head = document.querySelector('.ruler-head');
+  const first = [...document.querySelector('.tl-head:not(.ruler-head)').children].find((n) => n.getBoundingClientRect().width > 0);
+  const ticks = [...document.querySelectorAll('.tick-n')].map((n) => n.getBoundingClientRect()).filter((r) => r.right > 0 && r.left < innerWidth && r.width > 0);
+  const text = document.createRange();
+  text.selectNodeContents(head);
+  return {head: head.textContent, clipped: head.scrollWidth > head.clientWidth + 1, ruler: document.querySelector('.tl-ruler').getBoundingClientRect().height,
+          textLeft: text.getBoundingClientRect().left, iconLeft: first.getBoundingClientRect().left, ticks: ticks.length,
+          covered: ticks.filter((r) => { const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !el || !el.classList.contains('tick-n'); }).length};
+}'''
+
+
+def holding(env, page, ctx, name, grid, cuts, route):
+    target = build(env, ctx, name, grid, cuts)
+    open_editor(env, page, target)
+    page.locator('.tl').scroll_into_view_if_needed()
+    ruler = page.locator('.tl-ruler').bounding_box()['height']
+    route(page)
+    info = page.evaluate(RULER_JS)
+    check(info['head'] == '새 트랙' and not info['clipped'], f'끄는 동안 눈금자 머리 칸이 「새 트랙」이 아니거나 잘립니다: {info}')
+    check(info['ticks'] > 0 and info['covered'] == 0, f'끄는 동안 눈금 숫자가 가려집니다: {info}')
+    check(info['ruler'] == ruler, f'끄는 동안 눈금자 높이가 바뀝니다: {ruler} -> {info["ruler"]}')
+    check(abs(info['textLeft'] - info['iconLeft']) <= 1, f'머리 칸 글 시작선이 트랙 머리 아이콘과 다릅니다: {info}')
+
+
+def hold_same(env, page, ctx):
+    def route(page):
+        start = body_center(page, 'c_a')
+        hold(page, start, (start[0] + 160, start[1]))
+    holding(env, page, ctx, '같은 트랙 끌기 눈금자', False, [('c_a', 1, 1, 60), ('c_b', 0, 1, 400)], route)
+
+
+def hold_band(env, page, ctx):
+    def route(page):
+        start = body_center(page, 'c_a')
+        hold(page, start, (start[0] + 60, ruler_y(page)))
+    holding(env, page, ctx, '새 트랙 띠 눈금자', False, [('c_a', 1, 1, 60), ('c_b', 0, 1, 400)], route)
+
+
+def hold_beat(env, page, ctx):
+    def route(page):
+        slot = page.locator('[data-slot="4-8"]')
+        slot.scroll_into_view_if_needed()
+        hold(page, body_center(page, 'c_a'), (center(slot)[0], lane_y(page, 1)))
+    holding(env, page, ctx, '비트 칸 끌기 눈금자', True, [('c_a', 1, 1, (0, 4)), ('c_x', 2, 2, 700)], route)
+
+
+LIFTED = ({'rule': 'contrast', 'selector': '.clip.lifted, .clip.lifted *', 'why': '끄는 동안 원래 자리를 흐리게 둔 컷 글자'},)
+
 STATES = [
     ('drag-same-track', same_track, [1440, 1100], ()), ('drag-other-track', other_track, [1440, 1100], ()), ('drag-new-track', new_track, [1440], ()),
     ('drag-shift', shift_drag, [1440], ()), ('drag-blocked', blocked, [1440], ()), ('drag-beat', beat, [1440], ()),
     ('drag-short', short_source, [1440], ('toast',)), ('drag-worker', worker, [1440], ()), ('drag-focus', focus_after, [1440], ()),
     ('drag-keys', keys, [1440], ()), ('drag-narrow', narrow, [360], ()), ('drag-error', error, [1440], ('failed', 'toast')), ('drag-resize', resize, [1440], ()),
+    ('drag-hold-same', hold_same, [1440, 360], ('lifted',)), ('drag-hold-band', hold_band, [1440, 360], ('lifted',)), ('drag-hold-beat', hold_beat, [1440, 360], ('lifted',)),
 ]

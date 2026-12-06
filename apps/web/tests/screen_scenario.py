@@ -9,6 +9,7 @@ import probe_editor as editor  # noqa: E402
 import probe_intake as intake  # noqa: E402
 import probe_invite as invite  # noqa: E402
 import probe_library as library  # noqa: E402
+import probe_picker as picker  # noqa: E402
 import probe_prproj as prproj  # noqa: E402
 import probe_source as source  # noqa: E402
 import probe_split as split  # noqa: E402
@@ -24,6 +25,7 @@ POP_OVER = {'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '열린 
 POP_SHADE = {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 창의 그림자가 덮은 뒤 화면 글자'}
 SCOPE_OVER = {'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '펼친 대분류 목록이 아래 칸을 덮는 것은 의도한 겹침'}
 SCOPE_SHADE = {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '펼친 목록의 그림자가 덮은 뒤 화면 글자'}
+SCOPE_FADE = {'rule': 'contrast', 'selector': '.picker-list[data-up] .menu-item > span, .picker-list[data-down] .menu-item > span', 'why': '목록 끝에 걸친 줄을 일부러 흐리게 둔 글자'}
 STATUS_CONSOLE = {'rule': 'console-error', 'selector': 'console', 'why': '/api/me의 401, 403, 410 응답을 브라우저가 기록한 것. 이 상태를 보이려고 일부러 만든 응답'}
 FAILED_CONSOLE = {'rule': 'console-error', 'selector': 'console', 'why': '실패 응답을 일부러 만든 상태'}
 ALLOW = {
@@ -36,7 +38,7 @@ ALLOW = {
     'menu': ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '열린 빈 칸 메뉴가 뒤 트랙을 덮는 것은 의도한 겹침'},
              {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 메뉴의 그림자가 덮은 뒤 트랙 글자'}),
     'list': ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '펼친 시퀀스 목록이 아래 대응표를 덮는 것은 의도한 겹침'},
-             {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '펼친 목록의 그림자가 덮은 아래 대응표 글자'}),
+             {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '펼친 목록의 그림자가 덮은 아래 대응표 글자'}, SCOPE_FADE),
     'partial-duration': ({'rule': 'contrast', 'selector': '.drawer-grid > .scene-tile:nth-child(7) .dur, .drawer-grid > .scene-tile:nth-child(8) .dur',
                           'why': '대상 밖 기존 결함: 화면 프로브가 스크롤 경계에 걸린 시간 글자 15px 중 2.25px만 대비 측정'},),
     'partial-badge': ({'rule': 'contrast', 'selector': '.drawer-grid > .scene-tile:nth-child(2) .used-badge',
@@ -368,6 +370,8 @@ def scenario(probe):
         ('library-scope-narrow', library.scope_narrow, 360, (SCOPE_OVER, SCOPE_SHADE)), ('library-scope-resize', library.scope_resize, 1440, (POP_OVER, POP_SHADE)),
     ]:
         probe.state(name, with_env(fn), widths=[width], themes=THEMES, allow=allow)
+    for name, fn in picker.STATES:
+        probe.state(name, with_env(fn), widths=[1440], themes=THEMES, allow=(SCOPE_OVER, SCOPE_SHADE, SCOPE_FADE))
     probe.state('download-busy-edges', with_env(intake.busy_edges), widths=[1440, 1025, 360], themes=THEMES)
     for name, fn in split.STATES:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)

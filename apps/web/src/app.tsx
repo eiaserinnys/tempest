@@ -24,8 +24,8 @@ export function App() {
   const route = parseRoute(usePathname());
   const loadMe = useCallback(() => {
     setSession({ status: 'loading' });
-    void resolveSession(location.pathname, api.me, localStorage).then(async (next) => {
-      if (next.status === 'ready') await refreshPeople(api.people);
+    void resolveSession(location.pathname, api.me, localStorage).then((next) => {
+      if (next.status === 'ready') void refreshPeople(api.people);
       setSession(next);
     });
   }, []);

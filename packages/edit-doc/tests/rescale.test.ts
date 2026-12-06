@@ -17,7 +17,7 @@ function docAt(fps: { num: number; den: number }, extra: Partial<EditDoc> = {}):
   return {
     schema: 'edit/3', sequence: { w: 1920, h: 1080, fps, out_fps: fps, length: 100 },
     markers: { beat_grid: { bpm: 120, offset_frame: 10, bars: 4, source: null }, list: [{ id: 'mk', rev: 1, frame: 33, label: null }] },
-    cuts: [cut('c1', 5, 25, { dissolve_in: 3, dissolve_out: 4 })], slates: [],
+    cuts: [cut('c1', 5, 25, { dissolve_in: 3, dissolve_out: 4 })], cells: [], slates: [],
     text_slots: { cap: { font: 'A', color: '#FFFFFF', anchor: 'center', line_gap: 14, anim_in: { type: 'fade', dur: 6 }, anim_out: { type: 'fade', dur: 7 }, outline: null, shadow: true, glow: null, pill: null } },
     texts: { KO: [{ id: 'x1', rev: 1, seq_in: 8, seq_out: 40, text: 'A', slot: 'cap', pos: null, size: null, color: null, steps: [{ offset: 4, pos: [1, 2] }] }] },
     audio: {

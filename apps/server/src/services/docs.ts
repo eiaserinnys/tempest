@@ -12,7 +12,7 @@ import { applySceneOps, checkSceneRevs } from './scene-store.js';
 import { actorOf, canSeeProject } from './visibility.js';
 
 const short = (prefix: string) => () => `${prefix}_${randomUUID().slice(0, 8)}`;
-const newId: Record<string, () => string> = { 'cut.add': short('c'), 'cut.add_from_scene': short('c'), 'cut.insert_after': short('c'), 'slate.add': short('sl'), 'text.add': short('t'), 'audio.add_clip': short('a'), 'marker.add': short('mk'), 'scene.create': () => `s_${randomUUID()}` };
+const newId: Record<string, () => string> = { 'cut.add': short('c'), 'cut.add_from_scene': short('c'), 'cut.insert_after': short('c'), 'cell.add': short('cl'), 'slate.add': short('sl'), 'text.add': short('t'), 'audio.add_clip': short('a'), 'marker.add': short('mk'), 'scene.create': () => `s_${randomUUID()}` };
 function withIds(ops: Op[]) {
   return ops.map((op) => (newId[op.op] && !(op.args as { id?: string } | undefined)?.id ? { ...op, args: { ...op.args, id: newId[op.op]() } } : op));
 }

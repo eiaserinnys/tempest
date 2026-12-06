@@ -310,7 +310,7 @@ def thumb_size(env, page, ctx):
     busy = page.get_by_role('region', name='field_night_run_05.mp4').locator('.src-strip')
     bare = page.get_by_role('region', name='town_walk_A_01.mp4').locator('.src-strip')
     heights = [strip.bounding_box()['height'] for strip in (ready, busy, bare)]
-    check(max(heights) - min(heights) <= 8, f'소스 줄 높이가 상태마다 다릅니다(준비, 처리 중, 씬 없음): {heights}')
+    check(max(heights) - min(heights) <= 1, f'소스 줄 높이가 상태마다 다릅니다(준비, 처리 중, 씬 없음): {heights}')
     page.goto(f'{env.dev.url}/library?scope={lib["category"]}&view=scenes')
     page.locator('.scene-grid .scene-tile').nth(4).wait_for()
     check(grid_columns(page) == 2, f'1440 씬 격자가 두 열이 아닙니다({grid_columns(page)})')

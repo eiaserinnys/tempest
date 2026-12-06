@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type Media } from '../api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api, type LibraryItem, type Media } from '../api';
 import { sec } from '../doc/time';
 import type { Cut, EditDoc, MediaDetail, Scene } from '../doc/types';
 
@@ -16,20 +16,39 @@ export function cutThumb(cut: Cut, detail: MediaDetail | undefined, scenes: Scen
   return nearest?.url ?? (detail.kind === 'image' ? detail.url : null);
 }
 
-export function useEditorData(categoryId: string | null, doc: EditDoc | null) {
+export const libraryVideos = (library: LibraryItem[] | null) => library?.filter((item) => item.kind === 'video' && item.status !== 'uploading') ?? null;
+
+function useCutScenes(cuts: Cut[]) {
+  const [found, setFound] = useState<Scene[]>([]);
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    for (const media of new Set(cuts.filter((c) => c.scene).map((c) => c.media))) {
+      if (asked.current.has(media)) continue;
+      asked.current.add(media);
+      api.mediaScenes(media).then((list) => setFound((old) => [...old, ...list]), () => asked.current.delete(media));
+    }
+  }, [cuts]);
+  return found;
+}
+
+export function useEditorData(projectId: string, doc: EditDoc | null) {
   const [media, setMedia] = useState<Media[]>([]);
-  const [scenes, setScenes] = useState<Scene[] | null>(null);
+  const [library, setLibrary] = useState<LibraryItem[] | null>(null);
+  const [libraryScenes, setLibraryScenes] = useState<Scene[] | null>(null);
   const [details, setDetails] = useState<Map<string, MediaDetail>>(new Map());
   const asked = useRef(new Set<string>());
-  const [scenesFailed, setScenesFailed] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const cutScenes = useCutScenes(doc?.cuts ?? []);
 
-  const loadLists = useCallback(async () => {
-    setScenesFailed(false);
-    const [all, found] = await Promise.all([api.media().catch(() => null), categoryId ? api.searchScenes({ category: categoryId }).catch(() => null) : Promise.resolve([])]);
+  const reloadLibrary = useCallback(async () => {
+    const [items, found] = await Promise.all([api.library(projectId).catch(() => null), api.searchScenes({ library: projectId, limit: 5000 }).catch(() => null)]);
+    if (items && found) { setLibrary(items); setLibraryScenes(found); setFailed(false); } else setFailed(true);
+  }, [projectId]);
+  const reloadLists = useCallback(async () => {
+    const [all] = await Promise.all([api.media().catch(() => null), reloadLibrary()]);
     if (all) setMedia(all);
-    if (found) setScenes(found); else setScenesFailed(true);
-  }, [categoryId]);
-  useEffect(() => { void loadLists(); }, [loadLists]);
+  }, [reloadLibrary]);
+  useEffect(() => { void reloadLists(); }, [reloadLists]);
 
   const fetchDetail = useCallback(async (id: string, force = false) => {
     if (asked.current.has(id) && !force) return null;
@@ -44,11 +63,13 @@ export function useEditorData(categoryId: string | null, doc: EditDoc | null) {
     }
   }, []);
 
+  const files = useMemo(() => libraryVideos(library), [library]);
   useEffect(() => {
-    const wanted = new Set<string>([...(scenes ?? []).map((s) => s.media), ...(doc?.cuts.map((c) => c.media) ?? []), ...(doc?.audio.clips.map((c) => c.media) ?? [])]);
+    const wanted = new Set<string>([...(files ?? []).map((f) => f.id), ...(doc?.cuts.map((c) => c.media) ?? []), ...(doc?.audio.clips.map((c) => c.media) ?? [])]);
     for (const id of wanted) void fetchDetail(id);
-  }, [scenes, doc, fetchDetail]);
+  }, [files, doc, fetchDetail]);
 
+  const scenes = useMemo(() => [...new Map([...(libraryScenes ?? []), ...cutScenes].map((s) => [s.id, s])).values()], [libraryScenes, cutScenes]);
   const refreshDetail = useCallback((id: string) => fetchDetail(id, true), [fetchDetail]);
-  return { media, scenes, scenesFailed, details, reloadLists: loadLists, refreshDetail };
+  return { media, files, libraryScenes, scenes, failed: failed && library === null, details, reloadLists, reloadLibrary, refreshDetail };
 }

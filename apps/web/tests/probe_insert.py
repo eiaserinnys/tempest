@@ -16,8 +16,6 @@ SQUASHED_JS = '''() => [...document.querySelectorAll('.cut-row')].filter((row) =
   || row.querySelector('.cut-text').getBoundingClientRect().top < row.getBoundingClientRect().top - 0.5).length'''
 FOCUSED_JS = '(el) => el === document.activeElement'
 HEIGHTS = {1440: 900, 1920: 1080, 1025: 768, 360: 740}
-CHOSEN_JS = '''() => { const grid = document.querySelector('.drawer-grid').getBoundingClientRect(); const tile = document.querySelector('.drawer-grid .scene-tile.on').getBoundingClientRect();
-  return tile.top >= grid.top - 0.5 && tile.bottom <= grid.bottom + 0.5; }'''
 GHOST_JS = '''() => { const g = document.querySelector('.stl .clip-ghost').getBoundingClientRect();
   return [...document.querySelectorAll('.stl .lane.over .clip.v')].filter((c) => { const r = c.getBoundingClientRect(); return r.left < g.right - 0.5 && g.left < r.right - 0.5; }).map((c) => c.title); }'''
 LEFTS_JS = '() => [...document.querySelectorAll(".short-tl .clip.v")].map((c) => c.style.left)'
@@ -34,6 +32,10 @@ def library(env):
     return env.insert_library
 
 
+def add_library(env, target):
+    env.dev.call('POST', f'/api/projects/{target["id"]}/library', {'media_ids': library(env)['media']})
+
+
 def doc(env, target):
     return env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['doc']
 
@@ -45,6 +47,7 @@ def ordered(env, target):
 def project(env, ctx, name, cuts=3, cues=0, kind='ssy_shorts'):
     lib = library(env)
     target = env.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', kind, CATEGORY)
+    add_library(env, target)
     ops = [{'op': 'cut.add_from_scene', 'args': {'id': f'c_seed{i}', 'scene_id': lib['scenes'][5 + i % 20]['id']}} for i in range(cuts)]
     ops += [{'op': 'text.add', 'args': {'id': f't_{i}', 'lang': 'KO', 'seq_in': i * 40, 'seq_out': i * 40 + 30, 'text': f'자막 {i + 1}번 눈이 그치지 않던 아침', 'slot': 'caption'}} for i in range(cues)]
     if ops:
@@ -59,24 +62,20 @@ def open_shorts(env, page, ctx, target):
 
 def to_library(page):
     shorts.radio(page, '왼쪽 보기', '라이브러리')
-    page.locator('.drawer .scene-tile').first.wait_for()
-
-
-def picker(page):
-    return page.locator('.drawer .picker-btn')
+    page.locator('.drawer .file-tile').first.wait_for()
 
 
 def pick_source(page, name):
-    picker(page).click()
-    page.get_by_role('listbox', name='소스').get_by_role('option', name=re.compile(re.escape(name))).click()
+    page.locator('.drawer .file-tile', has_text=name).locator('.thumb').click()
+    page.locator('.src-panel').wait_for()
 
 
 def thumb(page, label, index=0):
-    return page.locator('.drawer .scene-tile', has_text=label).nth(index).locator('.thumb')
+    return page.locator('.src-panel .scene-tile', has_text=label).nth(index).locator('.thumb')
 
 
 def preview(page):
-    return page.get_by_role('region', name='장면 미리보기')
+    return page.locator('.src-panel')
 
 
 def put_button(page):
@@ -135,15 +134,14 @@ def height(env, page, ctx):
     check_inside_monitor(page, '자막 24줄')
     page.screenshot(path=str(ctx['out'] / f'height-cuts-{width}.png'))
     to_library(page)
-    page.wait_for_function('() => document.querySelectorAll(".drawer .scene-tile").length >= 60')
-    check_inside_monitor(page, '장면 65개')
-    check(page.locator('.drawer-grid').evaluate(SCROLLS_JS), '장면 격자가 칸 안에서 스크롤되지 않습니다')
-    thumb(page, '보스 돌진').click()
-    preview(page).wait_for()
-    check_inside_monitor(page, '장면 65개와 미리보기')
-    box = page.evaluate(BOTTOMS_JS, ['.short-main > .dock', '.drawer-preview .btn', '.drawer-grid'])
-    check(box['.drawer-preview .btn']['bottom'] <= box['.short-main > .dock']['bottom'], '「넣기」 단추가 칸 밖입니다')
-    check(box['.drawer-grid']['height'] >= 80, f'미리보기를 열자 장면 격자가 {box[".drawer-grid"]["height"]:.0f}px로 줄었습니다')
+    page.wait_for_function(f'() => document.querySelectorAll(".drawer .file-tile").length >= {len(SOURCES)}')
+    check_inside_monitor(page, f'파일 {len(SOURCES)}개')
+    check(page.locator('.drawer-grid').evaluate(SCROLLS_JS), '파일 격자가 칸 안에서 스크롤되지 않습니다')
+    pick_source(page, 'boss_rush_take03.mp4')
+    check_inside_monitor(page, f'파일 {len(SOURCES)}개와 소스 패널')
+    box = page.evaluate(BOTTOMS_JS, ['.short-main > .dock', '.src-panel .src-put', '.short-main > .short-insp', '.drawer-grid'])
+    check(box['.src-panel .src-put']['bottom'] <= box['.short-main > .short-insp']['bottom'], '「넣기」 단추가 칸 밖입니다')
+    check(box['.drawer-grid']['height'] >= 80, f'소스 패널을 열자 파일 격자가 {box[".drawer-grid"]["height"]:.0f}px로 줄었습니다')
     page.mouse.move(4, 4)
     page.screenshot(path=str(ctx['out'] / f'height-library-{width}.png'))
 
@@ -152,13 +150,14 @@ def other_frames(env, page, ctx):
     lib = library(env)
     page.set_viewport_size({'width': ctx['width'], 'height': HEIGHTS[ctx['width']]})
     target = env.dev.project(f'칸 높이 편집 {ctx["width"]} {time.time_ns() % 100000}', 'trailer', CATEGORY)
+    add_library(env, target)
     env.seed.timeline(target, lib['scenes'], cuts=3)
     editor.open_editor(env, page, target)
-    page.wait_for_function('() => document.querySelectorAll(".drawer .scene-tile").length >= 60')
+    page.wait_for_function(f'() => document.querySelectorAll(".drawer .file-tile").length >= {len(SOURCES)}')
     box = page.evaluate(BOTTOMS_JS, ['.drawer-slot', '.ed-main > .pv', '.ed-main > .insp'])
     for name in ('.drawer-slot', '.ed-main > .insp'):
         check(box[name]['bottom'] <= box['.ed-main > .pv']['bottom'] + 0.5, f'편집기: {name} 아래 끝이 미리보기 칸을 넘습니다 {box}')
-    check(page.locator('.drawer-grid').evaluate(SCROLLS_JS), '편집기: 장면 격자가 칸 안에서 스크롤되지 않습니다')
+    check(page.locator('.drawer-grid').evaluate(SCROLLS_JS), '편집기: 파일 격자가 칸 안에서 스크롤되지 않습니다')
     page.screenshot(path=str(ctx['out'] / f'height-editor-{ctx["width"]}.png'))
     page.goto(f'{env.dev.url}/library?scope={target["category_id"]}&view=scenes')
     page.locator('.lib-scroll .scene-tile').nth(20).wait_for()
@@ -167,46 +166,31 @@ def other_frames(env, page, ctx):
 
 
 def source(env, page, ctx):
-    lib = library(env)
-    target = project(env, ctx, '소스 거르기')
+    target = project(env, ctx, '파일 찾기')
     open_shorts(env, page, ctx, target)
     to_library(page)
-    page.wait_for_function('() => document.querySelectorAll(".drawer .scene-tile").length >= 60')
-    button = picker(page)
-    check('모든 소스' in button.inner_text(), f'기본이 모든 소스가 아닙니다: {button.inner_text()}')
-    button.focus()
-    page.keyboard.press('Enter')
-    listbox = page.get_by_role('listbox', name='소스')
-    check(listbox.get_by_role('option', name=re.compile('^모든 소스')).evaluate(FOCUSED_JS), '목록을 열었을 때 초점이 고른 항목에 없습니다')
-    check(listbox.get_by_role('option').count() == len(SOURCES) + 1, '소스 목록 수가 다릅니다')
-    page.keyboard.press('Escape')
-    check(listbox.count() == 0 and button.evaluate(FOCUSED_JS), 'Esc로 목록이 닫히고 초점이 돌아오지 않습니다')
-    page.keyboard.press('Enter')
-    page.screenshot(path=str(ctx['out'] / f'source-list-{ctx["width"]}.png'))
-    listbox.get_by_role('option', name=re.compile('boss_rush_take03\\.mp4')).click()
-    check(button.evaluate(FOCUSED_JS), '고른 뒤 초점이 소스 단추로 돌아오지 않습니다')
-    labels = page.locator('.drawer .scene-tile .tile-label, .drawer .scene-tile .ell').all_inner_texts()
-    check(page.locator('.drawer .scene-tile').count() == 5, f'소스로 거른 장면이 5개가 아닙니다: {labels}')
-    order = [t.split('\n')[-1] for t in page.locator('.drawer .scene-tile').all_inner_texts()]
-    check(order == ['보스 등장', '보스 돌진', '검기 세 번', '방패 막기', '쓰러짐'], f'원본 시간 순이 아닙니다: {order}')
-    page.get_by_role('searchbox', name='씬 찾기').fill('보스')
-    check(page.locator('.drawer .scene-tile').count() == 3, '글자 검색이 소스 거르기와 함께 걸리지 않습니다')
-    page.keyboard.press('Tab')
-    pick_source(page, 'field_night_run_05')
-    check(page.locator('.drawer .scene-tile').count() == 3 and page.get_by_role('searchbox', name='씬 찾기').input_value() == '보스', '소스를 바꾸자 검색 글이 사라집니다')
-    pick_source(page, LONG_FILE)
+    page.wait_for_function(f'() => document.querySelectorAll(".drawer .file-tile").length >= {len(SOURCES)}')
+    tiles = page.locator('.drawer .file-tile')
+    check(tiles.count() == len(SOURCES), f'담은 파일 수가 다릅니다: {tiles.count()}')
+    search = page.get_by_role('searchbox', name='파일 찾기')
+    search.fill('field_night_run_0')
+    check(tiles.count() == 7, f'이름으로 찾은 파일이 7개가 아닙니다: {tiles.count()}')
+    search.fill('boss_rush')
+    check(tiles.count() == 2, f'이름 검색이 걸리지 않습니다: {tiles.count()}')
+    search.fill('쓰러짐')
+    check(tiles.count() == len(SOURCES), '씬 이름으로 찾아도 그 씬이 든 파일이 남지 않습니다')
+    search.fill('')
     check(page.evaluate(NO_OVERFLOW_JS), '긴 파일 이름에서 가로 넘침이 생깁니다')
-    check(page.locator('.picker-btn .ell').evaluate('el => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === "ellipsis" && el.clientWidth > 80'), '긴 소스 이름이 말줄임되지 않습니다')
+    long = page.locator('.drawer .file-tile', has_text=LONG_FILE[:20]).locator('.tile-label')
+    check(long.evaluate('el => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === "ellipsis"'), '긴 파일 이름이 말줄임되지 않습니다')
     check(page.locator('.drawer').evaluate('el => el.scrollWidth <= el.clientWidth'), '서랍이 가로로 넘칩니다')
+    pick_source(page, LONG_FILE[:20])
     thumb(page, '보스 돌진').click()
-    preview(page).wait_for()
     page.screenshot(path=str(ctx['out'] / f'source-preview-{ctx["width"]}.png'))
-    picker(page).click()
+    search.fill('field')
     page.set_viewport_size({'width': 360 if ctx['width'] > 360 else 1440, 'height': 900})
     page.wait_for_timeout(200)
-    check(page.get_by_role('listbox', name='소스').count() == 0, '창 폭을 바꿔도 열린 목록이 남습니다')
-    check(LONG_FILE in (picker(page).get_attribute('aria-label') or '') and page.get_by_role('searchbox', name='씬 찾기').input_value() == '보스' and preview(page).count() == 1,
-          '창 폭을 바꾸자 고른 소스, 검색 글, 미리보기가 사라집니다')
+    check(preview(page).count() == 1 and search.input_value() == 'field', '창 폭을 바꾸자 고른 파일이나 검색 글이 사라집니다')
     check(page.evaluate(NO_OVERFLOW_JS), '창 폭을 바꾼 뒤 가로 넘침이 생깁니다')
 
 
@@ -222,14 +206,12 @@ def insert_button(env, page, ctx):
     check(tile.get_attribute('aria-pressed') == 'true' and tile.evaluate(FOCUSED_JS), '누른 타일이 골라지지 않았거나 초점이 떠났습니다')
     page.wait_for_timeout(100)
     check(put_button(page).evaluate('el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }'), '타일을 누른 뒤 「넣기」 단추가 화면 밖입니다')
-    page.screenshot(path=str(ctx['out'] / f'preview-{ctx["width"]}.png'))
-    check(page.evaluate(CHOSEN_JS), '미리보기를 열자 고른 타일이 격자 밖으로 나갑니다')
-    check('1.8초' in preview(page).inner_text(), f'미리보기 칸에 길이가 없습니다: {preview(page).inner_text()}')
+    page.screenshot(path=str(ctx['out'] / f'source-panel-{ctx["width"]}.png'))
+    check(page.locator('.drawer .file-tile.on').count() == 1, '소스 패널을 열자 고른 파일 타일이 풀립니다')
+    check('1.8초' in preview(page).inner_text(), f'소스 패널에 씬 길이가 없습니다: {preview(page).inner_text()}')
     check(len(doc(env, target)['cuts']) == 3, '타일을 누르기만 했는데 컷이 늘었습니다')
-    page.wait_for_function('() => document.querySelector(".drawer-preview video")?.readyState >= 2')
-    preview(page).get_by_role('button', name='재생').click()
-    page.wait_for_function('() => document.querySelector(".drawer-preview video").currentTime > 0.1')
-    preview(page).get_by_role('button', name='멈춤').click()
+    page.wait_for_function('() => document.querySelector(".src-mon video")?.readyState >= 2')
+    page.wait_for_function('() => document.querySelector(".src-mon video").currentTime > 0.1')
     before = ordered(env, target)
     button = put_button(page)
     button.click()
@@ -275,8 +257,8 @@ def insert_double(env, page, ctx):
     page.keyboard.press(' ')
     preview(page).wait_for()
     page.keyboard.press('Tab')
-    check(page.evaluate('() => !!document.activeElement.closest(".drawer")'), 'Tab이 서랍 밖으로 튑니다')
-    for _ in range(12):
+    check(page.evaluate('() => !!document.activeElement.closest(".drawer, .src-panel, .src-mon, .pv, .mon, .stl, .short-tl")'), 'Tab이 화면 밖으로 튑니다')
+    for _ in range(24):
         if put_button(page).evaluate(FOCUSED_JS):
             break
         page.keyboard.press('Tab')
@@ -351,6 +333,7 @@ def editor_flow(env, page, ctx):
     page.set_viewport_size({'width': ctx['width'], 'height': HEIGHTS[ctx['width']]})
     page.set_default_timeout(10000)
     target = env.dev.project(f'씬 찾기 넣기 {ctx["width"]} {time.time_ns() % 100000}', 'trailer', CATEGORY)
+    add_library(env, target)
     env.seed.timeline(target, lib['scenes'][5:], cuts=2)
     Shorts(env).batch(target, [{'op': 'cut.add_from_scene', 'args': {'id': 'c_four', 'scene_id': lib['scenes'][8]['id'], 'slot': {'from_marker': 12, 'to_marker': 16}}}])
     editor.open_editor(env, page, target)
@@ -372,10 +355,12 @@ def editor_flow(env, page, ctx):
     check(cuts[-1]['seq_in'] >= end and cuts[-1].get('slot') == {'from_marker': 16, 'to_marker': 20}, f'내용 끝 뒤 다음 칸(17–21)에 칸으로 묶이지 않았습니다: {cuts[-1]}')
     no_overlap(cuts, '편집기 격자')
     free = env.dev.project(f'격자 없는 넣기 {ctx["width"]} {time.time_ns() % 100000}', 'trailer', CATEGORY)
+    add_library(env, free)
     Shorts(env).batch(free, [{'op': 'cut.add_from_scene', 'args': {'id': f'c_free{i}', 'scene_id': lib['scenes'][5 + i]['id']}} for i in range(3)])
     editor.open_editor(env, page, free)
     editor.select_cut(page, 0)
     before = ordered(env, free)
+    pick_source(page, 'boss_rush_take03.mp4')
     thumb(page, '보스 돌진').focus()
     page.keyboard.press('Enter')
     wait_count(env, free, 4)
@@ -387,6 +372,7 @@ def failed(env, page, ctx):
     open_shorts(env, page, ctx, target)
     page.locator('.cut-row').nth(1).click()
     to_library(page)
+    pick_source(page, 'boss_rush_take03.mp4')
     thumb(page, '보스 돌진').click()
     page.route('**/api/projects/*/batch', json_route(500, {'error': 'boom'}))
     put_button(page).click()
@@ -410,7 +396,8 @@ def loading(env, page, ctx):
     open_shorts(env, page, ctx, target)
     shorts.radio(page, '왼쪽 보기', '라이브러리')
     page.locator('.drawer .skeleton').first.wait_for()
-    check(picker(page).inner_text().strip() == '모든 소스', f'불러오는 동안 소스 수가 보입니다: {picker(page).inner_text()}')
+    text = page.locator('.drawer').inner_text()
+    check('아직 담은 파일이 없어요' not in text and '맞는 파일이 없어요' not in text, f'불러오는 동안 빈 안내가 보입니다: {text}')
 
 
 STATES = [

@@ -62,10 +62,11 @@ def project(env, key, langs, style=STYLE, still=False, extra={}):
 def check_head(page, what):
     group = page.locator('.pv-head').get_by_role('radiogroup', name='미리보기 언어')
     check(group.count() == 1, f'{what}: 언어 고르기가 미리보기 머리 줄에 없습니다')
-    seg, code, stage = (page.locator(selector).bounding_box() for selector in ('.pv-head .seg', '.pv-head .tc', '.pv-stage'))
+    view, seg, code, stage = (box.bounding_box() for box in (page.locator('.pv-head').get_by_role('radiogroup', name='가운데 보기'), group, page.locator('.pv-head .tc'), page.locator('.pv-stage')))
     middle = lambda box: box['y'] + box['height'] / 2
     check(abs(middle(seg) - middle(code)) <= 2, f'{what}: 언어 고르기와 타임코드의 세로 가운데가 다릅니다: {seg}, {code}')
-    check(abs(seg['x'] - stage['x']) <= 2, f'{what}: 언어 고르기 왼쪽 끝이 영상 칸과 다릅니다: {seg["x"]}, {stage["x"]}')
+    stacked = seg['y'] >= view['y'] + view['height'] - 1
+    check(abs(view['x'] - stage['x']) <= 2 and (stacked and abs(seg['x'] - stage['x']) <= 2 or view['x'] + view['width'] <= seg['x']), f'{what}: 가운데 보기나 언어 고르기 왼쪽 끝이 영상 칸과 다르거나 서로 겹칩니다: {view}, {seg}, {stage["x"]}')
     check(seg['x'] + seg['width'] <= code['x'] and code['x'] + code['width'] <= stage['x'] + stage['width'] + 2,
           f'{what}: 언어 고르기와 타임코드가 겹치거나 밀려났습니다: {seg}, {code}')
     check(group.get_by_role('radio').all_inner_texts() == ['KO', 'EN'], f'{what}: 언어 순서가 다릅니다')

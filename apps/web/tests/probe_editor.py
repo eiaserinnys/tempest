@@ -18,6 +18,7 @@ FIRST_TAB_JS = '''() => {
 def project(env, ctx, name, cuts=0, grid=True):
     lib = env.library()
     target = env.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', 'trailer', '라이브러리 시험')
+    env.dev.call('POST', f'/api/projects/{target["id"]}/library', {'media_ids': [lib['ready']['id']]})
     env.seed.timeline(target, lib['scenes'], cuts=cuts, grid=grid)
     return target
 
@@ -29,7 +30,7 @@ def doc(env, target):
 def open_editor(env, page, target, base=None):
     page.goto(f'{base or env.dev.url}/p/{target["id"]}/edit')
     page.locator('.tl-canvas').wait_for()
-    page.locator('.drawer .scene-tile').first.wait_for()
+    page.wait_for_function('() => document.querySelector(".drawer") && !document.querySelector(".drawer .skeleton")')
 
 
 def select_cut(page, index=0):
@@ -60,7 +61,8 @@ def music(env, page, ctx):
 def drop(env, page, ctx):
     target = project(env, ctx, '끌어 넣기')
     open_editor(env, page, target)
-    tile = page.locator('.drawer .scene-tile', has_text='보스 돌진').locator('.thumb')
+    page.locator('.drawer .file-tile', has_text='boss_rush_take03').locator('.thumb').click()
+    tile = page.locator('.src-panel .scene-tile', has_text='보스 돌진').locator('.thumb')
     if ctx['width'] >= 1024:
         tile.drag_to(page.locator('[data-slot="0-4"]'))
     else:
@@ -76,7 +78,7 @@ def drop(env, page, ctx):
     page.get_by_role('button', name='다시 하기').click()
     page.locator('.clip.cut').first.wait_for()
     check(len(doc(env, target)['cuts']) == 1, '다시 하기가 컷을 되살리지 않았습니다')
-    page.locator('.drawer .scene-tile', has_text='검기 세 번').locator('.thumb').focus()
+    page.locator('.src-panel .scene-tile', has_text='검기 세 번').locator('.thumb').focus()
     page.keyboard.press('Enter')
     page.wait_for_function('() => document.querySelectorAll(".clip.cut").length === 2')
     page.keyboard.press('Control+z')
@@ -239,11 +241,11 @@ def resize(env, page, ctx):
     target = project(env, ctx, '창 크기', cuts=2)
     open_editor(env, page, target)
     select_cut(page, 1)
-    page.get_by_role('searchbox', name='씬 찾기').fill('보스')
+    page.get_by_role('searchbox', name='파일 찾기').fill('보스')
     page.set_viewport_size({'width': 360, 'height': 1000})
     page.wait_for_timeout(200)
     check(page.evaluate(NO_OVERFLOW_JS), '좁은 폭에서 가로 넘침이 생깁니다')
-    check(page.get_by_role('searchbox', name='씬 찾기').input_value() == '보스', '폭을 바꾸자 찾기 글이 사라집니다')
+    check(page.get_by_role('searchbox', name='파일 찾기').input_value() == '보스', '폭을 바꾸자 찾기 글이 사라집니다')
     check(page.get_by_role('complementary', name='고른 컷').count() == 1, '폭을 바꾸자 고른 컷이 풀렸습니다')
     page.set_viewport_size({'width': ctx['width'], 'height': 1000})
     page.wait_for_timeout(200)

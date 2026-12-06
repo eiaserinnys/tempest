@@ -144,20 +144,10 @@ def final_ratio(env, page, ctx):
 
 
 def drawer_search(env, page, ctx):
-    target = editor.project(env, ctx, '많은 씬')
-    def many(route):
-        response = route.fetch()
-        scenes = response.json()
-        if isinstance(scenes, list):
-            scenes = [{**scene, 'id': scene['id'] if i == 0 else f'{scene["id"]}-{i}'} for i in range(5) for scene in scenes]
-        route.fulfill(response=response, body=json.dumps(scenes, ensure_ascii=False))
-    page.route('**/api/scenes?*', many)
+    target = editor.project(env, ctx, '파일 찾기 높이')
     editor.open_editor(env, page, target)
-    page.locator('.drawer .scene-tile').nth(14).wait_for()
     dims = page.locator('.drawer .input.search').evaluate('el => { const r=el.getBoundingClientRect(), input=el.querySelector("input").getBoundingClientRect(); return {height:r.height, input:input.height, delta:Math.abs((r.top+r.bottom-input.top-input.bottom)/2), expected:parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ctl-h"))}; }')
-    check(abs(dims['height'] - dims['expected']) < 1 and dims['delta'] < 1, f'씬 찾기 입력 높이 또는 가운데 정렬 오류: {dims}')
-    chips = page.locator('.drawer > .chips')
-    check(chips.bounding_box()['height'] >= chips.locator('.chip').first.bounding_box()['height'], '많은 씬에서 태그가 눌립니다')
+    check(abs(dims['height'] - dims['expected']) < 1 and dims['delta'] < 1, f'파일 찾기 입력 높이 또는 가운데 정렬 오류: {dims}')
 
 
 def focus_14(env, page, ctx):
@@ -267,11 +257,10 @@ def editor_ext(env, page, ctx):
     handle.dblclick()
     drag_extreme(page, '편집 씬 목록 크기', dx=2000)
     columns = page.locator('.drawer-grid').evaluate('el => getComputedStyle(el).gridTemplateColumns.split(" ").length')
-    check(columns > 2, f'씬 서랍을 넓혀도 {columns}열입니다')
+    check(columns >= (3 if ctx['width'] > 1200 else 2), f'파일 서랍을 넓혀도 {columns}열입니다')
     page.get_by_role('separator', name='편집 씬 목록 크기').dblclick()
     columns = page.locator('.drawer-grid').evaluate('el => getComputedStyle(el).gridTemplateColumns.split(" ").length')
-    expected = 2 if ctx['width'] > 1200 else 1
-    check(columns == expected, f'기본 씬 서랍이 {columns}열입니다 (기대 {expected})')
+    check(columns == 2, f'기본 파일 서랍이 {columns}열입니다 (기대 2)')
     drag_extreme(page, '편집 타임라인 높이', dy=-2000)
     extreme_shot(page, ctx, 'top-min')
     check_top(page, '.pv', ['.pv-head', '.pv .transport'])
@@ -289,11 +278,11 @@ def shorts_ext(env, page, ctx):
     check_pointer_focus(handle)
     handle.dblclick()
     page.get_by_role('radiogroup', name='왼쪽 보기').get_by_role('radio', name='라이브러리').click()
-    page.locator('.dock .drawer-grid .scene-tile').first.wait_for()
+    page.locator('.dock .drawer-grid .file-tile').first.wait_for()
     check_panels(page, ['.dock'])
     drag_extreme(page, '숏츠 목록 크기', dx=2000)
     columns = page.locator('.dock .drawer-grid').evaluate('el => getComputedStyle(el).gridTemplateColumns.split(" ").length')
-    check(columns > 1, f'숏츠 씬 서랍을 넓혀도 {columns}열입니다')
+    check(columns >= (2 if ctx['width'] > 1200 else 1), f'숏츠 파일 서랍을 넓혀도 {columns}열입니다')
     extreme_shot(page, ctx, 'drawer-wide')
     check_panels(page, ['.mon-top'])
     page.get_by_role('separator', name='숏츠 목록 크기').dblclick()

@@ -6,6 +6,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import probe_editor as editor  # noqa: E402
 import probe_final as final  # noqa: E402
+import probe_bin as bin_probe  # noqa: E402
+import probe_bin_review as bin_review  # noqa: E402
 import probe_drawer as drawer  # noqa: E402
 import probe_insert as insert  # noqa: E402
 import probe_library as library  # noqa: E402
@@ -23,6 +25,7 @@ ALLOW = {
     'failed': (FAILED_CONSOLE,),
     'conflict': ({'rule': 'console-error', 'selector': 'console', 'why': '다른 쪽이 먼저 고쳤다는 409를 일부러 돌려준 상태'},),
     'toast': TOAST,
+    'scrolled': ({'rule': 'contrast', 'selector': '.src-grid .tile-label', 'why': '스크롤 칸 가장자리에서 잘려 아래 단추 자리로 재어지는 글자'},),
     'dialog': ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '열린 되돌리기 확인 창이 뒤 화면을 덮는 것은 의도한 겹침'},
                {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 확인 창의 그림자가 덮은 뒤 화면 글자'}),
 }
@@ -303,6 +306,8 @@ def scenario(probe):
             probe.state(name, with_env(fn), widths=WIDTHS, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     probe.state('shorts-resize', with_env(shorts.resize), widths=[1440], themes=THEMES)
     for name, fn, widths, _, tags in insert.STATES + drawer.STATES:
+        probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
+    for name, fn, widths, tags in bin_probe.STATES + bin_review.STATES:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     scrolled_failure = ALLOW['failed'] + ALLOW['toast']
     probe.state('shorts-toast-scrolled', lambda page, ctx: shorts_toast_scrolled(env, page, ctx), widths=[360], themes=THEMES, allow=scrolled_failure)

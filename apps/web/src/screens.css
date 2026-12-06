@@ -75,6 +75,7 @@
 .up-list, .invite { padding: var(--sp-2) var(--sp-5) var(--sp-3); display: flex; flex-direction: column; }
 .up-list .load-error, .invite .load-error { margin: var(--sp-3) 0; }
 .up-head { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) 0; border-bottom: var(--line-w) solid var(--line); min-width: 0; flex-wrap: wrap; }
+.up-group + .up-group { margin-top: var(--sp-4); }
 .up-total { flex-wrap: wrap; justify-content: flex-end; }
 .bar.total { width: 220px; max-width: 100%; }
 .up-row { display: grid; grid-template-columns: 72px minmax(0, 1.3fr) minmax(0, 1fr) var(--up-rate-w) 72px; grid-template-areas: "ico name prog rate acts"; align-items: center; gap: var(--sp-4); padding: var(--sp-3) 0; border-bottom: var(--line-w) solid var(--line); }

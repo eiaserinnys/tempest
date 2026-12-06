@@ -6,6 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import probe_auth as auth  # noqa: E402
 import probe_cut_move as cut_move  # noqa: E402
+import probe_drag as drag  # noqa: E402
 import probe_editor as editor  # noqa: E402
 import probe_intake as intake  # noqa: E402
 import probe_invite as invite  # noqa: E402
@@ -385,3 +386,5 @@ def scenario(probe):
         probe.state(name, with_env(fn), widths=[width], themes=THEMES, allow=allow)
     for name, fn, widths, allow in [*cut_move.STATES, *trailer_text.STATES]:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=allow)
+    for name, fn, widths, tags in drag.STATES:
+        probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))

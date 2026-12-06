@@ -57,8 +57,8 @@ export function dropAt(geo: Geometry, frame: number, piece: Piece, duration: num
   return addAt(geo, piece, start, 1, push, duration);
 }
 
-export function moveCut(cut: Cut, target: { slot: Slot | null; seqIn: number }): Op {
-  return edit('cut.move', cut, target.slot ? { slot: target.slot } : { seq_in: target.seqIn });
+export function moveCut(cut: Cut, target: { track: number; slot: Slot | null; seqIn: number }): Op {
+  return edit('cut.move', cut, { ...(target.track !== (cut.track ?? 1) ? { track: target.track } : {}), ...(target.slot ? { slot: target.slot } : { seq_in: target.seqIn }) });
 }
 
 export function trimSlot(cut: Cut, slot: Slot, frames: (beat: number) => number, fps: Rational): Op {

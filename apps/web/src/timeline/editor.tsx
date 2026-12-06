@@ -3,7 +3,7 @@ import { Splitter } from '../ui/splitter';
 import { api, type Me, type Media } from '../api';
 import type { Catalog } from '../catalog';
 import { EditorStore } from '../doc/editor-store';
-import { fpsOf, gridFrame, probeOf, proxyOf, timecode } from '../doc/time';
+import { fpsOf, gridFrame, probeOf, proxyOf, sec, timecode } from '../doc/time';
 import type { Cut, MediaViews } from '../doc/types';
 import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
 import { CheckIcon, PauseGlyph, PlayGlyph, RedoIcon, SkipBackIcon, SkipNextIcon, UndoIcon, UploadIcon } from '../icons';
@@ -13,7 +13,7 @@ import { LoadError } from '../screens/projects';
 import { useRadioGroup } from '../screens/radio';
 import { NoticeBar } from '../ui/controls';
 import { BeatBar } from './beatbar';
-import { SHORT_FILE, useBin } from './bin';
+import { SHORT_CUT, SHORT_FILE, useBin } from './bin';
 import { cutThumb, useEditorData } from './data';
 import { FileDrawer, fileScenes } from './drawer';
 import { CutInspector, EmptyInspector, SlateInspector } from './inspector';
@@ -70,6 +70,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const [fit, setFit] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ bar: Bar; anchor: HTMLElement } | null>(null);
   const [refocus, setRefocus] = useState<{ start: number; track: number } | null>(null);
+  const [moved, setMoved] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState<string | null>(null);
   const search = useRef<HTMLDivElement>(null);
   const canEdit = me.role !== 'worker';
@@ -105,6 +106,8 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     return outcome;
   }, [store]);
   const durationOf = (media: string) => probeOf(details.get(media)?.probe ?? null)?.duration ?? null;
+  const roomOf = (cut: Cut) => { const duration = durationOf(cut.media); return duration === null ? null : (duration - sec(cut.src_in_t)) * fpsValue(fps) / cut.speed; };
+  const move = async (cut: Cut, target: Parameters<typeof moveCut>[1]) => { if (await apply([moveCut(cut, target)]) === 'ok') setMoved(cut.id); };
   const place = (piece: Piece, bar: Bar | null) => {
     const placed = dropPiece(geo, piece, bar);
     if (placed === SHORT) bin.tell(SHORT_FILE); else void apply(placed.ops, placed.id);
@@ -133,6 +136,11 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     }
     setRefocus(null);
   }, [refocus, geo]);
+  useEffect(() => {
+    if (moved === null) return;
+    document.querySelector<HTMLElement>(`[data-cut="${moved}"] .clip-body`)?.focus();
+    setMoved(null);
+  }, [moved, geo]);
   const setGrid = (args: Record<string, unknown>) => void apply([{ op: 'marker.set_beat_grid', args }]);
 
   const analyze = async (target: Media | string) => {
@@ -292,11 +300,11 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
           onPickMusic={(m) => void pickMusic(m)} onReanalyze={() => { if (musicClip) void analyze(musicClip.media); }} onGrid={setGrid} />
         {geo.all.length === 0 && <p className="meta tl-empty">{geo.grid ? '씬을 빈 칸에 끌어 놓으세요' : '씬을 여기에 끌어 놓으세요'}</p>}
         <div className="tl-wrap">
-          <Tracks geo={geo} frame={frame} selected={selected} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips}
+          <Tracks geo={geo} frame={frame} selected={selected} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips} canEdit={canEdit} room={roomOf}
             onSelect={(id) => { showTimeline(); setSelected(id); const picked = geo.all.find((i) => i.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { showTimeline(); setFrame(f); }}
             onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
             onDrop={(item, bar) => { const piece = pieceOfDrag(item, sceneById, files); if (piece && canEdit) place(piece, bar); }}
-            onMove={(cut, target) => void apply([moveCut(cut, target)])}
+            onMove={(cut, target) => void move(cut, target)} onShort={() => bin.tell(SHORT_CUT)}
             onTrim={(cut, edge, target) => {
               if (target.slot && cut.slot) void apply([trimSlot(cut, target.slot, (b) => gridFrame(geo.grid!, b, fps), fps)]);
               else if (target.delta) void apply(trimFree(cut, edge, target.delta, fps));

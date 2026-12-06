@@ -1,14 +1,18 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type Ref } from 'react';
 import { Splitter } from '../ui/splitter';
 import { lengthLabel } from '../doc/time';
 import type { AudioClip, Cut, Slot } from '../doc/types';
 import { MusicIcon, PlusIcon, TextIcon, VideoIcon } from '../icons';
 import { dragOf, type DragItem } from './drag';
 import { changes, dragTarget, GRAB_PX, type DragTarget } from './drag-target';
-import { fpsValue, trackKind, type Bar, type Geometry, type Item } from './layout';
+import { clampZoom, fpsValue, PX_PER_SECOND, trackKind, type Bar, type Geometry, type Item } from './layout';
 import { trackRows } from './track-rows';
+import { WHEEL_ZOOM } from './zoom';
 
-type Ghost = Pick<DragTarget, 'track' | 'seqIn' | 'end' | 'fresh' | 'block'>;
+type Ghost = Pick<DragTarget, 'track' | 'seqIn' | 'end' | 'fresh' | 'block' | 'snapFrame'>;
+export type TimelineHandle = { zoomTo: (zoom: number) => void; fit: () => void };
+type ZoomAnchor = { frame: number; view: number };
+const labelStride = (unit: number) => { let stride = 1; while (stride * unit < PX_PER_SECOND) stride *= 2; return stride; };
 type Gesture = { kind: 'move' | 'in' | 'out'; item: Item; x0: number; y0: number; dx: number; moved: boolean; frame: number; over: number | 'new'; shift: boolean } | null;
 export type TrackActions = {
   onSelect: (id: string | null) => void; onSeek: (frame: number) => void; onDrop: (item: DragItem, bar: Bar | null) => void;
@@ -16,7 +20,7 @@ export type TrackActions = {
   onMove: (cut: Cut, target: { track: number; slot: Slot | null; seqIn: number }) => void; onShort: () => void; onTrim: (cut: Cut, edge: 'in' | 'out', target: { slot: Slot | null; delta: number }) => void;
   onSlotMenu: (bar: Bar, anchor: HTMLElement) => void;
 };
-type Props = TrackActions & { geo: Geometry; frame: number; selected: string | null; playing: boolean; thumb: (cut: Cut) => string | null; label: (cut: Cut) => string; mediaName: (id: string) => string; clips: AudioClip[]; canEdit: boolean; room: (cut: Cut) => number | null };
+type Props = TrackActions & { geo: Geometry; frame: number; selected: string | null; playing: boolean; thumb: (cut: Cut) => string | null; label: (cut: Cut) => string; mediaName: (id: string) => string; clips: AudioClip[]; canEdit: boolean; room: (cut: Cut) => number | null; handle: Ref<TimelineHandle>; onZoom: (zoom: number) => void };
 
 export function Tracks(props: Props) {
   const { geo, frame, selected, playing, thumb, label, mediaName, clips, canEdit } = props;
@@ -26,7 +30,53 @@ export function Tracks(props: Props) {
   const [hover, setHover] = useState<number | null>(null);
   const grid = geo.grid;
   const seconds = Math.ceil(geo.frames / fpsValue(geo.fps));
+  const beatStride = grid ? labelStride(grid.bars * geo.pxPerFrame() * geo.framesPerBeat()) : 1;
+  const secondStride = labelStride(5 * geo.pxPerFrame() * fpsValue(geo.fps));
   const rows = useMemo(() => trackRows(geo.doc), [geo]);
+  const zoomNow = useRef(geo.zoom);
+  const anchor = useRef<ZoomAnchor | null>(null);
+  const latest = useRef({ geo, frame, onZoom: props.onZoom });
+  latest.current = { geo, frame, onZoom: props.onZoom };
+
+  const zoomTo = (next: number, clientX?: number) => {
+    const node = scroll.current; const body = canvas.current;
+    const { geo: now, frame: at, onZoom } = latest.current;
+    const target = clampZoom(next);
+    if (target === now.zoom) { anchor.current = null; zoomNow.current = target; return; }
+    if (node && body) {
+      const head = body.offsetLeft;
+      const playhead = now.x(at) + head - node.scrollLeft;
+      const view = clientX !== undefined ? clientX - node.getBoundingClientRect().left
+        : playhead >= head && playhead <= node.clientWidth ? playhead : head + (node.clientWidth - head) / 2;
+      anchor.current ??= { frame: (node.scrollLeft + view - head) / now.pxPerFrame(), view };
+    }
+    zoomNow.current = target;
+    onZoom(target);
+  };
+  useImperativeHandle(props.handle, () => ({
+    zoomTo: (next) => zoomTo(next),
+    fit: () => {
+      const node = scroll.current; const body = canvas.current; if (!node || !body) return;
+      const { geo: now } = latest.current;
+      anchor.current = { frame: 0, view: body.offsetLeft };
+      zoomTo((node.clientWidth - body.offsetLeft - 1) / (now.width() / now.zoom));
+    },
+  }));
+  useLayoutEffect(() => {
+    zoomNow.current = geo.zoom;
+    const node = scroll.current; const pinned = anchor.current; anchor.current = null;
+    if (node && pinned) node.scrollLeft = Math.max(0, pinned.frame * geo.pxPerFrame() + canvas.current!.offsetLeft - pinned.view);
+  }, [geo.zoom]);
+  useEffect(() => {
+    const node = scroll.current; if (!node) return;
+    const wheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      zoomTo(zoomNow.current * Math.exp(-event.deltaY * WHEEL_ZOOM), event.clientX);
+    };
+    node.addEventListener('wheel', wheel, { passive: false });
+    return () => node.removeEventListener('wheel', wheel);
+  }, []);
 
   useEffect(() => {
     const node = scroll.current; if (!node || !playing) return;
@@ -94,7 +144,7 @@ export function Tracks(props: Props) {
   }, [dragging]);
   const ghost: Ghost | null = !gesture?.moved ? null
     : gesture.kind === 'move' ? moveTarget(gesture)
-    : (() => { const target = trimTarget(gesture); return target ? { track: gesture.item.track, seqIn: target.seqIn, end: target.end, fresh: false, block: null } : null; })();
+    : (() => { const target = trimTarget(gesture); return target ? { track: gesture.item.track, seqIn: target.seqIn, end: target.end, fresh: false, block: null, snapFrame: null } : null; })();
   const lane: ({ kind: 'slot'; start: number; bar: Bar } | { kind: 'item'; start: number; item: Item })[] = [
     ...(grid ? geo.bars.filter((bar) => bar.empty).map((bar) => ({ kind: 'slot' as const, start: bar.start, bar })) : []),
     ...geo.items.map((item) => ({ kind: 'item' as const, start: item.start, item })),
@@ -163,9 +213,9 @@ export function Tracks(props: Props) {
             onPointerUp={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) { e.stopPropagation(); props.onSeek(Math.min(geo.end(), frameOf(e.clientX))); props.onScrubEnd(); } }}
             onPointerCancel={(e) => { e.stopPropagation(); props.onScrubEnd(); }}>
             {grid ? Array.from({ length: geo.beats + 1 }, (_, b) => (
-              <span key={b} className={b % grid.bars === 0 ? 'tick major' : 'tick'} style={{ left: geo.x(geo.beatFrame(b)) }}>{b % grid.bars === 0 && <span className="tick-n">{b + 1}</span>}</span>
+              <span key={b} className={b % grid.bars === 0 ? 'tick major' : 'tick'} style={{ left: geo.x(geo.beatFrame(b)) }}>{b % (grid.bars * beatStride) === 0 && <span className="tick-n">{b + 1}</span>}</span>
             )) : Array.from({ length: seconds + 1 }, (_, s) => (
-              <span key={s} className={s % 5 === 0 ? 'tick major' : 'tick'} style={{ left: geo.x(s * fpsValue(geo.fps)) }}>{s % 5 === 0 && <span className="tick-n">{s}s</span>}</span>
+              <span key={s} className={s % 5 === 0 ? 'tick major' : 'tick'} style={{ left: geo.x(s * fpsValue(geo.fps)) }}>{s % (5 * secondStride) === 0 && <span className="tick-n">{s}s</span>}</span>
             ))}
             {newTrackBand && <div className="tl-newtrack" aria-hidden="true">{ghost?.fresh && ghostBox(ghost)}</div>}
           </div>
@@ -190,6 +240,7 @@ export function Tracks(props: Props) {
             );
           })}
           <i className="tl-playhead" style={{ left: geo.x(frame) }} />
+          {ghost?.snapFrame != null && <i className="tl-snap-line" style={{ left: geo.x(ghost.snapFrame) }} />}
         </div>
       </div>
     </section>

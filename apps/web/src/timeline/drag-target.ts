@@ -4,18 +4,25 @@ import { trackKind, type Geometry } from './layout';
 export const GRAB_PX = 6;
 
 export type DragSpec = { geo: Geometry; cut: Cut; dx: number; frame: number; over: number | 'new'; shift: boolean; playhead: number; room: number | null };
-export type DragTarget = { track: number; seqIn: number; end: number; slot: Slot | null; fresh: boolean; block: 'overlap' | 'short' | null };
+export type DragTarget = { track: number; seqIn: number; end: number; slot: Slot | null; fresh: boolean; block: 'overlap' | 'short' | null; snapFrame: number | null };
 
-function snapped(geo: Geometry, cut: Cut, track: number, seqIn: number, playhead: number) {
-  const length = cut.seq_out - cut.seq_in;
-  const others = geo.lane(track).filter((item) => item.id !== cut.id);
-  const reach = GRAB_PX / geo.pxPerFrame();
-  const shifts = [
-    ...[...others.map((item) => item.end), playhead].map((edge) => edge - seqIn),
-    ...[...others.map((item) => item.start), playhead].map((edge) => edge - (seqIn + length)),
-  ].filter((shift) => Math.abs(shift) <= reach);
-  const nearest = shifts.sort((a, b) => Math.abs(a) - Math.abs(b))[0] ?? 0;
-  return Math.max(0, seqIn + nearest);
+export function snapTargets(geo: Geometry, exceptId: string, playhead: number) {
+  const frames = new Set<number>([playhead]);
+  if (geo.grid) for (let beat = 0; beat <= geo.beats; beat++) frames.add(geo.beatFrame(beat));
+  for (const marker of geo.doc.markers.list) frames.add(marker.frame);
+  for (const item of geo.all) if (item.id !== exceptId) { frames.add(item.start); frames.add(item.end); }
+  for (const clip of geo.doc.audio.clips) { frames.add(clip.seq_in); frames.add(clip.seq_out); }
+  return [...frames].sort((a, b) => a - b);
+}
+
+export function snapSpan(start: number, length: number, targets: number[], reach: number): { start: number; at: number | null } {
+  let best: { shift: number; at: number } | null = null;
+  for (const target of targets) {
+    for (const shift of [target - start, target - (start + length)]) {
+      if (Math.abs(shift) <= reach && (!best || Math.abs(shift) < Math.abs(best.shift))) best = { shift, at: target };
+    }
+  }
+  return best ? { start: start + best.shift, at: best.at } : { start, at: null };
 }
 
 export function dragTarget({ geo, cut, dx, frame, over, shift, playhead, room }: DragSpec): DragTarget {
@@ -24,16 +31,18 @@ export function dragTarget({ geo, cut, dx, frame, over, shift, playhead, room }:
   const track = fresh ? Math.max(1, ...geo.all.map((item) => item.track)) + 1 : over;
   if (shift) {
     const slot = track === (cut.track ?? 1) ? cut.slot : null;
-    return { track, seqIn: cut.seq_in, end: cut.seq_out, slot, fresh, block: geo.free(cut.seq_in, cut.seq_out, cut.id, track) ? null : 'overlap' };
+    return { track, seqIn: cut.seq_in, end: cut.seq_out, slot, fresh, block: geo.free(cut.seq_in, cut.seq_out, cut.id, track) ? null : 'overlap', snapFrame: null };
   }
   const bar = !fresh && trackKind(geo.grid, track) === 'beat' ? geo.bars.find((b) => b.start <= frame && frame < b.end) ?? geo.bars.at(-1) : undefined;
   if (bar) {
     const taken = !geo.free(bar.start, bar.end, cut.id, track);
     const short = room !== null && room < bar.end - bar.start - 1e-6;
-    return { track, seqIn: bar.start, end: bar.end, slot: bar.slot, fresh, block: taken ? 'overlap' : short ? 'short' : null };
+    return { track, seqIn: bar.start, end: bar.end, slot: bar.slot, fresh, block: taken ? 'overlap' : short ? 'short' : null, snapFrame: null };
   }
-  const seqIn = snapped(geo, cut, track, Math.max(0, cut.seq_in + Math.round(dx / geo.pxPerFrame())), playhead);
-  return { track, seqIn, end: seqIn + length, slot: null, fresh, block: geo.free(seqIn, seqIn + length, cut.id, track) ? null : 'overlap' };
+  const free = Math.max(0, cut.seq_in + Math.round(dx / geo.pxPerFrame()));
+  const { start: seqIn, at } = snapSpan(free, length, snapTargets(geo, cut.id, playhead), GRAB_PX / geo.pxPerFrame());
+  const snappedIn = Math.max(0, seqIn);
+  return { track, seqIn: snappedIn, end: snappedIn + length, slot: null, fresh, block: geo.free(snappedIn, snappedIn + length, cut.id, track) ? null : 'overlap', snapFrame: at };
 }
 
 export function changes(cut: Cut, target: DragTarget) {

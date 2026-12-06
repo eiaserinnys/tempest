@@ -279,6 +279,8 @@ span.bfield { padding-right: var(--sp-1); }
 .tl-head.ruler-head.fresh { color: var(--accent); }
 .clip.aud { background: var(--ok-soft); border-color: transparent; display: flex; align-items: center; padding: 0 var(--sp-2); font-size: var(--type-meta); }
 .tl-playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; z-index: 4; }
+.tl-snap-line { position: absolute; top: 0; bottom: 0; width: var(--line-w); background: var(--accent); pointer-events: none; z-index: 4; }
+.beatbar .zoom { flex: none; margin-left: auto; }
 
 @media (max-width: 1200px) {
   :root { --detail-w: 300px; --side-w: 220px; --tile-lg: 208px; --bin-w: 320px; --src-w: 304px; }

@@ -1,13 +1,25 @@
 import { useState } from 'react';
 import type { Media } from '../api';
 import type { BeatGrid } from '../doc/types';
-import { MusicIcon, PencilIcon, RetryIcon } from '../icons';
+import { FitIcon, MinusIcon, MusicIcon, PencilIcon, PlusIcon, RetryIcon } from '../icons';
 import { InlineEdit } from '../screens/inline-edit';
+import { ZOOM_MAX, ZOOM_MIN } from './layout';
+import type { ZoomControls } from './zoom';
 
 type Props = {
   grid: BeatGrid | null; music: Media[]; analyzing: boolean; canEdit: boolean; hasMusicClip: boolean;
-  onPickMusic: (media: Media) => void; onReanalyze: () => void; onGrid: (args: Record<string, number>) => void;
+  onPickMusic: (media: Media) => void; onReanalyze: () => void; onGrid: (args: Record<string, number>) => void; zoom: ZoomControls;
 };
+
+function ZoomButtons({ zoom }: { zoom: ZoomControls }) {
+  return (
+    <span className="row zoom">
+      <button type="button" className="ibtn" aria-label="축소" title="축소 (Ctrl+휠)" aria-disabled={zoom.value <= ZOOM_MIN} onClick={zoom.zoomOut}><MinusIcon /></button>
+      <button type="button" className="ibtn" aria-label="확대" title="확대 (Ctrl+휠)" aria-disabled={zoom.value >= ZOOM_MAX} onClick={zoom.zoomIn}><PlusIcon /></button>
+      <button type="button" className="ibtn" aria-label="전체 맞춤" title="전체 맞춤" onClick={zoom.fit}><FitIcon /></button>
+    </span>
+  );
+}
 
 function Field({ label, value, unit, edit, canEdit, onSave }: { label: string; value: string; unit: string; edit: string; canEdit: boolean; onSave: (value: number) => void }) {
   const [editing, setEditing] = useState(false);
@@ -19,7 +31,7 @@ function Field({ label, value, unit, edit, canEdit, onSave }: { label: string; v
   );
 }
 
-export function BeatBar({ grid, music, analyzing, canEdit, hasMusicClip, onPickMusic, onReanalyze, onGrid }: Props) {
+export function BeatBar({ grid, music, analyzing, canEdit, hasMusicClip, onPickMusic, onReanalyze, onGrid, zoom }: Props) {
   if (!grid) {
     return (
       <div className="beatbar none">
@@ -29,6 +41,7 @@ export function BeatBar({ grid, music, analyzing, canEdit, hasMusicClip, onPickM
         {canEdit && !analyzing && !hasMusicClip && music.length === 0 && <span className="meta">음악을 올리면 박자를 찾아요</span>}
         <span className="sp" />
         {canEdit && <Field label="손으로" value="120" unit="BPM" edit="템포" canEdit={canEdit} onSave={(bpm) => onGrid({ bpm })} />}
+        <ZoomButtons zoom={zoom} />
       </div>
     );
   }
@@ -38,6 +51,7 @@ export function BeatBar({ grid, music, analyzing, canEdit, hasMusicClip, onPickM
       <Field label="첫 박" value={String(grid.offset_frame)} unit="f" edit="첫 박" canEdit={canEdit} onSave={(offset) => onGrid({ offset_frame: Math.round(offset) })} />
       <Field label="굵은 선" value={String(grid.bars)} unit="비트마다" edit="굵은 선 간격" canEdit={canEdit} onSave={(bars) => onGrid({ bars: Math.round(bars) })} />
       {grid.source && canEdit && <button type="button" className="btn" disabled={analyzing} onClick={onReanalyze}><RetryIcon />{analyzing ? '분석 중' : '다시 분석'}</button>}
+      <ZoomButtons zoom={zoom} />
     </div>
   );
 }

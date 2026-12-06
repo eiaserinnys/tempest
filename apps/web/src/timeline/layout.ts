@@ -3,6 +3,9 @@ import type { BeatGrid, Cut, EditDoc, Rational, Slate, Slot } from '../doc/types
 
 export const PX_PER_BEAT = 28;
 export const PX_PER_SECOND = 56;
+export const ZOOM_MIN = 0.1;
+export const ZOOM_MAX = 16;
+export const clampZoom = (zoom: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));
 
 export type Item = { kind: 'cut'; id: string; cut: Cut; start: number; end: number; track: number } | { kind: 'slate'; id: string; slate: Slate; start: number; end: number; track: number };
 export type Bar = { index: number; slot: Slot; start: number; end: number; empty: boolean };
@@ -72,7 +75,9 @@ export function layersAhead(items: Item[], edges: number[], frame: number, until
 export class Geometry {
   readonly fps: Rational; readonly grid: BeatGrid | null; readonly all: Item[]; readonly items: Item[]; readonly shown: Item[]; readonly bars: Bar[]; readonly frames: number; readonly beats: number;
   private readonly lanes = new Map<number, Item[]>();
-  constructor(readonly doc: EditDoc) {
+  readonly zoom: number;
+  constructor(readonly doc: EditDoc, zoom = 1) {
+    this.zoom = clampZoom(zoom);
     this.fps = doc.sequence.fps; this.grid = doc.markers.beat_grid;
     const slateItems: Item[] = this.grid ? doc.slates.map((slate) => ({ kind: 'slate', id: slate.id, slate, start: this.beatFrame(slate.slot.from_marker), end: this.beatFrame(slate.slot.to_marker), track: 1 })) : [];
     const cutItems: Item[] = doc.cuts.map((cut) => ({ kind: 'cut', id: cut.id, cut, start: cut.seq_in, end: cut.seq_out, track: cut.track ?? 1 }));
@@ -98,7 +103,7 @@ export class Geometry {
   }
   framesPerBeat() { return this.grid ? (60 / this.grid.bpm) * fpsValue(this.fps) : fpsValue(this.fps); }
   beatFrame(beat: number) { return this.grid ? gridFrame(this.grid, beat, this.fps) : 0; }
-  pxPerFrame() { return this.grid ? PX_PER_BEAT / this.framesPerBeat() : PX_PER_SECOND / fpsValue(this.fps); }
+  pxPerFrame() { return (this.grid ? PX_PER_BEAT / this.framesPerBeat() : PX_PER_SECOND / fpsValue(this.fps)) * this.zoom; }
   x(frame: number) { return frame * this.pxPerFrame(); }
   frameAt(x: number) { return Math.max(0, Math.round(x / this.pxPerFrame())); }
   width() { return this.x(this.frames); }

@@ -15,4 +15,4 @@ export function saveZoom(zoom: number) {
   try { localStorage.setItem(KEY, String(zoom)); } catch { return; }
 }
 
-export type ZoomControls = { value: number; zoomIn: () => void; zoomOut: () => void; fit: () => void };
+export type ZoomControls = { value: number; min: number; zoomIn: () => void; zoomOut: () => void; fit: () => void };

@@ -3,7 +3,7 @@ import type { Media } from '../api';
 import type { BeatGrid } from '../doc/types';
 import { FitIcon, MinusIcon, MusicIcon, PencilIcon, PlusIcon, RetryIcon } from '../icons';
 import { InlineEdit } from '../screens/inline-edit';
-import { ZOOM_MAX, ZOOM_MIN } from './layout';
+import { ZOOM_MAX } from './layout';
 import type { ZoomControls } from './zoom';
 
 type Props = {
@@ -14,7 +14,7 @@ type Props = {
 function ZoomButtons({ zoom }: { zoom: ZoomControls }) {
   return (
     <span className="row zoom">
-      <button type="button" className="ibtn" aria-label="축소" title="축소 (Ctrl+휠)" aria-disabled={zoom.value <= ZOOM_MIN} onClick={zoom.zoomOut}><MinusIcon /></button>
+      <button type="button" className="ibtn" aria-label="축소" title="축소 (Ctrl+휠)" aria-disabled={zoom.value <= zoom.min} onClick={zoom.zoomOut}><MinusIcon /></button>
       <button type="button" className="ibtn" aria-label="확대" title="확대 (Ctrl+휠)" aria-disabled={zoom.value >= ZOOM_MAX} onClick={zoom.zoomIn}><PlusIcon /></button>
       <button type="button" className="ibtn" aria-label="전체 맞춤" title="전체 맞춤" onClick={zoom.fit}><FitIcon /></button>
     </span>

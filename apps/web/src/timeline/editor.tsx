@@ -59,7 +59,8 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const state = useStore(store);
   const doc = state.doc!;
   const [zoom, setZoomState] = useState(loadZoom);
-  const geo = useMemo(() => new Geometry(doc, zoom), [doc, zoom]);
+  const [view, setView] = useState(0);
+  const geo = useMemo(() => new Geometry(doc, zoom, view), [doc, zoom, view]);
   const timeline = useRef<TimelineHandle>(null);
   const setZoom = useCallback((next: number) => { const value = clampZoom(next); setZoomState(value); saveZoom(value); }, []);
   const { media, files, scenes, failed, details, reloadLists, reloadLibrary, refreshDetail } = useEditorData(doc.project.id, doc);
@@ -302,10 +303,10 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
       <section className="panel ed-tl">
         <BeatBar grid={doc.markers.beat_grid} music={music} analyzing={analyzing !== null} canEdit={canEdit} hasMusicClip={Boolean(musicClip)}
           onPickMusic={(m) => void pickMusic(m)} onReanalyze={() => { if (musicClip) void analyze(musicClip.media); }} onGrid={setGrid}
-          zoom={{ value: zoom, zoomIn: () => timeline.current?.zoomTo(zoom * ZOOM_STEP), zoomOut: () => timeline.current?.zoomTo(zoom / ZOOM_STEP), fit: () => timeline.current?.fit() }} />
+          zoom={{ value: geo.zoom, min: geo.minZoom, zoomIn: () => timeline.current?.zoomTo(geo.zoom * ZOOM_STEP), zoomOut: () => timeline.current?.zoomTo(geo.zoom / ZOOM_STEP), fit: () => timeline.current?.fit() }} />
         {geo.all.length === 0 && <p className="meta tl-empty">{geo.grid ? '씬을 빈 칸에 끌어 놓으세요' : '씬을 여기에 끌어 놓으세요'}</p>}
         <div className="tl-wrap">
-          <Tracks geo={geo} frame={frame} selected={selected} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips} canEdit={canEdit} room={roomOf} handle={timeline} onZoom={setZoom}
+          <Tracks geo={geo} frame={frame} selected={selected} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips} canEdit={canEdit} room={roomOf} handle={timeline} onZoom={setZoom} onView={setView}
             onSelect={(id) => { showTimeline(); setSelected(id); const picked = geo.all.find((i) => i.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { showTimeline(); setFrame(f); }}
             onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
             onDrop={(item, bar) => { const piece = pieceOfDrag(item, sceneById, files); if (piece && canEdit) place(piece, bar); }}

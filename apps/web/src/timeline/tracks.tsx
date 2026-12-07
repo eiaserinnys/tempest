@@ -5,14 +5,15 @@ import type { AudioClip, Cut, Slot } from '../doc/types';
 import { MusicIcon, PlusIcon, TextIcon, VideoIcon } from '../icons';
 import { dragOf, type DragItem } from './drag';
 import { changes, dragTarget, GRAB_PX, type DragTarget } from './drag-target';
-import { clampZoom, fpsValue, PX_PER_SECOND, trackKind, type Bar, type Geometry, type Item } from './layout';
+import { clampZoom, fpsValue, trackKind, type Bar, type Geometry, type Item } from './layout';
+import { rulerMarks } from './ruler';
 import { trackRows } from './track-rows';
 import { WHEEL_ZOOM } from './zoom';
 
 type Ghost = Pick<DragTarget, 'track' | 'seqIn' | 'end' | 'fresh' | 'block' | 'snapFrame'>;
 export type TimelineHandle = { zoomTo: (zoom: number) => void; fit: () => void };
 type ZoomAnchor = { frame: number; view: number };
-const labelStride = (unit: number) => { let stride = 1; while (stride * unit < PX_PER_SECOND) stride *= 2; return stride; };
+const RULER_CHUNK_PX = 256;
 type Gesture = { kind: 'move' | 'in' | 'out'; item: Item; x0: number; y0: number; dx: number; moved: boolean; frame: number; over: number | 'new'; shift: boolean } | null;
 export type TrackActions = {
   onSelect: (id: string | null) => void; onSeek: (frame: number) => void; onDrop: (item: DragItem, bar: Bar | null) => void;
@@ -20,7 +21,7 @@ export type TrackActions = {
   onMove: (cut: Cut, target: { track: number; slot: Slot | null; seqIn: number }) => void; onShort: () => void; onTrim: (cut: Cut, edge: 'in' | 'out', target: { slot: Slot | null; delta: number }) => void;
   onSlotMenu: (bar: Bar, anchor: HTMLElement) => void;
 };
-type Props = TrackActions & { geo: Geometry; frame: number; selected: string | null; playing: boolean; thumb: (cut: Cut) => string | null; label: (cut: Cut) => string; mediaName: (id: string) => string; clips: AudioClip[]; canEdit: boolean; room: (cut: Cut) => number | null; handle: Ref<TimelineHandle>; onZoom: (zoom: number) => void };
+type Props = TrackActions & { geo: Geometry; frame: number; selected: string | null; playing: boolean; thumb: (cut: Cut) => string | null; label: (cut: Cut) => string; mediaName: (id: string) => string; clips: AudioClip[]; canEdit: boolean; room: (cut: Cut) => number | null; handle: Ref<TimelineHandle>; onZoom: (zoom: number) => void; onView: (width: number) => void };
 
 export function Tracks(props: Props) {
   const { geo, frame, selected, playing, thumb, label, mediaName, clips, canEdit } = props;
@@ -29,9 +30,10 @@ export function Tracks(props: Props) {
   const [gesture, setGesture] = useState<Gesture>(null);
   const [hover, setHover] = useState<number | null>(null);
   const grid = geo.grid;
-  const seconds = Math.ceil(geo.frames / fpsValue(geo.fps));
-  const beatStride = grid ? labelStride(grid.bars * geo.pxPerFrame() * geo.framesPerBeat()) : 1;
-  const secondStride = labelStride(5 * geo.pxPerFrame() * fpsValue(geo.fps));
+  const [scrolled, setScrolled] = useState(0);
+  const chunk = (left: number) => setScrolled(Math.floor(left / RULER_CHUNK_PX) * RULER_CHUNK_PX);
+  const span = geo.view || geo.width();
+  const marks = useMemo(() => rulerMarks(geo, scrolled - span, scrolled + span + RULER_CHUNK_PX), [geo, scrolled, span]);
   const rows = useMemo(() => trackRows(geo.doc), [geo]);
   const zoomNow = useRef(geo.zoom);
   const anchor = useRef<ZoomAnchor | null>(null);
@@ -41,7 +43,7 @@ export function Tracks(props: Props) {
   const zoomTo = (next: number, clientX?: number) => {
     const node = scroll.current; const body = canvas.current;
     const { geo: now, frame: at, onZoom } = latest.current;
-    const target = clampZoom(next);
+    const target = Math.max(now.minZoom, clampZoom(next));
     if (target === now.zoom) { anchor.current = null; zoomNow.current = target; return; }
     if (node && body) {
       const head = body.offsetLeft;
@@ -56,17 +58,26 @@ export function Tracks(props: Props) {
   useImperativeHandle(props.handle, () => ({
     zoomTo: (next) => zoomTo(next),
     fit: () => {
-      const node = scroll.current; const body = canvas.current; if (!node || !body) return;
-      const { geo: now } = latest.current;
+      const body = canvas.current; if (!body) return;
       anchor.current = { frame: 0, view: body.offsetLeft };
-      zoomTo((node.clientWidth - body.offsetLeft - 1) / (now.width() / now.zoom));
+      zoomTo(latest.current.geo.minZoom);
     },
   }));
   useLayoutEffect(() => {
     zoomNow.current = geo.zoom;
     const node = scroll.current; const pinned = anchor.current; anchor.current = null;
     if (node && pinned) node.scrollLeft = Math.max(0, pinned.frame * geo.pxPerFrame() + canvas.current!.offsetLeft - pinned.view);
+    if (node) chunk(node.scrollLeft);
   }, [geo.zoom]);
+  const { onView } = props;
+  useLayoutEffect(() => {
+    const node = scroll.current!; const body = canvas.current!;
+    const measure = () => onView(node.clientWidth - body.offsetLeft);
+    const observer = new ResizeObserver(measure);
+    observer.observe(node); observer.observe(node.querySelector('.tl-heads')!);
+    measure();
+    return () => observer.disconnect();
+  }, [onView]);
   useEffect(() => {
     const node = scroll.current; if (!node) return;
     const wheel = (event: WheelEvent) => {
@@ -194,7 +205,7 @@ export function Tracks(props: Props) {
   const ghostOn = (track: number) => ghost && !ghost.fresh && ghost.track === track ? ghostBox(ghost) : null;
 
   return (
-    <section ref={scroll} className="tl" aria-label="타임라인">
+    <section ref={scroll} className="tl" aria-label="타임라인" onScroll={(e) => chunk(e.currentTarget.scrollLeft)}>
       <div className="tl-body">
         <div className="tl-heads">
           <span className={newTrackBand ? 'tl-head ruler-head meta fresh' : 'tl-head ruler-head meta'}>{newTrackBand ? '새 트랙' : grid ? '비트' : '초'}</span>
@@ -212,10 +223,8 @@ export function Tracks(props: Props) {
             onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) { e.stopPropagation(); props.onSeek(Math.min(geo.end(), frameOf(e.clientX))); } }}
             onPointerUp={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) { e.stopPropagation(); props.onSeek(Math.min(geo.end(), frameOf(e.clientX))); props.onScrubEnd(); } }}
             onPointerCancel={(e) => { e.stopPropagation(); props.onScrubEnd(); }}>
-            {grid ? Array.from({ length: geo.beats + 1 }, (_, b) => (
-              <span key={b} className={b % grid.bars === 0 ? 'tick major' : 'tick'} style={{ left: geo.x(geo.beatFrame(b)) }}>{b % (grid.bars * beatStride) === 0 && <span className="tick-n">{b + 1}</span>}</span>
-            )) : Array.from({ length: seconds + 1 }, (_, s) => (
-              <span key={s} className={s % 5 === 0 ? 'tick major' : 'tick'} style={{ left: geo.x(s * fpsValue(geo.fps)) }}>{s % (5 * secondStride) === 0 && <span className="tick-n">{s}s</span>}</span>
+            {marks.map((mark) => (
+              <span key={mark.key} className={mark.major ? 'tick major' : 'tick'} style={{ left: mark.x }}>{mark.label && <span className={mark.end ? 'tick-n end' : 'tick-n'}>{mark.label}</span>}</span>
             ))}
             {newTrackBand && <div className="tl-newtrack" aria-hidden="true">{ghost?.fresh && ghostBox(ghost)}</div>}
           </div>

@@ -1,3 +1,5 @@
+import re
+
 from probe_drag import build, cut_of, hold, lane_y, per_frame, release, shot, wait_for_cut, body_center
 from probe_editor import open_editor
 from probe_support import check
@@ -9,10 +11,24 @@ ZOOM_FIT = 'button[aria-label="전체 맞춤"]'
 STORED_JS = f'() => Number(localStorage.getItem("{KEY}") || 1)'
 CANVAS_JS = '() => { const tl = document.querySelector(".tl"); const canvas = document.querySelector(".tl-canvas"); return {canvas: canvas.getBoundingClientRect().width, visible: tl.clientWidth - canvas.offsetLeft, scrolls: tl.scrollWidth > tl.clientWidth + 1}; }'
 PLAYHEAD_JS = '() => document.querySelector(".tl-playhead").getBoundingClientRect().x'
-LABELS_JS = '''() => {
-  const rects = [...document.querySelectorAll(".tick-n")].map((n) => n.getBoundingClientRect()).filter((r) => r.width > 0).sort((a, b) => a.left - b.left);
-  return {count: rects.length, overlaps: rects.filter((r, i) => i > 0 && r.left < rects[i - 1].right).length};
+VIEW_JS = '''() => {
+  const tl = document.querySelector(".tl"); const canvas = document.querySelector(".tl-canvas");
+  const left = tl.getBoundingClientRect().left + canvas.offsetLeft; const right = tl.getBoundingClientRect().left + tl.clientWidth;
+  const end = canvas.getBoundingClientRect().right;
+  const labels = [...document.querySelectorAll(".tick-n")].map((n) => ({text: n.textContent, box: n.getBoundingClientRect()}))
+    .filter((n) => n.box.width > 0 && n.box.left >= left - 0.5 && n.box.right <= right + 0.5).sort((a, b) => a.box.left - b.box.left);
+  const ticks = [...document.querySelectorAll(".tl-ruler .tick")].map((n) => n.getBoundingClientRect().left).filter((x) => x >= left && x <= right).sort((a, b) => a - b);
+  const content = [...document.querySelectorAll(".tl-lane > *:not(.tl-snap-line)")].map((n) => n.getBoundingClientRect().right);
+  return {
+    labels: labels.map((n) => n.text),
+    gaps: labels.slice(1).map((n, i) => n.box.left - labels[i].box.left),
+    overlaps: labels.filter((n, i) => i > 0 && n.box.left < labels[i - 1].box.right).length,
+    tickGaps: ticks.slice(1).map((x, i) => x - ticks[i]),
+    blank: right - end, scrolls: tl.scrollWidth - tl.clientWidth, spill: Math.max(0, ...content) - end,
+  };
 }'''
+SCROLL_JS = '(part) => new Promise((done) => { const tl = document.querySelector(".tl"); tl.scrollLeft = (tl.scrollWidth - tl.clientWidth) * part; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 30))); })'
+SCROLL_PARTS = (0, 0.13, 0.37, 0.5, 0.81, 1)
 ACTIVE_LABEL_JS = '() => document.activeElement.getAttribute("aria-label")'
 
 
@@ -46,14 +62,19 @@ def ctrl_wheel(page, delta):
     page.wait_for_timeout(250)
 
 
-def edge_zoom(page, button, limit):
+def at_limit(page, button):
+    return page.locator(button).get_attribute('aria-disabled') == 'true'
+
+
+def edge_zoom(page, button, limit=None):
     for _ in range(40):
-        if page.locator(button).get_attribute('aria-disabled') == 'true':
+        if at_limit(page, button):
             break
         page.locator(button).click()
         page.wait_for_timeout(60)
-    check(page.locator(button).get_attribute('aria-disabled') == 'true', f'{button}가 한계에서 비활성 표시가 되지 않습니다')
-    check(abs(page.evaluate(STORED_JS) - limit) < 1e-6, f'한계 배율이 {limit}가 아닙니다: {page.evaluate(STORED_JS)}')
+    check(at_limit(page, button), f'{button}가 한계에서 비활성 표시가 되지 않습니다')
+    if limit is not None:
+        check(abs(page.evaluate(STORED_JS) - limit) < 1e-6, f'한계 배율이 {limit}가 아닙니다: {page.evaluate(STORED_JS)}')
     check(page.locator(button).evaluate('el => el === document.activeElement'), f'{button}를 눌러 한계에 닿자 초점이 사라집니다')
 
 
@@ -89,7 +110,8 @@ def zoom(env, page, ctx):
     page.locator(ZOOM_FIT).click()
     page.wait_for_timeout(200)
     info = page.evaluate(CANVAS_JS)
-    check(info['canvas'] <= info['visible'], f'전체 맞춤 뒤 캔버스가 보이는 폭을 넘습니다: {info}')
+    check(info['canvas'] <= info['visible'] and not info['scrolls'], f'전체 맞춤 뒤 캔버스가 보이는 폭을 넘거나 가로 스크롤이 남습니다: {info}')
+    check(at_limit(page, ZOOM_OUT), '전체 맞춤 배율에서 축소가 더 눌립니다')
     shot(page, ctx, 'fit')
     page.evaluate(f'() => localStorage.setItem("{KEY}", "1")')
     page.reload()
@@ -108,21 +130,96 @@ def zoom(env, page, ctx):
     check(page.evaluate('() => window.__plain.every((p) => !p)'), 'Ctrl 없는 휠이 막힙니다')
 
 
+def check_ruler(page, ctx, what):
+    need = 1 if ctx['width'] == 360 else 2
+    seen = []
+    for part in SCROLL_PARTS:
+        page.evaluate(SCROLL_JS, part)
+        info = page.evaluate(VIEW_JS)
+        where = f'{what}, 스크롤 {part}: {info["labels"]}'
+        check(len(info['labels']) >= need, f'보이는 눈금자에 숫자가 {need}개보다 적습니다. {where}')
+        check(info['overlaps'] == 0 and all(gap >= 55.5 for gap in info['gaps']), f'눈금 숫자가 겹치거나 56px보다 가깝습니다. {where} {info["gaps"]}')
+        seen += info['labels']
+    return seen
+
+
+def check_filled(page, what):
+    info = page.evaluate(VIEW_JS)
+    check(-0.5 <= info['blank'] <= 1.5, f'{what}: 캔버스가 보이는 타임라인 오른쪽까지 이어지지 않습니다(빈 폭 {info["blank"]})')
+    check(info['scrolls'] <= 0, f'{what}: 가로 스크롤이 남습니다({info["scrolls"]})')
+    check(info['spill'] <= 0.5, f'{what}: 비트 칸이나 클립이 캔버스 끝 밖으로 {info["spill"]}px 나갑니다')
+
+
 def limits(env, page, ctx):
-    target = pair(env, ctx, '줌 한계')
-    fresh_open(env, page, target)
+    fresh_open(env, page, pair(env, ctx, '줌 한계'))
     page.locator('.tl').scroll_into_view_if_needed()
-    edge_zoom(page, ZOOM_OUT, 0.1)
-    labels = page.evaluate(LABELS_JS)
-    check(labels['count'] > 0 and labels['overlaps'] == 0, f'0.1배에서 눈금 숫자가 겹치거나 없습니다: {labels}')
+    edge_zoom(page, ZOOM_IN, 16)
+    check_ruler(page, ctx, '16배')
+    check(page.evaluate('() => document.documentElement.scrollWidth <= innerWidth'), '16배에서 가로 넘침이 생깁니다')
+    edge_zoom(page, ZOOM_OUT)
+    check(page.evaluate(STORED_JS) > 0.1, '짧은 문서가 전체 맞춤 배율에서 멈추지 않습니다')
+    check_filled(page, '짧은 문서 최소 배율')
     shot(page, ctx, 'min')
     edge_zoom(page, ZOOM_IN, 16)
-    labels = page.evaluate(LABELS_JS)
-    check(labels['count'] > 0 and labels['overlaps'] == 0, f'16배에서 눈금 숫자가 겹치거나 없습니다: {labels}')
-    check(page.evaluate('() => document.documentElement.scrollWidth <= innerWidth'), '16배에서 가로 넘침이 생깁니다')
     page.locator(ZOOM_FIT).click()
     page.wait_for_timeout(150)
     check(page.evaluate(STORED_JS) < 16, '전체 맞춤이 배율을 바꾸지 않습니다')
+    fresh_open(env, page, build(env, ctx, '긴 문서', False, [('c_a', 1, 1, 60), ('c_b', 0, 2, 24000)]))
+    page.locator('.tl').scroll_into_view_if_needed()
+    edge_zoom(page, ZOOM_OUT, 0.1)
+    labels = page.evaluate(VIEW_JS)['labels']
+    check(labels[:3] == ['0s', '10s', '20s'], f'긴 문서 0.1배의 눈금 숫자가 10초 간격이 아닙니다: {labels[:5]}')
+    check_ruler(page, ctx, '긴 문서 0.1배')
+    shot(page, ctx, 'long-min')
+
+
+def ruler(env, page, ctx):
+    for grid in (False, True):
+        target = pair(env, ctx, f'눈금 {grid}', grid)
+        fresh_open(env, page, target)
+        page.locator('.tl').scroll_into_view_if_needed()
+        first = page.locator('.tick-n').all_inner_texts()[:2]
+        check(first == (['1', '5'] if grid else ['0s', '5s']), f'1배 눈금 숫자가 바뀌었습니다: {first}')
+        edge_zoom(page, ZOOM_OUT)
+        for _ in range(20):
+            seen = check_ruler(page, ctx, f'격자 {grid}, 배율 {page.evaluate(STORED_JS):.3f}')
+            if at_limit(page, ZOOM_IN):
+                break
+            page.locator(ZOOM_IN).click()
+            page.wait_for_timeout(80)
+        page.evaluate(SCROLL_JS, 0)
+        info = page.evaluate(VIEW_JS)
+        frame_px = per_frame(page, cut_of(env, target, 'c_a'))
+        check(info['tickGaps'] and max(info['tickGaps']) <= frame_px + 1, f'격자 {grid}: 16배 짧은 눈금이 프레임({frame_px:.1f}px) 단위가 아닙니다: {info["tickGaps"][:8]}')
+        between = r'^\d+ \d+f$' if grid else r'^\d+s \d+f$'
+        check(any(re.match(between, text) for text in seen), f'격자 {grid}: 16배에 초와 박 사이 위치를 적은 숫자가 없습니다: {seen[:12]}')
+        shot(page, ctx, f'max-{"grid" if grid else "free"}')
+        for _ in range(3):
+            page.locator(ZOOM_OUT).click()
+        page.wait_for_timeout(150)
+        shot(page, ctx, f'x4-{"grid" if grid else "free"}')
+
+
+def filled(env, page, ctx):
+    for grid in (False, True):
+        fresh_open(env, page, pair(env, ctx, f'축소 채움 {grid}', grid))
+        page.locator('.tl').scroll_into_view_if_needed()
+        edge_zoom(page, ZOOM_OUT)
+        check_filled(page, f'격자 {grid}, 축소 단추')
+        floor = page.evaluate(STORED_JS)
+        shot(page, ctx, f'{"grid" if grid else "free"}')
+        page.locator(ZOOM_IN).click()
+        ctrl_wheel(page, 4000)
+        check_filled(page, f'격자 {grid}, Ctrl+휠')
+        check(abs(page.evaluate(STORED_JS) - floor) < 1e-6 and at_limit(page, ZOOM_OUT), f'Ctrl+휠이 축소 단추와 같은 배율에서 멈추지 않습니다: {floor} / {page.evaluate(STORED_JS)}')
+        if ctx['width'] == 1100:
+            page.set_viewport_size({'width': 1440, 'height': 900})
+            page.wait_for_timeout(300)
+            check_filled(page, f'격자 {grid}, 1100에서 1440으로 넓힌 뒤')
+            check(at_limit(page, ZOOM_OUT), '창을 넓힌 뒤 최소 배율에서 축소가 눌립니다')
+            shot(page, ctx, f'widened-{"grid" if grid else "free"}')
+            page.set_viewport_size({'width': 1100, 'height': 1000})
+            page.wait_for_timeout(300)
 
 
 def no_grid_and_grid(env, page, ctx):
@@ -166,6 +263,24 @@ def snap_cross(env, page, ctx):
     hold(page, far, (far[0] + 200, far[1]))
     check(page.locator('.tl-snap-line').count() == 0, '붙을 곳이 없는데 스냅 안내선이 보입니다')
     release(page)
+
+
+def snap_fit(env, page, ctx):
+    target = pair(env, ctx, '맞춤 배율 스냅')
+    fresh_open(env, page, target)
+    page.locator('.tl').scroll_into_view_if_needed()
+    page.locator(ZOOM_FIT).click()
+    page.wait_for_timeout(150)
+    a = cut_of(env, target, 'c_a')
+    b = cut_of(env, target, 'c_b')
+    ppf = per_frame(page, a)
+    start = body_center(page, 'c_a')
+    hold(page, start, (start[0] + (b['seq_in'] - a['seq_out']) * ppf - 3, start[1]))
+    check(page.locator('.tl-snap-line').count() == 1, '전체 맞춤 배율에서 스냅 안내선이 없습니다')
+    shot(page, ctx, 'mid')
+    release(page)
+    moved = wait_for_cut(env, page, target, 'c_a', lambda c: c['seq_in'] != a['seq_in'], '맞춤 배율 스냅')
+    check(moved['seq_out'] == b['seq_in'], f'전체 맞춤 배율에서 끝이 다른 트랙 컷 시작에 붙지 않았습니다: {moved} / {b}')
 
 
 def snap_beat(env, page, ctx):
@@ -253,4 +368,5 @@ STATES = [
     ('drag-snap-cross', snap_cross, [1440], ()), ('drag-snap-beat', snap_beat, [1440], ()),
     ('zoom-focus-14', focus_14, [1440], ()), ('zoom-tab-esc-15', tab_esc_15, [1440], ()), ('zoom-narrow-16', narrow_16, [360], ()),
     ('zoom-resize-18', resize_18, [1440], ()),
+    ('zoom-ruler', ruler, [1440, 1100, 360], ()), ('zoom-filled', filled, [1440, 1100, 360], ()), ('drag-snap-fit', snap_fit, [1440], ()),
 ]

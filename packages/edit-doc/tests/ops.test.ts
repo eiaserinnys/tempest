@@ -11,7 +11,7 @@ const base: EditDoc = {
     { id: 'c1', rev: 1, media: 'm1', scene: null, src_in_t: t(0), src_out_t: t(2), seq_in: 0, seq_out: 120, speed: 1, origin: 'new', slot: null, layout: null, motion: { scale: 1, pos: [0.5, 0.5] }, opacity: 1, dissolve_in: 0, dissolve_out: 0 },
     { id: 'c2', rev: 3, media: 'm1', scene: null, src_in_t: t(4), src_out_t: t(6), seq_in: 120, seq_out: 240, speed: 1, origin: 'new', slot: { from_marker: 4, to_marker: 8 }, layout: null, motion: { scale: 1, pos: [0.5, 0.5] }, opacity: 1, dissolve_in: 0, dissolve_out: 0 },
   ],
-  slates: [{ id: 'sl1', rev: 1, bg: 'black', slot: { from_marker: 8, to_marker: 9 }, text: { EN: 'EMBER' }, preset: 'slate' }],
+  slates: [{ id: 'sl1', rev: 1, bg: 'black', slot: { from_marker: 8, to_marker: 9 }, text: { EN: 'TEMPEST' }, preset: 'slate' }],
   text_slots: { slate: { font: 'A', size: 242 } },
   texts: { EN: [{ id: 'x1', rev: 1, seq_in: 0, seq_out: 60, text: 'A', slot: null }], KO: [] },
   audio: { tracks: { A1: { kind: 'music', level_db: -18 } }, clips: [{ id: 'a1', rev: 1, track: 'A1', media: 'm_music', seq_in: 0, seq_out: 600, src_in_t: t(0), level_db: null, fade_in: 0, fade_out: 0, atempo: 1 }], mutes: [], target: { lufs: -14, tp: -1.5 } },

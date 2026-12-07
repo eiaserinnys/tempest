@@ -29,7 +29,7 @@ PARSE = {
     'parser_version': 2,
     'ticks_per_second': TPS,
     'sequences': [
-        {'id': 'seq-ea', 'name': 'EA 가편집', 'w': 2560, 'h': 1440, 'frame_ticks': F, 'length_ticks': 600 * F, 'tracks': [
+        {'id': 'seq-demo', 'name': '데모 가편집', 'w': 2560, 'h': 1440, 'frame_ticks': F, 'length_ticks': 600 * F, 'tracks': [
             track('video', 1, [clip('r_a', 'shot_a.mp4', 0, 240), clip('r_b', 'shot_b.mp4', 240, 480), clip('r_logo', 'logo_anim.mov', 480, 600)]),
             track('video', 2, [clip('r_title', 'title_card.png', 60, 180)]),
             track('video', 3, [clip('r_adj', 'Adjustment Layer', 0, 600, kind='generated')]),
@@ -43,14 +43,14 @@ PARSE = {
         ]},
     ],
     'refs': [
-        {'ref_id': 'r_a', 'ref_kind': 'file', 'name': 'shot_a.mp4', 'path': 'D:/EA/Footage/shot_a.mp4'},
-        {'ref_id': 'r_b', 'ref_kind': 'file', 'name': 'shot_b.mp4', 'path': 'D:/EA/Footage/Boss/shot_b.mp4'},
-        {'ref_id': 'r_logo', 'ref_kind': 'file', 'name': 'logo_anim.mov', 'path': 'D:/EA/Graphics/Logo/logo_anim.mov'},
-        {'ref_id': 'r_title', 'ref_kind': 'file', 'name': 'title_card.png', 'path': 'D:/EA/Graphics/title_card.png'},
+        {'ref_id': 'r_a', 'ref_kind': 'file', 'name': 'shot_a.mp4', 'path': 'D:/Demo/Footage/shot_a.mp4'},
+        {'ref_id': 'r_b', 'ref_kind': 'file', 'name': 'shot_b.mp4', 'path': 'D:/Demo/Footage/Boss/shot_b.mp4'},
+        {'ref_id': 'r_logo', 'ref_kind': 'file', 'name': 'logo_anim.mov', 'path': 'D:/Demo/Graphics/Logo/logo_anim.mov'},
+        {'ref_id': 'r_title', 'ref_kind': 'file', 'name': 'title_card.png', 'path': 'D:/Demo/Graphics/title_card.png'},
         {'ref_id': 'r_adj', 'ref_kind': 'generated', 'name': 'Adjustment Layer', 'path': None},
-        {'ref_id': 'r_bgm', 'ref_kind': 'file', 'name': 'bgm.wav', 'path': 'D:/EA/Music/bgm.wav'},
-        {'ref_id': 'r_sfx', 'ref_kind': 'file', 'name': 'whoosh.wav', 'path': 'D:/EA/Audio/SFX/whoosh.wav'},
-        {'ref_id': 'r_far', 'ref_kind': 'file', 'name': 'unused_take.mp4', 'path': 'D:/EA/Old/unused_take.mp4'},
+        {'ref_id': 'r_bgm', 'ref_kind': 'file', 'name': 'bgm.wav', 'path': 'D:/Demo/Music/bgm.wav'},
+        {'ref_id': 'r_sfx', 'ref_kind': 'file', 'name': 'whoosh.wav', 'path': 'D:/Demo/Audio/SFX/whoosh.wav'},
+        {'ref_id': 'r_far', 'ref_kind': 'file', 'name': 'unused_take.mp4', 'path': 'D:/Demo/Old/unused_take.mp4'},
     ],
 }
 
@@ -63,7 +63,7 @@ def _variant(edit):
 
 def _many(parse):
     main = parse['sequences'][0]
-    main['name'] = 'EA 트레일러 v3 최종_자막 포함_1월 5일 디렉터 확인본'
+    main['name'] = '데모 트레일러 v3 최종_자막 포함_1월 5일 디렉터 확인본'
     main['tracks'] = [
         track('video', 1, [clip('r_a', 'shot_a.mp4', 0, 240), clip('r_b', 'shot_b.mp4', 240, 480), clip('r_logo', 'logo_anim.mov', 480, 600)]),
         track('video', 2, [clip('r_title', 'title_card.png', 60, 180)]),
@@ -77,7 +77,7 @@ def _many(parse):
         track('audio', 4, [clip('r_sfx', 'whoosh.wav', 300, 330)]),
         track('audio', 5, [clip('r_bgm', 'bgm.wav', 0, 600)]),
     ]
-    names = ['EA 트레일러 v2', 'EA 트레일러 v1 러프', '티저 30초 세로 9x16', '보스전 하이라이트 (중첩)', '로고 인트로 3초', '음악 편집 120BPM 맞춤', 'Sequence 01']
+    names = ['데모 트레일러 v2', '데모 트레일러 v1 러프', '티저 30초 세로 9x16', '보스전 하이라이트 (중첩)', '로고 인트로 3초', '음악 편집 120BPM 맞춤', 'Sequence 01']
     for i, name in enumerate(names):
         extra = copy.deepcopy(parse['sequences'][1])
         extra['id'] = f'seq-x{i}'
@@ -101,8 +101,8 @@ def png_bytes():
 
 def library(env, width):
     category = f'프리미어 시험 {width} {time.time_ns() % 1000000}'
-    target = env.dev.project(f'EA 트레일러 {width}', 'trailer', category)
-    footage = env.dev.project(f'EA 촬영본 {width}', 'trailer', category)
+    target = env.dev.project(f'데모 트레일러 {width}', 'trailer', category)
+    footage = env.dev.project(f'데모 촬영본 {width}', 'trailer', category)
     seed = env.seed
     media = {
         'shot_a': seed.media(footage, 'shot_a.mp4'),
@@ -131,7 +131,7 @@ def claim_parse(env, media_id, fail=False, result=None):
 
 def prepared(env, width, bound=False, result=None):
     target, media = library(env, width)
-    prproj = upload(env.dev, target['id'], 'EA_trailer_rough.prproj', f'gzip-xml-{width}-{time.time_ns()}'.encode())
+    prproj = upload(env.dev, target['id'], 'demo_trailer_rough.prproj', f'gzip-xml-{width}-{time.time_ns()}'.encode())
     claim_parse(env, prproj['id'], result=result)
     if bound:
         bind = lambda ref, media_id: env.dev.call('POST', f'/api/media/{prproj["id"]}/prproj/bind', {'ref_id': ref, 'media_id': media_id})
@@ -184,14 +184,14 @@ def upload_and_map(env, page, ctx):
     check(page.get_by_role('navigation', name='편집기').get_by_role('link', name='Premiere에서 가져오기').get_attribute('aria-current') == 'page', 'Premiere에서 가져오기 탭이 고른 탭이 아닙니다')
     with page.expect_file_chooser() as chooser:
         page.get_by_role('button', name='.prproj 올리기').first.click()
-    chooser.value.set_files(files=[{'name': 'EA_trailer_rough.prproj', 'mimeType': 'application/octet-stream', 'buffer': f'gzip-{ctx["width"]}-{time.time_ns()}'.encode()}])
+    chooser.value.set_files(files=[{'name': 'demo_trailer_rough.prproj', 'mimeType': 'application/octet-stream', 'buffer': f'gzip-{ctx["width"]}-{time.time_ns()}'.encode()}])
     page.get_by_text('해석 중').first.wait_for(timeout=15000)
     prproj = [m for m in env.dev.call('GET', f'/api/media?project_id={target["id"]}') if m['kind'] == 'prproj']
     check(len(prproj) == 1, f'화면에서 올린 .prproj가 서버에 없습니다: {prproj}')
     claim_parse(env, prproj[0]['id'])
     seq_button(page).wait_for(timeout=10000)
     check(page.locator('.srcfile').get_by_text('시퀀스 2').count() == 1, '파일 줄에 시퀀스 수가 없습니다')
-    choose(page, 'EA 가편집')
+    choose(page, '데모 가편집')
     check(row(page, 'whoosh.wav').locator('.badge', has_text='없음').count() == 1, '대응표에 whoosh.wav 없음 행이 없습니다')
     check(row(page, 'shot_b.mp4').locator('.badge', has_text='이름 같음').count() == 1, '대응표에 shot_b.mp4 이름 같음 행이 없습니다')
     check(row(page, 'Adjustment Layer').locator('.badge', has_text='생성 미디어').count() == 1, '생성 미디어 행이 없습니다')
@@ -207,21 +207,21 @@ def upload_and_map(env, page, ctx):
     candidates.nth(1).click()
     row(page, 'shot_b.mp4').get_by_role('button', name='이걸로').click()
     page.wait_for_function('() => [...document.querySelectorAll(".map-tbl tr[data-ref]")].some(tr => tr.dataset.name === "shot_b.mp4" && tr.dataset.state === "ok")')
-    bound = env.dev.call('POST', f'/api/media/{prproj[0]["id"]}/prproj/map', {'sequence': 'seq-ea'})
+    bound = env.dev.call('POST', f'/api/media/{prproj[0]["id"]}/prproj/map', {'sequence': 'seq-demo'})
     check(any(m['ref_id'] == 'r_b' and m['media_id'] == media['shot_b2']['id'] for m in bound['matched']), f'이걸로 고른 후보로 묶이지 않았습니다: {bound["matched"]}')
     check(button.is_disabled(), '없음 행이 남았는데 가져오기가 켜져 있습니다')
     find_and_pick(page, 'whoosh.wav', 'bgm', 'bgm.wav')
     find_and_pick(page, 'logo_anim.mov', 'shot_a', 'shot_a.mp4')
     page.wait_for_function('() => !document.querySelector(".imp-go").disabled')
     check(button.is_enabled(), '없음 행을 모두 정했는데 가져오기가 꺼져 있습니다')
-    left = env.dev.call('POST', f'/api/media/{prproj[0]["id"]}/prproj/map', {'sequence': 'seq-ea'})['unmatched']
+    left = env.dev.call('POST', f'/api/media/{prproj[0]["id"]}/prproj/map', {'sequence': 'seq-demo'})['unmatched']
     check(left == [], f'서버 대응표에 미대응이 남았습니다: {left}')
 
 
 def unmatched(env, page, ctx):
     target, _, _ = prepared(env, ctx['width'])
     open_import(env, page, target)
-    choose(page, 'EA 가편집')
+    choose(page, '데모 가편집')
     check(import_button(page).is_disabled(), '미대응이 남았는데 가져오기가 켜져 있습니다')
     check(page.get_by_text('정할 파일 3개가 남았어요').count() == 1, '남은 미대응 수 안내가 없습니다')
     texts = row(page, 'shot_b.mp4').get_by_role('radio').all_inner_texts()
@@ -231,7 +231,7 @@ def unmatched(env, page, ctx):
 def import_tracks(env, page, ctx):
     target, media, prproj = prepared(env, ctx['width'], bound=True)
     open_import(env, page, target)
-    choose(page, 'EA 가편집')
+    choose(page, '데모 가편집')
     side = page.get_by_role('complementary', name='가져올 것')
     count = int(side.locator('[data-cuts]').get_attribute('data-cuts'))
     check(import_button(page).inner_text().strip() == f'컷 {count}개 가져오기', '가져오기 단추의 컷 수가 가져올 것과 다릅니다')
@@ -263,7 +263,7 @@ def import_tracks(env, page, ctx):
 
 def parsing(env, page, ctx):
     target, _ = library(env, ctx['width'])
-    prproj = upload(env.dev, target['id'], 'EA_trailer_rough.prproj', f'parsing-{time.time_ns()}'.encode())
+    prproj = upload(env.dev, target['id'], 'demo_trailer_rough.prproj', f'parsing-{time.time_ns()}'.encode())
     open_import(env, page, target)
     page.get_by_text('해석 중').first.wait_for()
     check(page.locator('.imp .skeleton').count() > 0, '해석 중에 표 자리 뼈대가 없습니다')
@@ -284,7 +284,7 @@ def parsing(env, page, ctx):
 def keys(env, page, ctx):
     target, _, _ = prepared(env, ctx['width'])
     open_import(env, page, target)
-    choose(page, 'EA 가편집')
+    choose(page, '데모 가편집')
     check_radio_keys(page, page.get_by_role('radiogroup', name='대응'), '대응 거르기')
     opener = row(page, 'whoosh.wav').get_by_role('button', name='찾기')
     opener.click()
@@ -307,7 +307,7 @@ def keys(env, page, ctx):
 def resize(env, page, ctx):
     target, _, _ = prepared(env, ctx['width'])
     open_import(env, page, target)
-    choose(page, 'EA 가편집')
+    choose(page, '데모 가편집')
     row(page, 'whoosh.wav').get_by_role('button', name='찾기').click()
     page.get_by_role('searchbox', name='라이브러리 파일 찾기').fill('bgm')
     page.set_viewport_size({'width': 360, 'height': 1000})
@@ -353,7 +353,7 @@ def none(env, page, ctx):
 
 def waiting(env, page, ctx):
     target, _ = library(env, ctx['width'])
-    upload(env.dev, target['id'], 'EA_trailer_rough.prproj', f'wait-{time.time_ns()}'.encode())
+    upload(env.dev, target['id'], 'demo_trailer_rough.prproj', f'wait-{time.time_ns()}'.encode())
     open_import(env, page, target)
     page.get_by_text('해석 중').first.wait_for()
     no_count(page)
@@ -361,7 +361,7 @@ def waiting(env, page, ctx):
 
 def failed(env, page, ctx):
     target, _ = library(env, ctx['width'])
-    prproj = upload(env.dev, target['id'], 'EA_trailer_rough.prproj', f'fail-{time.time_ns()}'.encode())
+    prproj = upload(env.dev, target['id'], 'demo_trailer_rough.prproj', f'fail-{time.time_ns()}'.encode())
     open_import(env, page, target)
     claim_parse(env, prproj['id'], fail=True)
     page.get_by_text('.prproj를 읽지 못했어요').wait_for(timeout=10000)
@@ -372,7 +372,7 @@ def failed(env, page, ctx):
 
 def sequences(env, page, ctx):
     target, _ = library(env, ctx['width'])
-    prproj = upload(env.dev, target['id'], 'EA_trailer_rough.prproj', f'seqs-{time.time_ns()}'.encode())
+    prproj = upload(env.dev, target['id'], 'demo_trailer_rough.prproj', f'seqs-{time.time_ns()}'.encode())
     claim_parse(env, prproj['id'], result=MANY)
     open_import(env, page, target)
     button = seq_button(page)
@@ -403,7 +403,7 @@ def sequences(env, page, ctx):
     options.first.wait_for()
     page.keyboard.press('ArrowDown')
     page.keyboard.press('Enter')
-    check(options.count() == 0 and 'EA 가편집' not in button.inner_text() and 'B롤 묶음' in button.inner_text(), f'Enter로 고른 시퀀스가 고르기 칸에 없습니다: {button.inner_text()}')
+    check(options.count() == 0 and '데모 가편집' not in button.inner_text() and 'B롤 묶음' in button.inner_text(), f'Enter로 고른 시퀀스가 고르기 칸에 없습니다: {button.inner_text()}')
     page.locator('.map-tbl tbody tr').first.wait_for()
     button.click()
     options.first.wait_for()

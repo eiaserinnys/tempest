@@ -135,6 +135,7 @@
 .slist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
 .srow { display: grid; grid-template-columns: 24px 80px minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; padding: var(--sp-2); border-radius: var(--r-16); }
 .srow.on { background: var(--surface-2); }
+.srow.on .dim { color: var(--text-2); }
 .slabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .snum { text-align: center; }
 .sthumb { width: 80px; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: var(--r-mark); overflow: hidden; background: var(--surface-3); display: block; }

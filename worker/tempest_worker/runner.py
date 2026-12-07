@@ -15,6 +15,7 @@ from urllib.request import Request, urlopen
 
 HEARTBEAT_INTERVAL = 30
 KINDS = ('probe', 'thumbs', 'proxy', 'scene_detect', 'scene_clip', 'music_analyze', 'render', 'prproj_parse', 'font_probe')
+NATIVE_THREAD_VARIABLES = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS')
 LOG = logging.getLogger(__name__)
 
 
@@ -29,6 +30,7 @@ class Config:
     kinds: tuple = KINDS
     render_parallel: int = 2
     font_dirs: tuple = ()
+    ffmpeg_threads: int = 2
 
     @classmethod
     def from_env(cls):
@@ -40,10 +42,13 @@ class Config:
         if render_parallel < 1:
             raise ValueError('TEMPEST_RENDER_PARALLEL must be at least 1')
         font_dirs = tuple(d for d in os.getenv('TEMPEST_FONT_DIR', '').split(':') if d)
+        ffmpeg_threads = int(os.getenv('TEMPEST_FFMPEG_THREADS', default.ffmpeg_threads))
+        if ffmpeg_threads < 1:
+            raise ValueError('TEMPEST_FFMPEG_THREADS must be at least 1')
         return cls(os.getenv('TEMPEST_SERVER_URL', default.server_url).rstrip('/'),
                    os.getenv('TEMPEST_WORKER_TOKEN', ''), os.getenv('TEMPEST_WORKER_ID', default.worker_id),
                    os.getenv('TEMPEST_FFMPEG', 'ffmpeg'), os.getenv('TEMPEST_FFPROBE', 'ffprobe'),
-                   os.getenv('TEMPEST_CACHE_DIR') or None, kinds, render_parallel, font_dirs)
+                   os.getenv('TEMPEST_CACHE_DIR') or None, kinds, render_parallel, font_dirs, ffmpeg_threads)
 
 
 class Abandoned(Exception):
@@ -84,6 +89,8 @@ class JobContext:
                 LOG.warning('heartbeat failed: %s', exc)
 
     def execute(self, args, probe=False, log=False, on_poll=None, env=None):
+        if not probe and '-threads' not in args:
+            args = limit_threads(args, self.config.ffmpeg_threads)
         return self.execute_program(self.config.ffprobe if probe else self.config.ffmpeg, args, log, on_poll, env)
 
     def sample_memory(self):
@@ -154,6 +161,20 @@ class JobContext:
         return target['key']
 
 
+def limit_threads(args, threads):
+    """ffmpeg applies -threads per file, so each input decoder and the output encoder need their own."""
+    option = ['-threads', str(threads)]
+    inputs = [part for arg in args[:-1] for part in ([*option, arg] if arg == '-i' else [arg])]
+    return [*inputs, *option, args[-1]]
+
+
+def limit_native_threads(threads):
+    for name in NATIVE_THREAD_VARIABLES:
+        current = os.environ.get(name, '')
+        if not (current.isdigit() and 1 <= int(current) <= threads):
+            os.environ[name] = str(threads)
+
+
 def resident_kb(pid, field_name):
     try:
         with open(f'/proc/{pid}/status', encoding='ascii', errors='replace') as stream:
@@ -215,4 +236,6 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     logging.basicConfig(level=logging.INFO)
-    run(Config.from_env(), stop)
+    config = Config.from_env()
+    limit_native_threads(config.ffmpeg_threads)
+    run(config, stop)

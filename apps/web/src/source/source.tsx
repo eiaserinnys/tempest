@@ -7,6 +7,7 @@ import { clock, fpsOf, probeOf, proxyFrame, proxyOf, rat, sec } from '../doc/tim
 import type { MediaDetail, Scene } from '../doc/types';
 import { useAsync, useProjectEvents, useStore, type ProjectEvent } from '../hooks';
 import { BackIcon, MergeIcon, PauseGlyph, PlayGlyph, RetryIcon, SkipBackIcon, SkipNextIcon, SparkIcon, SplitIcon } from '../icons';
+import { isDetecting } from '../library/jobs';
 import { followLink, libraryPath, useSearch } from '../router';
 import { LoadError } from '../screens/projects';
 import { Kbd, NoticeBar, Person } from '../ui/controls';
@@ -27,20 +28,21 @@ export function SourceSkeleton() {
 }
 
 export function SourceScreen({ me, mediaId, catalog }: { me: Me; mediaId: string; catalog: Catalog }) {
-  const detail = useAsync(() => api.mediaDetail(mediaId), [mediaId]);
+  const detail = useAsync(() => Promise.all([api.mediaDetail(mediaId), api.mediaJobs(mediaId).catch(() => [])]), [mediaId]);
   if (detail.state.status === 'loading') return <SourceSkeleton />;
   if (detail.state.status === 'error') return <main className="src-page"><div className="panel src-frame"><LoadError message="소스를 불러오지 못했어요" onRetry={detail.retry} /></div></main>;
-  return <Source me={me} media={detail.state.value} catalog={catalog} onReload={detail.reload} />;
+  const [media, jobs] = detail.state.value;
+  return <Source me={me} media={media} detecting={isDetecting(jobs)} catalog={catalog} onReload={detail.reload} />;
 }
 
-function Source({ me, media, catalog, onReload }: { me: Me; media: MediaDetail; catalog: Catalog; onReload: () => void }) {
+function Source({ me, media, detecting, catalog, onReload }: { me: Me; media: MediaDetail; detecting: boolean; catalog: Catalog; onReload: () => void }) {
   const store = useMemo(() => new SceneStore(media.id, media.project_id), [media.id, media.project_id]);
   const state = useStore(store);
   const player = useRef<PlayerHandle>(null);
   const search = useSearch();
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [detect, setDetect] = useState<{ ask: number } | 'running' | null>(null);
+  const [detect, setDetect] = useState<{ ask: number } | 'running' | null>(detecting ? 'running' : null);
   const detectButton = useRef<HTMLButtonElement>(null);
   const askClosed = useRef(false);
   useEffect(() => { if (detect === null && askClosed.current) { askClosed.current = false; detectButton.current?.focus(); } }, [detect]);
@@ -73,7 +75,7 @@ function Source({ me, media, catalog, onReload }: { me: Me; media: MediaDetail; 
   useEffect(() => () => window.clearTimeout(reload.current), []);
   const onEvent = useCallback((event: ProjectEvent) => {
     if (event.type !== 'job' || event.job.media_id !== media.id) return;
-    if (event.job.kind === 'scene_detect' && event.job.status !== 'running' && event.job.status !== 'queued') { setDetect(null); void store.load(); }
+    if (event.job.kind === 'scene_detect' && event.job.status !== 'running' && event.job.status !== 'queued') void store.load().then(() => setDetect(null));
     if (event.job.kind === 'scene_clip' && event.job.status === 'done') { window.clearTimeout(reload.current); reload.current = window.setTimeout(onReload, 300); }
   }, [media.id, store, onReload]);
   useProjectEvents([media.project_id], onEvent);

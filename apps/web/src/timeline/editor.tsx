@@ -8,6 +8,7 @@ import type { Cell, Cut, Edit, MediaViews } from '../doc/types';
 import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
 import { CheckIcon, PauseGlyph, PlayGlyph, RedoIcon, SkipBackIcon, SkipNextIcon, UndoIcon, UploadIcon } from '../icons';
 import { KINDS } from '../kinds';
+import { changesScenes } from '../library/jobs';
 import { followLink, projectPath } from '../router';
 import { LoadError } from '../screens/projects';
 import { useRadioGroup } from '../screens/radio';
@@ -76,7 +77,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const geo = useMemo(() => new Geometry(doc, zoom, view), [doc, zoom, view]);
   const timeline = useRef<TimelineHandle>(null);
   const setZoom = useCallback((next: number) => { const value = clampZoom(next); setZoomState(value); saveZoom(value); }, []);
-  const { media, files, scenes, failed, details, reloadLists, reloadLibrary, refreshDetail } = useEditorData(doc.project.id, doc);
+  const { media, files, scenes, detecting, failed, details, reloadLists, reloadLibrary, refreshDetail } = useEditorData(doc.project.id, doc);
   const bin = useBin({ projectId: doc.project.id, files, cuts: doc.cuts, reloadLibrary });
   const monitor = useRef<SourceMonitorHandle>(null);
   const [clockSlot, setClockSlot] = useState<HTMLElement | null>(null);
@@ -227,7 +228,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
         setAnalyzing(null);
         if (job.status === 'done') void store.apply([{ op: 'marker.set_beat_grid', args: { source: job.media_id } }]);
       }
-      if (job.status === 'done' && (job.kind === 'scene_clip' || job.kind === 'proxy')) {
+      if (changesScenes(job)) {
         const pending = settle.current;
         pending.media.add(job.media_id!);
         window.clearTimeout(pending.timer);
@@ -363,7 +364,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
             onPick={bin.source.pickScene} refreshDetail={refreshDetail} onScene={bin.setCurrent} clockSlot={clockSlot} />}
         </section>
         <Splitter screen="editor" name="right" label="편집 속성 크기" target=".insp" neighbor=".pv" variable="--split-right" edge="start" min={220} neighborMin={360} />
-        {inSource && bin.picked && <SourcePanel file={bin.picked} views={views.get(bin.picked.id)} scenes={fileScenes(scenes, bin.picked.id)} picked={bin.source.pick!.scene} current={bin.current} used={used}
+        {inSource && bin.picked && <SourcePanel file={bin.picked} views={views.get(bin.picked.id)} scenes={fileScenes(scenes, bin.picked.id)} detecting={detecting.has(bin.picked.id)} picked={bin.source.pick!.scene} current={bin.current} used={used}
           fileUsed={(bin.fileUsed.get(bin.picked.id) ?? 0) > 0} fit={fit} canEdit={canEdit} onPick={bin.source.pickScene} onPut={insert} onRemove={() => void bin.remove()} />}
         {!inSource && item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} sound={soundOf(item.cut.media)} canEdit={canEdit} onSlip={slipBy} onEdit={(build) => apply(onCut(item.id, build))} onRemove={() => void remove()} />}
         {!inSource && item?.kind === 'slate' && <SlateInspector slate={item.slate} fps={fps} lengthFrames={item.end - item.start} langs={langs} canEdit={canEdit} onText={(lang, value) => void apply(onSlate(item.id, (now) => updateSlate(now, { ...now.text, [lang]: value })))} onRemove={() => void remove()} />}

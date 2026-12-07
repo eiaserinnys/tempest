@@ -3,11 +3,11 @@ import { api, ApiError, type Media, type Project } from '../api';
 import { batchId, readFailure } from '../doc/batch';
 import { sec } from '../doc/time';
 import type { EditDoc, MediaViews, Notice, Scene } from '../doc/types';
-import { useJobProgress } from './jobs';
+import { detectingAmong, useJobProgress } from './jobs';
 export type Use = { projectId: string; title: string; from: number; to: number };
 export type LibraryData = {
   status: 'loading' | 'error' | 'ready'; media: Media[]; scenes: Scene[]; views: Map<string, MediaViews>;
-  uses: Map<string, Use[]>; notice: Notice | null;
+  uses: Map<string, Use[]>; detecting: ReadonlySet<string>; notice: Notice | null;
 };
 
 function usesOf(projects: Project[], docs: (EditDoc | null)[]) {
@@ -25,7 +25,7 @@ function usesOf(projects: Project[], docs: (EditDoc | null)[]) {
 }
 
 export function useLibraryData(categoryId: string | null, projects: Project[]) {
-  const [data, setData] = useState<LibraryData>({ status: 'loading', media: [], scenes: [], views: new Map(), uses: new Map(), notice: null });
+  const [data, setData] = useState<LibraryData>({ status: 'loading', media: [], scenes: [], views: new Map(), uses: new Map(), detecting: new Set(), notice: null });
   const projectIds = useMemo(() => projects.map((p) => p.id), [projects]);
   const generation = useRef(0);
   const load = useCallback(async () => {
@@ -38,9 +38,12 @@ export function useLibraryData(categoryId: string | null, projects: Project[]) {
       ]);
       const media = all.filter((m) => projectIds.includes(m.project_id));
       const shown = media.filter((m) => m.kind === 'video' && m.status !== 'uploading');
-      const details = await Promise.all(shown.map((m) => api.mediaDetail(m.id).then((d) => [m.id, d.views] as const, () => null)));
+      const [details, detecting] = await Promise.all([
+        Promise.all(shown.map((m) => api.mediaDetail(m.id).then((d) => [m.id, d.views] as const, () => null))),
+        detectingAmong(shown, scenes),
+      ]);
       if (mine !== generation.current) return;
-      setData((old) => ({ ...old, status: 'ready', media, scenes, views: new Map(details.filter((d) => d !== null)), uses: usesOf(projects, docs) }));
+      setData((old) => ({ ...old, status: 'ready', media, scenes, views: new Map(details.filter((d) => d !== null)), uses: usesOf(projects, docs), detecting }));
     } catch {
       if (mine === generation.current) setData((old) => (old.status === 'ready' ? old : { ...old, status: 'error' }));
     }
@@ -48,7 +51,7 @@ export function useLibraryData(categoryId: string | null, projects: Project[]) {
 
   useEffect(() => { setData((old) => ({ ...old, status: 'loading' })); void load(); }, [load]);
 
-  const jobs = useJobProgress(data.media, () => void load());
+  const jobs = useJobProgress(data.media, () => void load(), data.detecting);
 
   const editScene = useCallback(async (scene: Scene, args: Record<string, unknown>) => {
     const media = data.media.find((m) => m.id === scene.media);

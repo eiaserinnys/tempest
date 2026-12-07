@@ -13,6 +13,7 @@ import probe_cells as cells  # noqa: E402
 import probe_cells_menu as cells_menu  # noqa: E402
 import probe_cells_ui as cells_ui  # noqa: E402
 import probe_cut_move as cut_move  # noqa: E402
+import probe_detecting as detecting  # noqa: E402
 import probe_drag as drag  # noqa: E402
 import probe_editor as editor  # noqa: E402
 import probe_intake as intake  # noqa: E402
@@ -401,6 +402,8 @@ def scenario(probe):
                                     ('split-resize-18', split.resize_18, 1440, ())]:
         probe.state(name, with_env(fn), widths=[width], themes=THEMES, allow=allow)
     for name, fn, widths, allow in [*cut_move.STATES, *trailer_text.STATES, *captions.STATES, *caption_reveal.STATES, *inspector.STATES, *keys.STATES, *trash.STATES, *zoom.STATES, *cells.STATES, *cells_ui.STATES, *cells_menu.STATES, *sound.STATES, *audio.STATES, *audio_ops.STATES, *tracks.STATES]:
+        probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=allow)
+    for name, fn, widths, allow in detecting.STATES:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=allow)
     drag_allow = {**ALLOW, 'lifted': drag.LIFTED}
     for name, fn, widths, tags in drag.STATES:

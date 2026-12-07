@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type LibraryItem, type Media } from '../api';
 import { sec } from '../doc/time';
+import { detectingAmong } from '../library/jobs';
 import type { Cut, EditDoc, MediaDetail, Scene } from '../doc/types';
 
 export function cutThumb(cut: Cut, detail: MediaDetail | undefined, scenes: Scene[]) {
@@ -35,6 +36,7 @@ export function useEditorData(projectId: string, doc: EditDoc | null) {
   const [media, setMedia] = useState<Media[]>([]);
   const [library, setLibrary] = useState<LibraryItem[] | null>(null);
   const [libraryScenes, setLibraryScenes] = useState<Scene[] | null>(null);
+  const [detecting, setDetecting] = useState<ReadonlySet<string>>(new Set());
   const [details, setDetails] = useState<Map<string, MediaDetail>>(new Map());
   const asked = useRef(new Set<string>());
   const [failed, setFailed] = useState(false);
@@ -42,7 +44,9 @@ export function useEditorData(projectId: string, doc: EditDoc | null) {
 
   const reloadLibrary = useCallback(async () => {
     const [items, found] = await Promise.all([api.library(projectId).catch(() => null), api.searchScenes({ library: projectId, limit: 5000 }).catch(() => null)]);
-    if (items && found) { setLibrary(items); setLibraryScenes(found); setFailed(false); } else setFailed(true);
+    if (!items || !found) { setFailed(true); return; }
+    const waiting = await detectingAmong(items, found);
+    setLibrary(items); setLibraryScenes(found); setDetecting(waiting); setFailed(false);
   }, [projectId]);
   const reloadLists = useCallback(async () => {
     const [all] = await Promise.all([api.media().catch(() => null), reloadLibrary()]);
@@ -71,5 +75,5 @@ export function useEditorData(projectId: string, doc: EditDoc | null) {
 
   const scenes = useMemo(() => [...new Map([...(libraryScenes ?? []), ...cutScenes].map((s) => [s.id, s])).values()], [libraryScenes, cutScenes]);
   const refreshDetail = useCallback((id: string) => fetchDetail(id, true), [fetchDetail]);
-  return { media, files, libraryScenes, scenes, failed: failed && library === null, details, reloadLists, reloadLibrary, refreshDetail };
+  return { media, files, libraryScenes, scenes, detecting, failed: failed && library === null, details, reloadLists, reloadLibrary, refreshDetail };
 }

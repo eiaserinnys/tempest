@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type Media } from '../api';
+import { api, type JobView, type Media } from '../api';
+import type { Scene } from '../doc/types';
 import { useProjectEvents, type ProjectEvent } from '../hooks';
 import { isProcessing } from './model';
 
@@ -9,10 +10,20 @@ export type JobProgress = { kind: string; progress: number; status: string };
 export const progressPercent = (job: JobProgress) => Math.round(job.progress * 100);
 export const progressLabel = (job: JobProgress) => `${STAGE[job.kind] ?? job.kind} ${progressPercent(job)}%`;
 
-export function useJobProgress(media: Media[], onSettled: () => void) {
+export const isDetecting = (jobs: JobView[]) => jobs.some((job) => job.kind === 'scene_detect' && (job.status === 'queued' || job.status === 'running'));
+export const changesScenes = (job: { kind: string; status: string }) => (job.status === 'done' && ['proxy', 'scene_detect', 'scene_clip'].includes(job.kind))
+  || (job.status === 'failed' && job.kind === 'scene_detect');
+export async function detectingAmong(media: Pick<Media, 'id' | 'kind' | 'status'>[], scenes: Pick<Scene, 'media'>[]) {
+  const scened = new Set(scenes.map((scene) => scene.media));
+  const bare = media.filter((m) => m.kind === 'video' && m.status === 'ready' && !scened.has(m.id));
+  const found = await Promise.all(bare.map((m) => api.mediaJobs(m.id).then((jobs) => (isDetecting(jobs) ? m.id : null), () => null)));
+  return new Set(found.filter((id) => id !== null));
+}
+
+export function useJobProgress(media: Media[], onSettled: () => void, detecting?: ReadonlySet<string>) {
   const [jobs, setJobs] = useState<Map<string, JobProgress>>(new Map());
-  const processing = media.filter(isProcessing);
-  const key = processing.map((m) => m.id).sort().join(',');
+  const watched = media.filter((m) => isProcessing(m) || detecting?.has(m.id));
+  const key = watched.map((m) => m.id).sort().join(',');
   useEffect(() => {
     if (!key) return;
     let alive = true;
@@ -40,6 +51,6 @@ export function useJobProgress(media: Media[], onSettled: () => void) {
     setJobs((old) => new Map(old).set(mediaId, { kind: job.kind, progress: job.progress, status: job.status }));
     if (job.status === 'done' || job.status === 'failed') { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => settled.current(), 300); }
   }, []);
-  useProjectEvents([...new Set(processing.map((m) => m.project_id))].slice(0, MAX_STREAMS), onEvent);
+  useProjectEvents([...new Set(watched.map((m) => m.project_id))].slice(0, MAX_STREAMS), onEvent);
   return jobs;
 }

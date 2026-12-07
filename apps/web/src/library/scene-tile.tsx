@@ -5,12 +5,12 @@ import { VideoIcon } from '../icons';
 
 type Props = {
   scene: Scene; views: MediaViews | undefined; selected: boolean; used?: string | null; size?: 'sm' | 'lg'; poster?: string | null; dim?: boolean; current?: boolean;
-  caption?: React.ReactNode; onPick: (event: MouseEvent) => void; onDragStart?: (event: DragEvent) => void; onDragEnd?: () => void; onKeyDown?: (event: KeyboardEvent) => void;
+  caption?: React.ReactNode; ensureThumbs?: (mediaId: string) => void; onPick: (event: MouseEvent) => void; onDragStart?: (event: DragEvent) => void; onDragEnd?: () => void; onKeyDown?: (event: KeyboardEvent) => void;
 };
 
 export const nearestThumb = (strip: MediaViews['thumbs'], at: number) => (strip.length === 0 ? null : strip.reduce((best, item) => (Math.abs(item.t - at) < Math.abs(best.t - at) ? item : best), strip[0]));
 
-export function SceneTile({ scene, views, selected, used, size = 'sm', poster, dim, current, caption, onPick, onDragStart, onDragEnd, onKeyDown }: Props) {
+export function SceneTile({ scene, views, selected, used, size = 'sm', poster, dim, current, caption, ensureThumbs, onPick, onDragStart, onDragEnd, onKeyDown }: Props) {
   const [scrub, setScrub] = useState<number | null>(null);
   const inSec = sec(scene.in_t); const length = sec(scene.out_t) - inSec;
   const thumb = poster ?? views?.scenes.find((s) => s.id === scene.id)?.thumb_url ?? null;
@@ -27,9 +27,9 @@ export function SceneTile({ scene, views, selected, used, size = 'sm', poster, d
       <button
         type="button" className="thumb" aria-label={`${label} ${lengthLabel(length)}`} aria-pressed={selected} aria-current={current ? 'true' : undefined}
         draggable={Boolean(onDragStart)} onDragStart={onDragStart} onDragEnd={onDragEnd} onClick={onPick} onKeyDown={onKeyDown}
-        onPointerMove={strip.length ? move : undefined} onPointerLeave={() => setScrub(null)}
+        onPointerEnter={() => ensureThumbs?.(scene.media)} onPointerMove={move} onPointerLeave={() => setScrub(null)}
       >
-        {frame ? <img src={frame.url} alt="" draggable={false} /> : thumb ? <img src={thumb} alt="" draggable={false} /> : <span className="thumb-blank"><VideoIcon /></span>}
+        {frame ? <img loading="lazy" decoding="async" src={frame.url} alt="" draggable={false} /> : thumb ? <img loading="lazy" decoding="async" src={thumb} alt="" draggable={false} /> : <span className="thumb-blank"><VideoIcon /></span>}
         {used && !(at !== null && frame) && <span className="badge on-scrim used-badge">{used}</span>}
         {at !== null && frame && <><span className="badge on-scrim scrub-time">{clock(at - inSec)}</span><i className="scrub-line" style={{ left: `${(scrub ?? 0) * 100}%` }} /></>}
         <span className="badge on-scrim dur">{lengthLabel(length)}</span>

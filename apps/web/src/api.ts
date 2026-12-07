@@ -1,4 +1,4 @@
-import type { Batch, BatchResult, DocView, HistoryBatch, MediaDetail, Scene, SceneQuery, UndoResult } from './doc/types';
+import type { Batch, BatchResult, DocView, HistoryBatch, MediaDetail, MediaViews, Scene, SceneQuery, UndoResult } from './doc/types';
 
 export type Role = 'director' | 'agent' | 'worker';
 export type Me = { role: Role; email?: string; actor?: string };
@@ -19,6 +19,12 @@ export type RenderSummary = { duration: number; frames: number; w: number; h: nu
 export type RenderView = { job_id: string; output: string; version: number; key: string; status: 'queued' | 'running' | 'done' | 'failed'; progress: number; error: string | null; created_at: string; result: RenderSummary | null };
 export type RenderResult = Omit<RenderView, 'result'> & { result: RenderSummary & { fps_num: number; fps_den: number; elapsed_sec: number }; url: string; expires_at: string };
 export type JobView = { id: string; kind: string; status: 'queued' | 'running' | 'done' | 'failed'; progress: number; media_id: string | null; project_id: string | null; error: string | null; result: unknown };
+
+export type Use = { projectId: string; title: string; from: number; to: number };
+export type CategoryLibrary = {
+  media: Media[]; scenes: (Scene & { thumb_url: string | null; clip_url: string | null })[];
+  uses: Record<string, Use[]>; jobs: Record<string, Pick<JobView, 'kind' | 'progress' | 'status'>>;
+};
 
 export type EditRate = 50 | 59.94 | 60;
 export type EditRateResult = { version: number; unit_version: number; changed: boolean };
@@ -66,6 +72,7 @@ function query(params: Record<string, string | number | undefined>) {
 export const api = {
   me: () => request<Me>('GET', '/api/me'),
   categories: () => request<Category[]>('GET', '/api/categories'),
+  categoryLibrary: (categoryId: string) => request<CategoryLibrary>('GET', `/api/categories/${id(categoryId)}/library`),
   createCategory: (name: string) => request<Category>('POST', '/api/categories', { name }),
   renameCategory: (categoryId: string, name: string) => request<Category>('PATCH', `/api/categories/${id(categoryId)}`, { name }),
   projects: () => request<Project[]>('GET', '/api/projects'),
@@ -81,6 +88,7 @@ export const api = {
   libraryRemove: (projectId: string, mediaId: string) => request<{ removed: true }>('DELETE', `/api/projects/${id(projectId)}/library/${id(mediaId)}`),
   media: (projectId?: string) => request<Media[]>('GET', `/api/media${query({ project_id: projectId })}`),
   mediaDetail: (mediaId: string) => request<MediaDetail>('GET', `/api/media/${id(mediaId)}`),
+  mediaThumbs: (mediaId: string) => request<{ thumbs: MediaViews['thumbs'] }>('GET', `/api/media/${id(mediaId)}/thumbs`),
   mediaJobs: (mediaId: string) => request<JobView[]>('GET', `/api/media/${id(mediaId)}/jobs`),
   deleteMedia: (mediaId: string) => request<{ id: string; trashed: true }>('DELETE', `/api/media/${id(mediaId)}`),
   restoreMedia: (mediaId: string) => request<{ id: string; trashed: false }>('POST', `/api/media/${id(mediaId)}/restore`, {}),

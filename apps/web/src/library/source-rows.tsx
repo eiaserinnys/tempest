@@ -12,11 +12,11 @@ import { SceneTile, TileSkeleton } from './scene-tile';
 
 type Props = {
   sources: Media[]; scenes: Map<string, Scene[]>; views: Map<string, MediaViews>; jobs: Map<string, JobProgress>; uses: Map<string, Use[]>; selected: string | null; onPick: (scene: Scene) => void;
-  onReprocess: ((media: Media) => void) | null;
+  onReprocess: ((media: Media) => void) | null; ensureThumbs: (mediaId: string) => void;
   action: ((media: Media) => ReactNode) | null; onActionPress: (media: Media) => void;
 };
 
-export function SourceRows({ sources, scenes, views, jobs, uses, selected, onPick, onReprocess, action, onActionPress }: Props) {
+export function SourceRows({ sources, scenes, views, jobs, uses, selected, onPick, onReprocess, ensureThumbs, action, onActionPress }: Props) {
   return (
     <div className="src-rows">
       {sources.map((media) => {
@@ -37,7 +37,7 @@ export function SourceRows({ sources, scenes, views, jobs, uses, selected, onPic
               {action && <span className="src-pick" onClickCapture={() => onActionPress(media)}>{action(media)}</span>}
             </div>
             <div className="src-strip">
-              {list.map((scene) => <SceneTile key={scene.id} scene={scene} views={views.get(media.id)} selected={scene.id === selected} used={uses.has(scene.id) ? '씀' : null} onPick={() => onPick(scene)} />)}
+              {list.map((scene) => <SceneTile key={scene.id} scene={scene} views={views.get(media.id)} ensureThumbs={ensureThumbs} selected={scene.id === selected} used={uses.has(scene.id) ? '씀' : null} onPick={() => onPick(scene)} />)}
               {busy && list.length === 0 && [0, 1, 2, 3].map((n) => <TileSkeleton key={n} />)}
               {!busy && media.status !== 'failed' && list.length === 0 && <span className="meta strip-note">씬이 없어요</span>}
               {media.status === 'failed' && <span className="meta strip-note err-text">이 파일을 처리하지 못했어요</span>}

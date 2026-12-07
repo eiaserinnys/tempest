@@ -46,6 +46,7 @@ def open_pick(env, page, data, to=True, view=None, size=(1440, 900)):
         query += f'&view={view}'
     page.goto(f'{env.dev.url}/library{query}')
     page.locator('.src-name, .scene-grid .scene-tile').first.wait_for()
+    page.evaluate('() => document.fonts.ready.then(() => true)')
 
 
 def until(page, condition, message):
@@ -234,15 +235,16 @@ def exceptions(env, page, ctx):
 
     def undated(route):
         response = route.fetch()
-        media = [{**item, 'created_at': None} if item['id'] == data['sources']['다리.mp4']['id'] else item for item in response.json()]
-        route.fulfill(response=response, body=json.dumps(media))
+        body = response.json()
+        media = [{**item, 'created_at': None} if item['id'] == data['sources']['다리.mp4']['id'] else item for item in body['media']]
+        route.fulfill(response=response, body=json.dumps({**body, 'media': media}))
 
-    page.route('**/api/media', undated)
+    page.route('**/api/categories/*/library', undated)
     open_pick(env, page, data)
     check(row_names(page) == ['가을.mp4', '나비.mp4', '다리.mp4'], f'올린 시각이 빈 소스가 최신순 맨 뒤가 아닙니다: {row_names(page)}')
     radio(page, '올린 날', '30일').click()
     check(row_names(page) == ['가을.mp4', '나비.mp4'], f'올린 시각이 빈 소스가 「전체」 밖에서 보입니다: {row_names(page)}')
-    page.unroute('**/api/media')
+    page.unroute('**/api/categories/*/library')
     page.route('**/api/me', json_route(200, {'actor': 'invite:probe', 'role': 'worker', 'inviteId': 'probe'}))
     open_pick(env, page, data)
     check(picker(page).count() == 0, '작업자에게 담을 프로젝트 고르기가 보입니다')

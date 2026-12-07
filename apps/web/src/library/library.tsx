@@ -52,7 +52,7 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
   const category = search.get('scope') ?? ready?.categories.find((c) => c.id === remembered)?.id ?? ready?.categories.find((c) => ready.projects.some((p) => p.category_id === c.id))?.id ?? ready?.categories[0]?.id ?? null;
   const view: View = search.get('view') === 'scenes' ? 'scenes' : 'sources';
   const projects = useMemo(() => ready?.projects.filter((p) => p.category_id === category) ?? [], [ready, category]);
-  const { data, jobs, retry, editScene, reprocess, dismiss } = useLibraryData(category, projects);
+  const { data, jobs, retry, editScene, reprocess, dismiss, ensureThumbs } = useLibraryData(category);
   const [unchecked, setUnchecked] = useState<Set<string>>(new Set());
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [length, setLength] = useState<LengthBand>('all');
@@ -176,12 +176,12 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
           {data.status === 'loading' && <div className="src-rows"><div className="src-row"><div className="src-head"><span className="skeleton line short" /></div><div className="src-strip">{[0, 1, 2, 3].map((n) => <TileSkeleton key={n} />)}</div></div></div>}
           {data.status === 'error' && <LoadError message="소스와 씬을 불러오지 못했어요" onRetry={retry} />}
           {data.status === 'ready' && rows.length === 0 && view === 'sources' && <div className="empty"><span className="t">{narrowed ? '맞는 소스가 없어요' : '아직 올린 소스가 없어요'}</span>{single && !narrowed && <a className="btn" href={projectPath(single)} onClick={followLink}><UploadIcon />올리기</a>}</div>}
-          {data.status === 'ready' && view === 'sources' && <SourceRows action={toggleFor} onActionPress={(m) => { pressed.current = { id: m.id, at: rows.findIndex((r) => r.id === m.id) }; }} sources={rows} scenes={byMedia} views={data.views} jobs={jobs} uses={data.uses} selected={selectedId} onPick={(s) => setSelectedId(s.id)} onReprocess={me.role === 'worker' ? null : (m) => void reprocess(m.id)} />}
-          {data.status === 'ready' && view === 'scenes' && <SceneGrid scenes={gridScenes} media={mediaById} views={data.views} uses={data.uses} selected={selectedId} onPick={(s) => setSelectedId(s.id)} conditions={conditions} onClearAll={() => { setText(''); setTags([]); setLength('all'); }} />}
+          {data.status === 'ready' && view === 'sources' && <SourceRows ensureThumbs={ensureThumbs} action={toggleFor} onActionPress={(m) => { pressed.current = { id: m.id, at: rows.findIndex((r) => r.id === m.id) }; }} sources={rows} scenes={byMedia} views={data.views} jobs={jobs} uses={data.uses} selected={selectedId} onPick={(s) => setSelectedId(s.id)} onReprocess={me.role === 'worker' ? null : (m) => void reprocess(m.id)} />}
+          {data.status === 'ready' && view === 'scenes' && <SceneGrid ensureThumbs={ensureThumbs} scenes={gridScenes} media={mediaById} views={data.views} uses={data.uses} selected={selectedId} onPick={(s) => setSelectedId(s.id)} conditions={conditions} onClearAll={() => { setText(''); setTags([]); setLength('all'); }} />}
         </div>
       </section>
       <Splitter screen="library" name="right" label="라이브러리 상세 크기" target=".lib-detail" neighbor=".lib-main" variable="--split-right" edge="start" min={300} neighborMin={360} />
-      <SceneDetail scene={selected} media={selected ? mediaById.get(selected.media) : undefined} views={data.views} uses={selected ? data.uses.get(selected.id) ?? [] : []} neighbors={neighbors} canEdit={canPick} pick={target && selected ? <PickToggle library={library} mediaId={selected.media} addLabel="이 소스 담기" /> : null} onPick={(s) => setSelectedId(s.id)} onEdit={editScene} />
+      <SceneDetail ensureThumbs={ensureThumbs} scene={selected} media={selected ? mediaById.get(selected.media) : undefined} views={data.views} uses={selected ? data.uses.get(selected.id) ?? [] : []} neighbors={neighbors} canEdit={canPick} pick={target && selected ? <PickToggle library={library} mediaId={selected.media} addLabel="이 소스 담기" /> : null} onPick={(s) => setSelectedId(s.id)} onEdit={editScene} />
     </main>
   );
 }

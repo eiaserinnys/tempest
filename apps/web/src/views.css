@@ -251,6 +251,7 @@ span.bfield { padding-right: var(--sp-1); }
 .tl-empty { padding: 0 var(--sp-1); }
 .tl-wrap { position: relative; min-height: 0; flex: 1 1 auto; }
 .slot-menu { width: 260px; }
+.merge-names > span { display: flex; white-space: nowrap; }
 .tl { position: relative; height: 100%; border-radius: var(--r-12); background: var(--surface-2); overflow: auto; scroll-padding: var(--ruler-h) 0 0 var(--tl-head-w); max-height: var(--split-timeline, calc(var(--ruler-h) + var(--lane-h) * 4 + var(--ctl-h-lg) * 2)); }
 .tl-body { position: relative; display: flex; width: max-content; min-width: 100%; }
 .tl.skeleton { height: calc(var(--ruler-h) + var(--lane-h) * 2); }

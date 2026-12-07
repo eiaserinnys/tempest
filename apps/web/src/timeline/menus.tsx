@@ -7,7 +7,9 @@ const GAP = 4;
 export type MenuAt = { left: number; top: number; bottom: number };
 export type MenuEntry = { label: string; icon: ReactNode; disabled?: boolean; onPick: () => void };
 
-export function TimelineMenu({ label, anchor, at, entries, onClose }: { label: string; anchor: HTMLElement; at?: MenuAt; entries: MenuEntry[]; onClose: () => void }) {
+type MenuProps = { label: string; anchor: HTMLElement; at?: MenuAt; avoid?: HTMLElement; framed?: boolean; entries: MenuEntry[]; onClose: () => void };
+
+export function TimelineMenu({ label, anchor, at, avoid, framed, entries, onClose }: MenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
   const close = useRef(onClose);
@@ -16,15 +18,16 @@ export function TimelineMenu({ label, anchor, at, entries, onClose }: { label: s
     const node = menu.current!;
     const wrap = (node.offsetParent ?? document.body).getBoundingClientRect();
     const frame = anchor.closest('.ed-tl')!.getBoundingClientRect();
-    const box = at ?? anchor.getBoundingClientRect();
+    const box = at ?? (avoid ?? anchor).getBoundingClientRect();
+    const start = at?.left ?? anchor.getBoundingClientRect().left;
     const floor = Math.min(frame.bottom, window.innerHeight) - GAP;
     const below = box.bottom + GAP;
     const top = below + node.offsetHeight <= floor ? below : box.top - GAP - node.offsetHeight;
-    const roof = Math.max(GAP, Math.min(frame.top + GAP, floor - node.offsetHeight));
+    const roof = framed ? Math.max(GAP, Math.min(frame.top + GAP, floor - node.offsetHeight)) : GAP;
     const clampedTop = Math.max(roof, Math.min(top, floor - node.offsetHeight));
-    const left = Math.max(frame.left + GAP, Math.min(box.left, frame.right - GAP - node.offsetWidth));
+    const left = Math.max(frame.left + GAP, Math.min(start, frame.right - GAP - node.offsetWidth));
     setPlace({ left: left - wrap.left, top: clampedTop - wrap.top });
-  }, [anchor, at]);
+  }, [anchor, at, avoid, framed]);
   useEffect(() => {
     menu.current?.querySelector<HTMLButtonElement>('[role=menuitem]')?.focus();
     const outside = (event: PointerEvent) => { if (!menu.current?.contains(event.target as Node)) close.current(); };

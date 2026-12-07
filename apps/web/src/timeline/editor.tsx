@@ -141,7 +141,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   };
   const slipBy = (frames: number) => { if (item?.kind === 'cut' && canEdit) void apply([slip(item.cut, frames, fps)]); };
   const cellActions = useCellActions({
-    geo, langs, apply, room: roomOf, tellShort: () => bin.tell(SHORT_CUT), focusOn: setFocusId, focusNear: setRefocus,
+    geo, langs, apply, label: labelOf, room: roomOf, tellShort: () => bin.tell(SHORT_CUT), focusOn: setFocusId, focusNear: setRefocus,
     find: (seconds) => { setFit(seconds); search.current?.querySelector<HTMLInputElement>('input')?.focus(); },
   });
   const remove = async () => {

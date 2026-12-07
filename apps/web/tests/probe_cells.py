@@ -236,7 +236,7 @@ def merge_warn(env, page, ctx):
         return dialog
 
     dialog = ask()
-    check('1개' in dialog.inner_text(), f'빠지는 항목 수가 없습니다: {dialog.inner_text()}')
+    check('「검기 세 번」만 남고' in dialog.text_content() and '「방패 막기」가 빠져요' in dialog.text_content(), f'남는 이름과 빠지는 이름이 없습니다: {dialog.text_content()}')
     check(page.evaluate(FOCUS_JS)['label'] == '취소', f'취소에 초점이 없습니다: {page.evaluate(FOCUS_JS)}')
     check(dialog.evaluate(INSIDE_JS) and page.evaluate(OVERFLOW_JS), '경고 창이 화면 밖으로 나갑니다')
     shot(page, ctx, 'warn')

@@ -72,6 +72,7 @@ def worker(env, page, ctx):
     check(page.get_by_role('button', name='비트 칸 채우기').count() == 0, '작업자에게 비트 칸 채우기가 보입니다')
     pick_cell(page, 'k')
     panel = page.get_by_role('complementary', name='고른 칸')
+    check(panel.get_by_role('heading').text_content() == 'V2 빈 칸' and panel.get_by_text('트랙', exact=True).count() == 0, f'작업자 속성창 제목이 다릅니다: {panel.inner_text()}')
     check(all(panel.get_by_label(name, exact=True).is_disabled() for name in ('시작', '끝', '길이')), '작업자가 칸 수치를 고칠 수 있습니다')
     check(panel.get_by_role('button').count() == 0, '작업자에게 칸 단추가 보입니다')
     check(box_of(page, 'k').locator('.edge').count() == 0 and box_of(page, 'k').get_by_role('button', name='메뉴').count() == 0, '작업자에게 손잡이나 메뉴 단추가 보입니다')

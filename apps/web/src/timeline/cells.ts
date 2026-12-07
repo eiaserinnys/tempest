@@ -19,7 +19,18 @@ export function mergePlan(geo: Geometry, a: CellBox, b: CellBox) {
     .filter((item) => item.kind === 'cut' ? item.cut.cell_id === first.id || item.cut.cell_id === second.id : item.start >= first.start && item.end <= second.end)
     .sort((x, y) => x.start - y.start);
   const kept: Cut | null = held[0]?.kind === 'cut' ? held[0].cut : null;
-  return { cells: [first.cell, second.cell] as [Cell, Cell], kept, dropped: Math.max(0, held.length - 1), length: second.end - first.start };
+  return { cells: [first.cell, second.cell] as [Cell, Cell], held, kept, dropped: Math.max(0, held.length - 1), length: second.end - first.start };
 }
+
+const subjectParticle = (word: string) => {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (code >= 0 && code <= 11171) return code % 28 ? '이' : '가';
+  return /[013678lmnr]$/i.test(word) ? '이' : '가';
+};
+
+export const mergeLines = ([kept, lost, ...more]: string[]) => [
+  { name: kept, tail: '만 남고' },
+  { name: lost, tail: more.length ? ` 외 ${more.length}개가 빠져요` : `${subjectParticle(lost)} 빠져요` },
+];
 
 export type MergePlan = ReturnType<typeof mergePlan>;

@@ -2,8 +2,8 @@ import { useRef, useState } from 'react';
 import type { Cell, Cut, Op, Outcome } from '../doc/types';
 import { MergeIcon, PlusIcon, SearchIcon, SplitIcon, TextIcon, TrashIcon } from '../icons';
 import { Modal } from '../ui/modal';
-import { cellBounds, mergePlan, neighborCell, type MergePlan } from './cells';
-import { fpsValue, type Bar, type CellBox, type Geometry } from './layout';
+import { cellBounds, mergeLines, mergePlan, neighborCell, type MergePlan } from './cells';
+import { fpsValue, type Bar, type CellBox, type Geometry, type Item } from './layout';
 import { TimelineMenu, type MenuEntry } from './menus';
 import { addCell, addSlate, fillBeat, mergeCells, removeCell, resizeCell, splitCell } from './ops';
 import type { TrackMenuRequest } from './tracks';
@@ -12,11 +12,11 @@ type Menu = { key: number } & (TrackMenuRequest | { bar: Bar; anchor: HTMLElemen
 
 type Options = {
   geo: Geometry; langs: string[]; apply: (ops: Op[], select?: string | null) => Promise<Outcome>;
-  room: (cut: Cut) => number | null; tellShort: () => void;
+  label: (cut: Cut) => string; room: (cut: Cut) => number | null; tellShort: () => void;
   focusOn: (id: string) => void; focusNear: (at: { start: number; track: number }) => void; find: (seconds: number) => void;
 };
 
-export function useCellActions({ geo, langs, apply, room, tellShort, focusOn, focusNear, find }: Options) {
+export function useCellActions({ geo, langs, apply, label, room, tellShort, focusOn, focusNear, find }: Options) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [merging, setMerging] = useState<MergePlan | null>(null);
   const opened = useRef(0);
@@ -75,12 +75,16 @@ export function useCellActions({ geo, langs, apply, room, tellShort, focusOn, fo
     return { label: '빈 공간', entries: [{ label: '칸 만들기', icon: <PlusIcon />, disabled: !cellBounds(geo.doc, menu.track, menu.frame), onPick: run(() => void create(menu.track, menu.frame)) }] };
   };
   const shown = content();
+  const itemName = (item: Item) => (item.kind === 'cut' ? label(item.cut) : '슬레이트');
 
-  const menuNode = menu && shown && <TimelineMenu key={menu.key} label={shown.label} anchor={menu.anchor} at={menu.at} entries={shown.entries} onClose={close} />;
+  const row = menu && !('bar' in menu) && !menu.at ? menu.anchor.closest<HTMLElement>('.tl-lane') ?? undefined : undefined;
+  const menuNode = menu && shown && <TimelineMenu key={menu.key} label={shown.label} anchor={menu.anchor} at={menu.at} avoid={row} framed={'bar' in menu} entries={shown.entries} onClose={close} />;
   const modalNode = merging && (
     <Modal label="칸 합치기" onClose={() => setMerging(null)}>
       <h2 className="modal-head">칸 합치기</h2>
-      <p>첫 항목만 남고 {merging.dropped}개가 빠져요</p>
+      <p className="merge-names">
+        {mergeLines(merging.held.map(itemName)).map((line) => <span key={line.tail}>「<span className="ell">{line.name}</span>」{line.tail}</span>)}
+      </p>
       <div className="modal-foot">
         <button type="button" className="btn" onClick={() => setMerging(null)}>취소</button>
         <button type="button" className="btn primary" onClick={() => { setMerging(null); void commitMerge(merging); }}>합치기</button>

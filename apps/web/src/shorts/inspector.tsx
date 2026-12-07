@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Media } from '../api';
 import type { Cut, EditDoc, Op } from '../doc/types';
 import { MusicIcon } from '../icons';
@@ -24,7 +24,9 @@ function LayoutIcon({ name, doc, cut }: { name: LayoutName; doc: EditDoc; cut: C
 function CenterField({ label, value, onCommit, disabled }: { label: string; value: number; onCommit: (value: number) => void; disabled: boolean }) {
   const [draft, setDraft] = useState(value.toFixed(2));
   useEffect(() => setDraft(value.toFixed(2)), [value]);
+  const cancelled = useRef(false);
   const commit = () => {
+    if (cancelled.current) { cancelled.current = false; return; }
     const next = Math.round(Math.min(1, Math.max(0, Number(draft))) * 100) / 100;
     if (Number.isFinite(next) && next !== value) onCommit(next); else setDraft(value.toFixed(2));
   };
@@ -32,17 +34,19 @@ function CenterField({ label, value, onCommit, disabled }: { label: string; valu
     <label className="field">
       <span className="field-l wide">{label}</span>
       <span className="input"><input type="number" min={0} max={1} step={0.01} aria-label={`중심 ${label}`} value={draft} disabled={disabled} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
-        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } if (e.key === 'Escape') { setDraft(value.toFixed(2)); (e.target as HTMLInputElement).blur(); } }} /></span>
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } if (e.key === 'Escape') { cancelled.current = true; setDraft(value.toFixed(2)); (e.target as HTMLInputElement).blur(); } }} /></span>
     </label>
   );
 }
 
-function LayoutPanel({ doc, cut, edit, canEdit }: { doc: EditDoc; cut: Cut | null; edit: (ops: Op[]) => void; canEdit: boolean }) {
+type EditOps = (ops: Op[], merge?: string) => void;
+
+function LayoutPanel({ doc, cut, edit, canEdit }: { doc: EditDoc; cut: Cut | null; edit: EditOps; canEdit: boolean }) {
   const current = cut ? layoutOf(cut)?.preset ?? null : null;
-  const pick = (name: LayoutName) => { if (cut && canEdit && name !== current) edit([{ op: 'cut.set_layout', target_id: cut.id, args: { layout: layoutFor(name, doc.sequence, cut) } }]); };
+  const pick = (name: LayoutName) => { if (cut && canEdit && name !== current) edit([{ op: 'cut.set_layout', target_id: cut.id, args: { layout: layoutFor(name, doc.sequence, cut) } }], `layout:${cut.id}`); };
   const radio = useRadioGroup(LAYOUTS, current ?? 'full', pick);
   if (!cut) return <div className="dock-empty"><span className="meta">컷을 고르면 배치를 바꿔요</span></div>;
-  const move = (axis: 0 | 1, value: number) => { const pos: [number, number] = [...cut.motion.pos]; pos[axis] = value; edit([{ op: 'cut.set_motion', target_id: cut.id, args: { pos } }]); };
+  const move = (axis: 0 | 1, value: number) => { const pos: [number, number] = [...cut.motion.pos]; pos[axis] = value; edit([{ op: 'cut.set_motion', target_id: cut.id, args: { pos } }], `motion:${cut.id}`); };
   return (
     <div className="stack g3">
       <div className="modes" role="radiogroup" aria-label="배치">
@@ -66,7 +70,7 @@ function LayoutPanel({ doc, cut, edit, canEdit }: { doc: EditDoc; cut: Cut | nul
 
 const TRACK_LABEL: Record<string, string> = { music: '음악', narration: '내레이션' };
 
-function MusicPanel({ doc, media, edit, canEdit }: { doc: EditDoc; media: Map<string, Media>; edit: (ops: Op[]) => void; canEdit: boolean }) {
+function MusicPanel({ doc, media, edit, canEdit }: { doc: EditDoc; media: Map<string, Media>; edit: EditOps; canEdit: boolean }) {
   const tracks = [...new Set([...Object.keys(doc.audio.tracks), ...doc.audio.clips.map((clip) => clip.track)])];
   if (!tracks.length) return <div className="dock-empty"><span className="t">음악이 없어요</span><span className="meta">라이브러리에서 음악을 올려 넣어요</span></div>;
   return (
@@ -78,7 +82,7 @@ function MusicPanel({ doc, media, edit, canEdit }: { doc: EditDoc; media: Map<st
           <div key={track} className="track-row">
             <div className="row"><MusicIcon /><span className="grow ell track-name">{name}</span>
               <Stepper value={`${level > 0 ? '+' : ''}${level} dB`} less={`${name} 음량 낮추기`} more={`${name} 음량 높이기`} disabled={!canEdit}
-                onStep={(step) => edit([{ op: 'audio.set_level', args: { track, level_db: level + step } }])} />
+                onStep={(step) => edit([{ op: 'audio.set_level', args: { track, level_db: level + step } }], `level:${track}`)} />
             </div>
             {doc.audio.clips.filter((clip) => clip.track === track).map((clip) => (
               <div key={clip.id} className="row clip-line"><span className="meta ell grow selectable">{media.get(clip.media)?.name ?? clip.media}</span>{clip.atempo !== 1 && <span className="badge">배속 {clip.atempo}×</span>}</div>
@@ -91,7 +95,7 @@ function MusicPanel({ doc, media, edit, canEdit }: { doc: EditDoc; media: Map<st
   );
 }
 
-type Props = { tab: InspectorTab; onTab: (tab: InspectorTab) => void; doc: EditDoc; cut: Cut | null; media: Map<string, Media>; edit: (ops: Op[]) => void; canEdit: boolean; captions: ReactNode };
+type Props = { tab: InspectorTab; onTab: (tab: InspectorTab) => void; doc: EditDoc; cut: Cut | null; media: Map<string, Media>; edit: EditOps; canEdit: boolean; captions: ReactNode };
 
 export function Inspector({ tab, onTab, doc, cut, media, edit, canEdit, captions }: Props) {
   const radio = useRadioGroup(TABS, tab, onTab);

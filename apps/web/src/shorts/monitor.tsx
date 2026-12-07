@@ -10,7 +10,7 @@ import { cuesOf, isTitle } from './local-ops';
 
 type Point = [number, number];
 type Props = {
-  previewRef: Ref<PreviewControls>; head: ReactNode; sourceView: ((clockSlot: HTMLElement | null) => ReactNode) | null;
+  previewRef: Ref<PreviewControls>; notice: ReactNode; head: ReactNode; sourceView: ((clockSlot: HTMLElement | null) => ReactNode) | null;
   doc: EditDoc; geo: Geometry; frame: number; playing: boolean; sources: Map<string, Source>; details: Map<string, MediaDetail>;
   refreshDetail: (id: string) => Promise<MediaDetail | null>;
   lang: string; langs: string[]; onLang: (lang: string) => void; mask: boolean; onMask: (on: boolean) => void; label: (cut: Cut) => string;
@@ -62,6 +62,7 @@ export function Monitor(p: Props) {
         </span>
         <span ref={setClockSlot} className="src-clock" hidden={p.sourceView === null} />
       </div>
+      {p.notice}
       <div className="mon-hold" hidden={p.sourceView !== null}>
       <div className="vstage-wrap">
         <div ref={stage} className="vstage" style={style} data-fit={cut && !layoutOf(cut) ? 'contain' : 'cover'} data-flip={box?.flip ? 'true' : undefined}>

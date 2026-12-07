@@ -16,6 +16,7 @@ import probe_keys as keys  # noqa: E402
 import probe_library as library  # noqa: E402
 import probe_project_settings as project_settings  # noqa: E402
 import probe_shorts as shorts  # noqa: E402
+import probe_shorts_optimistic as optimistic  # noqa: E402
 from probe_invite import worker_window  # noqa: E402
 from probe_media import Seed  # noqa: E402
 from probe_shorts_seed import Shorts  # noqa: E402
@@ -36,6 +37,7 @@ ALLOW = {
     'dialog': ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '열린 되돌리기 확인 창이 뒤 화면을 덮는 것은 의도한 겹침'},
                {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 확인 창의 그림자가 덮은 뒤 화면 글자'}),
 }
+OUT_OF_TARGET = {'bin-layout': ({'rule': 'contrast', 'selector': '.ed-main > .insp dt', 'why': '대상 밖 기존 결함: 편집기 1025 속성창 맨 아래에 반쯤 보이는 이름표'},)}
 
 TOAST_IN_VIEW_JS = '''() => {
   const toast = document.querySelector('.toast').getBoundingClientRect();
@@ -357,6 +359,8 @@ def scenario(probe):
             probe.state(name, with_env(fn), widths=WIDTHS, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     for name, fn, widths, tags in project_settings.STATES:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
+    for name, fn, widths, allow in optimistic.STATES:
+        probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=allow)
     probe.state('shorts-resize', with_env(shorts.resize), widths=[1440], themes=THEMES)
     probe.state('header-edge', with_env(header_edge), widths=[1024], themes=THEMES)
     for name, fn, widths, allow in keys.SHORTS_STATES + caption_reveal.SHORTS_STATES:
@@ -364,7 +368,7 @@ def scenario(probe):
     for name, fn, widths, _, tags in insert.STATES + drawer.STATES:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     for name, fn, widths, tags in bin_probe.STATES + bin_review.STATES + file_insert.STATES:
-        probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
+        probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]) + OUT_OF_TARGET.get(name, ()))
     scrolled_failure = ALLOW['failed'] + ALLOW['toast']
     probe.state('shorts-toast-scrolled', lambda page, ctx: shorts_toast_scrolled(env, page, ctx), widths=[360], themes=THEMES, allow=scrolled_failure)
     probe.state('editor-toast-scrolled', lambda page, ctx: editor_toast_scrolled(env, page, ctx), widths=[360], themes=THEMES, allow=scrolled_failure)

@@ -330,6 +330,7 @@ def error_17(env, page, ctx):
     page.unroute('**/batch')
     page.keyboard.press('ArrowRight')
     valuenow(page, 1, 51)
+    settled(page)
     check(frame_of(server_scenes(env, media)[0]['out_t']) == 51, '다시 시도한 저장이 되지 않습니다')
 
 
@@ -364,6 +365,7 @@ def menu_place(env, page, ctx):
 
 def bar_still(env, page, ctx):
     fresh(env, page, ctx, 'still')
+    page.evaluate('() => document.fonts.ready.then(() => true)')
     seen = {'경계 안 고름': page.evaluate(BAR_JS)}
     page.locator('.bbar').screenshot(path=str(ctx['out'] / f'cut-bar-idle-{ctx["width"]}.png'))
     boundary(page, 1).click()

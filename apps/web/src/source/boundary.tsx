@@ -18,7 +18,7 @@ export function BoundaryStrip({ scenes, views, duration, frameSec, time, selecte
   const strip = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ index: number; at: number } | null>(null);
   const [hover, setHover] = useState<number | null>(null);
-  const removed = useRef<number | null>(null);
+  const removed = useRef<{ index: number; count: number } | null>(null);
   const total = Math.max(duration, scenes.length ? sec(scenes[scenes.length - 1].out_t) : 0) || 1;
   const pct = (seconds: number) => `${(seconds / total) * 100}%`;
   const toTime = (clientX: number) => {
@@ -27,11 +27,12 @@ export function BoundaryStrip({ scenes, views, duration, frameSec, time, selecte
   };
   const clamp = (index: number, at: number) => Math.min(sec(scenes[index + 1].out_t) - frameSec, Math.max(sec(scenes[index].in_t) + frameSec, at));
   useEffect(() => {
-    const index = removed.current;
+    const merged = removed.current;
+    if (!merged || scenes.length >= merged.count) return;
     removed.current = null;
-    if (index === null || document.activeElement !== document.body) return;
+    if (document.activeElement !== document.body) return;
     const handles = strip.current!.querySelectorAll<HTMLElement>('[role=slider]');
-    (handles[Math.min(index, handles.length - 1)] ?? strip.current!).focus();
+    (handles[Math.min(merged.index, handles.length - 1)] ?? strip.current!).focus();
   }, [scenes]);
   const down = (index: number) => (event: PointerEvent<HTMLElement>) => {
     if (!editable) return;
@@ -57,7 +58,7 @@ export function BoundaryStrip({ scenes, views, duration, frameSec, time, selecte
     const remove = event.key === 'Delete' || event.key === 'Backspace';
     if ((!step && !remove) || !editable) return;
     event.preventDefault(); event.stopPropagation();
-    if (remove) { removed.current = index; onMerge(index); }
+    if (remove) { removed.current = { index, count: scenes.length }; onMerge(index); }
     else onNudge(scenes[index], scenes[index + 1], step * (event.shiftKey ? 10 : 1));
   };
   return (

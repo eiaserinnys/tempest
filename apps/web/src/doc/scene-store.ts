@@ -1,7 +1,8 @@
 import { api, ApiError } from '../api';
 import { batchId, readFailure } from './batch';
 import { Emitter } from './emitter';
-import { rat, sec } from './time';
+import { PendingEdits } from './pending';
+import { applySceneEdits, cutsInside, moveOps, nudgeOps, nudgeStep, sceneOp } from './scene-edits';
 import type { HistoryBatch, Notice, Op, Outcome, Rational, Scene } from './types';
 
 export type SceneApi = {
@@ -15,8 +16,6 @@ const UNDO_OVERLAP: Notice = { kind: 'conflict', text: '다른 곳에서 먼저 
 const REDO_OVERLAP: Notice = { kind: 'conflict', text: '다른 곳에서 먼저 고쳐서 다시 실행하지 않았어요' };
 const GONE = [404, 409, 410];
 
-const cutsInside = (scene: Scene, at: Rational) => sec(scene.in_t) + 1e-6 < sec(at) && sec(at) < sec(scene.out_t) - 1e-6;
-
 function nextRedo(batches: HistoryBatch[]) {
   for (const batch of batches) {
     if (batch.kind === 'apply') return null;
@@ -28,15 +27,33 @@ function nextRedo(batches: HistoryBatch[]) {
 export class SceneStore extends Emitter<SceneState> {
   private past: string[] = [];
   private future: string[] = [];
-  private tail: Promise<unknown> = Promise.resolve();
-  private waiting = 0;
+  private confirmed: Scene[] = [];
+  private requested = 0;
+  private accepted = 0;
+  private owed = 0;
+  private readonly pending = new PendingEdits<Scene[]>({
+    confirmed: () => ({ version: this.accepted, doc: this.confirmed }),
+    reduce: applySceneEdits,
+    send: (id, ops) => this.send(id, ops),
+    reload: () => this.load(),
+    failed: (error, ops) => this.fail(error, ops),
+    changed: (listChanged) => this.set({ saving: this.pending.busy, ...(listChanged ? { scenes: this.pending.view() } : {}) }),
+  });
 
   constructor(readonly mediaId: string, readonly projectId: string, private readonly client: SceneApi = sceneApi) {
     super({ status: 'loading', scenes: [], notice: null, saving: false, canUndo: false, canRedo: false });
   }
 
   async load() {
-    try { this.set({ status: 'ready', scenes: await this.client.scenes(this.mediaId) }); } catch { if (this.current.status !== 'ready') this.set({ status: 'error' }); }
+    const request = ++this.requested;
+    try {
+      const scenes = await this.client.scenes(this.mediaId);
+      if (request < this.accepted) return;
+      this.accepted = request;
+      this.confirmed = scenes;
+      this.pending.confirm(request);
+      this.set({ status: 'ready', scenes: this.pending.view() });
+    } catch { if (this.current.status !== 'ready') this.set({ status: 'error' }); }
   }
 
   retry = () => { this.set({ status: 'loading' }); void this.load(); };
@@ -47,38 +64,39 @@ export class SceneStore extends Emitter<SceneState> {
   resetHistory() { this.past = []; this.future = []; this.syncHistory(); }
   private syncHistory() { this.set({ canUndo: this.past.length > 0, canRedo: this.future.length > 0 }); }
 
-  private find(id: string) { return this.current.scenes.find((scene) => scene.id === id); }
-  private edit(scene: Scene, op: string, args: Record<string, unknown>): Op { return { op, target_id: scene.id, expected_rev: scene.rev, args }; }
-
-  private enqueue<T>(task: () => Promise<T>): Promise<T> {
-    this.waiting += 1;
-    this.set({ saving: true });
-    const run = this.tail.then(task).finally(() => { this.waiting -= 1; if (this.waiting === 0) this.set({ saving: false }); });
-    this.tail = run.catch(() => undefined);
-    return run;
+  private async send(id: string, ops: Op[]) {
+    const { version } = await this.client.doc(this.projectId);
+    const sent = await this.client.batch(this.projectId, { base_version: version, batch_id: id, ops });
+    this.recordBatch(sent.batch_id);
+    this.owed = this.requested + 1;
+    return { version: this.owed };
   }
 
-  private write(build: () => Op[] | null): Promise<Outcome> {
-    return this.enqueue<Outcome>(async () => {
-      const ops = build();
+  private fail(error: unknown, ops: Op[]) {
+    const failure = readFailure(error, ops);
+    this.notify(failure.notice);
+    return failure.outcome;
+  }
+
+  private restructure(build: (scenes: Scene[]) => Op[] | null): Promise<Outcome> {
+    return this.pending.barrier<Outcome>(async () => {
+      if (this.accepted < this.owed) await this.load();
+      const ops = build(this.confirmed);
       if (!ops) return 'rejected';
       try {
-        const { version } = await this.client.doc(this.projectId);
-        const sent = await this.client.batch(this.projectId, { base_version: version, batch_id: batchId(), ops });
-        this.recordBatch(sent.batch_id);
+        await this.send(batchId(), ops);
         await this.load();
         return 'ok';
       } catch (error) {
-        const failure = readFailure(error);
-        if (failure.outcome === 'conflict') await this.load();
-        this.notify(failure.notice);
-        return failure.outcome;
+        const outcome = this.fail(error, ops);
+        await this.load();
+        return outcome;
       }
     });
   }
 
   undo() {
-    return this.enqueue(async () => {
+    return this.pending.barrier(async () => {
       const target = this.past.at(-1);
       if (!target) return;
       try {
@@ -96,7 +114,7 @@ export class SceneStore extends Emitter<SceneState> {
   }
 
   redo() {
-    return this.enqueue(async () => {
+    return this.pending.barrier(async () => {
       const target = this.future.at(-1);
       if (!target) return;
       try {
@@ -112,46 +130,35 @@ export class SceneStore extends Emitter<SceneState> {
     });
   }
 
-  private boundaryOps(left: Scene, right: Scene, at: Rational) {
-    return [this.edit(left, 'scene.update', { out_t: at }), this.edit(right, 'scene.update', { in_t: at })];
-  }
-
   moveBoundary(leftId: string, rightId: string, at: Rational) {
-    return this.write(() => {
-      const left = this.find(leftId); const right = this.find(rightId);
-      return left && right ? this.boundaryOps(left, right, at) : null;
-    });
+    return this.pending.apply((scenes) => moveOps(scenes, leftId, rightId, at), { merge: `move:${rightId}` });
   }
 
-  nudgeBoundary(leftId: string, rightId: string, frames: number, fps: Rational) {
-    return this.write(() => {
-      const left = this.find(leftId); const right = this.find(rightId);
-      if (!left || !right) return null;
-      const frameOf = (time: Rational) => Math.round((sec(time) * fps.num) / fps.den);
-      const at = Math.min(frameOf(right.out_t) - 1, Math.max(frameOf(left.in_t) + 1, frameOf(left.out_t) + frames));
-      return at === frameOf(left.out_t) ? null : this.boundaryOps(left, right, rat(at * fps.den, fps.num));
-    });
+  nudgeBoundary(leftId: string, rightId: string, frames: number, fps: Rational): Promise<Outcome> {
+    const step = nudgeStep(this.current.scenes, leftId, rightId, frames, fps);
+    if (!step) return Promise.resolve('rejected');
+    return this.pending.apply((scenes, { amount }) => nudgeOps(scenes, leftId, rightId, amount, fps), { merge: `nudge:${rightId}`, amount: step, idle: true });
   }
 
   split(id: string, at: Rational) {
-    return this.write(() => {
-      const scene = this.find(id);
-      return scene && cutsInside(scene, at) ? [this.edit(scene, 'scene.split', { at_t: at })] : null;
+    return this.restructure((scenes) => {
+      const scene = scenes.find((candidate) => candidate.id === id);
+      return scene && cutsInside(scene, at) ? [sceneOp(scene, 'scene.split', { at_t: at })] : null;
     });
   }
 
   splitAt(at: Rational) {
-    return this.write(() => {
-      const scene = this.current.scenes.find((candidate) => cutsInside(candidate, at));
-      return scene ? [this.edit(scene, 'scene.split', { at_t: at })] : null;
+    return this.restructure((scenes) => {
+      const scene = scenes.find((candidate) => cutsInside(candidate, at));
+      return scene ? [sceneOp(scene, 'scene.split', { at_t: at })] : null;
     });
   }
 
   mergeBoundary(index: number) {
     const leftId = this.current.scenes[index]?.id; const rightId = this.current.scenes[index + 1]?.id;
-    return this.write(() => {
-      const left = leftId ? this.find(leftId) : undefined;
-      return left && rightId && this.find(rightId) ? [this.edit(left, 'scene.merge', { other_id: rightId })] : null;
+    return this.restructure((scenes) => {
+      const left = scenes.find((scene) => scene.id === leftId);
+      return left && scenes.some((scene) => scene.id === rightId) ? [sceneOp(left, 'scene.merge', { other_id: rightId })] : null;
     });
   }
 
@@ -160,9 +167,9 @@ export class SceneStore extends Emitter<SceneState> {
   }
 
   label(id: string, label: string | null, tags: string[]) {
-    return this.write(() => {
-      const scene = this.find(id);
-      return scene ? [this.edit(scene, 'scene.label', { label, tags })] : null;
+    return this.pending.apply((scenes) => {
+      const scene = scenes.find((candidate) => candidate.id === id);
+      return scene ? [sceneOp(scene, 'scene.label', { label, tags })] : null;
     });
   }
 }

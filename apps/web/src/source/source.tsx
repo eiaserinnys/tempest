@@ -80,11 +80,11 @@ function Source({ me, media, detecting, catalog, onReload }: { me: Me; media: Me
   const merge = () => { if (current && index > 0 && canEdit) void store.mergeWithPrevious(current.id); };
   const activate = (left: Scene) => { setActive(left.id); seek(sec(left.out_t)); };
   const move = (left: Scene, right: Scene, seconds: number) => { setActive(left.id); void store.moveBoundary(left.id, right.id, frameTime(Math.round(seconds / frameSec))); };
-  const nudge = async (left: Scene, right: Scene, frames: number) => {
+  const nudge = (left: Scene, right: Scene, frames: number) => {
     setActive(left.id);
-    if (await store.nudgeBoundary(left.id, right.id, frames, fps) !== 'ok') return;
-    const moved = store.state.scenes.find((s) => s.id === left.id);
-    if (moved) seek(sec(moved.out_t));
+    void store.nudgeBoundary(left.id, right.id, frames, fps);
+    const moved = store.state.scenes.find((s) => s.id === right.id);
+    if (moved) seek(sec(moved.in_t));
   };
 
   const reload = useRef<number | undefined>(undefined);
@@ -155,8 +155,8 @@ function Source({ me, media, detecting, catalog, onReload }: { me: Me; media: Me
           <span className="badge">씬 {scenes.length}</span>
           <span className="sp" />
           {(canEdit || detect === 'running') && <Redetect state={detect} onRun={(mode, force) => void runDetect(mode, force)} onCancel={() => setDetect(null)} />}
-          <NoticeBar notice={state.notice} onClose={store.dismiss} />
         </div>
+        <NoticeBar notice={state.notice} onClose={store.dismiss} />
         <div className="src-body">
           <div className="stack src-left">
             <ProxyPlayer ref={player} url={media.views.proxy_url} fps={fps} onTime={onTime} badge={proxy ? `프록시 ${proxy.height}p` : undefined} />
@@ -176,17 +176,17 @@ function Source({ me, media, detecting, catalog, onReload }: { me: Me; media: Me
             {state.status === 'loading' && <span className="skeleton line" />}
             {state.status === 'error' && <LoadError message="씬 목록을 불러오지 못했어요" onRetry={store.retry} />}
             {state.status === 'ready' && scenes.length === 0 && <div className="empty"><SparkIcon large /><span className="meta">{detect === 'running' ? '씬을 찾고 있어요' : '나뉜 씬이 없어요'}</span></div>}
-            <SceneList scenes={scenes} views={media.views} selected={current?.id ?? null} canEdit={canEdit} onPick={pick} onLabel={async (scene, label, tags) => { if (await store.label(scene.id, label, tags) !== 'ok') throw new Error('not saved'); }} />
+            <SceneList scenes={scenes} views={media.views} selected={current?.id ?? null} canEdit={canEdit} onPick={pick} onLabel={(scene, label, tags) => void store.label(scene.id, label, tags)} />
           </div>
         </div>
         <Splitter screen="source" name="bottom" label="원본 씬 경계 높이" target=".bstrip" anchor=".bbar" neighbor=".src-body" variable="--split-strip" axis="y" edge="start" min={64} neighborMin={240} />
         <BoundaryBar range={current ? [sec(current.in_t), sec(current.out_t)] : null} boundaryAt={activeLeft ? sec(activeLeft.out_t) : null} editable={canEdit}
           saving={state.saving} canUndo={state.canUndo} canRedo={state.canRedo} splitting={splitting} canSplit={current !== null} canMerge={index > 0}
-          onNudge={(frames) => { if (activeLeft) void nudge(activeLeft, scenes[activeIndex + 1], frames); }}
+          onNudge={(frames) => { if (activeLeft) nudge(activeLeft, scenes[activeIndex + 1], frames); }}
           onUndo={() => void store.undo()} onRedo={() => void store.redo()} onToggleSplitting={() => setSplitting((on) => !on)} onSplit={splitHere} onMerge={merge} />
         <BoundaryStrip scenes={scenes} views={media.views} duration={duration} frameSec={frameSec} time={time} selected={current?.id ?? null}
           active={active} splitting={splitting} editable={canEdit} onSeek={seek} onSplit={splitAt} onActivate={activate} onMove={move}
-          onNudge={(left, right, frames) => void nudge(left, right, frames)} onMerge={(at) => void store.mergeBoundary(at)} />
+          onNudge={nudge} onMerge={(at) => void store.mergeBoundary(at)} />
       </div>
     </main>
   );

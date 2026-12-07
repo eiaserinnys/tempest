@@ -41,3 +41,19 @@ export function selectFrame(source: FrameSource, t: Rational): number {
 export function frameTime(source: FrameSource, frame: number): number {
   return source.mode === 'cfr' ? (frame * source.fps.den) / source.fps.num : shiftedPts(source)[frame];
 }
+
+type Ending = { seq_out: number };
+export type DocEndInput = {
+  sequence: { length: number; fps: Fps };
+  markers: { beat_grid: { bpm: number; offset_frame: number } | null };
+  cuts: readonly Ending[]; slates: readonly { slot: { to_marker: number } }[];
+  texts: Record<string, readonly Ending[]>; audio: { clips: readonly Ending[] };
+};
+
+export function docEnd(doc: DocEndInput): number {
+  if (doc.sequence.length > 0) return doc.sequence.length;
+  const { beat_grid: grid } = doc.markers; const { fps } = doc.sequence;
+  const slates = grid ? doc.slates.map((slate) => grid.offset_frame + Math.floor((slate.slot.to_marker * 60 * fps.num) / (grid.bpm * fps.den) + 0.5)) : [];
+  const ends = [...doc.cuts, ...doc.audio.clips, ...Object.values(doc.texts).flat()].map((item) => item.seq_out);
+  return Math.max(0, ...ends, ...slates);
+}

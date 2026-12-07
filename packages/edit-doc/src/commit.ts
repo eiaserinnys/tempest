@@ -9,7 +9,7 @@ const scalars = ['sequence', 'markers.beat_grid', 'text_slots', 'wrap_style', 'k
 function collections(a: EditDoc, b: EditDoc) {
   const langs = [...new Set([...Object.keys(a.texts), ...Object.keys(b.texts)])];
   return [
-    ...(['cuts', 'slates', 'markers.list', 'audio.clips'] as const).map((path) => ({ path, key: 'id' as const })),
+    ...(['cuts', 'cells', 'slates', 'markers.list', 'audio.clips'] as const).map((path) => ({ path, key: 'id' as const })),
     { path: 'outputs', key: 'name' as const },
     ...langs.map((lang) => ({ path: `texts.${lang}`, key: 'id' as const })),
   ];

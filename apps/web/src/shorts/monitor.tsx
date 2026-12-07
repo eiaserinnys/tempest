@@ -46,7 +46,7 @@ export function Monitor(p: Props) {
   const style = {
     '--px': `${box?.left ?? 0}%`, '--py': `${box?.top ?? 0}%`, '--pw': `${box?.width ?? 100}%`, '--ph': `${box?.height ?? 100}%`, '--ox': `${pos[0] * 100}%`, '--oy': `${pos[1] * 100}%`,
   } as CSSProperties;
-  const end = Math.max(p.geo.end(), 1);
+  const end = Math.max(p.geo.docEnd(), 1);
   return (
     <section className="panel mon" aria-label="미리보기">
       <div className="mon-top">
@@ -84,7 +84,7 @@ export function Monitor(p: Props) {
       </div>
       <div className="transport">
         <button type="button" className="ibtn solid" aria-label="앞 컷" title="앞 컷" onClick={() => p.onJump(-1)}><SkipBackIcon /></button>
-        <button type="button" className="ibtn solid big" aria-label={p.playing ? '멈춤' : '재생'} title={p.playing ? '멈춤' : '재생'} disabled={p.geo.items.length === 0} onClick={p.onPlay}>{p.playing ? <PauseGlyph /> : <PlayGlyph />}</button>
+        <button type="button" className="ibtn solid big" aria-label={p.playing ? '멈춤' : '재생'} title={p.playing ? '멈춤' : '재생'} disabled={p.geo.docEnd() === 0} onClick={p.onPlay}>{p.playing ? <PauseGlyph /> : <PlayGlyph />}</button>
         <button type="button" className="ibtn solid" aria-label="다음 컷" title="다음 컷" onClick={() => p.onJump(1)}><SkipNextIcon /></button>
       </div>
       </div>

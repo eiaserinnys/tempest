@@ -15,6 +15,11 @@ const LOCAL: Record<string, (doc: EditDoc, args: Args, target?: string) => void>
     const cut = doc.cuts.find((c) => c.id === target);
     if (cut) cut.motion = { scale: (args.scale as number | undefined) ?? cut.motion.scale, pos: (args.pos as [number, number] | undefined) ?? cut.motion.pos };
   },
+  'cut.move': (doc, args, target) => {
+    const cut = doc.cuts.find((c) => c.id === target);
+    if (!cut || args.seq_in === undefined) return;
+    cut.seq_out = (args.seq_in as number) + cut.seq_out - cut.seq_in; cut.seq_in = args.seq_in as number; cut.slot = null;
+  },
   'text.add': (doc, args) => {
     if (findCue(doc, args.id as string)) return;
     const cues = cuesOf(doc);

@@ -1,3 +1,4 @@
+import { checkRange } from '../../../../packages/edit-doc/src/range';
 import type { LibraryItem } from '../api';
 import { addT, frameT, fromSec, probeOf, rat, sec, subT } from '../doc/time';
 import type { AudioClip, Cell, Cut, CutAudio, EditDoc, Op, Rational, Scene, Slot } from '../doc/types';
@@ -113,9 +114,20 @@ export function trimFree(cut: Cut, edge: 'in' | 'out', delta: number, fps: Ratio
   return [edit('cut.trim', cut, edge === 'in' ? { src_in_t: move(cut.src_in_t) } : { src_out_t: move(cut.src_out_t) }), ...(edge === 'in' ? [edit('cut.move', cut, { seq_in: cut.seq_in + delta })] : [])];
 }
 
-export function slip(cut: Cut, frames: number, fps: Rational): Op {
+function slipDelta(cut: Cut, frames: number, fps: Rational): Rational {
   const size = frameT(Math.abs(frames), fps, cut.speed);
-  return edit('cut.slip', cut, { delta_t: { num: Math.sign(frames) * size.num, den: size.den } });
+  return { num: Math.sign(frames) * size.num, den: size.den };
+}
+export const slip = (cut: Cut, frames: number, fps: Rational): Op => edit('cut.slip', cut, { delta_t: slipDelta(cut, frames, fps) });
+export function slipFit(cut: Cut, frames: number, fps: Rational, duration: number | null): number {
+  const source = { media: () => ({ duration }), scene: () => undefined, music: () => undefined };
+  const fits = (count: number) => {
+    const delta = slipDelta(cut, count, fps);
+    try { checkRange(source, cut.media, addT(cut.src_in_t, delta), addT(cut.src_out_t, delta)); return true; } catch { return false; }
+  };
+  let size = Math.abs(frames);
+  while (size && !fits(Math.sign(frames) * size)) size -= 1;
+  return size && Math.sign(frames) * size;
 }
 export const setDissolve = (cut: Cut, args: { dissolve_in: number } | { dissolve_out: number }): Op => edit('cut.set_dissolve', cut, args);
 export const setOpacity = (cut: Cut, opacity: number): Op => edit('cut.set_opacity', cut, { opacity });
@@ -135,6 +147,16 @@ export function addClip(track: string, media: string, start: number, frames: num
   const id = newId('a');
   return { id, ops: [{ op: 'audio.add_clip', args: { id, track, media, seq_in: start, seq_out: start + frames } }] };
 }
+function onTarget<T extends { id: string }>(list: (doc: EditDoc) => T[]) {
+  return (id: string, build: (target: T, doc: EditDoc) => Op | Op[]) => (doc: EditDoc) => {
+    const target = list(doc).find((other) => other.id === id);
+    return target ? [build(target, doc)].flat() : null;
+  };
+}
+export const onCut = onTarget((doc) => doc.cuts);
+export const onClip = onTarget((doc) => doc.audio.clips);
+export const onCell = onTarget((doc) => doc.cells);
+export const onSlate = onTarget((doc) => doc.slates);
 export const removeItem = (kind: 'cut' | 'slate', target: { id: string; rev: number }): Op => edit(kind === 'cut' ? 'cut.remove' : 'slate.remove', target);
 export const addSlate = (slot: Slot, langs: string[]): { id: string; ops: Op[] } => {
   const id = newId('sl');

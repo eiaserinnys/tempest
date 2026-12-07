@@ -1,17 +1,17 @@
 import { useRef, useState } from 'react';
-import type { Cell, Cut, Op, Outcome } from '../doc/types';
+import type { Cell, Cut, Edit, Outcome } from '../doc/types';
 import { MergeIcon, PlusIcon, SearchIcon, SplitIcon, TextIcon, TrashIcon } from '../icons';
 import { Modal } from '../ui/modal';
 import { cellBounds, mergeLines, mergePlan, neighborCell, type MergePlan } from './cells';
 import { fpsValue, type Bar, type CellBox, type Geometry, type Item } from './layout';
 import { TimelineMenu, type MenuEntry } from './menus';
-import { addCell, addSlate, fillBeat, mergeCells, removeCell, resizeCell, splitCell } from './ops';
+import { addCell, addSlate, fillBeat, mergeCells, onCell, removeCell, resizeCell, splitCell } from './ops';
 import type { TrackMenuRequest } from './tracks';
 
 type Menu = { key: number } & (TrackMenuRequest | { bar: Bar; anchor: HTMLElement; at?: undefined; pressedTop?: undefined });
 
 type Options = {
-  geo: Geometry; langs: string[]; apply: (ops: Op[], select?: string | null) => Promise<Outcome>;
+  geo: Geometry; langs: string[]; apply: (edit: Edit, select?: string | null) => Promise<Outcome>;
   label: (cut: Cut) => string; room: (cut: Cut) => number | null; tellShort: () => void;
   focusOn: (id: string) => void; focusNear: (at: { start: number; track: number }) => void; find: (seconds: number) => void;
 };
@@ -27,7 +27,7 @@ export function useCellActions({ geo, langs, apply, label, room, tellShort, focu
     const { id, ops } = addCell(track, bounds);
     if (await apply(ops, id) === 'ok') focusOn(id);
   };
-  const split = async (box: CellBox, parts: 2 | 3 | 4) => { if (await apply([splitCell(box.cell, parts)]) === 'ok') focusOn(box.bound ?? box.id); };
+  const split = async (box: CellBox, parts: 2 | 3 | 4) => { if (await apply(onCell(box.cell.id, (cell) => splitCell(cell, parts))) === 'ok') focusOn(box.bound ?? box.id); };
   const commitMerge = async (plan: MergePlan) => {
     const survivor = plan.kept?.id ?? plan.cells[0].id;
     if (await apply([mergeCells(plan.cells, plan.dropped > 0)], survivor) === 'ok') focusOn(survivor);
@@ -42,10 +42,10 @@ export function useCellActions({ geo, langs, apply, label, room, tellShort, focu
     else void commitMerge(plan);
   };
   const remove = async (box: CellBox) => {
-    if (await apply([removeCell(box.cell)], box.bound ? undefined : null) !== 'ok') return;
+    if (await apply(onCell(box.cell.id, removeCell), box.bound ? undefined : null) !== 'ok') return;
     if (box.bound) focusOn(box.bound); else focusNear({ start: box.start, track: box.track });
   };
-  const resize = (cell: Cell, next: { seq_in?: number; seq_out?: number }) => apply([resizeCell(cell, next)]);
+  const resize = (cell: Cell, next: { seq_in?: number; seq_out?: number }) => apply(onCell(cell.id, (now) => resizeCell(now, next)));
   const fill = () => void apply([fillBeat(geo.fillEnd())]);
 
   const openMenu = (request: TrackMenuRequest) => setMenu({ ...request, key: opened.current += 1 });

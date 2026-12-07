@@ -1,6 +1,8 @@
+import json
 import time
 
 import re
+from fractions import Fraction
 
 from probe_support import boxes, check, check_still, check_toast_clear
 
@@ -8,6 +10,17 @@ NO_OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
 FRAME = {'num': 1001, 'den': 60000}
 LAYOUT = ['.ed-main > .drawer-slot', '.ed-main > .pv', '.ed-main > .insp', '.ed-tl']
 KEEP_CLEAR = ['.stepper button', '.transport button', '.clip.cut']
+CONFLICT_TEXT = '다른 곳에서 먼저 고쳐서 새로 불러왔어요'
+EDGE_TEXT = '원본 끝을 넘어서 옮기지 않았어요'
+SLOW_SERVER_JS = '''(() => {
+  const real = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const response = await real(input, init);
+    const wait = String(input).endsWith('/batch') ? 600 : String(input).endsWith('/doc') ? 300 : 0;
+    if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+    return response;
+  };
+})()'''
 FIRST_TAB_JS = '''() => {
   const all = [...document.querySelectorAll('button, a[href], input, [tabindex]:not([tabindex="-1"])')].filter(el => !el.disabled && el.getClientRects().length);
   const first = all.findIndex(el => el.closest('.tl'));
@@ -156,6 +169,175 @@ def slip(env, page, ctx):
     check(step.inner_text() == '+1f', '거절 뒤 화면의 슬립 값이 바뀌었습니다')
 
 
+def edit_saved_cut(env, target, op, args):
+    view = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')
+    cut = view['doc']['cuts'][0]
+    env.dev.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': view['version'], 'batch_id': f'{op}-{target["id"]}', 'ops': [
+        {'op': op, 'target_id': cut['id'], 'expected_rev': cut['rev'], 'args': args}]})
+
+
+def slip_saved(env, target, frames):
+    edit_saved_cut(env, target, 'cut.slip', {'delta_t': {'num': frames * FRAME['num'], 'den': FRAME['den']}})
+
+
+def shoot_and_remove_cut(env, page, ctx, target):
+    page.screenshot(path=str(ctx['out'] / f'{ctx["name"]}-{ctx["width"]}-edge.png'))
+    edit_saved_cut(env, target, 'cut.remove', {})
+    page.wait_for_function('() => document.querySelectorAll(".clip.cut").length === 0', timeout=10000)
+
+
+def tail_frames(env, target):
+    probe = env.dev.call('GET', f'/api/media/{env.library()["ready"]["id"]}')['probe']
+    seconds = (json.loads(probe) if isinstance(probe, str) else probe)['duration']
+    out = doc(env, target)['cuts'][0]['src_out_t']
+    return int((seconds - out['num'] / out['den'] + 1e-9) * FRAME['den'] / FRAME['num'])
+
+
+def slow_editor(env, page, ctx, name, prepare=None):
+    target = project(env, ctx, name, cuts=1)
+    if prepare:
+        prepare(target)
+    if ctx['width'] >= 1024:
+        page.set_viewport_size({'width': ctx['width'], 'height': 900})
+    sent, conflicts = [], []
+    page.on('request', lambda request: sent.append(request.post_data_json) if request.method == 'POST' and request.url.endswith('/batch') else None)
+    page.on('response', lambda response: conflicts.append(response.url) if response.status == 409 else None)
+    page.add_init_script(SLOW_SERVER_JS)
+    open_editor(env, page, target)
+    select_cut(page)
+    return target, doc(env, target)['cuts'][0]['seq_in'], sent, conflicts
+
+
+def settle(page):
+    for _ in range(2):
+        page.wait_for_timeout(500)
+        page.wait_for_function('() => !document.querySelector(".saved").textContent.includes("저장 중")', timeout=10000)
+
+
+def check_slipped(env, page, ctx, target, conflicts, frames, moved, what):
+    settle(page)
+    shown = page.get_by_text(CONFLICT_TEXT).count()
+    if conflicts or shown:
+        page.screenshot(path=str(ctx['out'] / f'{ctx["name"]}-{ctx["width"]}-conflict.png'))
+    check(not conflicts and not shown, f'{what}: 혼자 고치는데 충돌했습니다(409 {len(conflicts)}건, 안내 {shown}건)')
+    cut = doc(env, target)['cuts'][0]
+    got = Fraction(cut['src_in_t']['num'], cut['src_in_t']['den']) / Fraction(FRAME['num'], FRAME['den'])
+    check(got == frames, f'{what}: 서버 src_in_t가 {got}프레임입니다({frames}프레임이어야 합니다)')
+    check(cut['seq_in'] == moved, f'{what}: 서버 seq_in이 {cut["seq_in"]}입니다({moved}이어야 합니다)')
+    value = page.locator('.step-v').inner_text()
+    check(value == (f'+{frames}f' if frames > 0 else f'{frames}f'), f'{what}: 화면 슬립 값 {value}이 서버 {frames}프레임과 다릅니다')
+    check(page.evaluate(NO_OVERFLOW_JS), f'{what}: 가로 넘침이 있습니다')
+
+
+def slip_burst(env, page, ctx):
+    target, start, sent, conflicts = slow_editor(env, page, ctx, '슬립 연타')
+    forward = page.get_by_role('button', name='1프레임 뒤로 슬립')
+    for _ in range(4):
+        forward.click()
+    check_slipped(env, page, ctx, target, conflicts, 4, start, '슬립 단추 4회 연타')
+    check(len(sent) < 4, f'연타한 슬립이 합쳐지지 않았습니다: 요청 {len(sent)}건')
+    check(forward.evaluate('el => el === document.activeElement'), '연타 뒤 초점이 슬립 단추를 떠났습니다')
+
+
+def slip_keys(env, page, ctx):
+    target, start, sent, conflicts = slow_editor(env, page, ctx, '슬립 글쇠')
+    for _ in range(3):
+        page.keyboard.press('Period')
+    for _ in range(4):
+        page.keyboard.down('Period')
+    page.keyboard.up('Period')
+    for _ in range(2):
+        page.keyboard.press('Comma')
+    check_slipped(env, page, ctx, target, conflicts, 5, start, '. , 연타와 키 반복')
+    check(len(sent) < 4, f'연타한 글쇠 슬립이 합쳐지지 않았습니다: 요청 {len(sent)}건')
+    page.keyboard.press('Period')
+    page.keyboard.press('Period')
+    page.keyboard.press('Control+z')
+    check_slipped(env, page, ctx, target, conflicts, 6, start, '슬립 직후 되돌리기')
+    page.keyboard.press('Control+Shift+z')
+    check_slipped(env, page, ctx, target, conflicts, 7, start, '되돌린 슬립 다시 하기')
+
+
+def slip_nudge(env, page, ctx):
+    target, start, sent, conflicts = slow_editor(env, page, ctx, '밀고 슬립')
+    forward = page.get_by_role('button', name='1프레임 뒤로 슬립')
+    page.keyboard.press('Control+ArrowRight')
+    forward.click()
+    check_slipped(env, page, ctx, target, conflicts, 1, start + 1, 'Ctrl+오른쪽 직후 슬립 단추')
+    page.keyboard.press('Control+ArrowRight')
+    page.keyboard.press('Period')
+    check_slipped(env, page, ctx, target, conflicts, 2, start + 2, 'Ctrl+오른쪽 직후 . 글쇠')
+    forward.click()
+    page.keyboard.press('Control+ArrowRight')
+    check_slipped(env, page, ctx, target, conflicts, 3, start + 3, '슬립 직후 Ctrl+오른쪽')
+    page.keyboard.press('Control+ArrowRight')
+    opacity = page.get_by_role('textbox', name='불투명도')
+    opacity.fill('50')
+    opacity.press('Enter')
+    check_slipped(env, page, ctx, target, conflicts, 3, start + 4, 'Ctrl+오른쪽 직후 불투명도')
+    check(doc(env, target)['cuts'][0]['opacity'] == 0.5, '밀기 직후 바꾼 불투명도가 저장되지 않았습니다')
+    forward.click()
+    opacity.fill('80')
+    opacity.press('Enter')
+    check_slipped(env, page, ctx, target, conflicts, 4, start + 4, '슬립 직후 불투명도')
+    check(doc(env, target)['cuts'][0]['opacity'] == 0.8, '슬립 직후 바꾼 불투명도가 저장되지 않았습니다')
+    forward.click()
+    page.get_by_role('button', name='컷 빼기').click()
+    page.wait_for_function('() => document.querySelectorAll(".clip.cut").length === 0', timeout=10000)
+    settle(page)
+    check(not conflicts and doc(env, target)['cuts'] == [], f'슬립 직후 빼기가 충돌했습니다(409 {len(conflicts)}건)')
+
+
+def check_stopped_at_edge(env, page, ctx, target, conflicts, rejects, frames, start, what):
+    check_slipped(env, page, ctx, target, conflicts, frames, start, what)
+    shown = page.get_by_text(EDGE_TEXT).count()
+    check(shown == 1, f'{what}: 끝 안내가 {shown}건입니다(1건이어야 합니다)')
+    check(not rejects, f'{what}: 서버가 묶음을 거절했습니다(400 {len(rejects)}건)')
+    check_toast_clear(page, KEEP_CLEAR, what)
+
+
+def edge_editor(env, page, ctx, name, prepare):
+    target, start, sent, conflicts = slow_editor(env, page, ctx, name, prepare)
+    rejects = []
+    page.on('response', lambda response: rejects.append(response.url) if response.status == 400 else None)
+    return target, start, conflicts, rejects
+
+
+def slip_head_burst(env, page, ctx):
+    target, start, conflicts, rejects = edge_editor(env, page, ctx, '앞 끝 연타', lambda target: slip_saved(env, target, 3))
+    back = page.get_by_role('button', name='1프레임 앞으로 슬립')
+    for _ in range(5):
+        back.click()
+    check_stopped_at_edge(env, page, ctx, target, conflicts, rejects, 0, start, '+3f에서 -1f 5회 연타')
+    check(back.evaluate('el => el === document.activeElement'), '연타 뒤 초점이 슬립 단추를 떠났습니다')
+    shoot_and_remove_cut(env, page, ctx, target)
+
+
+def slip_head_keys(env, page, ctx):
+    target, start, conflicts, rejects = edge_editor(env, page, ctx, '앞 끝 글쇠', lambda target: slip_saved(env, target, 6))
+    for _ in range(25):
+        page.keyboard.down('Comma')
+    page.keyboard.up('Comma')
+    check_stopped_at_edge(env, page, ctx, target, conflicts, rejects, 0, start, '+6f에서 , 글쇠 25회 반복')
+    shoot_and_remove_cut(env, page, ctx, target)
+
+
+def slip_tail_burst(env, page, ctx):
+    room = []
+
+    def near_end(target):
+        room.append(tail_frames(env, target))
+        slip_saved(env, target, room[0] - 2)
+
+    target, start, conflicts, rejects = edge_editor(env, page, ctx, '뒤 끝 연타', near_end)
+    forward = page.get_by_role('button', name='1프레임 뒤로 슬립')
+    for _ in range(5):
+        forward.click()
+    check_stopped_at_edge(env, page, ctx, target, conflicts, rejects, room[0], start, '뒤 끝 2프레임 전에서 +1f 5회 연타')
+    check(tail_frames(env, target) == 0, f'원본 끝에 닿지 않았습니다: {tail_frames(env, target)}프레임 남음')
+    shoot_and_remove_cut(env, page, ctx, target)
+
+
 def conflict(env, page, ctx):
     target = project(env, ctx, '충돌', cuts=1)
     open_editor(env, page, target)
@@ -257,6 +439,8 @@ def resize(env, page, ctx):
 
 STATES = [
     ('editor-empty', empty, ()), ('editor-music', music, ()), ('editor-drop', drop, ()), ('editor-slot-menu', slot_menu, ('menu',)),
-    ('editor-slip', slip, ('rejected', 'toast')), ('editor-conflict', conflict, ('conflict', 'toast')), ('editor-agent', agent, ('toast',)), ('editor-hold', hold, ()),
+    ('editor-slip', slip, ('rejected', 'toast')), ('editor-slip-burst', slip_burst, ()), ('editor-slip-keys', slip_keys, ()), ('editor-slip-nudge', slip_nudge, ()),
+    ('editor-slip-head-burst', slip_head_burst, ('toast',)), ('editor-slip-head-keys', slip_head_keys, ('toast',)), ('editor-slip-tail-burst', slip_tail_burst, ('toast',)),
+    ('editor-conflict', conflict, ('conflict', 'toast')), ('editor-agent', agent, ('toast',)), ('editor-hold', hold, ()),
     ('editor-play', play, ()), ('editor-loading', loading, ()), ('editor-error', error, ('failed',)),
 ]

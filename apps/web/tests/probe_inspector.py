@@ -5,6 +5,10 @@ from probe_preview_layers import seek
 from probe_support import check, json_route
 
 REJECT_TEXT = '원본 끝을 넘어서 옮기지 않았어요'
+CONFLICT_TEXT = '다른 곳에서 먼저 고쳐서 새로 불러왔어요'
+SLOW_BATCH_JS = '''() => { const send = window.fetch; window.batchesSent = 0; window.fetch = async (url, init) => {
+  if (String(url).endsWith('/batch')) { window.batchesSent += 1; await new Promise(done => setTimeout(done, 600)); }
+  return send(url, init); }; }'''
 FIELDS = ['디졸브 인', '디졸브 아웃', '불투명도', '크기', '위치 가로', '위치 세로', '배속']
 REJECTED = ({'rule': 'console-error', 'selector': 'console', 'why': '원본이 모자라는 배속을 보낸 묶음이 받은 400. 서버 거절 안내를 보이려고 일부러 만든 응답'},
             {'rule': 'overlap', 'selector': ':not(.toast, .toast *)', 'why': '떠 있는 알림이 화면 흐름 밖에서 아래 판을 덮는 것은 의도한 겹침'},
@@ -148,6 +152,13 @@ def focus_14(env, page, ctx):
     check(box.input_value() == '70' and box.evaluate(focused), 'Esc가 입력을 되돌리지 않았거나 초점이 사라졌습니다')
     page.wait_for_timeout(400)
     check(the_cut(env, target)['opacity'] == 0.7, 'Esc로 되돌린 값이 저장됐습니다')
+    page.evaluate(SLOW_BATCH_JS)
+    enter(page, '불투명도', '60')
+    page.keyboard.press('Tab')
+    page.wait_for_timeout(1500)
+    sent = page.evaluate('() => window.batchesSent')
+    check(sent == 1 and page.get_by_text(CONFLICT_TEXT).count() == 0, f'Enter 뒤 응답 전에 칸을 벗어나자 저장 요청이 {sent}번 나가거나 충돌 알림이 떴습니다')
+    check(the_cut(env, target)['opacity'] == 0.6, '늦은 응답의 저장이 남지 않았습니다')
 
 
 def tab_15(env, page, ctx):

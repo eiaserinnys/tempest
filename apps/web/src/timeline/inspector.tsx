@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { clock, lengthLabel, sec, subT, toFrames } from '../doc/time';
 import type { Cut, Op, Outcome, Rational, Scene, Slate } from '../doc/types';
 import { BackIcon, LockIcon, NextIcon, TrashIcon, VideoIcon } from '../icons';
@@ -16,11 +16,14 @@ type NumProps = { label: string; value: number; show: (value: number) => string;
 function NumField({ label, value, show, parse, unit, min, max, disabled, onCommit }: NumProps) {
   const [draft, setDraft] = useState(show(value));
   useEffect(() => setDraft(show(value)), [value]);
+  const sending = useRef<number | null>(null);
   const commit = () => {
     const typed = draft.trim() === '' ? NaN : Number(draft);
     const next = Number.isFinite(typed) ? parse(typed) : value;
     if (next === value) { setDraft(show(value)); return; }
-    void onCommit(next).then((outcome) => setDraft(show(outcome === 'ok' ? next : value)));
+    if (next === sending.current) return;
+    sending.current = next;
+    void onCommit(next).then((outcome) => { sending.current = null; setDraft(show(outcome === 'ok' ? next : value)); });
   };
   return (
     <span className="input">

@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { sec } from '../doc/time';
 import type { MediaViews, Scene } from '../doc/types';
+import { sceneOrStripThumb } from '../library/scene-tile';
 
 type Props = {
   scenes: Scene[]; views: MediaViews | undefined; duration: number; frameSec: number; time: number; selected: string | null;
@@ -39,7 +40,7 @@ export function BoundaryStrip({ scenes, views, duration, frameSec, time, selecte
     <div className="bstrip-scroll">
       <div ref={strip} className="bstrip" style={{ width: `max(100%, ${scenes.length * MIN_PX}px)` }} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)} onClick={(e) => { if (!drag) onSeek(toTime(e.clientX)); }}>
         {scenes.map((scene, index) => {
-          const thumb = views?.scenes.find((s) => s.id === scene.id)?.thumb_url;
+          const thumb = sceneOrStripThumb(views, scene);
           const left = sec(scene.in_t); const right = drag && drag.index === index ? drag.at : sec(scene.out_t);
           const start = drag && drag.index === index - 1 ? drag.at : left;
           return (

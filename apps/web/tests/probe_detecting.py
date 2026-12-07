@@ -7,6 +7,23 @@ from probe_support import LONG_FILE, check
 CATEGORY = '씬 찾기 시험'
 NO_OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
 DRAWN_JS = 'el => el.complete && el.naturalWidth > 0'
+RECORD_JS = '''() => {
+  const rec = {frames: 0, blank: 0, bare: 0, drawn: false};
+  const until = performance.now() + 20000;
+  window.__flash = rec;
+  const loop = () => {
+    const rows = document.querySelectorAll('.srow');
+    if (rows.length) {
+      rec.frames++;
+      if (document.querySelector('.srow .thumb-blank')) rec.blank++;
+      if ([...document.querySelectorAll('.bscene')].some(el => !el.querySelector('img'))) rec.bare++;
+      const images = [...document.querySelectorAll('.srow .sthumb img, .bscene img')];
+      rec.drawn = images.length >= rows.length * 2 && images.every(i => i.complete && i.naturalWidth > 0);
+    }
+    if (!rec.drawn && performance.now() < until) requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}'''
 FAILED_CONSOLE = {'rule': 'console-error', 'selector': 'console', 'why': '작업 조회 실패 응답을 일부러 만든 상태'}
 
 
@@ -63,7 +80,11 @@ def source_screen(env, page, ctx):
           '씬을 찾는 원본 화면에 빈 안내나 다시 찾기 단추가 보입니다')
     check(page.evaluate(NO_OVERFLOW_JS), '씬을 찾는 원본 화면에서 문서 가로 넘침이 생깁니다')
     page.screenshot(path=str(ctx['out'] / f'detecting-source-{ctx["width"]}.png'))
+    page.evaluate(RECORD_JS)
     finish(env, page, media)
+    page.wait_for_function('() => window.__flash.drawn')
+    flash = page.evaluate('() => window.__flash')
+    check(flash['blank'] == 0 and flash['bare'] == 0, f'씬 찾기를 마친 직후 그림 없는 씬 줄이나 경계 상자가 보입니다: {flash}')
     page.locator('.srow').first.wait_for()
     page.get_by_role('button', name='씬 다시 찾기').wait_for()
     check(page.locator('.srow').count() == 1 and page.get_by_text('씬 찾는 중').count() == 0, '씬 찾기가 끝나도 원본 화면이 통 씬 하나로 바뀌지 않습니다')

@@ -23,6 +23,7 @@ DEFER_VIDEO_SRC = '''(() => {
     Object.defineProperty(proto, 'src', {
         ...src,
         set(url) {
+            if (this instanceof HTMLVideoElement) window.videoSrcSets = (window.videoSrcSets || 0) + 1;
             if (this instanceof HTMLVideoElement && !started.has(this)) pending.set(this, url);
             else src.set.call(this, url);
         },
@@ -40,21 +41,21 @@ DEFER_VIDEO_SRC = '''(() => {
 })()'''
 
 
-def make_project(env, kind):
+def make_project(env, kind, count=2, seconds=2):
     if not hasattr(env, 'playback_projects'):
         env.playback_projects = {}
-    if kind in env.playback_projects:
-        return env.playback_projects[kind]
+    if (kind, count) in env.playback_projects:
+        return env.playback_projects[kind, count]
     target = env.dev.project(f'재생 검증 {kind} {time.time_ns()}', kind, '재생 검증')
-    media = [env.seed.media(target, f'컷 {i}.mp4', 'no-scenes') for i in range(2)]
+    media = [env.seed.media(target, f'컷 {i}.mp4', 'no-scenes') for i in range(count)]
     fps = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['doc']['sequence']['fps']
     one = round(fps['num'] / fps['den'])
     ops = [{'op': 'cut.add', 'args': {'id': f'c{i}', 'media': m['id'], 'src_in_t': {'num': 0, 'den': 1},
-           'src_out_t': {'num': 2, 'den': 1}, 'seq_in': i * 2 * one}} for i, m in enumerate(media)]
+           'src_out_t': {'num': seconds, 'den': 1}, 'seq_in': i * seconds * one}} for i, m in enumerate(media)]
     version = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['version']
     env.dev.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': version, 'batch_id': 'seed', 'ops': ops})
-    env.playback_projects[kind] = (target, media, one)
-    return env.playback_projects[kind]
+    env.playback_projects[kind, count] = (target, media, one)
+    return env.playback_projects[kind, count]
 
 
 def open_project(env, page, target):
@@ -399,6 +400,27 @@ def failure(env, page, ctx, permanent):
         check(len(calls) >= 2 and len(details) >= 2, f'주소를 갱신하지 않았습니다: 요청 {len(calls)}, 상세 {len(details)}')
 
 
+def rewind_kept(env, page, ctx):
+    target, _, _ = make_project(env, 'shorts50', count=10, seconds=1)
+    page.add_init_script(DEFER_VIDEO_SRC)
+    open_project(env, page, target)
+    arrive = lambda item: page.wait_for_function('item => document.querySelector(".pv-stage").dataset.item === item', arg=item, timeout=20000)
+    page.get_by_role('button', name='재생').click()
+    arrive('c4')
+    page.get_by_role('button', name='멈춤').click()
+    page.wait_for_timeout(1000)
+    page.evaluate('''() => { window.videoSrcSets = 0; window.sawLoading = false; new MutationObserver(() => {
+      if (document.querySelector('.pv-loading')) window.sawLoading = true; }).observe(document.body, {childList: true, subtree: true}); }''')
+    page.locator('.cut-row').nth(3).click()
+    arrive('c3')
+    ready(page)
+    page.screenshot(path=str(ctx['out'] / 'rewind-kept-1440.png'))
+    page.get_by_role('button', name='재생').click()
+    arrive('c5')
+    seen = page.evaluate('() => ({sets: window.videoSrcSets, loading: window.sawLoading})')
+    check(seen == {'sets': 0, 'loading': False}, f'직전 컷으로 되감은 뒤 다시 읽었습니다: {seen}')
+
+
 def focus_and_tab(env, page, ctx, tab):
     target, _, _ = make_project(env, 'shorts50')
     open_project(env, page, target)
@@ -462,6 +484,7 @@ def scenario(probe):
     probe.state('still-slow', lambda page, ctx: still_slow(env, page, ctx), widths=[1440, 390], themes=['dark'])
     probe.state('still-preload', lambda page, ctx: still_preload(env, page, ctx), widths=[1440], themes=['dark'])
     probe.state('paused-seek', lambda page, ctx: paused_seek(env, page, ctx), widths=[1440], themes=['dark'])
+    probe.state('rewind-kept', lambda page, ctx: rewind_kept(env, page, ctx), widths=[1440], themes=['dark'])
     probe.state('quick-seek', lambda page, ctx: quick_seek(env, page, ctx), widths=[1440], themes=['dark'])
     probe.state('paused-slip', lambda page, ctx: paused_slip(env, page, ctx), widths=[1440], themes=['dark'])
     failed = ({'rule': 'console-error', 'selector': 'console', 'why': '만료 주소의 403을 시험에서 의도적으로 반환'},)

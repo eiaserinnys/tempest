@@ -1,5 +1,9 @@
+import io
+import math
 import time
 from urllib.parse import parse_qs, urlsplit
+
+from PIL import Image, ImageChops
 
 from probe_drag import build, cut_of, hold, release, shot, wait_for_cut
 from probe_editor import doc, open_editor
@@ -44,6 +48,31 @@ GRID_JS = '''() => {
   return { lines, ticks, top: box(grid).top, bottom: box(grid).bottom, rulerBottom: box(document.querySelector('.tl-ruler')).bottom,
     canvasBottom: box(document.querySelector('.tl-canvas')).bottom, events: getComputedStyle(grid).pointerEvents,
     hidden: grid.getAttribute('aria-hidden'), focusable: grid.querySelectorAll('button, a, input, [tabindex]').length };
+}'''
+CAPTIONS = [('t_long', 0, 400, '첫 번째 자막은 여러 박자선을 지나도록 길게 적어 둔 시험 문장입니다'), ('t_short', 420, 700, '두 번째 자막')]
+COVERS_JS = '''() => {
+  const rect = (el) => el.getBoundingClientRect();
+  const tl = rect(document.querySelector('.tl'));
+  const out = [];
+  const add = (what, left, top, right, bottom) => out.push({ what, left: Math.max(left, tl.left), top: Math.max(top, tl.top),
+    right: Math.min(right, tl.right), bottom: Math.min(bottom, tl.bottom) });
+  const whole = (what, el) => { const r = rect(el); add(what, r.left, r.top, r.right, r.bottom); };
+  document.querySelectorAll('.tl-lane .clip').forEach((clip) => {
+    const c = rect(clip);
+    const kind = ['cue', 'aud'].find((name) => clip.classList.contains(name)) ?? 'cut';
+    add(`${kind} 상자`, c.left + 13, c.top, c.right - 13, c.bottom);
+    clip.querySelectorAll('.clip-t, .clip-d, :scope > .ell').forEach((el) => {
+      const r = rect(el);
+      add(`${kind} 이름표`, Math.max(r.left, c.left + 2), r.top, Math.min(r.right, c.right - 2), r.bottom);
+    });
+    if (!clip.classList.contains('on')) return;
+    add(`${kind} 고른 테두리`, c.left, c.top + 13, c.left + 2, c.bottom - 13);
+    add(`${kind} 고른 테두리`, c.right - 2, c.top + 13, c.right, c.bottom - 13);
+  });
+  whole('트랙 머리', document.querySelector('.tl-heads'));
+  whole('눈금자', document.querySelector('.tl-ruler'));
+  whole('재생 위치선', document.querySelector('.tl-playhead'));
+  return out;
 }'''
 
 
@@ -278,6 +307,75 @@ def beat_grid(env, page, ctx):
     shot(page, ctx, 'grid')
 
 
+def screen(page):
+    return Image.open(io.BytesIO(page.screenshot())).convert('RGB')
+
+
+def check_covered(page, what, need):
+    page.locator('.tl').scroll_into_view_if_needed()
+    page.wait_for_timeout(300)
+    boxes = page.evaluate(COVERS_JS)
+    on = screen(page)
+    hidden = page.add_style_tag(content='.tl-beat-grid { visibility: hidden }')
+    off = screen(page)
+    hidden.evaluate('(el) => el.remove()')
+    seen, changed = set(), []
+    for box in boxes:
+        area = (max(0, math.ceil(box['left'])), max(0, math.ceil(box['top'])), min(on.width, math.floor(box['right'])), min(on.height, math.floor(box['bottom'])))
+        if area[2] <= area[0] or area[3] <= area[1]:
+            continue
+        seen.add(box['what'])
+        if ImageChops.difference(on.crop(area), off.crop(area)).getbbox():
+            changed.append(box['what'])
+    check(not changed, f'{what}: 박자선이 위로 보입니다: {sorted(set(changed))}')
+    check(need <= seen, f'{what}: 화소를 비교하지 못한 곳이 있습니다: {sorted(need - seen)}')
+
+
+def shows(image, line, top):
+    at = (math.floor(line['left']), math.ceil(line['left']))
+    return any(distinct(image.getpixel((x, y)), image.getpixel((at[0] + 5, y)), 20) for x in at for y in range(math.ceil(top) + 6, math.ceil(top) + 18, 2))
+
+
+def check_open_lanes(page, what):
+    page.locator('.tl').evaluate('''(tl) => { const clip = tl.querySelector('.clip.aud').getBoundingClientRect();
+      tl.scrollLeft = clip.right - tl.querySelector('.tl-canvas').getBoundingClientRect().left - 20; }''')
+    page.locator('.tl').scroll_into_view_if_needed()
+    page.wait_for_timeout(300)
+    lines = page.evaluate(GRID_JS)['lines']
+    image = screen(page)
+    music, end = page.locator('.tl-lane.a').bounding_box(), page.locator('.clip.aud').bounding_box()
+    right = page.locator('.tl').bounding_box()
+    after = [l for l in lines if end['x'] + end['width'] + 8 < l['left'] < right['x'] + right['width'] - 8]
+    for major in (True, False):
+        found = [l for l in after if l['major'] == major]
+        check(found and shows(image, found[0], music['y']), f'{what}: 음악이 끝난 줄에 {"첫 박" if major else "나머지 박"} 선이 보이지 않습니다')
+    slots = [(s, l) for s in (el.bounding_box() for el in page.locator('.slot-empty').all()) for l in after if not l['major'] and s['x'] + 14 < l['left'] < s['x'] + s['width'] - 14]
+    check(slots and shows(image, slots[0][1], slots[0][0]['y']), f'{what}: 빈 박자 칸 안에 점선이 보이지 않습니다')
+    page.locator('.tl').evaluate('(tl) => { tl.scrollLeft = 0; }')
+
+
+def grid_under(env, page, ctx):
+    target = build(env, ctx, '박자선 겹침 순서', True, [('c_a', 1, 1, (0, 4)), ('c_x', 2, 2, 300), ('c_far', 0, 2, 2600)])
+    ops = [{'op': 'text.add', 'args': {'id': key, 'lang': 'KO', 'slot': 'caption', 'seq_in': start, 'seq_out': end, 'text': text}} for key, start, end, text in CAPTIONS]
+    version = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['version']
+    env.dev.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': version, 'batch_id': f'u13-{time.time_ns()}', 'ops': ops})
+    open_editor(env, page, target)
+    picks = {'cut': page.locator('[data-cut="c_x"] .clip-body'), 'aud': page.locator('.tl-lane.a .clip.aud')}
+    always = {'트랙 머리', '눈금자', '재생 위치선', 'cut 상자', 'cut 이름표', 'cue 이름표', 'aud 이름표'}
+    for zoom in ('기본 줌', '전체 맞춤'):
+        if zoom == '전체 맞춤':
+            page.get_by_role('button', name=zoom).click()
+        for kind, target_clip in picks.items():
+            target_clip.click(position={'x': 6, 'y': 20} if kind == 'aud' else None)
+            page.locator(f'.tl-lane .clip.on{".aud" if kind == "aud" else ":not(.aud)"}').wait_for()
+            narrower_than_corners = {'cut 상자', 'cut 이름표'} if ctx['width'] == 360 and zoom == '전체 맞춤' else set()
+            selected = {f'{kind} 고른 테두리'} if kind == 'aud' or ctx['width'] > 360 else set()
+            check_covered(page, f'{ctx["width"]} {zoom}', (always - narrower_than_corners) | selected)
+            shot(page, ctx, f'{"fit" if zoom == "전체 맞춤" else "base"}-{kind}')
+        if zoom == '기본 줌':
+            check_open_lanes(page, f'{ctx["width"]} {zoom}')
+
+
 def no_grid(env, page, ctx):
     open_editor(env, page, build(env, ctx, '격자 없음', False, [('c_a', 1, 1, 60)]))
     check(page.locator('.tl-beat-grid').count() == 0, '격자가 없는 타임라인에 박자선이 있습니다')
@@ -304,6 +402,7 @@ STATES = [
     ('u13-trim-snap', trim_snap, [1440], ()),
     ('u13-trim-beat', trim_beat, [1440], ()),
     ('u13-beat-grid', beat_grid, [1440, 1100, 360], NARROW_CLIP),
+    ('u13-grid-under', grid_under, [1440, 1100, 360], ()),
     ('u13-no-grid', no_grid, [1440], ()),
     ('u13-resize-18', resize_18, [1440], ()),
 ]

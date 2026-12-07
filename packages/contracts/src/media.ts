@@ -13,3 +13,5 @@ export function knownMediaKind(name: string): MediaKind | null {
   const ext = dot > 0 ? name.slice(dot).toLowerCase() : '';
   return (Object.keys(mediaExtensions) as MediaKind[]).find((kind) => (mediaExtensions[kind] as readonly string[]).includes(ext)) ?? null;
 }
+
+export const MEDIA_BATCH_LIMIT = 1000;

@@ -166,12 +166,12 @@ def still_failure(env, page, ctx):
         else:
             route.continue_()
     page.route(f'**{urlsplit(url).path}**', fail)
-    page.on('response', lambda response: details.append(response.url) if f'/api/media/{media[1]["id"]}' in response.url else None)
+    page.on('response', lambda response: details.append(response.url) if urlsplit(response.url).path == f'/api/media/{media[1]["id"]}' else None)
     open_project(env, page, target)
     ready(page)
     page.get_by_role('button', name='재생').click()
     page.get_by_text('이 컷을 불러오지 못했어요').wait_for(timeout=15000)
-    check(len(details) == 2 and len(calls) >= 2, f'그림 상세 재조회 횟수 오류: 상세 {len(details)}, 요청 {len(calls)}')
+    check(len(details) == 1 and len(calls) >= 2, f'그림 상세 재조회 횟수 오류: 상세 {len(details)}, 요청 {len(calls)}')
     check(page.get_by_role('button', name='다시 시도').is_visible(), '그림 오류에 다시 시도가 없습니다')
     page.unroute(f'**{urlsplit(url).path}**', fail)
     page.get_by_role('button', name='다시 시도').click()
@@ -371,12 +371,12 @@ def failure(env, page, ctx, permanent):
             route.continue_()
             return
         calls.append(1)
-        if permanent or len(details) < 2:
+        if permanent or not details:
             route.fulfill(status=403, body='expired')
         else:
             route.continue_()
     page.route(f'**{urlsplit(url).path}**', fail)
-    page.on('response', lambda response: details.append(response.url) if f'/api/media/{media[0]["id"]}' in response.url else None)
+    page.on('response', lambda response: details.append(response.url) if urlsplit(response.url).path == f'/api/media/{media[0]["id"]}' else None)
     open_project(env, page, target)
     if permanent:
         page.get_by_text('이 컷을 불러오지 못했어요').wait_for(timeout=15000)
@@ -397,7 +397,7 @@ def failure(env, page, ctx, permanent):
         ready(page)
         page.get_by_role('button', name='재생').click()
         page.wait_for_function('() => { const v = document.querySelector(".pv-video.on"); return v && !v.paused && v.currentTime > .2; }')
-        check(len(calls) >= 2 and len(details) >= 2, f'주소를 갱신하지 않았습니다: 요청 {len(calls)}, 상세 {len(details)}')
+        check(len(calls) >= 2 and len(details) >= 1, f'주소를 갱신하지 않았습니다: 요청 {len(calls)}, 상세 {len(details)}')
 
 
 def rewind_kept(env, page, ctx):

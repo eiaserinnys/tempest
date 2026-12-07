@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { knownMediaKind } from '@tempest/contracts';
+import { knownMediaKind, MEDIA_BATCH_LIMIT } from '@tempest/contracts';
 import { z } from 'zod';
 import type { Principal } from '../auth.js';
 import type { Part, Upload } from '../store/types.js';
@@ -11,6 +11,7 @@ import { addToLibrary } from './project-media.js';
 import { actorOf, canSeeMedia, canUpload, visibleMedia } from './visibility.js';
 
 const id = z.string().min(1);
+const mediaIds = z.array(id).max(MEDIA_BATCH_LIMIT);
 const partSchema = z.object({ part_number: z.number().int().positive(), etag: z.string().min(1) });
 type Media = { id: string; project_id: string; kind: string; uploaded_by: string; storage_key: string; size: number; status: string; pts_table_key: string | null; proxy: string | null; thumbs: string | null; [key: string]: unknown };
 type UploadRow = { upload_id: string; store_upload_id: string; part_size: number; media_id: string };
@@ -21,6 +22,12 @@ function visible({ db }: Services, principal: Principal, mediaId: string) {
   if (!media) throw notFound();
   return media;
 }
+const visibleAmong = ({ db }: Services, principal: Principal, ids: string[]) => [...new Set(ids)].flatMap((mediaId) => visibleMedia<Media>(db, principal, mediaId) ?? []);
+async function detail({ db, store }: Services, media: Media, options?: { strip: boolean }) {
+  return { ...media, url: media.status === 'uploading' ? null : await store.getUrl(media.storage_key), views: await mediaViews(db, store, media, options) };
+}
+const detectingAmong = ({ db }: Services, media: Media[]) => (db.prepare("SELECT DISTINCT media_id FROM jobs WHERE kind = 'scene_detect' AND status IN ('running', 'queued') AND media_id IN (SELECT value FROM json_each(?))")
+  .all(JSON.stringify(media.map((item) => item.id))) as { media_id: string }[]).map((job) => job.media_id);
 function pendingUpload(services: Services, principal: Principal, uploadId: string) {
   const row = services.db.prepare('SELECT * FROM uploads WHERE upload_id = ?').get(uploadId) as UploadRow | undefined;
   const media = row && find(services, row.media_id)!;
@@ -101,9 +108,20 @@ export const mediaOperations = [
   operation({
     tool: { name: 'media_get', description: '미디어 하나의 정보와 원본, 프록시, 썸네일, 씬 클립 주소를 돌려준다.' },
     route: { method: 'GET', url: '/api/media/:media_id' }, roles: readers.roles, input: z.object({ media_id: id }),
+    run: async (services, principal, input) => ok(await detail(services, visible(services, principal, input.media_id))),
+  }),
+  operation({
+    route: { method: 'POST', url: '/api/media/details' }, roles: readers.roles, input: z.object({ media_ids: mediaIds }),
     run: async (services, principal, input) => {
-      const media = visible(services, principal, input.media_id);
-      return ok({ ...media, url: media.status === 'uploading' ? null : await services.store.getUrl(media.storage_key), views: await mediaViews(services.db, services.store, media) });
+      const media = visibleAmong(services, principal, input.media_ids);
+      return ok({ media: await Promise.all(media.map((item) => detail(services, item, { strip: false }))), detecting: detectingAmong(services, media) });
+    },
+  }),
+  operation({
+    route: { method: 'POST', url: '/api/media/thumbs' }, roles: readers.roles, input: z.object({ media_ids: mediaIds }),
+    run: async (services, principal, input) => {
+      const strips = visibleAmong(services, principal, input.media_ids).map(async (media) => [media.id, await thumbStrip(services.store, media)] as const);
+      return ok({ thumbs: Object.fromEntries(await Promise.all(strips)) });
     },
   }),
   operation({

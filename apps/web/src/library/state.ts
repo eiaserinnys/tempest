@@ -1,5 +1,5 @@
-import type { CategoryLibrary } from '../api';
-import type { MediaViews } from '../doc/types';
+import type { CategoryLibrary, LibraryItem, Media } from '../api';
+import type { MediaDetail, MediaViews, Scene } from '../doc/types';
 import type { LengthBand } from './data';
 import { DEFAULT_SORT_DIR, type LibraryOrder, type UploadedWithin } from './model';
 
@@ -13,6 +13,9 @@ export type LibraryViewState = {
 
 export const categoryLibraryCache = new Map<string, CategoryLibrary>();
 export const thumbStripCache = new Map<string, MediaViews['thumbs']>();
+export const mediaDetailCache = new Map<string, MediaDetail>();
+export type EditorLists = { media: Media[]; library: LibraryItem[] | null; scenes: Scene[] | null; detecting: ReadonlySet<string> };
+export const editorListsCache = new Map<string, EditorLists>();
 export const projectLibraryCache = new Map<string, Map<string, boolean>>();
 export const viewStateByCategory = new Map<string, LibraryViewState>();
 

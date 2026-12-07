@@ -170,7 +170,7 @@ def loading(server, page, ctx):
     page.route('**/api/media?*', lambda route: None)
     for route in held:
         route.continue_()
-    line = page.locator('.up-list .skeleton').first
+    line = page.locator('.up-list[aria-label="올린 파일"] .skeleton').first
     line.wait_for()
     box = line.bounding_box()
     panel = page.locator('.up-list').bounding_box()

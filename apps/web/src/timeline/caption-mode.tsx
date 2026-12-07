@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import type { EditDoc, Op } from '../doc/types';
-import { CaptionPanel } from '../shorts/captions';
+import { CaptionPanel, type CuePick } from '../shorts/captions';
 import { cuesOf } from '../shorts/local-ops';
 
-type CuePick = { id: string; focus: boolean };
 type Input = { doc: EditDoc; selected: string | null; inSource: boolean; enter: () => void; lang: string; onLang: (lang: string) => void; edit: (ops: Op[]) => void };
 
 export function useCaptionMode({ doc, selected, inSource, enter, lang, onLang, edit }: Input) {
@@ -43,14 +42,14 @@ export function useCaptionMode({ doc, selected, inSource, enter, lang, onLang, e
   return { open, picked: open ? picked : null, cue, button, panel, show, toggle, dismiss, remove };
 }
 
-type InspectorProps = Omit<ComponentProps<typeof CaptionPanel>, 'selected' | 'focus' | 'marks'> & { mode: ReturnType<typeof useCaptionMode> };
+type InspectorProps = Omit<ComponentProps<typeof CaptionPanel>, 'pick' | 'marks'> & { mode: ReturnType<typeof useCaptionMode> };
 const noMarks = () => '';
 
 export function CaptionInspector({ mode, ...panel }: InspectorProps) {
   return (
     <aside ref={mode.panel} className="panel insp" aria-label="자막">
       <div className="insp-head"><h2 className="panel-title">자막</h2></div>
-      <CaptionPanel {...panel} selected={mode.picked?.id ?? null} focus={mode.picked?.focus ?? false} marks={noMarks} />
+      <CaptionPanel {...panel} pick={mode.picked} marks={noMarks} />
     </aside>
   );
 }

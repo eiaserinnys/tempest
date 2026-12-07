@@ -19,7 +19,7 @@ import type { PreviewControls, Source } from '../timeline/preview';
 import { SourceMonitor, sourceKey, ViewSeg, type SourceMonitorHandle } from '../timeline/source-monitor';
 import { SourcePanel } from '../timeline/source-panel';
 import { AgentBar, ShortsBar } from './bar';
-import { CaptionPanel } from './captions';
+import { CaptionPanel, type CuePick } from './captions';
 import { Dock, markClass, type DockTab } from './dock';
 import { Inspector, type InspectorTab } from './inspector';
 import { Lanes } from './lanes';
@@ -71,7 +71,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
   const langs = useMemo(() => langsOf(doc), [doc]);
   const [lang, setLang] = useState(langs[0]);
   const [selectedCut, setSelectedCut] = useState<string | null>(() => [...doc.cuts].sort((a, b) => a.seq_in - b.seq_in)[0]?.id ?? null);
-  const [selectedCue, setSelectedCue] = useState<{ id: string; focus: boolean } | null>(null);
+  const [selectedCue, setSelectedCue] = useState<CuePick | null>(null);
   const [dockTab, setDockTab] = useState<DockTab>('cuts');
   const [tab, setTab] = useState<InspectorTab>('layout');
   const [frame, setFrame] = useState(() => geo.items[0]?.start ?? 0);
@@ -204,7 +204,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
           <SourcePanel className="short-insp" file={bin.picked} views={views.get(bin.picked.id)} scenes={fileScenes(scenes, bin.picked.id)} picked={bin.source.pick!.scene} current={bin.current} used={used}
             fileUsed={(bin.fileUsed.get(bin.picked.id) ?? 0) > 0} fit={null} canEdit={canEdit} onPick={bin.source.pickScene} onPut={place} onDrag={setDragged} onRemove={() => void bin.remove()} />
         ) : <Inspector tab={tab} onTab={setTab} doc={doc} cut={cut} media={mediaById} edit={edit} canEdit={canEdit}
-          captions={<CaptionPanel doc={doc} projectId={doc.project.id} version={state.version} lang={lang} langs={langs} onLang={setLang} selected={selectedCue?.id ?? null} focus={selectedCue?.focus ?? false}
+          captions={<CaptionPanel doc={doc} projectId={doc.project.id} version={state.version} lang={lang} langs={langs} onLang={setLang} pick={selectedCue}
             onSelect={(cue) => pickCue(lang, cue, true)} edit={edit} reload={() => store.load()} canEdit={canEdit} marks={mark} frame={frame} />} />}
       </div>
       <Splitter screen="shorts" name="bottom" label="숏츠 타임라인 높이" target=".short-tl" neighbor=".short-main" variable="--split-timeline" axis="y" edge="start" min={160} neighborMin={440} />

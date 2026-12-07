@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, srtPath } from '../api';
 import { clock } from '../doc/time';
 import type { EditDoc, Op } from '../doc/types';
@@ -14,6 +14,19 @@ const NEW_CUE_SECONDS = 2;
 const fadeFrames = (doc: EditDoc) => Math.round(FADE_SECONDS * fpsValue(doc.sequence.fps));
 const PLACES = [TITLE_SLOT, CAPTION_SLOT] as const;
 type Place = (typeof PLACES)[number];
+export type CuePick = { id: string; focus: boolean };
+
+function reveal(row: HTMLElement) {
+  const frame = row.closest<HTMLElement>('.insp');
+  const card = row.nextElementSibling;
+  if (!frame || !card) return;
+  const view = frame.getBoundingClientRect();
+  const { top } = row.getBoundingClientRect();
+  const { bottom } = card.getBoundingClientRect();
+  if (top >= view.top && bottom <= view.bottom) return;
+  const room = parseFloat(getComputedStyle(frame).paddingTop);
+  frame.scrollTop += top < view.top ? top - view.top - room : Math.min(bottom - view.bottom + room, top - view.top - room);
+}
 
 export function slotDefault(name: Place, doc: EditDoc): Op {
   const { w, h } = doc.sequence;
@@ -75,7 +88,7 @@ function CueEdit({ cue, doc, edit, focus, canEdit, onRemove }: { cue: Cue; doc: 
 }
 
 type Props = {
-  doc: EditDoc; projectId: string; version: number; lang: string; langs: string[]; onLang: (lang: string) => void; selected: string | null; focus: boolean;
+  doc: EditDoc; projectId: string; version: number; lang: string; langs: string[]; onLang: (lang: string) => void; pick: CuePick | null;
   onSelect: (cue: Cue) => void; edit: (ops: Op[]) => void; reload: () => Promise<void>; canEdit: boolean; marks: (key: string) => string; frame: number;
 };
 
@@ -93,6 +106,11 @@ export function CaptionPanel(p: Props) {
     root.current?.querySelector<HTMLElement>(removed.next ? `[data-row="${removed.next}"]` : '[data-add]')?.focus();
     setRemoved(null);
   }, [removed, cues]);
+  useLayoutEffect(() => {
+    if (!p.pick || p.pick.focus) return;
+    const row = root.current?.querySelector<HTMLElement>(`[data-row="${p.pick.id}"]`);
+    if (row) reveal(row);
+  }, [p.pick]);
   const add = () => {
     const start = Math.round(p.frame);
     const cue: Cue = { id: newId('t'), rev: 0, seq_in: start, seq_out: start + Math.round(NEW_CUE_SECONDS * fps), text: '', slot: CAPTION_SLOT, pos: null, size: null, color: null };
@@ -133,12 +151,12 @@ export function CaptionPanel(p: Props) {
         <div className="cue-list">
           {cues.map((cue) => (
             <Fragment key={cue.id}>
-              <button type="button" className={`cue-row${cue.id === p.selected ? ' on' : ''}${p.marks(`text:${cue.id}`)}`} data-row={cue.id} aria-pressed={cue.id === p.selected} onClick={() => p.onSelect(cue)}>
+              <button type="button" className={`cue-row${cue.id === p.pick?.id ? ' on' : ''}${p.marks(`text:${cue.id}`)}`} data-row={cue.id} aria-pressed={cue.id === p.pick?.id} onClick={() => p.onSelect(cue)}>
                 <span className="tm">{clock(cue.seq_in / fps, 2)}</span>
                 <span className="tag">{isTitle(p.doc, cue) ? '상단' : '하단'}</span>
                 <span className="ell">{cue.text}</span>
               </button>
-              {cue.id === p.selected && <CueEdit cue={cue} doc={p.doc} edit={p.edit} focus={p.focus} canEdit={p.canEdit} onRemove={() => remove(cue)} />}
+              {cue.id === p.pick?.id && <CueEdit cue={cue} doc={p.doc} edit={p.edit} focus={p.pick.focus} canEdit={p.canEdit} onRemove={() => remove(cue)} />}
             </Fragment>
           ))}
         </div>

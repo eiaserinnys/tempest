@@ -27,9 +27,10 @@ export function useTrackMenu({ doc, apply, onOpen }: Options) {
 
   const open = (request: HeadMenuRequest) => { onOpen(); setMenu({ ...request, key: opened.current += 1 }); };
   const close = () => { menu?.anchor.focus({ preventScroll: true }); setMenu(null); };
-  const run = (op: Op, find?: FindHead) => async () => {
+  const run = (op: Op, find?: FindHead) => () => {
     close();
-    if (await apply([op]) === 'ok' && find) setFocus({ find });
+    void apply([op]);
+    if (find) setFocus({ find });
   };
 
   const add = (kind: HeadTrack['kind'], find?: FindHead): MenuEntry => kind === 'video'

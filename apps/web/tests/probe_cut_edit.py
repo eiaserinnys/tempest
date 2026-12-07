@@ -325,7 +325,7 @@ def error_17(env, page, ctx):
     page.route('**/batch', lambda route: route.fulfill(status=500, content_type='application/json', body='{"error": "boom"}'))
     boundary(page, 1).focus()
     page.keyboard.press('ArrowRight')
-    page.get_by_text('서버에 저장하지 못했어요').wait_for()
+    page.get_by_text('저장하지 못해 되돌렸어요').wait_for()
     page.unroute('**/batch')
     page.keyboard.press('ArrowRight')
     valuenow(page, 1, 51)

@@ -47,6 +47,12 @@ importers:
 
   apps/web:
     dependencies:
+      '@tempest/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@tempest/edit-doc':
+        specifier: workspace:*
+        version: link:../../packages/edit-doc
       react:
         specifier: ^19.2.0
         version: 19.3.1

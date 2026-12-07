@@ -6,7 +6,7 @@ import { Kbd, Switch } from '../ui/controls';
 import { fpsValue, slotLabel } from './layout';
 import { setAudio, setDissolve, setMotion, setOpacity, setSpeed, SOURCE_SOUND } from './ops';
 
-type CutProps = { cut: Cut; scene: Scene | undefined; mediaName: string; thumb: string | null; fps: Rational; sound: boolean; canEdit: boolean; onSlip: (frames: number) => void; onEdit: (build: (cut: Cut) => Op) => Promise<Outcome>; onRemove: () => void };
+type CutProps = { cut: Cut; scene: Scene | undefined; mediaName: string; thumb: string | null; fps: Rational; sound: boolean; canEdit: boolean; onSlip: (frames: number) => void; onEdit: (field: string, build: (cut: Cut) => Op) => Promise<Outcome>; onRemove: () => void };
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const tidy = (value: number) => String(Math.round(value * 100) / 100);
@@ -17,6 +17,8 @@ export function NumField({ label, value, show, parse, unit, step, signed, disabl
   const [draft, setDraft] = useState(show(value));
   useEffect(() => setDraft(show(value)), [value]);
   const sending = useRef<number | null>(null);
+  const stored = useRef(value);
+  stored.current = value;
   const typed = () => draft.trim() === '' ? NaN : Number(draft);
   const nudge = (direction: 1 | -1) => {
     if (Number.isFinite(typed())) setDraft(show(parse(Number(show(parse(typed()) + direction * step)))));
@@ -26,7 +28,7 @@ export function NumField({ label, value, show, parse, unit, step, signed, disabl
     if (next === value) { setDraft(show(value)); return; }
     if (next === sending.current) return;
     sending.current = next;
-    void onCommit(next).then((outcome) => { sending.current = null; setDraft(show(outcome === 'ok' ? next : value)); });
+    void onCommit(next).then((outcome) => { sending.current = null; if (outcome !== 'ok') setDraft(show(stored.current)); });
   };
   return (
     <span className="input">
@@ -59,7 +61,7 @@ export function CutInspector({ cut, scene, mediaName, thumb, fps, sound, canEdit
   const switchSound = (on: boolean) => {
     if (switching.current) return;
     switching.current = true;
-    void onEdit((now) => setAudio(now, on ? SOURCE_SOUND : null)).finally(() => { switching.current = false; });
+    void onEdit('audio', (now) => setAudio(now, on ? SOURCE_SOUND : null)).finally(() => { switching.current = false; });
   };
   return (
     <aside className="panel insp" aria-label="고른 컷">
@@ -85,16 +87,16 @@ export function CutInspector({ cut, scene, mediaName, thumb, fps, sound, canEdit
           </span>
           <span className="meta keys"><Kbd>,</Kbd><Kbd>.</Kbd></span>
         </dd>
-        <dt>디졸브 인</dt><dd><NumField label="디졸브 인" value={cut.dissolve_in} show={seconds} parse={dissolveFrames} unit="초" step={1} disabled={!canEdit} onCommit={(value) => onEdit((now) => setDissolve(now, { dissolve_in: value }))} /></dd>
-        <dt>디졸브 아웃</dt><dd><NumField label="디졸브 아웃" value={cut.dissolve_out} show={seconds} parse={dissolveFrames} unit="초" step={1} disabled={!canEdit} onCommit={(value) => onEdit((now) => setDissolve(now, { dissolve_out: value }))} /></dd>
-        <dt>불투명도</dt><dd><NumField label="불투명도" value={cut.opacity} show={(v) => String(Math.round(v * 100))} parse={(t) => clamp(Math.round(t), 0, 100) / 100} unit="%" step={0.01} disabled={!canEdit} onCommit={(value) => onEdit((now) => setOpacity(now, value))} /></dd>
-        <dt>크기</dt><dd><NumField label="크기" value={cut.motion.scale} show={(v) => String(Math.round(v * 100))} parse={(t) => clamp(Math.round(t), 1, 400) / 100} unit="%" step={0.01} disabled={!canEdit} onCommit={(value) => onEdit((now) => setMotion(now, { scale: value }))} /></dd>
-        <dt>위치 가로</dt><dd><NumField label="위치 가로" value={cut.motion.pos[0]} show={(v) => v.toFixed(2)} parse={ratio} step={0.01} disabled={!canEdit} onCommit={(value) => onEdit(moveTo(0, value))} /></dd>
-        <dt>위치 세로</dt><dd><NumField label="위치 세로" value={cut.motion.pos[1]} show={(v) => v.toFixed(2)} parse={ratio} step={0.01} disabled={!canEdit} onCommit={(value) => onEdit(moveTo(1, value))} /></dd>
-        <dt>배속</dt><dd><NumField label="배속" value={cut.speed} show={tidy} parse={(t) => clamp(Math.round(t * 100) / 100, 0.1, 16)} unit="×" step={0.1} disabled={!canEdit} onCommit={(value) => onEdit((now) => setSpeed(now, value))} /></dd>
+        <dt>디졸브 인</dt><dd><NumField label="디졸브 인" value={cut.dissolve_in} show={seconds} parse={dissolveFrames} unit="초" step={1} disabled={!canEdit} onCommit={(value) => onEdit('dissolve-in', (now) => setDissolve(now, { dissolve_in: value }))} /></dd>
+        <dt>디졸브 아웃</dt><dd><NumField label="디졸브 아웃" value={cut.dissolve_out} show={seconds} parse={dissolveFrames} unit="초" step={1} disabled={!canEdit} onCommit={(value) => onEdit('dissolve-out', (now) => setDissolve(now, { dissolve_out: value }))} /></dd>
+        <dt>불투명도</dt><dd><NumField label="불투명도" value={cut.opacity} show={(v) => String(Math.round(v * 100))} parse={(t) => clamp(Math.round(t), 0, 100) / 100} unit="%" step={0.01} disabled={!canEdit} onCommit={(value) => onEdit('opacity', (now) => setOpacity(now, value))} /></dd>
+        <dt>크기</dt><dd><NumField label="크기" value={cut.motion.scale} show={(v) => String(Math.round(v * 100))} parse={(t) => clamp(Math.round(t), 1, 400) / 100} unit="%" step={0.01} disabled={!canEdit} onCommit={(value) => onEdit('scale', (now) => setMotion(now, { scale: value }))} /></dd>
+        <dt>위치 가로</dt><dd><NumField label="위치 가로" value={cut.motion.pos[0]} show={(v) => v.toFixed(2)} parse={ratio} step={0.01} disabled={!canEdit} onCommit={(value) => onEdit('pos-x', moveTo(0, value))} /></dd>
+        <dt>위치 세로</dt><dd><NumField label="위치 세로" value={cut.motion.pos[1]} show={(v) => v.toFixed(2)} parse={ratio} step={0.01} disabled={!canEdit} onCommit={(value) => onEdit('pos-y', moveTo(1, value))} /></dd>
+        <dt>배속</dt><dd><NumField label="배속" value={cut.speed} show={tidy} parse={(t) => clamp(Math.round(t * 100) / 100, 0.1, 16)} unit="×" step={0.1} disabled={!canEdit} onCommit={(value) => onEdit('speed', (now) => setSpeed(now, value))} /></dd>
         <dt>원본 소리</dt>
         <dd className="row insp-sound">
-          <NumField label="원본 소리 음량" value={cut.audio?.level_db ?? 0} show={tidy} parse={(t) => clamp(Math.round(t * 10) / 10, -60, 12)} unit="dB" step={1} signed disabled={!canEdit || !cut.audio} onCommit={(value) => onEdit((now) => setAudio(now, { level_db: value }))} />
+          <NumField label="원본 소리 음량" value={cut.audio?.level_db ?? 0} show={tidy} parse={(t) => clamp(Math.round(t * 10) / 10, -60, 12)} unit="dB" step={1} signed disabled={!canEdit || !cut.audio} onCommit={(value) => onEdit('audio', (now) => setAudio(now, { level_db: value }))} />
           <Switch bare label="원본 소리" checked={Boolean(cut.audio)} disabled={!canEdit || (!sound && !cut.audio)} title={sound || cut.audio ? undefined : '원본에 소리가 없어요'} onChange={switchSound} />
         </dd>
       </dl>

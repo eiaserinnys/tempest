@@ -287,7 +287,7 @@ def error_17(env, page, ctx):
     pattern = f'**/api/projects/{target["id"]}/batch'
     page.route(pattern, lambda route: route.fulfill(status=500, body='{}') if route.request.method == 'POST' else route.continue_())
     page.get_by_role('button', name='넣기').click()
-    page.get_by_text('서버에 저장하지 못했어요').wait_for()
+    page.get_by_text('저장하지 못해 되돌렸어요').wait_for()
     page.wait_for_timeout(300)
     check(len(cuts(env, target)) == 1 and page.locator('.clip.cut').count() == 1, '저장이 실패했는데 컷이 늘어 보입니다')
     check(view_radio(page, '소스').get_attribute('aria-checked') == 'true', '저장이 실패하자 보기가 바뀝니다')

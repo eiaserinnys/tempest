@@ -102,7 +102,7 @@ def error_17(env, page, ctx):
     opened(env, page, target)
     page.route('**/api/projects/*/batch', json_route(500, {'error': 'probe'}))
     enter(page, '음량', '-9')
-    page.get_by_text('서버에 저장하지 못했어요').first.wait_for()
+    page.get_by_text('저장하지 못해 되돌렸어요').first.wait_for()
     page.wait_for_function('() => document.querySelector(\'.insp input[aria-label="음량"]\').value === "0"')
     left = clip_of(page, 'a_hit').bounding_box()['x']
     drag(page, 'a_hit', 200)

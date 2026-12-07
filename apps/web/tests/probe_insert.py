@@ -376,7 +376,7 @@ def failed(env, page, ctx):
     thumb(page, '보스 돌진').click()
     page.route('**/api/projects/*/batch', json_route(500, {'error': 'boom'}))
     put_button(page).click()
-    page.get_by_text('서버에 저장하지 못했어요').wait_for()
+    page.get_by_text('저장하지 못해 되돌렸어요').wait_for()
     page.wait_for_timeout(300)
     check(len(doc(env, target)['cuts']) == 3 and page.locator('.short-tl .clip.v').count() == 3, '저장에 실패했는데 컷이 늘었습니다')
     check(put_button(page).is_enabled() and put_button(page).evaluate(FOCUSED_JS), '실패 뒤 다시 누를 수 없습니다')

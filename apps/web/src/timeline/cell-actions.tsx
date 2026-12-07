@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import type { EditOptions } from '../doc/editor-store';
 import type { Cell, Cut, Edit, Outcome } from '../doc/types';
 import { MergeIcon, PlusIcon, SearchIcon, SplitIcon, TextIcon, TrashIcon } from '../icons';
 import { Modal } from '../ui/modal';
@@ -11,7 +12,7 @@ import type { TrackMenuRequest } from './tracks';
 type Menu = { key: number } & (TrackMenuRequest | { bar: Bar; anchor: HTMLElement; at?: undefined; pressedTop?: undefined });
 
 type Options = {
-  geo: Geometry; langs: string[]; apply: (edit: Edit, select?: string | null) => Promise<Outcome>;
+  geo: Geometry; langs: string[]; apply: (edit: Edit, select?: string | null, options?: EditOptions) => Promise<Outcome>;
   label: (cut: Cut) => string; room: (cut: Cut) => number | null; tellShort: () => void;
   focusOn: (id: string) => void; focusNear: (at: { start: number; track: number }) => void; find: (seconds: number) => void;
 };
@@ -21,16 +22,18 @@ export function useCellActions({ geo, langs, apply, label, room, tellShort, focu
   const [merging, setMerging] = useState<MergePlan | null>(null);
   const opened = useRef(0);
 
-  const create = async (track: number, frame: number) => {
+  const create = (track: number, frame: number) => {
     const bounds = cellBounds(geo.doc, track, frame);
     if (!bounds) return;
     const { id, ops } = addCell(track, bounds);
-    if (await apply(ops, id) === 'ok') focusOn(id);
+    void apply(ops, id);
+    focusOn(id);
   };
-  const split = async (box: CellBox, parts: 2 | 3 | 4) => { if (await apply(onCell(box.cell.id, (cell) => splitCell(cell, parts))) === 'ok') focusOn(box.bound ?? box.id); };
-  const commitMerge = async (plan: MergePlan) => {
+  const split = (box: CellBox, parts: 2 | 3 | 4) => { void apply(onCell(box.cell.id, (cell) => splitCell(cell, parts))); focusOn(box.bound ?? box.id); };
+  const commitMerge = (plan: MergePlan) => {
     const survivor = plan.kept?.id ?? plan.cells[0].id;
-    if (await apply([mergeCells(plan.cells, plan.dropped > 0)], survivor) === 'ok') focusOn(survivor);
+    void apply([mergeCells(plan.cells, plan.dropped > 0)], survivor);
+    focusOn(survivor);
   };
   const merge = (box: CellBox) => {
     const other = neighborCell(geo, box);
@@ -39,13 +42,14 @@ export function useCellActions({ geo, langs, apply, label, room, tellShort, focu
     const available = plan.kept ? room(plan.kept) : null;
     if (available !== null && available < plan.length - 1e-6) tellShort();
     else if (plan.dropped) setMerging(plan);
-    else void commitMerge(plan);
+    else commitMerge(plan);
   };
-  const remove = async (box: CellBox) => {
-    if (await apply(onCell(box.cell.id, removeCell), box.bound ? undefined : null) !== 'ok') return;
+  const remove = (box: CellBox) => {
+    void apply(onCell(box.cell.id, removeCell), box.bound ? undefined : null);
     if (box.bound) focusOn(box.bound); else focusNear({ start: box.start, track: box.track });
   };
-  const resize = (cell: Cell, next: { seq_in?: number; seq_out?: number }) => apply(onCell(cell.id, (now) => resizeCell(now, next)));
+  const resize = (cell: Cell, next: { seq_in?: number; seq_out?: number }) =>
+    apply(onCell(cell.id, (now) => resizeCell(now, next)), undefined, { merge: `resize-${Object.keys(next).join('-')}:${cell.id}` });
   const fill = () => void apply([fillBeat(geo.fillEnd())]);
 
   const openMenu = (request: TrackMenuRequest) => setMenu({ ...request, key: opened.current += 1 });
@@ -67,12 +71,12 @@ export function useCellActions({ geo, langs, apply, label, room, tellShort, focu
       if (!box) return null;
       return { label: '칸', entries: [
         ...(box.empty && !box.bound ? [findEntry(box.end - box.start)] : []),
-        ...([2, 3, 4] as const).map((parts) => ({ label: `${parts}칸으로 나누기`, icon: <SplitIcon />, disabled: box.end - box.start < parts, onPick: run(() => void split(box, parts)) })),
+        ...([2, 3, 4] as const).map((parts) => ({ label: `${parts}칸으로 나누기`, icon: <SplitIcon />, disabled: box.end - box.start < parts, onPick: run(() => split(box, parts)) })),
         ...(neighborCell(geo, box) ? [{ label: '옆 칸과 합치기', icon: <MergeIcon />, onPick: run(() => merge(box)) }] : []),
-        { label: '칸 지우기', icon: <TrashIcon />, onPick: run(() => void remove(box)) },
+        { label: '칸 지우기', icon: <TrashIcon />, onPick: run(() => remove(box)) },
       ] };
     }
-    return { label: '빈 공간', entries: [{ label: '칸 만들기', icon: <PlusIcon />, disabled: !cellBounds(geo.doc, menu.track, menu.frame), onPick: run(() => void create(menu.track, menu.frame)) }] };
+    return { label: '빈 공간', entries: [{ label: '칸 만들기', icon: <PlusIcon />, disabled: !cellBounds(geo.doc, menu.track, menu.frame), onPick: run(() => create(menu.track, menu.frame)) }] };
   };
   const shown = content();
   const itemName = (item: Item) => (item.kind === 'cut' ? label(item.cut) : '슬레이트');
@@ -87,7 +91,7 @@ export function useCellActions({ geo, langs, apply, label, room, tellShort, focu
       </p>
       <div className="modal-foot">
         <button type="button" className="btn" onClick={() => setMerging(null)}>취소</button>
-        <button type="button" className="btn primary" onClick={() => { setMerging(null); void commitMerge(merging); }}>합치기</button>
+        <button type="button" className="btn primary" onClick={() => { setMerging(null); commitMerge(merging); }}>합치기</button>
       </div>
     </Modal>
   );

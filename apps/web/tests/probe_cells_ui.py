@@ -175,7 +175,7 @@ def error_17(env, page, ctx):
     page.route('**/batch', json_route(500, {}))
     right_click(page, x_of(page, doc(env, target), 'c_a', 200), lane_y(page, 2))
     menu_item(page, '빈 공간', '칸 만들기').click()
-    page.get_by_text('서버에 저장하지 못했어요').wait_for()
+    page.get_by_text('저장하지 못해 되돌렸어요').wait_for()
     check(version(env, target) == before and page.get_by_role('menu').count() == 0, '실패했는데 문서가 바뀌었거나 메뉴가 남았습니다')
     shot(page, ctx, 'failed')
 

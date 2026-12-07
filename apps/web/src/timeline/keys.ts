@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AudioClip, Cut, Edit, EditDoc, Rational } from '../doc/types';
+import type { EditOptions } from '../doc/editor-store';
+import type { Merged } from '../doc/pending';
+import type { Cut, Edit, EditDoc, Rational } from '../doc/types';
 import { Geometry } from './layout';
-import { slip, slipFit } from './ops';
+import { leaveCell, moveClip, moveCut, slip, slipFit } from './ops';
 
 const KEY_BLOCK = 'input, textarea, [role=menu], [role=alertdialog], dialog, [role=radio], [role=slider], [role=separator], .knob';
 const NUDGE_IDLE_MS = 300;
@@ -18,51 +20,62 @@ export function frameKey(event: KeyboardEvent): FrameKey | null {
 
 export const clampFrame = (frame: number, end: number) => Math.min(end, Math.max(0, frame));
 
-type Pending = { id: string; seqIn: number };
+export type Press = [Edit, EditOptions];
 
-const movedTo = <T extends { seq_in: number; seq_out: number }>(item: T, seqIn: number): T => ({ ...item, seq_in: seqIn, seq_out: seqIn + item.seq_out - item.seq_in });
+export function slipPress(id: string, frames: number, fps: Rational, duration: number | null, onLimit: () => void): Press {
+  const target = (doc: EditDoc) => doc.cuts.find((cut) => cut.id === id);
+  const fitted = (cut: Cut, { amount, presses }: Merged) => (presses > 1 ? slipFit(cut, amount, fps, duration) : amount);
+  return [
+    (doc, merged) => {
+      const cut = target(doc);
+      const count = cut && merged.amount ? fitted(cut, merged) : 0;
+      return count ? [slip(cut!, count, fps)] : null;
+    },
+    {
+      merge: `slip:${id}`, amount: frames, idle: true,
+      sending: (doc, merged) => { const cut = target(doc); if (cut && merged.amount && fitted(cut, merged) !== merged.amount) onLimit(); },
+    },
+  ];
+}
+
+const fits = (doc: EditDoc, cut: Cut, seqIn: number) => new Geometry(doc).free(seqIn, seqIn + cut.seq_out - cut.seq_in, cut.id, cut.track ?? 1);
+
+export function nudgePress(doc: EditDoc, id: string, delta: number): Press | null {
+  const cut = doc.cuts.find((c) => c.id === id);
+  const item = cut ?? doc.audio.clips.find((c) => c.id === id);
+  if (!item || item.seq_in + delta < 0 || (cut && !fits(doc, cut, item.seq_in + delta))) return null;
+  return [
+    (base, { amount }) => {
+      if (!amount) return null;
+      const now = base.cuts.find((c) => c.id === id);
+      if (now) {
+        const target = { track: now.track ?? 1, slot: null, seqIn: now.seq_in + amount };
+        return [moveCut(now, target), ...leaveCell(base, now, { ...target, end: now.seq_out + amount })];
+      }
+      const clip = base.audio.clips.find((c) => c.id === id);
+      return clip ? [moveClip(clip, clip.seq_in + amount)] : null;
+    },
+    { merge: `nudge:${id}`, amount: delta, idle: true },
+  ];
+}
+
+type Pending = { id: string; seqIn: number };
 
 function shifted(doc: EditDoc, pending: Pending | null): EditDoc {
   if (!pending) return doc;
-  if (doc.cuts.some((cut) => cut.id === pending.id)) return { ...doc, cuts: doc.cuts.map((cut) => (cut.id === pending.id ? { ...movedTo(cut, pending.seqIn), slot: null } : cut)) };
-  if (doc.audio.clips.some((clip) => clip.id === pending.id)) return { ...doc, audio: { ...doc.audio, clips: doc.audio.clips.map((clip) => (clip.id === pending.id ? movedTo(clip, pending.seqIn) : clip)) } };
-  return doc;
+  return { ...doc, cuts: doc.cuts.map((cut) => (cut.id === pending.id ? { ...cut, seq_in: pending.seqIn, seq_out: pending.seqIn + cut.seq_out - cut.seq_in, slot: null } : cut)) };
 }
 
-type Save<T> = (item: T, seqIn: number) => Promise<unknown> | void;
-export type Nudge = { view: EditDoc; moving: string | null; push: (id: string, delta: number) => void; flush: () => Promise<unknown> };
+export type Nudge = { view: EditDoc; push: (id: string, delta: number) => void; flush: () => Promise<unknown> };
 
-export function useSlip(fps: Rational, send: (edit: Edit) => Promise<unknown>, onLimit: () => void) {
-  const open = useRef<{ id: string; frames: number; presses: number } | null>(null);
-  const sent = useRef<Promise<unknown>>(Promise.resolve());
-  const latest = useRef({ fps, send, onLimit });
-  latest.current = { fps, send, onLimit };
-
-  const push = useCallback((id: string, frames: number, duration: number | null) => {
-    if (open.current?.id === id) { open.current.frames += frames; open.current.presses += 1; return; }
-    const waiting = { id, frames, presses: 1 };
-    open.current = waiting;
-    sent.current = latest.current.send((doc) => {
-      if (open.current === waiting) open.current = null;
-      const cut = doc.cuts.find((c) => c.id === waiting.id);
-      if (!cut || !waiting.frames) return null;
-      const fitted = waiting.presses > 1 ? slipFit(cut, waiting.frames, latest.current.fps, duration) : waiting.frames;
-      if (fitted !== waiting.frames) latest.current.onLimit();
-      return fitted ? [slip(cut, fitted, latest.current.fps)] : null;
-    });
-  }, []);
-  const settle = useCallback((): Promise<unknown> => { open.current = null; return sent.current; }, []);
-  return { push, settle };
-}
-
-export function useNudge(stored: EditDoc, current: () => EditDoc, commit: Save<Cut>, commitClip?: Save<AudioClip>): Nudge {
+export function useNudge(stored: EditDoc, current: () => EditDoc, commit: (cut: Cut, seqIn: number) => Promise<unknown> | void): Nudge {
   const [pending, setPending] = useState<Pending | null>(null);
   const target = useRef<Pending | null>(null);
   const dirty = useRef(false);
   const timer = useRef(0);
   const busy = useRef<Promise<unknown> | null>(null);
-  const latest = useRef({ current, commit, commitClip });
-  latest.current = { current, commit, commitClip };
+  const latest = useRef({ current, commit });
+  latest.current = { current, commit };
 
   const flush = useCallback((): Promise<unknown> => {
     window.clearTimeout(timer.current);
@@ -70,11 +83,8 @@ export function useNudge(stored: EditDoc, current: () => EditDoc, commit: Save<C
     dirty.current = false;
     const sent = target.current!;
     const run = async () => {
-      const doc = latest.current.current();
-      const cut = doc.cuts.find((c) => c.id === sent.id);
-      const clip = doc.audio.clips.find((c) => c.id === sent.id);
+      const cut = latest.current.current().cuts.find((c) => c.id === sent.id);
       if (cut && cut.seq_in !== sent.seqIn) await latest.current.commit(cut, sent.seqIn);
-      if (clip && clip.seq_in !== sent.seqIn) await latest.current.commitClip?.(clip, sent.seqIn);
       if (!dirty.current) { target.current = null; setPending(null); }
     };
     const next = busy.current ? busy.current.then(run) : run();
@@ -86,10 +96,9 @@ export function useNudge(stored: EditDoc, current: () => EditDoc, commit: Save<C
   const push = useCallback((id: string, delta: number) => {
     const doc = latest.current.current();
     const cut = doc.cuts.find((c) => c.id === id);
-    const item = cut ?? (latest.current.commitClip && doc.audio.clips.find((c) => c.id === id));
-    if (!item) return;
-    const seqIn = (target.current?.id === id ? target.current.seqIn : item.seq_in) + delta;
-    if (seqIn < 0 || (cut && !new Geometry(doc).free(seqIn, seqIn + cut.seq_out - cut.seq_in, id, cut.track ?? 1))) return;
+    if (!cut) return;
+    const seqIn = (target.current?.id === id ? target.current.seqIn : cut.seq_in) + delta;
+    if (seqIn < 0 || !fits(doc, cut, seqIn)) return;
     if (dirty.current && target.current!.id !== id) void flush();
     target.current = { id, seqIn };
     dirty.current = true;
@@ -100,5 +109,5 @@ export function useNudge(stored: EditDoc, current: () => EditDoc, commit: Save<C
 
   useEffect(() => () => { void flush(); }, [flush]);
   const view = useMemo(() => shifted(stored, pending), [stored, pending]);
-  return { view, moving: pending?.id ?? null, push, flush };
+  return { view, push, flush };
 }

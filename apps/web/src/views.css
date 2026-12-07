@@ -271,7 +271,8 @@ span.bfield { padding-right: var(--sp-1); }
 .tl-body > .tl-heads { container-type: inline-size; }
 .tl-ruler { position: sticky; top: 0; z-index: 3; height: var(--ruler-h); background: var(--surface-2); border-bottom: var(--line-w) solid var(--line); cursor: pointer; touch-action: none; }
 .tick { position: absolute; bottom: 0; width: 1px; height: 6px; background: var(--line-strong); }
-.tick.major { height: var(--ruler-h); width: calc(var(--line-w) * 2); background: var(--text-2); }
+.tick.major { height: var(--ruler-h); width: calc(var(--line-w) * 2); margin-left: calc(var(--line-w) * -1); background: var(--text-2); }
+.tick.major > .tick-n { margin-left: var(--line-w); }
 .tick-n { position: absolute; left: var(--sp-1); bottom: var(--sp-1); font-size: var(--type-meta); color: var(--text-2); white-space: nowrap; }
 .tick-n.end { left: auto; right: var(--sp-1); }
 .tl-lane { position: relative; height: var(--lane-h); border-bottom: var(--line-w) solid var(--line); }

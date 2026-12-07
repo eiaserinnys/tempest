@@ -5,6 +5,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import probe_auth as auth  # noqa: E402
+import probe_caption_reveal as caption_reveal  # noqa: E402
+import probe_captions as captions  # noqa: E402
 import probe_cut_move as cut_move  # noqa: E402
 import probe_drag as drag  # noqa: E402
 import probe_editor as editor  # noqa: E402
@@ -392,7 +394,7 @@ def scenario(probe):
                                      ({'rule': 'console-error', 'selector': 'console', 'why': '대상 밖 기존 결함: 시험 서버의 의도된 500 응답을 브라우저가 콘솔에 기록'},)),
                                     ('split-resize-18', split.resize_18, 1440, ())]:
         probe.state(name, with_env(fn), widths=[width], themes=THEMES, allow=allow)
-    for name, fn, widths, allow in [*cut_move.STATES, *trailer_text.STATES, *inspector.STATES, *keys.STATES, *trash.STATES, *zoom.STATES, *sound.STATES]:
+    for name, fn, widths, allow in [*cut_move.STATES, *trailer_text.STATES, *captions.STATES, *caption_reveal.STATES, *inspector.STATES, *keys.STATES, *trash.STATES, *zoom.STATES, *sound.STATES]:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=allow)
     drag_allow = {**ALLOW, 'lifted': drag.LIFTED}
     for name, fn, widths, tags in drag.STATES:

@@ -6,7 +6,7 @@ import { MusicIcon, TextIcon, VideoIcon } from '../icons';
 import { dragOf, type DragItem } from '../timeline/drag';
 import { fpsValue, type Geometry } from '../timeline/layout';
 import { dropPlan } from '../timeline/ops';
-import { cuesOf, isTitle, type Cue } from './local-ops';
+import { cuesOf, isTitle, packRows, type Cue } from './local-ops';
 import { trackKind } from './summary';
 
 type Props = {
@@ -20,15 +20,6 @@ type LaneProps = { head: string; icon: ReactNode; split?: boolean; over?: boolea
 function Lane({ head, icon, split, over, drop, children }: LaneProps) {
   const name = `lane${split ? ' split' : ''}${over ? ' over' : ''}`;
   return <><div className={split ? 'lh split' : 'lh'}>{icon}<span className="ell">{head}</span></div><div className={name} {...drop}>{children}</div></>;
-}
-
-function packRows(cues: Cue[]) {
-  const rows = new Map<string, number>(); const ends = [0, 0];
-  for (const cue of [...cues].sort((a, b) => a.seq_in - b.seq_in)) {
-    const row = cue.seq_in >= ends[0] ? 0 : 1;
-    rows.set(cue.id, row); ends[row] = Math.max(ends[row], cue.seq_out);
-  }
-  return { rows, split: [...rows.values()].includes(1) };
 }
 
 export function Lanes(p: Props) {
@@ -68,7 +59,7 @@ export function Lanes(p: Props) {
     return <Lane key={head} head={head} icon={<TextIcon />} split={split}>{list.map((cue) => cueClip(lang, cue, rows.get(cue.id) ?? 0))}</Lane>;
   };
   const cueClip = (lang: string, cue: Cue, row: number) => (
-    <button key={cue.id} type="button" className={`clip cue row${row}${cue.id === p.selectedCue ? ' on' : ''}${p.marks(`text:${cue.id}`)}`} style={span(cue.seq_in, cue.seq_out)} title={cue.text} onClick={() => p.onCue(lang, cue)}>
+    <button key={cue.id} type="button" className={`clip cue row${row}${cue.id === p.selectedCue ? ' on' : ''}${p.marks(`text:${cue.id}`)}`} style={span(cue.seq_in, cue.seq_out)} title={cue.text || undefined} aria-label={cue.text ? undefined : '빈 자막'} onClick={() => p.onCue(lang, cue)}>
       <span className="cl">{cue.text}</span>
     </button>
   );

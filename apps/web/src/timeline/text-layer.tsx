@@ -102,7 +102,7 @@ export function TextLayer({ doc, lang, frame, media }: { doc: EditDoc; lang: str
   const names = Object.values(doc.texts as Record<string, TextCue[]>).flat().map((cue) => slotOf(doc, cue).font);
   const faceOf = useProjectFonts(media, doc.project.id, names);
   const showing = ((doc.texts[lang] ?? []) as TextCue[])
-    .filter((cue) => cue.seq_in <= frame && frame < cue.seq_out)
+    .filter((cue) => cue.text && cue.seq_in <= frame && frame < cue.seq_out)
     .sort((a, b) => (a.layer ?? 0) - (b.layer ?? 0));
   return (
     <div ref={layer} className="pv-text">

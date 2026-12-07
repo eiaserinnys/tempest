@@ -73,7 +73,7 @@ export const sceneOperations = [
       name: 'scene_detect',
       description: [
         '원본의 씬을 다시 나눈다. 라벨이나 태그를 달았거나 손으로 고친 씬이 있으면 force가 있어야 덮어쓴다.',
-        'mode: adaptive(기본)는 프록시에서 장면 전환 탐지 작업을 건다. single은 작업 없이 바로 원본 전체를 씬 하나로 바꾼다(history_undo로 되돌린다).',
+        'mode: adaptive(기본)는 프록시에서 장면 전환 탐지 작업을 건다. lull은 화면 움직임과 타격음이 잦아드는 소강 구간에서 자르는 탐지 작업을 건다(adaptive_threshold, min_scene_len, same_picture는 쓰지 않는다). single은 작업 없이 바로 원본 전체를 씬 하나로 바꾼다(history_undo로 되돌린다).',
         'adaptive_threshold(1~10): 낮을수록 더 많이 자른다.',
         'min_scene_len(1~600 정수, 프록시 프레임): 이보다 짧은 씬은 앞 씬에 붙는다.',
         'same_picture(0.3~0.95): 효과가 지나간 뒤 같은 화면으로 볼 상관 문턱. 낮을수록 더 많이 버린다(덜 자른다).',
@@ -81,7 +81,7 @@ export const sceneOperations = [
     },
     route: { method: 'POST', url: '/api/media/:media_id/scene_detect' }, roles: writers.roles,
     input: z.object({
-      media_id: id, force: z.boolean().default(false), mode: z.enum(['adaptive', 'single']).default('adaptive'), adaptive_threshold: z.number().min(1).max(10).optional(),
+      media_id: id, force: z.boolean().default(false), mode: z.enum(['adaptive', 'lull', 'single']).default('adaptive'), adaptive_threshold: z.number().min(1).max(10).optional(),
       min_scene_len: z.number().int().min(1).max(600).optional(), same_picture: z.number().min(0.3).max(0.95).optional(),
     }),
     run: (services, principal, input) => {
@@ -94,9 +94,10 @@ export const sceneOperations = [
       if (input.mode === 'single') return replaceWithWholeScene(services, principal, media);
       const proxy = latestJob(db, media.id, 'proxy');
       if (!proxy) throw new HttpError(409, { error: 'Media has no proxy job' });
-      const { media_id: _media, force: _force, mode: _mode, ...args } = input;
+      const { media_id: _media, force: _force, mode, ...tuning } = input;
+      const args = mode === 'lull' ? { detector: 'lull' } : tuning;
       const jobId = enqueue(db, now(), 'scene_detect', media.id, proxy.id, { args }); notifyJob(services, jobId);
-      return ok({ mode: 'adaptive', job: jobView(db, findJob(db, jobId)!) }, 202);
+      return ok({ mode, job: jobView(db, findJob(db, jobId)!) }, 202);
     },
   }),
   operation({

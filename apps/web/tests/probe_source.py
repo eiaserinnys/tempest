@@ -8,6 +8,7 @@ TRANSPORT = '.src-left .transport'
 FOCUSED = 'el => el === document.activeElement'
 NO_OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
 AGENT_LABEL = '에이전트가 고친 라벨'
+TO_TOP_JS = '() => window.scrollTo(0, 0)'
 NOTICE_HEIGHTS = {360: 800, 834: 1112, 1024: 768, 1440: 1000}
 NOTICE_JS = '''() => { const r = document.querySelector('.toast').getBoundingClientRect(); return {top: r.top, bottom: r.bottom, window: innerHeight, scroll: scrollY}; }'''
 SPOT_JS = '''() => { const box = (s) => document.querySelector(s).getBoundingClientRect(); const a = box('.toast-anchor'), t = box('.toast'), head = box('.src-top');
@@ -134,6 +135,7 @@ def conflict(env, page, ctx):
     page.keyboard.press('ArrowRight')
     page.get_by_text('다른 곳에서 먼저 고쳐서 새로 불러왔어요').wait_for()
     check_still(layout, boxes(page, ['.src-body']), '씬 경계 충돌')
+    page.evaluate(TO_TOP_JS)
     check_toast_clear(page, ['.transport button'], '씬 경계 충돌')
     shown = page.locator('.srow').first.inner_text()
     check('에이전트가 고친 라벨' in shown, f'충돌 뒤 화면의 씬이 서버와 다릅니다: {shown}')
@@ -220,8 +222,9 @@ def rollback(env, page, ctx):
     json_route(500, {'error': 'boom'})(held[0])
     page.get_by_text(REVERTED).wait_for()
     check(frame_at(handle) == before and stored_end(env, media, 2) == before, f'실패한 경계가 원래 자리로 돌아가지 않습니다: {frame_at(handle)} / {before}')
-    check_toast_clear(page, ['.transport button'], '경계 저장 실패')
     page.screenshot(path=str(ctx['out'] / f'source-rollback-{ctx["width"]}.png'))
+    page.evaluate(TO_TOP_JS)
+    check_toast_clear(page, ['.transport button'], '경계 저장 실패')
 
 
 def held_remote(env, page, ctx):
@@ -378,7 +381,7 @@ def notice_top(env, page, ctx):
     page.route('**/batch', json_route(500, {'error': 'boom'}))
     relabel(page, 1, '실패할 라벨')
     page.get_by_text(REVERTED).wait_for()
-    page.evaluate('() => window.scrollTo(0, 0)')
+    page.evaluate(TO_TOP_JS)
     spot = page.evaluate(SPOT_JS)
     (ctx['out'] / f'source-notice-top-{ctx["width"]}.json').write_text(json.dumps({'tops': tops, 'notice': spot}))
     page.screenshot(path=str(ctx['out'] / f'source-notice-top-{ctx["width"]}.png'))

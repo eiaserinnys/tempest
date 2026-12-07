@@ -155,8 +155,8 @@ function Source({ me, media, detecting, catalog, onReload }: { me: Me; media: Me
           <span className="badge">씬 {scenes.length}</span>
           <span className="sp" />
           {(canEdit || detect === 'running') && <Redetect state={detect} onRun={(mode, force) => void runDetect(mode, force)} onCancel={() => setDetect(null)} />}
-          <NoticeBar notice={state.notice} onClose={store.dismiss} />
         </div>
+        <NoticeBar notice={state.notice} onClose={store.dismiss} />
         <div className="src-body">
           <div className="stack src-left">
             <ProxyPlayer ref={player} url={media.views.proxy_url} fps={fps} onTime={onTime} badge={proxy ? `프록시 ${proxy.height}p` : undefined} />

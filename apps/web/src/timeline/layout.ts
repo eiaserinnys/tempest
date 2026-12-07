@@ -88,7 +88,8 @@ export class Geometry {
     this.cells = doc.cells.map((cell) => ({
       id: cell.id, cell, track: cell.track, start: cell.seq_in, end: cell.seq_out, empty: this.vacant(cell.seq_in, cell.seq_out, cell.track), bound: doc.cuts.find((cut) => cut.cell_id === cell.id)?.id ?? null,
     })).sort((a, b) => a.start - b.start);
-    const content = Math.max(0, ...this.all.map((item) => item.end), ...this.cells.map((box) => box.end), ...doc.audio.clips.map((clip) => clip.seq_out));
+    const cueEnds = Object.values((doc.texts ?? {}) as Record<string, { seq_out: number }[]>).flat().map((cue) => cue.seq_out);
+    const content = Math.max(0, ...this.all.map((item) => item.end), ...this.cells.map((box) => box.end), ...doc.audio.clips.map((clip) => clip.seq_out), ...cueEnds);
     const minimum = this.grid ? this.beatFrame(this.grid.bars * 8) : Math.round(fpsValue(this.fps) * 30);
     const tail = this.grid ? this.beatFrame(this.grid.bars * 2) - this.beatFrame(0) : Math.round(fpsValue(this.fps) * 4);
     const length = Math.max(minimum, content + tail);

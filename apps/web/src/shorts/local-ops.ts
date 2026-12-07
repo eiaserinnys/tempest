@@ -64,8 +64,19 @@ export function isTitle(doc: EditDoc, cue: Cue) {
   return style?.anchor === 'top' || (style?.pos !== undefined && style.pos[1] < doc.sequence.h / 2);
 }
 
+export const byLang = (a: string, b: string) => (a === 'KO' ? -1 : b === 'KO' ? 1 : a.localeCompare(b));
+
+export function packRows(cues: Cue[]) {
+  const rows = new Map<string, number>(); const ends = [0, 0];
+  for (const cue of [...cues].sort((a, b) => a.seq_in - b.seq_in)) {
+    const row = cue.seq_in >= ends[0] ? 0 : 1;
+    rows.set(cue.id, row); ends[row] = Math.max(ends[row], cue.seq_out);
+  }
+  return { rows, split: [...rows.values()].includes(1) };
+}
+
 export function langsOf(doc: EditDoc) {
   const outputs = (doc.outputs as { lang?: string }[]).map((output) => output.lang).filter((lang): lang is string => Boolean(lang));
   const langs = [...new Set(['KO', 'EN', ...Object.keys(doc.texts), ...outputs])];
-  return langs.sort((a, b) => (a === 'KO' ? -1 : b === 'KO' ? 1 : a.localeCompare(b)));
+  return langs.sort(byLang);
 }

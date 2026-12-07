@@ -247,7 +247,7 @@ export function Tracks(props: Props) {
       data-slot={`${bar.slot.from_marker}-${bar.slot.to_marker}`}
       onDragOver={(e) => { if (accepts(e)) { e.preventDefault(); setHover(bar.index); } }} onDragLeave={() => setHover(null)} onDrop={dropOn(bar)}
     >
-      <button type="button" className="ibtn sm" data-start={bar.start} aria-label={`비트 ${bar.slot.from_marker + 1}–${bar.slot.to_marker + 1} 빈 칸`} aria-haspopup="menu" onClick={(e) => props.onSlotMenu(bar, e.currentTarget)}><PlusIcon /></button>
+      {canEdit && <button type="button" className="ibtn sm" data-start={bar.start} aria-label={`비트 ${bar.slot.from_marker + 1}–${bar.slot.to_marker + 1} 빈 칸`} aria-haspopup="menu" onClick={(e) => props.onSlotMenu(bar, e.currentTarget)}><PlusIcon /></button>}
     </div>
   );
   const renderCell = (box: CellBox) => {

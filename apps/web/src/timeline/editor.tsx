@@ -385,7 +385,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
               if (target.slot && cut.slot) void apply([trimSlot(cut, target.slot, (b) => gridFrame(geo.grid!, b, fps), fps)]);
               else if (target.delta) void apply(trimFree(cut, edge, target.delta, fps));
             }}
-            onSlotMenu={cellActions.openBar} onMenu={cellActions.openMenu} onSlide={(clip, seqIn) => void slide(clip, seqIn)} onAddSound={openSounds}
+            onSlotMenu={(bar, anchor) => { if (canEdit) cellActions.openBar(bar, anchor); }} onMenu={cellActions.openMenu} onSlide={(clip, seqIn) => void slide(clip, seqIn)} onAddSound={openSounds}
             onResize={(cell, next) => void cellActions.resize(cell, { ...(next.seqIn !== cell.seq_in ? { seq_in: next.seqIn } : {}), ...(next.seqOut !== cell.seq_out ? { seq_out: next.seqOut } : {}) })} />
           {cellActions.menuNode}
           {soundMenu && (

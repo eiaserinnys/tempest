@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { proxyFrame, proxyFrameTime } from '../doc/time';
 import type { Rational } from '../doc/types';
 import { VideoIcon } from '../icons';
@@ -19,12 +19,13 @@ export const ProxyPlayer = forwardRef<PlayerHandle, Props>(function ProxyPlayer(
   range.current = { from, until };
   const last = useRef(0);
   useEffect(() => setFailed(false), [url]);
+  const report = (e: SyntheticEvent<HTMLVideoElement>) => onTime(e.currentTarget.currentTime);
   useImperativeHandle(ref, () => ({
     seekFrame: (frame) => { const v = video.current; if (!v || !fps) return; v.pause(); v.currentTime = proxyFrameTime(Math.max(0, frame), fps); last.current = v.currentTime; onTime(v.currentTime); },
     seekTime: (seconds) => { const v = video.current; if (!v) return; v.currentTime = seconds; last.current = seconds; onTime(seconds); },
     toggle: () => { const v = video.current; if (!v) return; if (v.paused) void v.play(); else v.pause(); },
     frame: () => (video.current && fps ? proxyFrame(video.current.currentTime, fps) : 0),
-    playing: () => Boolean(video.current && !video.current.paused),
+    playing: () => Boolean(video.current && !video.current.paused && !video.current.ended),
   }), [fps, onTime]);
   useEffect(() => {
     const loop = () => {
@@ -52,7 +53,7 @@ export const ProxyPlayer = forwardRef<PlayerHandle, Props>(function ProxyPlayer(
     <div className="proxy-stage">
       {badge && <span className="badge on-scrim stage-badge">{badge}</span>}
       {url && !failed
-        ? <video ref={video} src={url} muted={muted} playsInline preload="auto" onSeeked={(e) => onTime(e.currentTarget.currentTime)} onLoadedMetadata={onReady} onError={() => { setFailed(true); onFail?.(); }} />
+        ? <video ref={video} src={url} muted={muted} playsInline preload="auto" onPlay={report} onPause={report} onEnded={report} onSeeked={report} onLoadedMetadata={onReady} onError={() => { setFailed(true); onFail?.(); }} />
         : <span className="thumb-blank"><VideoIcon large />{failed && fail ? fail : <span className="meta">{failed ? '재생하지 못했어요' : '저해상도본을 만드는 중이에요'}</span>}</span>}
       {url && !failed && <SoundButton muted={muted} onChange={setMuted} />}
       {children}

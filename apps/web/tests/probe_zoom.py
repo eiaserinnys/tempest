@@ -232,6 +232,10 @@ def no_grid_and_grid(env, page, ctx):
         check(width_of(page) > before * 1.3, f'격자 {grid} 문서에서 확대가 컷 폭을 늘리지 않습니다: {before} -> {width_of(page)}')
 
 
+def wait_drawn(page, cut):
+    page.locator(f'[data-cut="{cut["id"]}"] .clip-body[data-start="{cut["seq_in"]}"]').wait_for()
+
+
 def snap_cross(env, page, ctx):
     target = pair(env, ctx, '교차 스냅')
     open_editor(env, page, target)
@@ -252,6 +256,7 @@ def snap_cross(env, page, ctx):
     moved = wait_for_cut(env, page, target, 'c_a', lambda c: c['seq_in'] != a['seq_in'], '끝 스냅')
     check(moved['seq_out'] == b['seq_in'] and moved['track'] == 1, f'끝이 다른 트랙 컷 시작에 정확히 붙지 않았습니다: {moved} / {b}')
     page.wait_for_function('() => !document.querySelector(".tl-snap-line")')
+    wait_drawn(page, moved)
     start = body_center(page, 'c_a')
     hold(page, start, (start[0] + (b['seq_out'] - moved['seq_in']) * ppf + 3, start[1]))
     check(page.locator('.tl-snap-line').count() == 1, '시작이 다른 트랙 컷 끝 근처인데 스냅 안내선이 없습니다')
@@ -259,6 +264,7 @@ def snap_cross(env, page, ctx):
     release(page)
     again = wait_for_cut(env, page, target, 'c_a', lambda c: c['seq_in'] != moved['seq_in'], '시작 스냅')
     check(again['seq_in'] == b['seq_out'], f'시작이 다른 트랙 컷 끝에 정확히 붙지 않았습니다: {again} / {b}')
+    wait_drawn(page, again)
     far = body_center(page, 'c_a')
     hold(page, far, (far[0] + 200, far[1]))
     check(page.locator('.tl-snap-line').count() == 0, '붙을 곳이 없는데 스냅 안내선이 보입니다')

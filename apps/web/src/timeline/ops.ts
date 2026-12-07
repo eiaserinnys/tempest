@@ -77,6 +77,10 @@ export function slip(cut: Cut, frames: number, fps: Rational): Op {
   const size = frameT(Math.abs(frames), fps, cut.speed);
   return edit('cut.slip', cut, { delta_t: { num: Math.sign(frames) * size.num, den: size.den } });
 }
+export const setDissolve = (cut: Cut, args: { dissolve_in: number } | { dissolve_out: number }): Op => edit('cut.set_dissolve', cut, args);
+export const setOpacity = (cut: Cut, opacity: number): Op => edit('cut.set_opacity', cut, { opacity });
+export const setMotion = (cut: Cut, args: { scale: number } | { pos: [number, number] }): Op => edit('cut.set_motion', cut, args);
+export const setSpeed = (cut: Cut, speed: number): Op => edit('cut.set_speed', cut, { speed });
 export const removeItem = (kind: 'cut' | 'slate', target: { id: string; rev: number }): Op => edit(kind === 'cut' ? 'cut.remove' : 'slate.remove', target);
 export const addSlate = (slot: Slot, langs: string[]): { id: string; ops: Op[] } => {
   const id = newId('sl');

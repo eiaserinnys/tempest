@@ -20,6 +20,9 @@ export type RenderView = { job_id: string; output: string; version: number; key:
 export type RenderResult = Omit<RenderView, 'result'> & { result: RenderSummary & { fps_num: number; fps_den: number; elapsed_sec: number }; url: string; expires_at: string };
 export type JobView = { id: string; kind: string; status: 'queued' | 'running' | 'done' | 'failed'; progress: number; media_id: string | null; project_id: string | null; error: string | null; result: unknown };
 
+export type EditRate = 50 | 59.94 | 60;
+export type EditRateResult = { version: number; unit_version: number; changed: boolean };
+
 export type PrprojClip = { ref_id: string | null; ref_kind: 'file' | 'generated' | 'sequence'; name: string; start_ticks: number; end_ticks: number; in_ticks: number; out_ticks: number; speed: number; disabled: boolean };
 export type PrprojTrack = { kind: 'video' | 'audio'; index: number; muted: boolean; clips: PrprojClip[] };
 export type PrprojSequence = { id: string; name: string; w: number; h: number; frame_ticks: number; length_ticks: number; tracks: PrprojTrack[] };
@@ -91,6 +94,7 @@ export const api = {
   analyzeMusic: (mediaId: string) => request<{ result?: unknown; job?: JobView }>('POST', `/api/media/${id(mediaId)}/analyze_music`, {}),
   doc: (projectId: string) => request<DocView>('GET', `/api/projects/${id(projectId)}/doc`),
   batch: (projectId: string, body: Batch) => request<BatchResult>('POST', `/api/projects/${id(projectId)}/batch`, body),
+  setEditRate: (projectId: string, body: { fps: EditRate; base_version: number }) => request<EditRateResult>('POST', `/api/projects/${id(projectId)}/edit_rate`, body),
   history: (projectId: string) => request<{ batches: HistoryBatch[] }>('GET', `/api/projects/${id(projectId)}/history?limit=200`),
   undo: (projectId: string, body: { batch_id?: string; confirm?: boolean }) => request<UndoResult>('POST', `/api/projects/${id(projectId)}/history/undo`, body),
   redo: (projectId: string) => request<UndoResult>('POST', `/api/projects/${id(projectId)}/history/redo`, {}),

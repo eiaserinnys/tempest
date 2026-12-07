@@ -155,7 +155,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
   const keys = useRef<(event: KeyboardEvent) => void>(() => undefined);
   keys.current = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
-    if (target.closest('input, textarea, [role=alertdialog]')) return;
+    if (target.closest('input, textarea, dialog, [role=alertdialog]')) return;
     const mod = event.metaKey || event.ctrlKey;
     if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); void settledThen(() => (event.shiftKey ? store.redo() : store.undoMine())); return; }
     const step = inSource ? null : frameKey(event);

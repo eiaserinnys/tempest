@@ -1,13 +1,52 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { clock, lengthLabel, sec, subT, toFrames } from '../doc/time';
-import type { Cut, Rational, Scene, Slate } from '../doc/types';
+import type { Cut, Op, Outcome, Rational, Scene, Slate } from '../doc/types';
 import { BackIcon, LockIcon, NextIcon, TrashIcon, VideoIcon } from '../icons';
 import { Kbd } from '../ui/controls';
 import { fpsValue, slotLabel } from './layout';
+import { setDissolve, setMotion, setOpacity, setSpeed } from './ops';
 
-type CutProps = { cut: Cut; scene: Scene | undefined; mediaName: string; thumb: string | null; fps: Rational; canEdit: boolean; onSlip: (frames: number) => void; onRemove: () => void };
+type CutProps = { cut: Cut; scene: Scene | undefined; mediaName: string; thumb: string | null; fps: Rational; canEdit: boolean; onSlip: (frames: number) => void; onEdit: (op: Op) => Promise<Outcome>; onRemove: () => void };
 
-export function CutInspector({ cut, scene, mediaName, thumb, fps, canEdit, onSlip, onRemove }: CutProps) {
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+const tidy = (value: number) => String(Math.round(value * 100) / 100);
+
+type NumProps = { label: string; value: number; show: (value: number) => string; parse: (text: number) => number; unit?: string; step: number; disabled: boolean; onCommit: (value: number) => Promise<Outcome> };
+
+function NumField({ label, value, show, parse, unit, step, disabled, onCommit }: NumProps) {
+  const [draft, setDraft] = useState(show(value));
+  useEffect(() => setDraft(show(value)), [value]);
+  const sending = useRef<number | null>(null);
+  const typed = () => draft.trim() === '' ? NaN : Number(draft);
+  const nudge = (direction: 1 | -1) => {
+    if (Number.isFinite(typed())) setDraft(show(parse(Number(show(parse(typed()) + direction * step)))));
+  };
+  const commit = () => {
+    const next = Number.isFinite(typed()) ? parse(typed()) : value;
+    if (next === value) { setDraft(show(value)); return; }
+    if (next === sending.current) return;
+    sending.current = next;
+    void onCommit(next).then((outcome) => { sending.current = null; setDraft(show(outcome === 'ok' ? next : value)); });
+  };
+  return (
+    <span className="input">
+      <input type="text" inputMode="decimal" aria-label={label} value={draft} disabled={disabled} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') { e.preventDefault(); commit(); }
+          if (e.key === 'Escape') setDraft(show(value));
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); nudge(e.key === 'ArrowUp' ? 1 : -1); }
+        }} />
+      {unit && <span className="meta">{unit}</span>}
+    </span>
+  );
+}
+
+export function CutInspector({ cut, scene, mediaName, thumb, fps, canEdit, onSlip, onEdit, onRemove }: CutProps) {
+  const rate = fpsValue(fps);
+  const frames = cut.seq_out - cut.seq_in;
+  const seconds = (count: number) => tidy(count / rate);
+  const dissolveFrames = (text: number) => clamp(Math.round(text * rate), 0, frames);
+  const pos = (axis: 0 | 1) => (text: number): [number, number] => { const next: [number, number] = [...cut.motion.pos]; next[axis] = clamp(Math.round(text * 100) / 100, 0, 1); return next; };
   const length = (cut.seq_out - cut.seq_in) / fpsValue(fps);
   const offset = scene ? toFrames(subT(cut.src_in_t, scene.in_t), fps) : null;
   return (
@@ -23,15 +62,20 @@ export function CutInspector({ cut, scene, mediaName, thumb, fps, canEdit, onSli
         <dt>슬립</dt>
         <dd className="row">
           <span className="stepper">
-            <button type="button" className="ibtn sm" aria-label="1프레임 앞으로 슬립" title="1프레임 앞" disabled={!canEdit} onClick={(e) => onSlip(e.shiftKey ? -10 : -1)}><BackIcon /></button>
+            <button type="button" className="ibtn sm" aria-label="1프레임 앞으로 슬립" title="1프레임 앞, Shift 10프레임" disabled={!canEdit} onClick={(e) => onSlip(e.shiftKey ? -10 : -1)}><BackIcon /></button>
             <span className="step-v" aria-live="polite">{offset === null ? '–' : `${offset > 0 ? '+' : ''}${offset}f`}</span>
-            <button type="button" className="ibtn sm" aria-label="1프레임 뒤로 슬립" title="1프레임 뒤" disabled={!canEdit} onClick={(e) => onSlip(e.shiftKey ? 10 : 1)}><NextIcon /></button>
+            <button type="button" className="ibtn sm" aria-label="1프레임 뒤로 슬립" title="1프레임 뒤, Shift 10프레임" disabled={!canEdit} onClick={(e) => onSlip(e.shiftKey ? 10 : 1)}><NextIcon /></button>
           </span>
           <span className="meta keys"><Kbd>,</Kbd><Kbd>.</Kbd></span>
         </dd>
-        {cut.speed !== 1 && <><dt>배속</dt><dd>{cut.speed}×</dd></>}
+        <dt>디졸브 인</dt><dd><NumField label="디졸브 인" value={cut.dissolve_in} show={seconds} parse={dissolveFrames} unit="초" step={1} disabled={!canEdit} onCommit={(value) => onEdit(setDissolve(cut, { dissolve_in: value }))} /></dd>
+        <dt>디졸브 아웃</dt><dd><NumField label="디졸브 아웃" value={cut.dissolve_out} show={seconds} parse={dissolveFrames} unit="초" step={1} disabled={!canEdit} onCommit={(value) => onEdit(setDissolve(cut, { dissolve_out: value }))} /></dd>
+        <dt>불투명도</dt><dd><NumField label="불투명도" value={cut.opacity} show={(v) => String(Math.round(v * 100))} parse={(t) => clamp(Math.round(t), 0, 100) / 100} unit="%" step={0.01} disabled={!canEdit} onCommit={(value) => onEdit(setOpacity(cut, value))} /></dd>
+        <dt>크기</dt><dd><NumField label="크기" value={cut.motion.scale} show={(v) => String(Math.round(v * 100))} parse={(t) => clamp(Math.round(t), 1, 400) / 100} unit="%" step={0.01} disabled={!canEdit} onCommit={(value) => onEdit(setMotion(cut, { scale: value }))} /></dd>
+        <dt>위치 가로</dt><dd><NumField label="위치 가로" value={cut.motion.pos[0]} show={(v) => v.toFixed(2)} parse={(t) => pos(0)(t)[0]} step={0.01} disabled={!canEdit} onCommit={(value) => onEdit(setMotion(cut, { pos: pos(0)(value) }))} /></dd>
+        <dt>위치 세로</dt><dd><NumField label="위치 세로" value={cut.motion.pos[1]} show={(v) => v.toFixed(2)} parse={(t) => pos(1)(t)[1]} step={0.01} disabled={!canEdit} onCommit={(value) => onEdit(setMotion(cut, { pos: pos(1)(value) }))} /></dd>
+        <dt>배속</dt><dd><NumField label="배속" value={cut.speed} show={tidy} parse={(t) => clamp(Math.round(t * 100) / 100, 0.1, 16)} unit="×" step={0.1} disabled={!canEdit} onCommit={(value) => onEdit(setSpeed(cut, value))} /></dd>
       </dl>
-      <p className="meta keys"><Kbd>Shift</Kbd>10프레임</p>
     </aside>
   );
 }

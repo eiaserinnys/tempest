@@ -47,3 +47,4 @@ export const FileIcon = (p: Props) => <Icon {...p}><rect x="3" y="3" width="18" 
 export const SequenceIcon = (p: Props) => <Icon {...p}><rect x="3" y="5" width="18" height="15" rx="2" /><path d="M3 10h18" /><path d="m7 5 3 5" /><path d="m13 5 3 5" /></Icon>;
 export const MinusIcon = (p: Props) => <Icon {...p}><path d="M5 12h14" /></Icon>;
 export const FitIcon = (p: Props) => <Icon {...p}><path d="M4 6v12M20 6v12" /><path d="M8 12h8" /><path d="m11 9-3 3 3 3M13 9l3 3-3 3" /></Icon>;
+export const SettingsIcon = (p: Props) => <Icon {...p}><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></Icon>;

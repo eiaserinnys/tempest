@@ -13,6 +13,7 @@ GAIN_SPY_JS = '''(() => { window.audioGains = new Map(); const create = AudioCon
     source.connect = function(node) { window.audioGains.set(el, node); return connect.call(this, node); }; return source; }; })()'''
 GAIN_JS = '() => [...document.querySelectorAll(".pv-stage audio")].filter(a => !a.paused).map(a => window.audioGains.get(a)?.gain.value)'
 FOCUSED_JS = 'el => el === document.activeElement'
+SOURCE_PLAY = ':is(.src-left, .src-mon) .transport .ibtn.big'
 SAVE_FAILED = ({'rule': 'console-error', 'selector': 'console', 'why': '저장 실패 안내를 보이려고 일부러 만든 500 응답'}, *REJECTED[1:])
 
 
@@ -189,9 +190,35 @@ def click_then_space(page, video, what):
         space_toggles_playback(page, video, what)
 
 
+def transport_matches(page, video, paused, what):
+    page.wait_for_timeout(400)
+    got = (video.evaluate('v => v.paused'), page.locator(SOURCE_PLAY).get_attribute('aria-label'))
+    check(got == (paused, '재생' if paused else '멈춤'), f'{what}: (video.paused, 재생 단추)가 {got}입니다')
+
+
+def transport_follows(page, video, what):
+    big = page.locator(SOURCE_PLAY)
+    video.evaluate('v => { v.currentTime = 0; return v.play(); }')
+    transport_matches(page, video, False, f'{what} 재생 시작')
+    for paused in (True, False):
+        big.click()
+        transport_matches(page, video, paused, f'{what} 단추 누름')
+        check(big.evaluate(FOCUSED_JS), f'{what}: 누른 뒤 초점이 재생 단추를 떠났습니다')
+    big.evaluate('el => el.blur()')
+    for paused in (True, False):
+        page.keyboard.press('Space')
+        transport_matches(page, video, paused, f'{what} Space')
+    video.evaluate('v => { v.currentTime = v.duration - 0.2; }')
+    page.wait_for_function('v => v.ended', arg=video.element_handle(), timeout=10000)
+    transport_matches(page, video, True, f'{what} 끝까지 재생')
+    check(page.evaluate(OVERFLOW_JS), f'{what}: 화면이 가로로 넘칩니다')
+
+
 def space_source_15(env, page, ctx):
     open_source(env, page, sounding(env)[0])
-    click_then_space(page, page.locator('.proxy-stage video'), '원본 화면')
+    video = page.locator('.proxy-stage video')
+    click_then_space(page, video, '원본 화면')
+    transport_follows(page, video, '원본 화면')
 
 
 def space_monitor_15(env, page, ctx):
@@ -199,8 +226,22 @@ def space_monitor_15(env, page, ctx):
     open_editor(env, page, target)
     page.locator('.drawer .file-tile', has_text='voice_take01').locator('.thumb').click()
     page.wait_for_function('() => { const v = document.querySelector(".pv .proxy-stage video"); return v && v.readyState >= 2 && !v.paused; }', timeout=10000)
-    click_then_space(page, page.locator('.pv .proxy-stage video'), '편집기 원본 창')
+    video = page.locator('.pv .proxy-stage video')
+    click_then_space(page, video, '편집기 원본 창')
+    transport_follows(page, video, '편집기 원본 창')
     check(len(doc(env, target)['cuts']) == 1, '편집기 원본 창: 소리 단추와 Space가 컷을 넣었습니다')
+
+
+def transport_resize_18(env, page, ctx):
+    open_source(env, page, sounding(env)[0])
+    video = page.locator('.proxy-stage video')
+    video.evaluate('v => v.play()')
+    page.set_viewport_size({'width': 360, 'height': 1000})
+    transport_matches(page, video, False, '재생 중 좁힌 원본 화면')
+    page.locator(SOURCE_PLAY).click()
+    page.set_viewport_size({'width': 1440, 'height': 900})
+    transport_matches(page, video, True, '멈춘 뒤 넓힌 원본 화면')
+    check(page.evaluate(OVERFLOW_JS), '창 크기를 바꾼 원본 화면이 가로로 넘칩니다')
 
 
 def tab_15(env, page, ctx):
@@ -270,5 +311,6 @@ STATES = [
     ('player-sound', player_sound, [1440], ()),
     ('sound-focus-14', focus_14, [1440], ()), ('sound-tab-15', tab_15, [1440], ()), ('sound-narrow-16', narrow_16, [1440, 360], ()),
     ('sound-error-17', error_17, [1440], SAVE_FAILED), ('sound-resize-18', resize_18, [1440], ()),
-    ('sound-space-source-15', space_source_15, [1440], ()), ('sound-space-monitor-15', space_monitor_15, [1440], ()),
+    ('sound-space-source-15', space_source_15, [1440, 360], ()), ('sound-space-monitor-15', space_monitor_15, [1440, 360], ()),
+    ('sound-transport-resize-18', transport_resize_18, [1440], ()),
 ]

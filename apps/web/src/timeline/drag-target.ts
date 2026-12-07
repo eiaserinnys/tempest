@@ -1,3 +1,4 @@
+import { videoTrackCount } from '../../../../packages/edit-doc/src/tracks';
 import type { AudioClip, Cell, Cut, Slot } from '../doc/types';
 import { clampCell } from './cells';
 import { trackKind, type Geometry } from './layout';
@@ -38,7 +39,7 @@ export function slideTarget(geo: Geometry, clip: AudioClip, dx: number, playhead
 export function dragTarget({ geo, cut, dx, frame, over, shift, playhead, room }: DragSpec): DragTarget {
   const length = cut.seq_out - cut.seq_in;
   const fresh = over === 'new';
-  const track = fresh ? Math.max(1, ...geo.all.map((item) => item.track), ...geo.cells.map((box) => box.track)) + 1 : over;
+  const track = fresh ? videoTrackCount(geo.doc) + 1 : over;
   const short = (frames: number) => room !== null && room < frames - 1e-6;
   const at = (seqIn: number, end: number, rest: Partial<DragTarget>): DragTarget => ({ track, seqIn, end, slot: null, cellId: null, fresh, block: null, snapFrame: null, ...rest });
   if (shift) {

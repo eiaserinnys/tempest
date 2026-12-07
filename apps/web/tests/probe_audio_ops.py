@@ -130,9 +130,11 @@ def tab_order(env, page, ctx):
             page.route('**/api/me', json_route(200, WORKER))
         open_editor(env, page, target)
         last = page.locator('.beatbar button').last
-        adds = [] if worker else [(name, page.get_by_role('button', name=name)) for name in ('음악 줄에 소리 더하기', 'sfx 줄에 소리 더하기')]
+        head = lambda label: (f'{label} 줄 머리', page.get_by_role('group', name=f'{label} 줄 머리', exact=True))
+        add = lambda label: (f'{label} 줄에 소리 더하기', page.get_by_role('button', name=f'{label} 줄에 소리 더하기'))
+        stops = [] if worker else [head('V1'), head('음악'), add('음악'), head('sfx'), add('sfx')]
         rail = [('트랙 머리 경계', page.get_by_role('separator', name='편집 트랙 머리 크기'))] if ctx['width'] > 1024 else []
-        order = [('비트바 마지막 단추', last), *adds, *rail, ('첫 빈 칸', page.locator('.tl-canvas button').first)]
+        order = [('비트바 마지막 단추', last), *stops, *rail, ('첫 빈 칸', page.locator('.tl-canvas button').first)]
         last.focus()
         tab_walk(page, order[1:])
         tab_walk(page, order[::-1][1:], 'Shift+Tab')

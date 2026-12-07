@@ -4,6 +4,7 @@ import type { Cell, Cut, Edit, Outcome } from '../doc/types';
 import { MergeIcon, PlusIcon, SearchIcon, SplitIcon, TextIcon, TrashIcon } from '../icons';
 import { Modal } from '../ui/modal';
 import { cellBounds, mergeLines, mergePlan, neighborCell, type MergePlan } from './cells';
+import { itemElement, nearestElement, type Find } from './edit-focus';
 import { fpsValue, type Bar, type CellBox, type Geometry, type Item } from './layout';
 import { TimelineMenu, type MenuEntry } from './menus';
 import { addCell, addSlate, fillBeat, mergeCells, onCell, removeCell, resizeCell, splitCell } from './ops';
@@ -14,10 +15,10 @@ type Menu = { key: number } & (TrackMenuRequest | { bar: Bar; anchor: HTMLElemen
 type Options = {
   geo: Geometry; langs: string[]; apply: (edit: Edit, select?: string | null, options?: EditOptions) => Promise<Outcome>;
   label: (cut: Cut) => string; room: (cut: Cut) => number | null; tellShort: () => void;
-  focusOn: (id: string) => void; focusNear: (at: { start: number; track: number }) => void; find: (seconds: number) => void;
+  focus: (to: Find, saved?: Promise<Outcome>, back?: Find) => void; find: (seconds: number) => void;
 };
 
-export function useCellActions({ geo, langs, apply, label, room, tellShort, focusOn, focusNear, find }: Options) {
+export function useCellActions({ geo, langs, apply, label, room, tellShort, focus, find }: Options) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [merging, setMerging] = useState<MergePlan | null>(null);
   const opened = useRef(0);
@@ -26,14 +27,14 @@ export function useCellActions({ geo, langs, apply, label, room, tellShort, focu
     const bounds = cellBounds(geo.doc, track, frame);
     if (!bounds) return;
     const { id, ops } = addCell(track, bounds);
-    void apply(ops, id);
-    focusOn(id);
+    const opener = document.activeElement as HTMLElement;
+    focus(itemElement(id), apply(ops, id), () => opener);
   };
-  const split = (box: CellBox, parts: 2 | 3 | 4) => { void apply(onCell(box.cell.id, (cell) => splitCell(cell, parts))); focusOn(box.bound ?? box.id); };
+  const split = (box: CellBox, parts: 2 | 3 | 4) => { void apply(onCell(box.cell.id, (cell) => splitCell(cell, parts))); focus(itemElement(box.bound ?? box.id)); };
   const commitMerge = (plan: MergePlan) => {
     const survivor = plan.kept?.id ?? plan.cells[0].id;
     void apply([mergeCells(plan.cells, plan.dropped > 0)], survivor);
-    focusOn(survivor);
+    focus(itemElement(survivor));
   };
   const merge = (box: CellBox) => {
     const other = neighborCell(geo, box);
@@ -45,8 +46,8 @@ export function useCellActions({ geo, langs, apply, label, room, tellShort, focu
     else commitMerge(plan);
   };
   const remove = (box: CellBox) => {
-    void apply(onCell(box.cell.id, removeCell), box.bound ? undefined : null);
-    if (box.bound) focusOn(box.bound); else focusNear({ start: box.start, track: box.track });
+    const saved = apply(onCell(box.cell.id, removeCell), box.bound ? undefined : null);
+    focus(box.bound ? itemElement(box.bound) : nearestElement(box), saved, itemElement(box.bound ?? box.id));
   };
   const resize = (cell: Cell, next: { seq_in?: number; seq_out?: number }) =>
     apply(onCell(cell.id, (now) => resizeCell(now, next)), undefined, { merge: `resize-${Object.keys(next).join('-')}:${cell.id}` });

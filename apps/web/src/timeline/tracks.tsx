@@ -268,7 +268,7 @@ export function Tracks(props: Props) {
     const lifted = gesture?.moved && gesture.item.id === item.id;
     if (item.kind === 'slate') {
       return (
-        <button key={item.id} type="button" className={`clip slate${selected === item.id ? ' on' : ''}`} style={{ left, width }} data-start={item.start} aria-pressed={selected === item.id} aria-label={`슬레이트 ${lengthLabel((item.end - item.start) / fpsValue(geo.fps))}`} onClick={() => props.onSelect(item.id)}>
+        <button key={item.id} type="button" className={`clip slate${selected === item.id ? ' on' : ''}`} style={{ left, width }} data-slate={item.id} data-start={item.start} aria-pressed={selected === item.id} aria-label={`슬레이트 ${lengthLabel((item.end - item.start) / fpsValue(geo.fps))}`} onClick={() => props.onSelect(item.id)}>
           <span className="clip-t ell"><TextIcon />슬레이트</span><span className="clip-d">{lengthLabel((item.end - item.start) / fpsValue(geo.fps))}</span>
         </button>
       );

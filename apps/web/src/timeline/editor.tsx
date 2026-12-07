@@ -20,6 +20,7 @@ import { SHORT_CUT, SHORT_FILE, useBin } from './bin';
 import { cutThumb, opContext, useEditorData } from './data';
 import { FileDrawer, fileScenes } from './drawer';
 import { useCellActions } from './cell-actions';
+import { itemElement, nearestElement, useEditFocus } from './edit-focus';
 import { clampCell, neighborCell } from './cells';
 import { CellInspector, CutInspector, EmptyInspector, SlateInspector } from './inspector';
 import { pieceOfDrag } from './drag';
@@ -34,6 +35,7 @@ import { SourcePanel } from './source-panel';
 import { TextLayer } from './text-layer';
 import { useTrackMenu } from './track-menu';
 import { Tracks, type TimelineHandle } from './tracks';
+import { useStacked } from './use-stacked';
 import { loadZoom, saveZoom, ZOOM_STEP } from './zoom';
 
 type Props = { me: Me; projectId: string; catalog: Catalog; onRetry: () => void };
@@ -86,9 +88,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const [playing, setPlaying] = useState(false);
   const preview = useRef<PreviewControls>(null);
   const [fit, setFit] = useState<number | null>(null);
-  const [refocus, setRefocus] = useState<{ start: number; track: number | string } | null>(null);
   const [soundMenu, setSoundMenu] = useState<{ anchor: HTMLElement; track: string | null } | null>(null);
-  const [focusId, setFocusId] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState<string | null>(null);
   const search = useRef<HTMLDivElement>(null);
   const canEdit = me.role !== 'worker';
@@ -122,6 +122,8 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const anchor = useRef(selected);
   anchor.current = selected;
 
+  const moveFocus = useEditFocus(geo);
+  const stacked = useStacked();
   const apply = useCallback((edit: Edit, select?: string | null, options?: EditOptions) => {
     const previous = anchor.current;
     const saved = store.apply(edit, options);
@@ -136,7 +138,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const roomOf = (cut: Cut) => { const duration = durationOf(cut.media); return duration === null ? null : (duration - sec(cut.src_in_t)) * fpsValue(fps) / cut.speed; };
   const move = (cut: Cut, target: Parameters<typeof moveCut>[1] & { end: number }) => {
     void apply(onCut(cut.id, (now, latest) => [moveCut(now, target), ...leaveCell(latest, now, target)]), undefined, { merge: `move:${cut.id}` });
-    setFocusId(cut.id);
+    moveFocus(itemElement(cut.id));
   };
   const tellShort = (piece: Piece) => bin.tell(piece.scene ? SHORT_CUT : SHORT_FILE);
   const place = (piece: Piece, spot: Bar | Cell | null) => {
@@ -154,41 +156,21 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   };
   const slipBy = (frames: number) => { if (item?.kind === 'cut' && canEdit) void store.apply(...slipPress(item.id, frames, fps, durationOf(item.cut.media), store.slipLimited)); };
   const cellActions = useCellActions({
-    geo, langs, apply, label: labelOf, room: roomOf, tellShort: () => bin.tell(SHORT_CUT), focusOn: setFocusId, focusNear: setRefocus,
+    geo, langs, apply, label: labelOf, room: roomOf, tellShort: () => bin.tell(SHORT_CUT), focus: moveFocus,
     find: (seconds) => { setFit(seconds); search.current?.querySelector<HTMLInputElement>('input')?.focus(); },
   });
   const trackMenu = useTrackMenu({ doc, apply, onOpen: () => setSoundMenu(null) });
   const remove = () => {
     if (!canEdit) return;
     if (cellBox) { cellActions.remove(cellBox); return; }
-    if (sound) { void apply(onClip(sound.id, removeClip), null); setRefocus({ start: sound.seq_in, track: sound.track }); return; }
+    if (sound) { moveFocus(nearestElement({ start: sound.seq_in, track: sound.track }), apply(onClip(sound.id, removeClip), null), itemElement(sound.id)); return; }
     if (!item) return;
     const drop = item.kind === 'cut' ? onCut(item.id, (now) => removeItem('cut', now)) : onSlate(item.id, (now) => removeItem('slate', now));
-    void apply(drop, null);
-    setRefocus({ start: item.start, track: item.track });
+    moveFocus(nearestElement(item), apply(drop, null), itemElement(item.id));
   };
-  useEffect(() => {
-    if (refocus === null) return;
-    const nearest = (lane: string) => [...document.querySelectorAll<HTMLElement>(`.tl-lane[data-track="${CSS.escape(lane)}"] button[data-start]`)]
-      .sort((a, b) => Math.abs(Number(a.dataset.start) - refocus.start) - Math.abs(Number(b.dataset.start) - refocus.start))[0];
-    if (typeof refocus.track === 'string') {
-      (nearest(refocus.track) ?? document.querySelector<HTMLElement>(`.tl-head[data-track="${CSS.escape(refocus.track)}"] button`))?.focus();
-    } else {
-      for (let track = refocus.track; track >= 1; track -= 1) {
-        const target = nearest(`V${track}`);
-        if (target) { target.focus(); break; }
-      }
-    }
-    setRefocus(null);
-  }, [refocus, geo]);
-  useEffect(() => {
-    if (focusId === null) return;
-    document.querySelector<HTMLElement>(`[data-cut="${focusId}"] .clip-body, [data-cell="${focusId}"] .cell-body, [data-clip="${focusId}"]`)?.focus();
-    setFocusId(null);
-  }, [focusId, geo]);
   const slide = (clip: Parameters<typeof moveClip>[0], seqIn: number) => {
     void apply(onClip(clip.id, (now) => moveClip(now, seqIn)), undefined, { merge: `move:${clip.id}` });
-    setFocusId(clip.id);
+    moveFocus(itemElement(clip.id));
   };
   const setGrid = (args: Record<string, unknown>) => void apply([{ op: 'marker.set_beat_grid', args }], undefined, { merge: `grid-${Object.keys(args).join('-')}` });
 
@@ -302,6 +284,11 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     setPlaying(false); setFrame(next ?? (dir > 0 ? geo.docEnd() : 0));
   };
   const beat = geo.grid ? geo.beatAt(frame) + 1 : null;
+  const notice = (
+    <NoticeBar notice={bin.notice ?? state.notice} onClose={bin.notice ? bin.dismiss : store.dismiss}>
+      {!bin.notice && state.notice?.kind === 'agent' && state.notice.batchId && canEdit && <button type="button" className="btn" onClick={() => void store.undo(state.notice!.batchId!)}><UndoIcon />되돌리기</button>}
+    </NoticeBar>
+  );
 
   return (
     <main className="ed">
@@ -324,9 +311,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
         <a className="btn" href={projectPath(doc.project.id)} onClick={followLink}><UploadIcon />올리기</a>
         {state.pendingUndo && <UndoConfirm overwrites={state.pendingUndo.overwrites} onConfirm={() => void store.undo(state.pendingUndo!.batchId, true)} onCancel={store.cancelUndo} />}
       </div>
-      <NoticeBar notice={bin.notice ?? state.notice} onClose={bin.notice ? bin.dismiss : store.dismiss}>
-        {!bin.notice && state.notice?.kind === 'agent' && state.notice.batchId && canEdit && <button type="button" className="btn" onClick={() => void store.undo(state.notice!.batchId!)}><UndoIcon />되돌리기</button>}
-      </NoticeBar>
+      {stacked && notice}
       <div className="ed-main">
         <div ref={search} className="drawer-slot">
           <FileDrawer files={files} scenes={scenes} failed={failed} onRetry={() => void reloadLists()} views={views} used={bin.fileUsed} text={bin.text} onText={bin.setText} sort={bin.sort} onSort={bin.setSort}
@@ -348,6 +333,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
             </span>
             <span ref={setClockSlot} className="src-clock" hidden={!inSource} />
           </div>
+          {!stacked && notice}
           <div className="pv-hold" hidden={inSource}>
           <Preview ref={preview} items={geo.all} sequence={doc.sequence} frame={frame} playing={playing} fps={fps} sources={sources} lang={previewLang} end={Math.max(geo.docEnd(), 1)}
             audio={doc.audio} details={details}

@@ -1,10 +1,14 @@
 import json
 
+import probe_captions as captions
+from probe_audio import sound_set
+from probe_cells import box_of, build, menu_item, x_of
 from probe_cut_move import center, drag
-from probe_editor import doc, open_editor, select_cut
+from probe_drag import lane_y
+from probe_editor import doc, open_editor, project, select_cut
 from probe_keys import batch, seed
-from probe_support import check, check_toast_clear
-from probe_tracks import HEADS_JS, focus_on, head, heads_become, menu, pick, right_click
+from probe_support import check, check_toast_clear, json_route
+from probe_tracks import HEADS_JS, focus_on, head, heads_become, menu, pick, right_click, stacked
 
 REVERTED = '저장하지 못해 되돌렸어요'
 FORTH = '1프레임 뒤로 슬립'
@@ -190,6 +194,116 @@ def resize_18(env, page, ctx):
     check(final['seq_in'] == shown and final['opacity'] == 0.4, f'18: 저장된 값이 다릅니다: {final["seq_in"]}, {final["opacity"]}')
 
 
+AT_JS = '''() => { const at = document.activeElement; const owner = at?.closest('[data-cut], [data-clip], [data-cell], [data-track]');
+  return `${at?.tagName} ${at?.className} ${at?.getAttribute('aria-label') ?? ''} ${owner ? JSON.stringify(owner.dataset) : ''}`; }'''
+CONTROLS = ':is(button, a[href], input, textarea, select, [role=tab], [role=radio]):not(.toast *)'
+LONG_AGENT = 'agent:trailer-review-assistant-for-the-season-opening-cut'
+
+
+def fail_held(page, act):
+    held = hold(page)
+    with page.expect_request('**/batch'):
+        act()
+    page.wait_for_timeout(300)
+    return held
+
+
+def refuse(page, held):
+    held[0].fulfill(status=500, content_type='application/json', body=json.dumps({'error': 'probe'}))
+    page.unroute('**/batch')
+    page.locator('.toast', has_text=REVERTED).wait_for()
+    saved(page)
+    page.wait_for_timeout(300)
+
+
+def check_at(page, selector, what):
+    check(page.evaluate('(selector) => document.activeElement === document.querySelector(selector)', selector), f'{what}: 초점이 {selector}에 없습니다: {page.evaluate(AT_JS)}')
+
+
+def failed_cell_focus(env, page, ctx):
+    target = build(env, ctx, page, '칸 만들기 실패 초점', cuts=[('c_a', 1, 0, 90, None), ('c_b', 2, 0, 30, None), ('c_c', 2, 60, 90, None)])
+    open_editor(env, page, target)
+    page.mouse.click(x_of(page, doc(env, target), 'c_a', 130), lane_y(page, 2), button='right')
+    page.get_by_role('menu', name='빈 공간', exact=True).wait_for()
+    refuse(page, fail_held(page, lambda: menu_item(page, '빈 공간', '칸 만들기').click()))
+    check_at(page, '.tl-lane[data-track="V2"]', '칸 만들기 실패')
+
+    target = build(env, ctx, page, '칸 지우기 실패 초점', grid=True, cells=[('k_v1', 1, 200, 320), ('k_v1b', 1, 320, 380)])
+    open_editor(env, page, target)
+    box_of(page, 'k_v1').get_by_role('button', name='메뉴').click()
+    refuse(page, fail_held(page, lambda: menu_item(page, '칸', '칸 지우기').click()))
+    check_at(page, '[data-cell="k_v1"] .cell-body', '칸 지우기 실패')
+
+
+def failed_remove_focus(env, page, ctx):
+    opened(env, page, ctx, '컷 빼기 실패 초점')
+    select_cut(page, 1)
+    refuse(page, fail_held(page, lambda: page.keyboard.press('Delete')))
+    check_at(page, '[data-cut="k1"] .clip-body', '컷 빼기 실패')
+    check(page.locator('[data-cut="k1"].on').count() == 1, '컷 빼기 실패: 초점과 선택이 다릅니다')
+
+    held = fail_held(page, lambda: page.keyboard.press('Delete'))
+    page.get_by_role('searchbox', name='파일 찾기').focus()
+    refuse(page, held)
+    check_at(page, '.drawer input', '실패 전에 옮긴 초점')
+
+    target = project(env, ctx, '슬레이트 빼기 실패 초점')
+    batch(env, target, [{'op': 'slate.add', 'args': {'id': 'sl_a', 'bg': 'black', 'slot': {'from_marker': 0, 'to_marker': 4}, 'text': {'EN': 'COMING SOON'}}},
+                        {'op': 'slate.add', 'args': {'id': 'sl_b', 'bg': 'black', 'slot': {'from_marker': 4, 'to_marker': 8}, 'text': {'EN': 'SOON'}}}])
+    open_editor(env, page, target)
+    page.locator('.clip.slate').nth(1).click()
+    refuse(page, fail_held(page, lambda: page.keyboard.press('Delete')))
+    check_at(page, '.clip.slate.on', '슬레이트 빼기 실패')
+
+    target, _ = sound_set(env, ctx, '소리 빼기 실패 초점')
+    open_editor(env, page, target)
+    page.locator('[data-clip="a_hit"]').click()
+    refuse(page, fail_held(page, lambda: page.keyboard.press('Delete')))
+    check_at(page, '[data-clip="a_hit"]', '소리 클립 빼기 실패')
+
+
+def failed_track_focus(env, page, ctx):
+    target = stacked(env, ctx, '트랙 옮기기 실패 초점')
+    open_editor(env, page, target)
+    found = right_click(page, 'V1', 'V1 트랙 메뉴')
+    refuse(page, fail_held(page, lambda: pick(found, '위로 옮기기')))
+    check_at(page, '.tl-heads .tl-head[data-video="1"]', '트랙 옮기기 실패')
+
+
+def check_free(page, what):
+    page.evaluate('() => scrollTo(0, 0)')
+    wide = page.viewport_size['width'] > 1024
+    check_toast_clear(page, [CONTROLS] if wide else [], what)
+    toast = page.locator('.toast').bounding_box()
+    check(not wide or (toast['y'] >= 0 and toast['y'] + toast['height'] <= page.viewport_size['height']), f'{what} 알림이 창 밖입니다: {toast}')
+    check(page.evaluate(NO_OVERFLOW_JS), f'{what}: 가로 넘침이 있습니다')
+
+
+def notices_clear(env, page, ctx):
+    page.context.set_extra_http_headers({'authorization': 'Bearer probe-agent'})
+    for mode in ('일반', '자막'):
+        target = captions.trailer(env, ctx, f'알림 자리 {mode}')
+        open_editor(env, page, target, env.google.url)
+        if mode == '자막':
+            page.get_by_role('button', name='자막', exact=True).click()
+            captions.panel(page).wait_for()
+        for kind, status, answer, words in (('실패', 500, {'error': 'probe'}, REVERTED), ('충돌', 409, {'conflict': []}, '다른 곳에서 먼저 고쳐서')):
+            page.route('**/batch', json_route(status, answer))
+            pick(right_click(page, 'V1', 'V1 트랙 메뉴'), '비디오 트랙 추가')
+            page.locator('.toast', has_text=words).wait_for()
+            saved(page)
+            page.unroute('**/batch')
+            check_free(page, f'{mode} {kind}')
+            page.screenshot(path=str(ctx['out'] / f'toast-{mode}-{kind}-{ctx["width"]}.png'))
+            page.get_by_role('button', name='알림 닫기').click()
+        view = env.google.call('GET', f'/api/projects/{target["id"]}/doc')
+        env.google.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': view['version'], 'batch_id': f'long-{target["id"]}', 'ops': [{'op': 'track.add_video', 'args': {}}]},
+                        headers={'x-tempest-actor': LONG_AGENT})
+        page.locator('.toast', has_text='님이').get_by_role('button', name='되돌리기').wait_for()
+        check_free(page, f'{mode} 에이전트')
+        page.screenshot(path=str(ctx['out'] / f'toast-{mode}-에이전트-{ctx["width"]}.png'))
+
+
 STATES = [
     ('optimistic-drag-held', drag_keeps, [1440, 360], NARROW_CLIP),
     ('optimistic-slip-burst', slip_burst, [1440, 360], ()),
@@ -199,4 +313,8 @@ STATES = [
     ('optimistic-keys-15', keys_15, [1440], ()),
     ('optimistic-narrow-16', narrow_16, [360], (*FAILED, *NARROW_CLIP)),
     ('optimistic-resize-18', resize_18, [1440], ()),
+    ('optimistic-cell-fail-14', failed_cell_focus, [1440], FAILED),
+    ('optimistic-remove-fail-14', failed_remove_focus, [1440], (*FAILED, *NARROW_CLIP)),
+    ('optimistic-track-fail-14', failed_track_focus, [1440], FAILED),
+    ('optimistic-notice-clear', notices_clear, [1440, 1100, 1025, 360], (*FAILED, *NARROW_CLIP)),
 ]

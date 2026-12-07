@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { agent, batch, call, claim, director, fail, finish, mediaOf, probeResult, project, proxyResult, setup, teardown, upload } from './helpers.js';
+import { agent, batch, call, claim, director, fail, finish, mediaOf, probeResult, project, proxyResult, setup, teardown, upload, shorts50Project } from './helpers.js';
 
 afterEach(teardown);
 
@@ -45,7 +45,7 @@ describe('review follow-ups', () => {
 
 describe('subtitles', () => {
   it('exports the same SRT that was imported', async () => {
-    const app = setup(); const p = await project(app, 'S', 'ssy_shorts');
+    const app = setup(); const p = await shorts50Project(app, 'S');
     const srt = '1\n00:00:01,000 --> 00:00:02,480\n첫 줄\n둘째 줄\n\n2\n00:00:03,040 --> 00:00:04,000\nHello\n';
     const imported = await call(app, 'POST', `/api/projects/${p.id}/texts/import_srt`, { lang: 'KO', srt, slot: 'sub', offset_frames: 0, base_version: 0 });
     expect(imported.statusCode).toBe(200);
@@ -57,7 +57,7 @@ describe('subtitles', () => {
   });
 
   it.each([{ slot: undefined }, { slot: 'caption' }])('creates the bottom caption slot together with the cues when slot is $slot', async ({ slot }) => {
-    const app = setup(); const p = await project(app, 'S', 'promo_fhd');
+    const app = setup(); const p = await project(app, 'S', 'longform');
     const srt = '1\n00:00:01,000 --> 00:00:02,000\n첫 줄\n\n2\n00:00:03,000 --> 00:00:04,000\n둘째\n';
     expect((await call(app, 'POST', `/api/projects/${p.id}/texts/import_srt`, { lang: 'KO', srt, slot, base_version: 0 })).statusCode).toBe(200);
     const loaded = (await call(app, 'GET', `/api/projects/${p.id}/doc`)).json();
@@ -67,7 +67,7 @@ describe('subtitles', () => {
   });
 
   it('keeps a caption slot that the project already defines', async () => {
-    const app = setup(); const p = await project(app, 'S', 'promo_fhd');
+    const app = setup(); const p = await project(app, 'S', 'longform');
     expect((await batch(app, p.id, [{ op: 'slot.update', args: { name: 'caption', style: { size: 33, anchor: 'bottom', pos: [100, 200] } } }])).statusCode).toBe(200);
     const srt = '1\n00:00:01,000 --> 00:00:02,000\n첫 줄\n';
     expect((await call(app, 'POST', `/api/projects/${p.id}/texts/import_srt`, { lang: 'KO', srt, base_version: 1 })).statusCode).toBe(200);

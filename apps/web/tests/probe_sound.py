@@ -19,14 +19,14 @@ SAVE_FAILED = ({'rule': 'console-error', 'selector': 'console', 'why': '저장 �
 
 def sounding(env):
     if not hasattr(env, 'sounding'):
-        home = env.dev.project('소리 원본', 'trailer', '소리 시험')
+        home = env.dev.project('소리 원본', 'longform', '소리 시험')
         media = env.seed.media(home, 'voice_take01.mp4', 'sound')
         env.sounding = (media, label_scenes(env.dev, media))
     return env.sounding
 
 
 def sound_project(env, ctx, name, media, ops):
-    target = env.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', 'trailer', '소리 시험')
+    target = env.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', 'longform', '소리 시험')
     env.dev.call('POST', f'/api/projects/{target["id"]}/library', {'media_ids': [media['id']]})
     version = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['version']
     env.dev.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': version, 'batch_id': f'sound-{time.time_ns()}', 'ops': ops})

@@ -106,10 +106,10 @@ def scenario(probe):
 
     def seed():
         if not seeded:
-            for title, kind in [('파이널 데모', 'trailer'), ('12월 1일 홍보', 'promo_fhd'), ('게임 숏츠 #14 보스전', 'eb_shorts'), (LONG_TITLE, 'trailer')]:
+            for title, kind in [('파이널 데모', 'longform'), ('12월 1일 홍보', 'longform'), ('게임 숏츠 #14 보스전', 'shorts'), (LONG_TITLE, 'longform')]:
                 seeded[title] = server.project(title, kind)
             for title in ['12월 4일 숏츠', '12월 2일 숏츠']:
-                seeded[title] = server.project(title, 'ssy_shorts', '서소영의 작업실')
+                seeded[title] = server.project(title, 'shorts50', '서소영의 작업실')
             server.call('POST', '/api/categories', {'name': '빈 대분류'})
         return seeded
 
@@ -184,7 +184,7 @@ def scenario(probe):
         shown = page.locator('.pcard').count()
         check(counts.inner_text() == str(shown), f'찾는 중 「전체」 개수 {counts.inner_text()}가 보이는 {shown}개와 다릅니다')
         page.get_by_role('searchbox', name='프로젝트 찾기').fill('')
-        kinds.get_by_role('radio', name='서소영 숏츠').click()
+        kinds.get_by_role('radio', name='숏츠 50').click()
         check(page.locator('.pcard').count() == 2, '종류 거르기가 동작하지 않습니다')
         kinds.get_by_role('radio', name='전체').click()
 
@@ -223,13 +223,13 @@ def scenario(probe):
         page.keyboard.press('Escape')
         name.fill('쓰다 만 이름')
         pick_category(pop, '서소영의 작업실')
-        pop.get_by_role('radio', name='게임 숏츠', exact=True).click()
+        pop.get_by_role('radio', name='숏츠', exact=True).click()
         page.locator('.page-title').click()
         check(page.locator('.pop').count() == 0, '바깥을 눌러도 창이 닫히지 않습니다')
         opener.click()
         check(name.input_value() == '쓰다 만 이름', '바깥 누름으로 닫았다 다시 열자 이름이 사라집니다')
         check(category_button(pop).inner_text().strip() == '서소영의 작업실', '바깥 누름 뒤 대분류가 남지 않습니다')
-        check(pop.get_by_role('radio', name='게임 숏츠', exact=True).get_attribute('aria-checked') == 'true', '바깥 누름 뒤 종류가 남지 않습니다')
+        check(pop.get_by_role('radio', name='숏츠', exact=True).get_attribute('aria-checked') == 'true', '바깥 누름 뒤 종류가 남지 않습니다')
         page.keyboard.press('Escape')
         check(page.locator('.pop').count() == 0, 'Esc로 창이 닫히지 않습니다')
         check(opener.evaluate('el => el === document.activeElement'), '닫은 뒤 초점이 새 프로젝트 단추로 돌아가지 않습니다')
@@ -239,7 +239,7 @@ def scenario(probe):
         check_radio_keys(page, pop.get_by_role('radiogroup', name='종류'), '새 프로젝트 종류')
         title = f'프로브 프로젝트 {ctx["width"]}'
         name.fill(title)
-        pop.get_by_role('radio', name='게임 숏츠', exact=True).click()
+        pop.get_by_role('radio', name='숏츠', exact=True).click()
         name.press('Enter')
         page.get_by_role('region', name=chosen, exact=True).locator('.pcard', has_text=title).wait_for()
         check(page.locator('.pop').count() == 0, '만든 뒤 창이 닫히지 않습니다')
@@ -309,7 +309,7 @@ def scenario(probe):
     def session_frame(page, ctx):
         seed()
         width = ctx['width']
-        lone = server.project(f'혼자인 프로젝트 {width}', 'trailer', f'혼자인 대분류 {width}')
+        lone = server.project(f'혼자인 프로젝트 {width}', 'longform', f'혼자인 대분류 {width}')
         pair = seeded['12월 4일 숏츠']
         worker = {'actor': 'invite:probe', 'role': 'worker', 'inviteId': 'probe'}
 

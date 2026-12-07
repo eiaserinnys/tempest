@@ -35,9 +35,9 @@ SCREEN_JS = '''() => {
 
 def seed(env):
     category = f'복귀 시험 {time.time_ns()}'
-    target = env.dev.project('복귀 담을 곳', 'trailer', category)
-    store = env.dev.project('복귀 원본', 'trailer', category)
-    spare = env.dev.project('복귀 뺄 곳', 'trailer', category)
+    target = env.dev.project('복귀 담을 곳', 'longform', category)
+    store = env.dev.project('복귀 원본', 'longform', category)
+    spare = env.dev.project('복귀 뺄 곳', 'longform', category)
     sources = []
     for index in range(SOURCES):
         item = env.seed.media(store, f'return_take_{index:02d}.mp4')

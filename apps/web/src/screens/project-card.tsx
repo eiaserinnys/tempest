@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { api, type Project } from '../api';
 import { PencilIcon, VideoIcon } from '../icons';
-import { KINDS } from '../kinds';
+import type { KindView } from '../kinds';
 import { editorPath, followLink, projectPath } from '../router';
 import { InlineEdit, useRestoringFocus } from './inline-edit';
 
-type Props = { project: Project; files: number; canEdit: boolean; onChanged: () => Promise<void> };
+type Props = { project: Project; kind: KindView; files: number; canEdit: boolean; onChanged: () => Promise<void> };
 
 function Poster({ src }: { src: string | null }) {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -18,8 +18,7 @@ function Poster({ src }: { src: string | null }) {
   );
 }
 
-export function ProjectCard({ project, files, canEdit, onChanged }: Props) {
-  const kind = KINDS[project.kind];
+export function ProjectCard({ project, kind, files, canEdit, onChanged }: Props) {
   const [editing, setEditing] = useState(false);
   const rename = useRestoringFocus(editing);
   return (
@@ -38,9 +37,8 @@ export function ProjectCard({ project, files, canEdit, onChanged }: Props) {
           )}
         </div>
         <span className="meta ell">
-          {kind.frame}
-          {kind.rate && <><span className="sep" aria-hidden="true" />{kind.rate}</>}
-          <span className="sep" aria-hidden="true" />파일 {files}
+          {kind.frame && <>{kind.frame}<span className="sep" aria-hidden="true" />{kind.rate}<span className="sep" aria-hidden="true" /></>}
+          파일 {files}
           {project.status === 'closed' && <><span className="sep" aria-hidden="true" />닫음</>}
         </span>
       </div>

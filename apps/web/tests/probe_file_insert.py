@@ -68,7 +68,7 @@ def check_whole(cut, what, fps, seq_in=None):
 
 def free_project(env, ctx, name, ids):
     d = bin_probe.data(env)
-    target = env.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', 'trailer', bin_probe.CATEGORY)
+    target = env.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', 'longform', bin_probe.CATEGORY)
     env.dev.call('POST', f'/api/projects/{target["id"]}/library', {'media_ids': [m['id'] for m in d['media'][:3]] + list(ids)})
     Shorts(env).batch(target, [{'op': 'cut.add_from_scene', 'args': {'id': 'c_seed0', 'scene_id': d['scenes'][d['media'][0]['id']][0]['id']}}])
     return target
@@ -108,7 +108,7 @@ def insert_free(env, page, ctx):
     second = newest(env, target, {'c_seed0', first['id']})
     check_whole(second, '파일 타일 끌기', fps, first['seq_out'])
     page.screenshot(path=str(ctx['out'] / 'file-insert-free.png'))
-    short = bin_probe.project(env, ctx, '파일 넣기 숏츠', kind='ssy_shorts', cuts=2)
+    short = bin_probe.project(env, ctx, '파일 넣기 숏츠', kind='shorts50', cuts=2)
     bin_probe.open_shorts(env, page, short)
     tiles(page).nth(2).wait_for()
     boundary = max(c['seq_out'] for c in cuts(env, short) if c['id'] == 'c_seed0')
@@ -210,7 +210,7 @@ def keys(env, page, ctx):
     check(before == after, f'찾기 칸에 초점이 있는데 화살표와 Enter가 모니터나 컷을 바꿨습니다: {before} -> {after}')
     check(view_radio(page, '소스').get_attribute('aria-checked') == 'true', '찾기 칸에서 키가 보기를 바꿨습니다')
 
-    short = bin_probe.project(env, ctx, '모니터 키 숏츠', kind='ssy_shorts', cuts=2)
+    short = bin_probe.project(env, ctx, '모니터 키 숏츠', kind='shorts50', cuts=2)
     bin_probe.open_shorts(env, page, short)
     tiles(page).nth(2).wait_for()
     pick_file(page, NAMES[0])
@@ -342,7 +342,7 @@ def focus_follows_pick(env, page, ctx):
     check(newest(env, target, {'c_seed0', first['id']})['scene'] is None, '트레일러 Enter가 고른 「전체」를 넣지 않았습니다')
     page.screenshot(path=str(ctx['out'] / 'source-focus-pick-trailer.png'))
 
-    short = bin_probe.project(env, ctx, '초점 따라가기 숏츠', kind='ssy_shorts', cuts=2)
+    short = bin_probe.project(env, ctx, '초점 따라가기 숏츠', kind='shorts50', cuts=2)
     bin_probe.open_shorts(env, page, short)
     tiles(page).nth(2).wait_for()
     pick_file(page, NAMES[0])

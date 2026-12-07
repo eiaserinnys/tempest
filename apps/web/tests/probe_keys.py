@@ -13,7 +13,7 @@ SETTLE_MS = 900
 
 def seed(env, ctx, name, cuts=1, music_gap=None):
     lib = env.library()
-    target = env.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', 'trailer', '라이브러리 시험')
+    target = env.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', 'longform', '라이브러리 시험')
     env.dev.call('POST', f'/api/projects/{target["id"]}/library', {'media_ids': [lib['ready']['id']]})
     music = env.seed.timeline(target, lib['scenes'], cuts=0, grid=False)
     ops = [{'op': 'cut.add_from_scene', 'args': {'id': f'k{i}', 'scene_id': lib['scenes'][i]['id']}} for i in range(cuts)]

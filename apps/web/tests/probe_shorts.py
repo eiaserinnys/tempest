@@ -57,7 +57,7 @@ def cue(s, target, cue_id):
 
 def opening(env, page, ctx):
     s = Shorts(env)
-    trailer = env.dev.project(f'트레일러 진입 {ctx["width"]} {time.time_ns() % 100000}', 'trailer', '라이브러리 시험')
+    trailer = env.dev.project(f'트레일러 진입 {ctx["width"]} {time.time_ns() % 100000}', 'longform', '라이브러리 시험')
     page.set_default_timeout(10000)
     page.goto(f'{env.dev.url}/p/{trailer["id"]}/edit')
     page.locator('.tl-canvas').wait_for()
@@ -311,7 +311,7 @@ def caption_fade_sec(env, page, ctx):
     s = Shorts(env)
     target = s.project(ctx, '페이드 초')
     sequence = s.doc(target)['doc']['sequence']
-    check(sequence['fps'] == {'num': 50, 'den': 1} and sequence['out_fps'] == {'num': 25, 'den': 1}, f'서소영 숏츠 새 문서가 50/25가 아닙니다: {sequence}')
+    check(sequence['fps'] == {'num': 50, 'den': 1} and sequence['out_fps'] == {'num': 25, 'den': 1}, f'숏츠 50 새 문서가 50/25가 아닙니다: {sequence}')
     open_shorts(env, page, target)
     radio(page, '고칠 것', '자막')
     page.locator('.cue-row', has_text='창문을 열자').click()

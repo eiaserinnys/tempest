@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, type Category, type Project, type ProjectKind } from '../api';
-import { KIND_ORDER, KINDS } from '../kinds';
+import { kindView } from '../kinds';
 import { CategoryPicker } from './category-picker';
 import { useRadioGroup } from './radio';
 
-export type Draft = { title: string; categoryId: string; kind: ProjectKind };
-type Props = { categories: Category[]; projects: Project[]; draft: Draft; onDraft: (draft: Draft) => void; onCreated: () => Promise<void>; onClose: (keepDraft: boolean) => void };
+export type Draft = { title: string; categoryId: string; kind: string };
+type Props = { categories: Category[]; projects: Project[]; kinds: ProjectKind[]; draft: Draft; onDraft: (draft: Draft) => void; onCreated: () => Promise<void>; onClose: (keepDraft: boolean) => void };
 
-export function NewProjectPop({ categories, projects, draft, onDraft, onCreated, onClose }: Props) {
+export function NewProjectPop({ categories, projects, kinds, draft, onDraft, onCreated, onClose }: Props) {
   const [state, setState] = useState<'idle' | 'saving' | 'failed'>('idle');
   const pop = useRef<HTMLDivElement>(null);
   const name = useRef<HTMLInputElement>(null);
   const edit = (change: Partial<Draft>) => onDraft({ ...draft, ...change });
-  const kindRadio = useRadioGroup(KIND_ORDER, draft.kind, (kind) => edit({ kind }));
+  const kindRadio = useRadioGroup(kinds.map((kind) => kind.id), draft.kind, (kind) => edit({ kind }));
   useEffect(() => {
     name.current?.focus();
     const outside = (event: PointerEvent) => { if (!pop.current?.contains(event.target as Node)) onClose(true); };
@@ -38,14 +38,14 @@ export function NewProjectPop({ categories, projects, draft, onDraft, onCreated,
           <CategoryPicker categories={categories} projects={projects} value={draft.categoryId} onChange={(categoryId) => edit({ categoryId })} />
         </div>
         <div className="stack g1" role="radiogroup" aria-label="종류">
-          {KIND_ORDER.map((key) => {
-            const info = KINDS[key];
+          {kinds.map(({ id: key }) => {
+            const info = kindView(kinds, key);
             return (
               <button key={key} type="button" aria-label={info.label} className={key === draft.kind ? 'menu-item on' : 'menu-item'} {...kindRadio(key)}>
                 <span className="kind-dot" style={{ background: info.color }} />
                 <span className="grow stack g1">
                   <strong>{info.label}</strong>
-                  <span className="meta">{info.frame}{info.rate && <><span className="sep" aria-hidden="true" />{info.rate}</>}</span>
+                  <span className="meta">{info.frame}<span className="sep" aria-hidden="true" />{info.rate}</span>
                 </span>
               </button>
             );

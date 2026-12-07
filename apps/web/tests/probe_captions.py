@@ -21,7 +21,7 @@ LANE_JS = '''(lang) => { const lane = document.querySelector(`.tl-lane.t[data-la
 
 
 def trailer(env, ctx, name, cues=CUES):
-    target = env.dev.project(f'자막 편집 {name} {ctx["width"]} {time.time_ns() % 100000}', 'trailer', '글자 검증')
+    target = env.dev.project(f'자막 편집 {name} {ctx["width"]} {time.time_ns() % 100000}', 'qhd', '글자 검증')
     still = env.seed.media(target, f'배경_{time.time_ns()}.png', data=dark_still())
     ops = [{'op': 'cut.add', 'args': {'id': 'c_back', 'media': still['id'], 'src_in_t': {'num': 0, 'den': 1}, 'src_out_t': {'num': 12, 'den': 1}, 'seq_in': 0}}]
     if cues:
@@ -414,7 +414,7 @@ def bottom_import(env, page, ctx):
 
 
 def bottom_legacy(env, page, ctx):
-    target = env.dev.project(f'기존 자막 {time.time_ns() % 100000}', 'promo_fhd', '글자 검증')
+    target = env.dev.project(f'기존 자막 {time.time_ns() % 100000}', 'longform', '글자 검증')
     still = env.seed.media(target, f'배경_{time.time_ns()}.png', data=dark_still())
     long = f'{LONG} {LONG}'
     ops = [{'op': 'cut.add', 'args': {'id': 'c_back', 'media': still['id'], 'src_in_t': {'num': 0, 'den': 1}, 'src_out_t': {'num': 12, 'den': 1}, 'seq_in': 0}},

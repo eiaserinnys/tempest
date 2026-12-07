@@ -57,10 +57,19 @@ export async function teardown() {
 export function call(app: App, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, payload?: unknown, headers: Headers = agent) {
   return app.inject({ method, url, payload: payload as never, headers });
 }
-export async function project(app: App, title: string, kind = 'trailer') {
+export async function project(app: App, title: string, kind = 'longform') {
   const category = (await call(app, 'POST', '/api/categories', { name: title })).json();
   const response = await call(app, 'POST', '/api/projects', { category_id: category.id, kind, title });
   expect(response.statusCode).toBe(201); return response.json();
+}
+export async function shorts50Project(app: App, title: string) {
+  const name = '숏츠 50';
+  const kinds = (await call(app, 'GET', '/api/project-kinds')).json() as { name: string }[];
+  if (!kinds.some((kind) => kind.name === name)) {
+    const added = await call(app, 'PUT', '/api/project-kinds', { kinds: [...kinds, { name, sequence: { w: 1080, h: 1920, fps: { num: 50, den: 1 }, out_fps: { num: 25, den: 1 } } }] });
+    expect(added.statusCode).toBe(200);
+  }
+  return project(app, title, name);
 }
 const urlPath = (url: string) => new URL(url).pathname + new URL(url).search;
 export async function upload(app: App, projectId: string, name: string, data: Buffer, headers = agent) {

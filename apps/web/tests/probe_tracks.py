@@ -329,7 +329,7 @@ def check_heads(page, what, width, icons):
 
 
 def narrow(env, page, ctx):
-    shorts = env.dev.project(f'좁은 머리 숏츠 {ctx["width"]} {time.time_ns() % 100000}', 'ssy_shorts', '서소영의 작업실')
+    shorts = env.dev.project(f'좁은 머리 숏츠 {ctx["width"]} {time.time_ns() % 100000}', 'shorts50', '서소영의 작업실')
     page.goto(f'{env.dev.url}/p/{shorts["id"]}/edit')
     page.locator('.stl .lh > svg').first.wait_for(state='attached')
     check(all(icon.is_visible() for icon in page.locator('.stl .lh > svg').all()), '숏츠 편집기의 줄 머리 아이콘이 사라졌습니다')

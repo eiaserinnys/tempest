@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, UNAUTHORIZED_EVENT, type Me } from './api';
 import { useCatalog } from './catalog';
+import { kindView } from './kinds';
 import { ChevronIcon, PlusIcon } from './icons';
 import { refreshPeople } from './people';
 import { LibraryScreen, LibrarySkeleton } from './library/library';
@@ -10,14 +11,14 @@ import { Header, type Crumb } from './screens/header';
 import { ProjectTabs, RenderLink, type ProjectTab } from './screens/project-tabs';
 import { ProjectsScreen, ProjectsSkeleton } from './screens/projects';
 import { ProjectSettingsButton } from './screens/project-settings';
-import { ProjectsBar } from './screens/projects-bar';
+import { KindEditButton, ProjectsBar } from './screens/projects-bar';
 import { StatusScreen } from './screens/status';
 import { UploadScreen, UploadSkeleton } from './screens/upload';
 import { blockedKind, resolveSession, type Session } from './session';
 import { SourceScreen, SourceSkeleton } from './source/source';
 import { EditorScreen, EditorSkeleton } from './timeline/editor';
 import { FinalScreen, FinalSkeleton } from './final/final';
-import { isShorts, ShortsScreen } from './shorts/screen';
+import { ShortsScreen } from './shorts/screen';
 import { useUploader } from './upload/use-uploader';
 
 export function App() {
@@ -58,7 +59,7 @@ export function App() {
 function SessionProjectsBar() {
   const idle = () => undefined;
   return (
-    <ProjectsBar kind="all" onKind={idle} count={null} query="" onQuery={idle} disabled>
+    <ProjectsBar kinds={null} kind="all" onKind={idle} count={null} query="" onQuery={idle} disabled edit={<KindEditButton disabled />}>
       <button type="button" className="btn primary" disabled><PlusIcon />새 프로젝트<ChevronIcon /></button>
     </ProjectsBar>
   );
@@ -85,7 +86,7 @@ function Workspace({ me }: { me: Me }) {
     if (project) crumbs.push({ label: project.title });
   }
   const fill = route.name === 'library' || route.name === 'source' || route.name === 'editor' || route.name === 'final';
-  const shorts = route.name === 'editor' && catalog.status === 'ready' && isShorts(catalog.projects.find((p) => p.id === route.projectId)?.kind);
+  const shorts = route.name === 'editor' && catalog.status === 'ready' && kindView(catalog.kinds, catalog.projects.find((p) => p.id === route.projectId)?.kind).vertical;
   const canEdit = me.role !== 'worker';
   const tab: ProjectTab | null = route.name === 'editor' ? 'edit' : route.name === 'prproj' ? 'import' : route.name === 'final' ? 'final' : null;
   const screenTabs = tab && projectId ? (

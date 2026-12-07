@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, type Category, type Media, type Project } from './api';
+import { api, type Category, type Media, type Project, type ProjectKind } from './api';
 import { isSource } from './library/model';
 
 export type Catalog =
   | { status: 'loading' }
   | { status: 'error' }
-  | { status: 'ready'; categories: Category[]; projects: Project[]; mediaCount: Map<string, number> };
+  | { status: 'ready'; categories: Category[]; projects: Project[]; kinds: ProjectKind[]; mediaCount: Map<string, number> };
 
 export function useCatalog() {
   const [catalog, setCatalog] = useState<Catalog>({ status: 'loading' });
   const load = useCallback(async () => {
     try {
-      const [categories, projects, media] = await Promise.all([api.categories(), api.projects(), api.media()]);
-      setCatalog({ status: 'ready', categories, projects, mediaCount: countMedia(media) });
+      const [categories, projects, kinds, media] = await Promise.all([api.categories(), api.projects(), api.projectKinds(), api.media()]);
+      setCatalog({ status: 'ready', categories, projects, kinds, mediaCount: countMedia(media) });
     } catch {
       setCatalog({ status: 'error' });
     }

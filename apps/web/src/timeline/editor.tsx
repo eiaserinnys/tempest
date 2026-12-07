@@ -7,7 +7,7 @@ import { fpsOf, gridFrame, hasSound, probeOf, proxyOf, sec, timecode } from '../
 import type { Cell, Cut, Edit, MediaViews } from '../doc/types';
 import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
 import { CheckIcon, PauseGlyph, PlayGlyph, RedoIcon, SkipBackIcon, SkipNextIcon, UndoIcon, UploadIcon } from '../icons';
-import { KINDS } from '../kinds';
+import { kindView, type KindView } from '../kinds';
 import { changesScenes } from '../library/jobs';
 import { followLink, projectPath } from '../router';
 import { LoadError } from '../screens/projects';
@@ -55,15 +55,16 @@ export function EditorScreen({ me, projectId, catalog, onRetry }: Props) {
   const store = useMemo(() => new EditorStore(projectId, actor), [projectId, actor]);
   const state = useStore(store);
   useEffect(() => { void store.load(); }, [store]);
-  const project = catalog.status === 'ready' ? catalog.projects.find((p) => p.id === projectId) : undefined;
+  const ready = catalog.status === 'ready' ? catalog : null;
+  const project = ready?.projects.find((p) => p.id === projectId);
   if (catalog.status === 'error') return <main className="ed solo"><LoadError message="프로젝트 목록을 불러오지 못했어요" onRetry={onRetry} /></main>;
   if (catalog.status === 'ready' && !project) return <main className="ed solo"><div className="empty"><span className="t">프로젝트를 찾을 수 없어요</span><a className="btn" href="/" onClick={followLink}>프로젝트 목록</a></div></main>;
   if (state.status === 'error') return <main className="ed solo"><LoadError message="타임라인을 불러오지 못했어요" onRetry={store.retry} /></main>;
-  if (state.status === 'loading' || !state.doc || !project) return <EditorSkeleton />;
-  return <Editor me={me} store={store} categoryId={project.category_id} />;
+  if (state.status === 'loading' || !state.doc || !ready || !project) return <EditorSkeleton />;
+  return <Editor me={me} store={store} categoryId={project.category_id} kind={kindView(ready.kinds, project.kind)} />;
 }
 
-function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categoryId: string }) {
+function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; categoryId: string; kind: KindView }) {
   const state = useStore(store);
   const nudge = useNudge(state.doc!, () => store.state.doc!, (cut, seqIn) => store.apply(onCut(cut.id, (now, latest) => {
     const target = { track: now.track ?? 1, slot: null, seqIn };
@@ -95,7 +96,6 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const canEdit = me.role !== 'worker';
   const director = me.role === 'director';
   const fps = doc.sequence.fps;
-  const kind = KINDS[doc.project.kind as keyof typeof KINDS];
   const langs = Object.keys(doc.texts).length ? Object.keys(doc.texts) : ['EN', 'KO'];
   const cueLangs = langsOf(doc).filter((lang) => doc.texts[lang]?.length);
   const [pickedLang, setPickedLang] = useState<string | null>(null);
@@ -303,7 +303,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     <main className="ed">
       <div className="ed-bar">
         <h1 className="ed-title ell">{doc.project.title}</h1>
-        <span className="badge kind-badge"><span className="kind-dot" style={{ background: kind?.color }} />{kind?.label}<span className="sep" aria-hidden="true" />{doc.sequence.w}×{doc.sequence.h}</span>
+        <span className="badge kind-badge"><span className="kind-dot" style={{ background: kind.color }} />{kind.label}<span className="sep" aria-hidden="true" />{doc.sequence.w}×{doc.sequence.h}</span>
         <span className="sp" />
         <span className="meta saved" aria-live="polite">{state.saving ? '저장 중' : <><CheckIcon />판 {state.version}</>}</span>
         {director && (

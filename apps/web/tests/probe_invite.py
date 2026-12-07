@@ -19,7 +19,7 @@ def focused(locator):
 
 
 def project(env, ctx, title='링크', category=None):
-    return env.dev.project(f'{title} {ctx["width"]} {time.time_ns()}', 'trailer', category or f'링크 시험 {ctx["width"]}')
+    return env.dev.project(f'{title} {ctx["width"]} {time.time_ns()}', 'longform', category or f'링크 시험 {ctx["width"]}')
 
 
 def invite(env, target, name, days=30):

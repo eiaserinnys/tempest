@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import './modal.css';
 
-export function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ label, onClose, wide, children }: { label: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const pressedOutside = useRef(false);
   useEffect(() => {
@@ -11,7 +11,7 @@ export function Modal({ label, onClose, children }: { label: string; onClose: ()
   }, []);
   return (
     <dialog
-      ref={dialog} className="modal" aria-label={label} onClose={onClose}
+      ref={dialog} className={wide ? 'modal wide' : 'modal'} aria-label={label} onClose={onClose}
       onPointerDown={(event) => { pressedOutside.current = event.target === event.currentTarget; }}
       onClick={(event) => { if (pressedOutside.current && event.target === event.currentTarget) dialog.current!.close(); }}
     >

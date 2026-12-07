@@ -5,7 +5,7 @@ import type { MediaViews, Scene } from '../doc/types';
 import { CloseIcon, PauseGlyph, PencilIcon, PlayGlyph, PlusIcon, VideoIcon } from '../icons';
 import { followLink, sourcePath } from '../router';
 import { InlineEdit, useRestoringFocus } from '../screens/inline-edit';
-import { Person } from '../ui/controls';
+import { Person, SoundButton } from '../ui/controls';
 import { sceneClip, type Use } from './data';
 import { SceneTile } from './scene-tile';
 
@@ -17,13 +17,17 @@ type Props = {
 export function ClipPlayer({ url, length, fps, action }: { url: string | null; length: number; fps: number | null; action?: ReactNode }) {
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(true);
   const [time, setTime] = useState(0);
   useEffect(() => { setPlaying(false); setTime(0); }, [url]);
   const toggle = () => { const v = video.current; if (!v) return; if (v.paused) void v.play(); else v.pause(); };
   return (
     <div className="clip-player">
-      {url ? <video ref={video} src={url} muted playsInline preload="auto" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)} />
-        : <span className="thumb-blank"><VideoIcon large /></span>}
+      <div className="clip-stage">
+        {url ? <video ref={video} src={url} muted={muted} playsInline preload="auto" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)} />
+          : <span className="thumb-blank"><VideoIcon large /></span>}
+        {url && <SoundButton muted={muted} onChange={setMuted} />}
+      </div>
       <div className="clip-bar">
         <button type="button" className="ibtn" disabled={!url} aria-label={playing ? '멈춤' : '재생'} title={playing ? '멈춤' : '재생'} onClick={toggle}>{playing ? <PauseGlyph /> : <PlayGlyph />}</button>
         <span>{clock(time)}</span>

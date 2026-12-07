@@ -1,4 +1,4 @@
-"""Mix the sound clips of an edit document and master them to its loudness target."""
+"""Mix the sound clips and cut sound of an edit document and master them to its loudness target."""
 from functools import partial
 import json
 from math import isfinite
@@ -64,16 +64,28 @@ def clip_filters(audio, clip, frame):
     return ','.join(steps)
 
 
+def cut_sounds(doc, assets):
+    return [{'media': cut['media'], 'seq_in': cut['seq_in'], 'seq_out': cut['seq_out'], 'src_in_t': cut['src_in_t'],
+             'atempo': cut['speed'], 'level_db': cut['audio']['level_db'], 'track': None}
+            for cut in doc['cuts']
+            if cut.get('audio') and not assets.is_image(cut['media']) and assets.media[cut['media']]['probe'].get('has_audio')]
+
+
+def audible(clip, total):
+    return clip['seq_in'] < total and clip['seq_out'] > clip['seq_in']
+
+
 def premix(ctx, doc, assets, frame, total, warnings):
     audio = doc['audio']
     clips = []
     for clip in audio['clips']:
-        if clip.get('muted') or clip['seq_in'] >= total or clip['seq_out'] <= clip['seq_in']:
+        if clip.get('muted') or not audible(clip, total):
             continue
         if assets.media[clip['media']]['probe'].get('has_audio') is False:
             warnings.append(f'sound clip {clip["id"]} skipped: media has no audio')
             continue
         clips.append(clip)
+    clips += [clip for clip in cut_sounds(doc, assets) if audible(clip, total)]
     parts = [ctx.directory / f'clip{index:04d}.wav' for index in range(len(clips))]
     run_parallel(ctx, [partial(extract, ctx, assets.url(clip['media']), clip, frame, path)
                        for clip, path in zip(clips, parts)], (0.6, 0.65))

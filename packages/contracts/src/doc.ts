@@ -38,6 +38,8 @@ export const cell = z.object({
 });
 export type Cell = z.infer<typeof cell>;
 
+export const cutAudio = z.object({ level_db: z.number() });
+
 export const cut = z.object({
   id: z.string(), rev: z.number().int(), media: z.string(), scene: z.string().nullable(),
   src_in_t: rational, src_out_t: rational, seq_in: z.number().int(), seq_out: z.number().int(), speed: z.number().positive(),
@@ -45,6 +47,7 @@ export const cut = z.object({
   origin: z.string(), slot: slot.nullable(), cell_id: z.string().nullable().default(null), layout: cutLayout.nullable().default(null),
   motion, opacity: unit,
   dissolve_in: z.number().int().min(0), dissolve_out: z.number().int().min(0),
+  audio: cutAudio.nullable().default(null),
 });
 const anim = <T extends readonly [string, ...string[]]>(types: T) => z.object({ type: z.enum(types), dur: z.number().int().min(0) });
 const assValue = z.union([z.string(), z.number(), z.tuple([z.number(), z.number()]), z.tuple([z.number(), z.number(), z.number(), z.number()])]);

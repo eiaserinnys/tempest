@@ -29,6 +29,7 @@ export function proxyFrame(t: number, fps: Rational) { return Math.floor(t * (fp
 export const parseJson = <T>(value: string | null | undefined): T | null => (value ? JSON.parse(value) as T : null);
 export const probeOf = (value: string | null) => parseJson<Probe>(value);
 export const proxyOf = (value: string | null) => parseJson<ProxyInfo>(value);
+export const hasSound = (media: { probe: string | null } | null | undefined) => probeOf(media?.probe ?? null)?.has_audio === true;
 export function fpsOf(probe: Probe | null, proxy: ProxyInfo | null): Rational | null {
   if (proxy) return { num: proxy.fps_num, den: proxy.fps_den };
   return probe?.fps_num && probe.fps_den ? { num: probe.fps_num, den: probe.fps_den } : null;

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { CheckIcon, CloseIcon, WarnIcon } from '../icons';
+import { CheckIcon, CloseIcon, VolumeIcon, VolumeOffIcon, WarnIcon } from '../icons';
 import type { Notice } from '../doc/types';
 import { personName, usePeople } from '../people';
 
@@ -13,13 +13,18 @@ export function Check({ checked, onChange, children, count }: { checked: boolean
   );
 }
 
-export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (next: boolean) => void; label: string }) {
+export function Switch({ checked, onChange, label, bare, disabled, title }: { checked: boolean; onChange: (next: boolean) => void; label: string; bare?: boolean; disabled?: boolean; title?: string }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} className="switch-row" onClick={() => onChange(!checked)}>
-      <span className="grow">{label}</span>
+    <button type="button" role="switch" aria-checked={checked} aria-label={bare ? label : undefined} className={bare ? 'switch-row bare' : 'switch-row'} disabled={disabled} title={title} onClick={() => onChange(!checked)}>
+      {!bare && <span className="grow">{label}</span>}
       <span className={checked ? 'switch on' : 'switch'} aria-hidden="true"><i /></span>
     </button>
   );
+}
+
+export function SoundButton({ muted, onChange }: { muted: boolean; onChange: (muted: boolean) => void }) {
+  const name = muted ? '소리 켜기' : '소리 끄기';
+  return <button type="button" className="ibtn solid stage-sound" aria-label={name} title={name} onClick={() => onChange(!muted)}>{muted ? <VolumeOffIcon /> : <VolumeIcon />}</button>;
 }
 
 export function Person({ by }: { by: string }) {

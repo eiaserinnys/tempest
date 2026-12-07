@@ -36,6 +36,8 @@ def build_fixtures(root):
         ffmpeg('-ss', str(a / FPS), '-i', str(out / 'proxy.webm'), '-frames:v', str(b - a), *vp9, str(out / f'scene_{index}.webm'))
         ffmpeg('-ss', str((a + 5) / FPS), '-i', str(out / 'proxy.webm'), '-frames:v', '1', '-q:v', '5', str(out / f'scene_{index}.jpg'))
     ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=220:duration=30:sample_rate=8000', '-ac', '1', str(out / 'theme.wav'))
+    for name in ['proxy', *(f'scene_{index}' for index in range(len(SCENES)))]:
+        ffmpeg('-i', str(out / f'{name}.webm'), '-f', 'lavfi', '-i', 'sine=frequency=440:duration=12:sample_rate=48000', '-c:v', 'copy', '-c:a', 'libopus', '-shortest', str(out / f'sound_{name}.webm'))
     (out / 'done').write_text('ok')
     return out
 
@@ -85,6 +87,8 @@ class Worker:
         plan = self.plans.get(media, 'ready')
         kind = job['kind']
         f = self.fixtures
+        voice = 'sound_' if plan == 'sound' else ''
+        probed = {**PROBE, 'has_audio': True, 'audio_codec': 'opus', 'sample_rate': 48000} if plan == 'sound' else PROBE
         if plan == 'failed' and kind == 'probe':
             self.call(f'/api/jobs/{job["id"]}/fail', {'worker_id': 'probe', 'error': 'ffprobe가 읽지 못함'})
         elif kind == 'font_probe':
@@ -93,7 +97,7 @@ class Worker:
             self.complete(job, read_font(path))
         elif kind == 'probe':
             length = self.lengths.get(media)
-            self.complete(job, {**PROBE, 'duration': 30} if plan == 'music' else {**PROBE, 'duration': length, 'frames': round(length * FPS)} if length else PROBE)
+            self.complete(job, {**PROBE, 'duration': 30} if plan == 'music' else {**PROBE, 'duration': length, 'frames': round(length * FPS)} if length else probed)
         elif kind == 'music_analyze':
             self.complete(job, {'bpm': 107, 'offset': 0.2, 'beats': [], 'bars': [], 'beats_per_bar': 4})
         elif kind == 'thumbs':
@@ -104,7 +108,7 @@ class Worker:
             self.call(f'/api/jobs/{job["id"]}/heartbeat', {'worker_id': 'probe', 'progress': 0.4})
             held.add(job['id'])
         elif kind == 'proxy':
-            key = self.put(job, f'proxy/{media}.webm', self.proxies.get(media, f / 'proxy.webm'))
+            key = self.put(job, f'proxy/{media}.webm', self.proxies.get(media, f / f'{voice}proxy.webm'))
             self.complete(job, {'key': key, 'width': 320, 'height': 180, 'fps_num': FPS, 'fps_den': 1, 'frames': round(self.lengths[media] * FPS) if media in self.lengths else 300})
         elif kind == 'scene_detect':
             scenes = [] if plan == 'no-scenes' else [{'in_frame': a, 'out_frame': b} for a, b in SCENES]
@@ -113,7 +117,7 @@ class Worker:
             args = job['args']
             index = next((i for i, (a, _) in enumerate(SCENES) if a >= args['in_frame']), 0)
             scene = args['scene_id']
-            key = self.put(job, f'scene/{scene}.webm', f / f'scene_{index}.webm')
+            key = self.put(job, f'scene/{scene}.webm', f / f'{voice}scene_{index}.webm')
             thumb = self.put(job, f'scene/{scene}.jpg', f / f'scene_{index}.jpg')
             self.complete(job, {'key': key, 'thumb_key': thumb, 'frames': args['out_frame'] - args['in_frame']})
 

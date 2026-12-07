@@ -85,7 +85,7 @@ function Source({ me, media, catalog, onReload }: { me: Me; media: MediaDetail; 
 
   const keys = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
-    if (target.closest('input, [role=slider]') || (event.key === ' ' && target.closest('button, a'))) return;
+    if (target.closest('input, [role=slider]') || (event.key === ' ' && target.closest('button, a') && !target.closest('.stage-sound'))) return;
     const map: Record<string, () => void> = {
       ArrowLeft: () => step(event.shiftKey ? -10 : -1), ArrowRight: () => step(event.shiftKey ? 10 : 1),
       ArrowUp: () => { const prev = scenes[Math.max(0, index - 1)]; if (prev) pick(prev); }, ArrowDown: () => { const next = scenes[index + 1]; if (next) pick(next); },

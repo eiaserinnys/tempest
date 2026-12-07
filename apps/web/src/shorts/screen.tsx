@@ -3,7 +3,7 @@ import { NoticeBar } from '../ui/controls';
 import { Splitter } from '../ui/splitter';
 import type { Me } from '../api';
 import type { Catalog } from '../catalog';
-import { fpsOf, probeOf, proxyOf } from '../doc/time';
+import { fpsOf, hasSound, probeOf, proxyOf } from '../doc/time';
 import type { Cut, MediaViews } from '../doc/types';
 import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
 import { finalPath, navigate } from '../router';
@@ -14,7 +14,7 @@ import { pieceOfDrag, type DragItem } from '../timeline/drag';
 import { fileScenes } from '../timeline/drawer';
 import { clampFrame, frameKey, useCutNudge } from '../timeline/keys';
 import { Geometry } from '../timeline/layout';
-import { choicePiece, dropAt, insertPiece, moveCut, pieceFrames, SHORT, type Piece, type Placement } from '../timeline/ops';
+import { choicePiece, dropAt, insertPiece, moveCut, pieceFrames, SHORT, withSound, type Piece, type Placement } from '../timeline/ops';
 import type { PreviewControls, Source } from '../timeline/preview';
 import { SourceMonitor, sourceKey, ViewSeg, type SourceMonitorHandle } from '../timeline/source-monitor';
 import { SourcePanel } from '../timeline/source-panel';
@@ -103,6 +103,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
   const pickCut = (picked: Cut) => { void nudge.flush(); bin.source.toTimeline(); setSelectedCut(picked.id); setPlaying(false); setFrame(picked.seq_in); if (tab === 'captions') setTab('layout'); };
   const pickCue = (cueLang: string, cue: Pick<Cue, 'id' | 'seq_in'>, focus: boolean) => { bin.source.toTimeline(); setLang(cueLang); setSelectedCue({ id: cue.id, focus }); setTab('captions'); setPlaying(false); setFrame(cue.seq_in); };
   const durationOf = (media: string) => probeOf(details.get(media)?.probe ?? null)?.duration ?? null;
+  const soundOf = (media: string) => hasSound(files?.find((f) => f.id === media) ?? details.get(media));
   const put = (build: (now: Geometry) => Placement) => {
     if (!canEdit) return;
     placing.current = placing.current.then(async () => {
@@ -120,11 +121,11 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
       setSelectedCut((current) => (current === id ? previous : current));
     });
   };
-  const place = (piece: Piece) => put((now) => insertPiece(now, now.doc.cuts.find((c) => c.id === anchor.current) ?? null, piece, durationOf(piece.media)));
+  const place = (piece: Piece) => put((now) => withSound(insertPiece(now, now.doc.cuts.find((c) => c.id === anchor.current) ?? null, piece, durationOf(piece.media)), soundOf(piece.media)));
   const dropOn = (item: DragItem, at: number) => {
     const piece = pieceOfDrag(item, sceneById, files);
     setDragged(null);
-    if (piece) put((now) => dropAt(now, at, piece, durationOf(piece.media)));
+    if (piece) put((now) => withSound(dropAt(now, at, piece, durationOf(piece.media)), soundOf(piece.media)));
   };
   const render = async () => { await store.settled(); navigate(finalPath(doc.project.id, true)); };
   const jump = (dir: 1 | -1) => {
@@ -165,7 +166,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
       else if (canEdit && selectedCut) nudge.push(selectedCut, step.delta);
       return;
     }
-    if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen'))) { event.preventDefault(); if (inSource) monitor.current?.toggle(); else togglePlayback(); return; }
+    if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen, .stage-sound'))) { event.preventDefault(); if (inSource) monitor.current?.toggle(); else togglePlayback(); return; }
     if (inSource && bin.picked) {
       const file = bin.picked;
       const list = fileScenes(scenes, file.id);

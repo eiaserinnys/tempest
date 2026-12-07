@@ -1,0 +1,274 @@
+import time
+
+from probe_editor import doc, open_editor, select_cut
+from probe_inspector import INSPECTOR_FIT_JS, OVERFLOW_JS, REJECTED
+from probe_media import label_scenes
+from probe_source import open_source
+from probe_support import check, json_route
+
+WORKER = {'actor': 'invite:probe', 'role': 'worker', 'inviteId': 'probe'}
+PLAYING = '[...document.querySelectorAll(".pv-stage audio")].filter(a => !a.paused).length'
+GAIN_SPY_JS = '''(() => { window.audioGains = new Map(); const create = AudioContext.prototype.createMediaElementSource;
+  AudioContext.prototype.createMediaElementSource = function(el) { const source = create.call(this, el); const connect = source.connect;
+    source.connect = function(node) { window.audioGains.set(el, node); return connect.call(this, node); }; return source; }; })()'''
+GAIN_JS = '() => [...document.querySelectorAll(".pv-stage audio")].filter(a => !a.paused).map(a => window.audioGains.get(a)?.gain.value)'
+FOCUSED_JS = 'el => el === document.activeElement'
+SAVE_FAILED = ({'rule': 'console-error', 'selector': 'console', 'why': '저장 실패 안내를 보이려고 일부러 만든 500 응답'}, *REJECTED[1:])
+
+
+def sounding(env):
+    if not hasattr(env, 'sounding'):
+        home = env.dev.project('소리 원본', 'trailer', '소리 시험')
+        media = env.seed.media(home, 'voice_take01.mp4', 'sound')
+        env.sounding = (media, label_scenes(env.dev, media))
+    return env.sounding
+
+
+def sound_project(env, ctx, name, media, ops):
+    target = env.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', 'trailer', '소리 시험')
+    env.dev.call('POST', f'/api/projects/{target["id"]}/library', {'media_ids': [media['id']]})
+    version = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['version']
+    env.dev.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': version, 'batch_id': f'sound-{time.time_ns()}', 'ops': ops})
+    return target
+
+
+def voiced_cut(env, ctx, name):
+    media, scenes = sounding(env)
+    return sound_project(env, ctx, name, media, [{'op': 'cut.add_from_scene', 'args': {'id': 'c_voice', 'scene_id': scenes[1]['id'], 'seq_in': 0, 'audio': {'level_db': 0}}}])
+
+
+def saved(env, page, target, expected, what):
+    for _ in range(40):
+        audio = doc(env, target)['cuts'][0].get('audio')
+        if audio == expected:
+            return
+        page.wait_for_timeout(150)
+    raise AssertionError(f'{what}: 저장 문서의 audio가 {expected}가 아닙니다: {audio}')
+
+
+def play(page):
+    page.locator('.clip.cut .clip-body').first.click()
+    page.wait_for_function('() => document.querySelector(".pv-stage").dataset.frame === "0"')
+    page.get_by_role('button', name='재생').click()
+    page.wait_for_function('() => +document.querySelector(".pv-stage").dataset.frame >= 10', timeout=10000)
+
+
+def stop(page):
+    page.get_by_role('button', name='멈춤').click()
+
+
+def heard(page):
+    play(page)
+    page.wait_for_function(f'() => {PLAYING} === 1', timeout=5000)
+    gains = page.evaluate(GAIN_JS)
+    stop(page)
+    return gains[0]
+
+
+def silent(page):
+    play(page)
+    count = page.evaluate(f'() => {PLAYING}')
+    stop(page)
+    return count == 0
+
+
+def scene_drop_sound(env, page, ctx):
+    media, scenes = sounding(env)
+    target = sound_project(env, ctx, '소리 씬 넣기', media, [{'op': 'marker.set_beat_grid', 'args': {'bpm': 120}}])
+    open_editor(env, page, target)
+    page.locator('.drawer .file-tile', has_text='voice_take01').locator('.thumb').click()
+    page.locator('.src-panel .scene-tile', has_text='보스 돌진').locator('.thumb').drag_to(page.locator('[data-slot="0-4"]'))
+    page.locator('.clip.cut').first.wait_for()
+    saved(env, page, target, {'level_db': 0}, '씬을 끌어 놓은 컷')
+    select_cut(page)
+    play(page)
+    page.wait_for_function(f'() => {PLAYING} === 1', timeout=5000)
+    stop(page)
+    page.locator('.drawer .file-tile', has_text='voice_take01').locator('.thumb').click()
+    page.get_by_role('button', name='넣기', exact=True).click()
+    page.wait_for_function('() => document.querySelectorAll(".clip.cut").length === 2')
+    cuts = doc(env, target)['cuts']
+    check(all(cut.get('audio') == {'level_db': 0} for cut in cuts), f'넣기 단추로 넣은 컷에 원본 소리가 켜지지 않았습니다: {cuts}')
+
+
+def cut_sound_toggle(env, page, ctx):
+    target = voiced_cut(env, ctx, '소리 끄기')
+    page.add_init_script(GAIN_SPY_JS)
+    open_editor(env, page, target)
+    select_cut(page)
+    switch = page.get_by_role('switch', name='원본 소리')
+    level = page.get_by_role('complementary', name='고른 컷').get_by_label('원본 소리 음량', exact=True)
+    check(switch.get_attribute('aria-checked') == 'true', '소리가 든 컷의 원본 소리 스위치가 켜져 있지 않습니다')
+    check(abs(heard(page) - 1) < 0.01, '0 dB 컷의 미리보기 음량이 원본 크기가 아닙니다')
+    switch.dblclick()
+    saved(env, page, target, None, '원본 소리 끄기')
+    page.wait_for_selector('.insp [role=switch][aria-checked=false]')
+    check(level.is_disabled(), '끈 뒤에도 음량 칸이 열려 있습니다')
+    check(page.locator('.toast').count() == 0, f'스위치를 두 번 눌렀더니 알림이 떴습니다: {page.locator(".toast").all_inner_texts()}')
+    check(silent(page), '원본 소리를 끈 컷이 재생 중 소리를 냅니다')
+    switch.click()
+    saved(env, page, target, {'level_db': 0}, '원본 소리 다시 켜기')
+    page.wait_for_selector('.insp [role=switch][aria-checked=true]')
+    level.fill('-6')
+    level.press('Enter')
+    saved(env, page, target, {'level_db': -6}, '음량 -6 dB')
+    page.wait_for_function('() => document.querySelector(".insp-sound input").value === "-6"')
+    page.wait_for_timeout(300)
+    check(abs(heard(page) - 10 ** (-6 / 20)) < 0.01, '-6 dB가 미리보기 음량에 반영되지 않았습니다')
+    page.route('**/api/me', json_route(200, WORKER))
+    open_editor(env, page, target)
+    select_cut(page)
+    check(switch.is_disabled() and level.is_disabled(), '작업자 창에서 원본 소리를 고칠 수 있습니다')
+    page.unroute('**/api/me')
+    lib = env.library()
+    quiet = sound_project(env, ctx, '소리 없는 원본', lib['ready'], [{'op': 'cut.add_from_scene', 'args': {'id': 'c_quiet', 'scene_id': lib['scenes'][1]['id'], 'seq_in': 0}}])
+    open_editor(env, page, quiet)
+    select_cut(page)
+    check(switch.is_disabled() and switch.get_attribute('aria-checked') == 'false', '소리 없는 원본의 스위치가 눌립니다')
+    check(silent(page), '소리 없는 원본의 컷이 소리 요소를 재생합니다')
+    open_editor(env, page, target)
+    select_cut(page)
+
+
+def toggles(page, video, what):
+    check(video.evaluate('v => v.muted'), f'{what}: 처음부터 소리가 켜져 있습니다')
+    page.get_by_role('button', name='소리 켜기').click()
+    check(not video.evaluate('v => v.muted'), f'{what}: 소리 켜기 뒤에도 음소거입니다')
+    page.get_by_role('button', name='소리 끄기').click()
+    check(video.evaluate('v => v.muted'), f'{what}: 소리 끄기 뒤에도 소리가 납니다')
+    page.get_by_role('button', name='소리 켜기').click()
+
+
+def player_sound(env, page, ctx):
+    media, scenes = sounding(env)
+    open_source(env, page, media)
+    toggles(page, page.locator('.proxy-stage video'), '원본 재생기')
+    page.goto(f'{env.dev.url}/library?scope={media_category(env)}&view=scenes')
+    page.locator('.scene-grid .scene-tile', has_text='보스 돌진').locator('.thumb').click()
+    video = page.locator('.lib-detail .clip-player video')
+    video.wait_for()
+    toggles(page, video, '씬 상세 재생기')
+
+
+def media_category(env):
+    return next(c['id'] for c in env.dev.call('GET', '/api/categories') if c['name'] == '소리 시험')
+
+
+def sound_row(env, page, ctx, name):
+    target = voiced_cut(env, ctx, name)
+    open_editor(env, page, target)
+    select_cut(page)
+    return target, page.get_by_role('switch', name='원본 소리'), page.get_by_label('원본 소리 음량', exact=True)
+
+
+def focus_14(env, page, ctx):
+    target, switch, level = sound_row(env, page, ctx, '소리 초점')
+    for audio, checked in ((None, 'false'), ({'level_db': 0}, 'true')):
+        switch.click()
+        saved(env, page, target, audio, '스위치 누르기')
+        page.wait_for_selector(f'.insp [role=switch][aria-checked={checked}]')
+        check(switch.evaluate(FOCUSED_JS), '스위치를 누른 뒤 초점이 스위치를 떠났습니다')
+    level.fill('-6')
+    level.press('Enter')
+    saved(env, page, target, {'level_db': -6}, '음량 -6 dB')
+    check(level.evaluate(FOCUSED_JS), 'Enter로 저장한 뒤 초점이 음량 칸을 떠났습니다')
+
+
+def space_toggles_playback(page, video, what):
+    muted, paused = video.evaluate('v => [v.muted, v.paused]')
+    page.keyboard.press('Space')
+    page.wait_for_timeout(400)
+    after = video.evaluate('v => [v.muted, v.paused]')
+    check(after == [muted, not paused], f'{what}: Space가 재생만 바꾸지 않았습니다 [muted, paused] {[muted, paused]} -> {after}')
+
+
+def click_then_space(page, video, what):
+    for pressed, shown in (('소리 켜기', '소리 끄기'), ('소리 끄기', '소리 켜기')):
+        page.get_by_role('button', name=pressed).click()
+        check(page.get_by_role('button', name=shown).evaluate(FOCUSED_JS), f'{what}: 누른 뒤 초점이 소리 단추를 떠났습니다')
+        space_toggles_playback(page, video, what)
+
+
+def space_source_15(env, page, ctx):
+    open_source(env, page, sounding(env)[0])
+    click_then_space(page, page.locator('.proxy-stage video'), '원본 화면')
+
+
+def space_monitor_15(env, page, ctx):
+    target = voiced_cut(env, ctx, '소리 원본 창')
+    open_editor(env, page, target)
+    page.locator('.drawer .file-tile', has_text='voice_take01').locator('.thumb').click()
+    page.wait_for_function('() => { const v = document.querySelector(".pv .proxy-stage video"); return v && v.readyState >= 2 && !v.paused; }', timeout=10000)
+    click_then_space(page, page.locator('.pv .proxy-stage video'), '편집기 원본 창')
+    check(len(doc(env, target)['cuts']) == 1, '편집기 원본 창: 소리 단추와 Space가 컷을 넣었습니다')
+
+
+def tab_15(env, page, ctx):
+    target, switch, level = sound_row(env, page, ctx, '소리 Tab')
+    page.get_by_label('배속', exact=True).focus()
+    page.keyboard.press('Tab')
+    check(level.evaluate(FOCUSED_JS), '배속 다음 Tab이 음량 칸으로 가지 않습니다')
+    level.fill('-20')
+    level.press('Escape')
+    check(level.input_value() == '0', f'Esc가 입력을 되돌리지 않았습니다: {level.input_value()}')
+    page.keyboard.press('Tab')
+    check(switch.evaluate(FOCUSED_JS), '음량 다음 Tab이 스위치로 가지 않습니다')
+    page.keyboard.press('Space')
+    saved(env, page, target, None, 'Space로 끄기')
+    check(page.locator('.transport .ibtn.big').get_attribute('aria-label') == '재생', '스위치의 Space가 재생을 시작했습니다')
+    open_source(env, page, sounding(env)[0])
+    video = page.locator('.proxy-stage video')
+    page.get_by_role('button', name='소리 켜기').focus()
+    page.keyboard.press('Enter')
+    check(video.evaluate('v => !v.muted && v.paused'), '소리 단추의 Enter가 소리만 켜지 않았습니다')
+    check(page.get_by_role('button', name='소리 끄기').evaluate(FOCUSED_JS), 'Enter로 소리를 켠 뒤 초점이 단추를 떠났습니다')
+    space_toggles_playback(page, video, '소리 단추에 Tab 초점을 둔 원본 화면')
+
+
+def narrow_16(env, page, ctx):
+    target, switch, level = sound_row(env, page, ctx, '소리 좁은 폭')
+    if ctx['width'] > 360:
+        page.get_by_role('separator', name='편집 속성 크기').focus()
+        for _ in range(30):
+            page.keyboard.press('ArrowRight')
+    level.fill('-59.9')
+    level.press('Enter')
+    saved(env, page, target, {'level_db': -59.9}, '음량 -59.9 dB')
+    switch.scroll_into_view_if_needed()
+    check(level.evaluate('el => el.scrollWidth <= el.clientWidth'), f'좁은 속성창에서 음량 값이 잘립니다: {level.evaluate("el => [el.scrollWidth, el.clientWidth]")}')
+    check(page.evaluate(OVERFLOW_JS) and page.evaluate(INSPECTOR_FIT_JS), '좁은 폭에서 속성창이나 화면이 가로로 넘칩니다')
+
+
+def error_17(env, page, ctx):
+    target, switch, level = sound_row(env, page, ctx, '소리 저장 실패')
+    page.route('**/api/projects/*/batch', json_route(500, {'error': 'probe'}))
+    switch.click()
+    page.get_by_text('서버에 저장하지 못했어요').first.wait_for()
+    check(switch.get_attribute('aria-checked') == 'true', '저장에 실패했는데 스위치가 꺼졌습니다')
+    level.fill('-9')
+    level.press('Enter')
+    page.wait_for_function('() => document.querySelector(".insp-sound input").value === "0"')
+    page.unroute('**/api/projects/*/batch')
+    check(doc(env, target)['cuts'][0].get('audio') == {'level_db': 0}, '실패한 저장이 문서를 바꿨습니다')
+    switch.click()
+    saved(env, page, target, None, '실패 뒤 다시 누르기')
+
+
+def resize_18(env, page, ctx):
+    _, _, level = sound_row(env, page, ctx, '소리 창 크기')
+    level.fill('-12')
+    for width, height in ((1100, 800), (360, 780), (1440, 900)):
+        page.set_viewport_size({'width': width, 'height': height})
+        page.wait_for_timeout(250)
+        check(page.evaluate(OVERFLOW_JS) and page.evaluate(INSPECTOR_FIT_JS), f'{width} 폭에서 속성창이나 화면이 넘칩니다')
+        check(level.input_value() == '-12', f'{width} 폭으로 바꾸자 입력 중이던 음량이 사라졌습니다')
+
+
+STATES = [
+    ('scene-drop-sound', scene_drop_sound, [1440], ()),
+    ('cut-sound-toggle', cut_sound_toggle, [1440, 360], ()),
+    ('player-sound', player_sound, [1440], ()),
+    ('sound-focus-14', focus_14, [1440], ()), ('sound-tab-15', tab_15, [1440], ()), ('sound-narrow-16', narrow_16, [1440, 360], ()),
+    ('sound-error-17', error_17, [1440], SAVE_FAILED), ('sound-resize-18', resize_18, [1440], ()),
+    ('sound-space-source-15', space_source_15, [1440], ()), ('sound-space-monitor-15', space_monitor_15, [1440], ()),
+]

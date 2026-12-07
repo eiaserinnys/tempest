@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type Reac
 import { proxyFrame, proxyFrameTime } from '../doc/time';
 import type { Rational } from '../doc/types';
 import { VideoIcon } from '../icons';
+import { SoundButton } from '../ui/controls';
 
 export type PlayerHandle = { seekFrame: (frame: number) => void; seekTime: (seconds: number) => void; toggle: () => void; frame: () => number; playing: () => boolean };
 type Props = {
@@ -12,6 +13,7 @@ type Props = {
 export const ProxyPlayer = forwardRef<PlayerHandle, Props>(function ProxyPlayer({ url, fps, onTime, badge, run, from = 0, until = null, onFail, onReady, fail, children }, ref) {
   const video = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);
+  const [muted, setMuted] = useState(true);
   const tick = useRef(0);
   const range = useRef({ from, until });
   range.current = { from, until };
@@ -50,8 +52,9 @@ export const ProxyPlayer = forwardRef<PlayerHandle, Props>(function ProxyPlayer(
     <div className="proxy-stage">
       {badge && <span className="badge on-scrim stage-badge">{badge}</span>}
       {url && !failed
-        ? <video ref={video} src={url} muted playsInline preload="auto" onSeeked={(e) => onTime(e.currentTarget.currentTime)} onLoadedMetadata={onReady} onError={() => { setFailed(true); onFail?.(); }} />
+        ? <video ref={video} src={url} muted={muted} playsInline preload="auto" onSeeked={(e) => onTime(e.currentTarget.currentTime)} onLoadedMetadata={onReady} onError={() => { setFailed(true); onFail?.(); }} />
         : <span className="thumb-blank"><VideoIcon large />{failed && fail ? fail : <span className="meta">{failed ? '재생하지 못했어요' : '저해상도본을 만드는 중이에요'}</span>}</span>}
+      {url && !failed && <SoundButton muted={muted} onChange={setMuted} />}
       {children}
     </div>
   );

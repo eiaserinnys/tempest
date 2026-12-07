@@ -27,6 +27,8 @@ export const BackIcon = (p: Props) => <Icon {...p}><path d="m15 6-6 6 6 6" /></I
 export const NextIcon = (p: Props) => <Icon {...p}><path d="m9 6 6 6-6 6" /></Icon>;
 export const PlayGlyph = (p: Props) => <Icon {...p}><path d="M8 5.5v13l10.5-6.5z" /></Icon>;
 export const PauseGlyph = (p: Props) => <Icon {...p}><path d="M8 5.5v13M16 5.5v13" /></Icon>;
+export const VolumeIcon = (p: Props) => <Icon {...p}><path d="M4 9.5h3.5L13 5v14l-5.5-4.5H4z" /><path d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" /></Icon>;
+export const VolumeOffIcon = (p: Props) => <Icon {...p}><path d="M4 9.5h3.5L13 5v14l-5.5-4.5H4z" /><path d="m16.5 9.5 5 5M21.5 9.5l-5 5" /></Icon>;
 export const SkipBackIcon = (p: Props) => <Icon {...p}><path d="M6 6v12" /><path d="M18 6 9 12l9 6z" /></Icon>;
 export const SkipNextIcon = (p: Props) => <Icon {...p}><path d="M18 6v12" /><path d="m6 6 9 6-9 6z" /></Icon>;
 export const FullscreenIcon = (p: Props) => <Icon {...p}><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></Icon>;

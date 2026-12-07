@@ -1,4 +1,7 @@
-import type { BeatGrid, Probe, ProxyInfo, Rational } from './types';
+import { docEnd as endOf, type DocEndInput } from '../../../../packages/edit-doc/src/time';
+import type { BeatGrid, EditDoc, Probe, ProxyInfo, Rational } from './types';
+
+export const docEnd = (doc: EditDoc) => endOf(doc as DocEndInput);
 
 const gcd = (a: number, b: number): number => (b === 0 ? Math.abs(a) : gcd(b, a % b));
 export function rat(num: number, den = 1): Rational {

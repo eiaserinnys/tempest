@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent, type Ref } from 'react';
 import { api, ApiError, type Me, type Media } from '../api';
-import type { Notice } from '../doc/types';
 import type { Catalog } from '../catalog';
 import { formatBytes, formatLeft, formatRate } from '../format';
 import { CloseIcon, FolderIcon, FolderUpIcon, InfoIcon, UploadIcon, WarnIcon } from '../icons';
@@ -12,21 +11,21 @@ import { isSource } from '../library/model';
 import { NoticeBar } from '../ui/controls';
 import { InviteLinks } from './invite-links';
 import { MediaMenu, type Destination } from './media-menu';
+import { failedToast, phrases, trashFailure, type Origin, type Toast } from './media-notice';
 import { LoadError } from './projects';
 import { MediaRow, UploadRow } from './upload-row';
 
 type Props = { projectId: string; catalog: Catalog; onRetry: () => void; uploader: Uploader; items: UploadView[]; me: Me };
 const MAX_DEST = 4;
-type Toast = { notice: Notice; action?: { label: string; run: () => void; focus?: boolean } };
 type MediaState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; media: Media[] };
 
 export function UploadRowSkeleton() {
   return <div className="up-row" aria-busy="true"><span className="fico" /><div className="stack g1 up-name"><span className="skeleton line" /><span className="skeleton line short" /></div></div>;
 }
 
-type DropProps = { onPick?: () => void; onFiles?: (files: FileList) => void; onPickFolder?: () => void; onFolders?: (entries: FileSystemEntry[]) => void; folderButton?: Ref<HTMLButtonElement> };
+type DropProps = { onPick?: () => void; onFiles?: (files: FileList) => void; onPickFolder?: () => void; onFolders?: (entries: FileSystemEntry[]) => void; folderButton?: Ref<HTMLButtonElement>; pickButton?: Ref<HTMLButtonElement> };
 
-function DropZone({ onPick, onFiles, onPickFolder, onFolders, folderButton }: DropProps) {
+function DropZone({ onPick, onFiles, onPickFolder, onFolders, folderButton, pickButton }: DropProps) {
   const [dragging, setDragging] = useState(false);
   const over = (event: DragEvent) => { if (!onFiles) return; event.preventDefault(); setDragging(true); };
   const drop = (event: DragEvent) => {
@@ -43,7 +42,7 @@ function DropZone({ onPick, onFiles, onPickFolder, onFolders, folderButton }: Dr
         <span className="t">파일이나 폴더를 여기에 끌어 놓으세요</span>
         <span className="meta">여러 개를 한꺼번에<span className="sep" aria-hidden="true" />큰 파일도 그대로</span>
       </div>
-      <button type="button" className="btn lg" disabled={!onPick} onClick={onPick}><FolderIcon />파일 고르기</button>
+      <button ref={pickButton} type="button" className="btn lg" disabled={!onPick} onClick={onPick}><FolderIcon />파일 고르기</button>
       <button ref={folderButton} type="button" className="btn lg" disabled={!onPickFolder} onClick={onPickFolder}><FolderUpIcon />폴더 고르기</button>
     </div>
   );
@@ -59,13 +58,6 @@ export function UploadSkeleton() {
       </div>
     </main>
   );
-}
-
-const failedToast = (text: string, retry?: () => void): Toast => ({ notice: { kind: 'failed', text }, action: retry && { label: '다시 시도', run: retry } });
-function trashFailure(error: unknown, retry: () => void): Toast {
-  if (error instanceof ApiError && error.status === 409 && Array.isArray(error.body.projects)) return failedToast(`${(error.body.projects as string[]).join(', ')}에서 쓰는 파일이라 지울 수 없어요`);
-  if (error instanceof ApiError && error.status === 403) return failedToast('내가 올린 파일만 지울 수 있어요');
-  return failedToast('지우지 못했어요', retry);
 }
 
 const isActive = (item: Props['items'][number]) => item.state === 'queued' || item.state === 'uploading' || item.state === 'verifying';
@@ -93,6 +85,8 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
   const [toast, setToast] = useState<Toast | null>(null);
   const [refocus, setRefocus] = useState<string | null>(null);
   const toastAction = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLElement>(null);
+  const pickButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (toast?.action?.focus) toastAction.current?.focus(); }, [toast]);
   useEffect(() => {
     if (!refocus) return;
@@ -108,27 +102,38 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
     refreshMedia();
     setRefocus(mediaId);
   };
+  const menuButtons = () => [...(list.current?.querySelectorAll<HTMLElement>('.row-menu > .ibtn') ?? [])];
+  const menuOf = (buttons: HTMLElement[], mediaId: string) => buttons.findIndex((button) => button.closest(`[data-media="${mediaId}"]`));
+  const origin = (mediaId: string) => ({ mediaId, slot: menuOf(menuButtons(), mediaId) });
+  const closeToast = ({ mediaId, slot }: Toast) => {
+    const buttons = menuButtons();
+    const target = buttons[menuOf(buttons, mediaId)] ?? buttons[Math.min(slot, buttons.length - 1)] ?? pickButton.current;
+    target?.focus({ preventScroll: true });
+    setToast(null);
+  };
   const trash = async (mediaId: string, name: string) => {
     setToast(null);
-    try { await api.deleteMedia(mediaId); } catch (error) { setToast(trashFailure(error, () => void trash(mediaId, name))); return; }
+    try { await api.deleteMedia(mediaId); } catch (error) { setToast(trashFailure(origin(mediaId), error, () => void trash(mediaId, name))); return; }
+    const from = origin(mediaId);
     hide(mediaId);
-    setToast({ notice: { kind: 'info', text: `${name} 지웠어요` }, action: { label: '되돌리기', focus: true, run: () => void restore(mediaId) } });
+    setToast({ ...from, notice: { kind: 'info', text: phrases([{ name }, ' 지웠어요']) }, action: { label: '되돌리기', focus: true, run: () => void restore(from) } });
   };
-  const restore = async (mediaId: string) => {
-    try { await api.restoreMedia(mediaId); } catch { setToast(failedToast('되돌리지 못했어요', () => void restore(mediaId))); return; }
+  const restore = async (from: Origin) => {
+    try { await api.restoreMedia(from.mediaId); } catch { setToast(failedToast(from, '되돌리지 못했어요', () => void restore(from))); return; }
     setToast(null);
-    show(mediaId);
+    show(from.mediaId);
   };
   const move = async (mediaId: string, name: string, to: Destination) => {
     setToast(null);
-    try { await api.moveMedia(mediaId, to.id); } catch { setToast(failedToast('옮기지 못했어요', () => void move(mediaId, name, to))); return; }
+    try { await api.moveMedia(mediaId, to.id); } catch { setToast(failedToast(origin(mediaId), '옮기지 못했어요', () => void move(mediaId, name, to))); return; }
+    const from = origin(mediaId);
     hide(mediaId);
-    setToast({ notice: { kind: 'info', text: `${name} 옮겼어요 (${to.title})` }, action: { label: '되돌리기', focus: true, run: () => void moveBack(mediaId, name) } });
+    setToast({ ...from, notice: { kind: 'info', text: phrases([{ name }, ' 옮겼어요'], ['(', { name: to.title }, ')']) }, action: { label: '되돌리기', focus: true, run: () => void moveBack(from) } });
   };
-  const moveBack = async (mediaId: string, name: string) => {
-    try { await api.moveMedia(mediaId, projectId); } catch { setToast(failedToast('되돌리지 못했어요', () => void moveBack(mediaId, name))); return; }
+  const moveBack = async (from: Origin) => {
+    try { await api.moveMedia(from.mediaId, projectId); } catch { setToast(failedToast(from, '되돌리지 못했어요', () => void moveBack(from))); return; }
     setToast(null);
-    show(mediaId);
+    show(from.mediaId);
   };
   const reprocess = async (target: Media) => {
     try {
@@ -177,7 +182,7 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
 
   const dropArea = (
     <>
-      <DropZone onPick={pick} onFiles={add} onPickFolder={pickFolder} onFolders={dropFolders} folderButton={folderButton} />
+      <DropZone onPick={pick} onFiles={add} onPickFolder={pickFolder} onFolders={dropFolders} folderButton={folderButton} pickButton={pickButton} />
       {(folderNote.skipped.length > 0 || folderNote.unread) && (
         <div ref={noteBox} className="banner warn folder-note" role="status">
           <WarnIcon large />
@@ -224,8 +229,8 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
           </div>
         )}
         {stalled.length === 0 && dropArea}
-        <section className="panel up-list" aria-label="올린 파일">
-          <NoticeBar notice={toast?.notice ?? null} onClose={() => setToast(null)}>
+        <section ref={list} className="panel up-list" aria-label="올린 파일">
+          <NoticeBar notice={toast?.notice ?? null} onClose={() => toast && closeToast(toast)}>
             {toast?.action && <button ref={toastAction} type="button" className="btn" onClick={toast.action.run}>{toast.action.label}</button>}
           </NoticeBar>
           <div className="up-group" role="group" aria-label="내가 올린 파일">

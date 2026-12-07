@@ -29,9 +29,10 @@ export function Person({ by }: { by: string }) {
 }
 
 
-const calm = (notice: Notice) => notice.kind === 'agent' || notice.kind === 'info';
+type Shown = Omit<Notice, 'text'> & { text: ReactNode };
+const calm = (notice: Shown) => notice.kind === 'agent' || notice.kind === 'info';
 
-export function NoticeBar({ notice, onClose, children }: { notice: Notice | null; onClose: () => void; children?: ReactNode }) {
+export function NoticeBar({ notice, onClose, children }: { notice: Shown | null; onClose: () => void; children?: ReactNode }) {
   return (
     <div className="toast-anchor" role="status">
       {notice && (

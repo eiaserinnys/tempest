@@ -3,7 +3,7 @@ import time
 
 from probe_invite import invite, worker_window
 from probe_people import FILE_INPUT, GAON, NO_OVERFLOW, open_project, send, team, worker_sends
-from probe_support import LINES_JS, LONG_FILE, LONG_TITLE, MIB, check, check_inside_window, check_toast_clear
+from probe_support import LINES_JS, LONG_FILE, LONG_TITLE, MIB, check, check_inside_window, check_toast_clear, near
 
 MENU_OPEN = ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '열린 줄 메뉴가 아래 줄을 덮는 것은 의도한 겹침'},
              {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 줄 메뉴의 그림자가 덮은 아래 줄 글자'})
@@ -11,6 +11,20 @@ TOAST_OPEN = ({'rule': 'overlap', 'selector': ':not(.toast, .toast *)', 'why': '
               {'rule': 'contrast', 'selector': ':not(.toast, .toast *)', 'why': '떠 있는 알림의 그림자가 덮은 아래 판 글자'})
 REFUSED = {'rule': 'console-error', 'selector': 'console', 'why': '이 상태를 보이려고 일부러 만든 서버 거절과 실패 응답을 브라우저가 기록한 것'}
 ROW_ACTIONS = '.up-row'
+FIXED_CONTROLS = ['.up-drop button', '.invite input']
+MOVE_LABEL = '다른 프로젝트로 옮기기'
+FOCUS_JS = '''() => { const el = document.activeElement; if (el === document.body) return 'body';
+  return el.getAttribute('aria-label') === '더 보기' ? el.closest('.up-row').querySelector('.name').textContent : el.textContent.trim(); }'''
+PLACE_JS = '''() => { const box = document.querySelector('.up-list .toast').getBoundingClientRect();
+  const anchor = s => document.querySelector(s).getBoundingClientRect().top;
+  return {top: box.top, bottom: box.bottom, header: document.querySelector('.ptop').getBoundingClientRect().bottom, height: innerHeight,
+          anchors: [anchor('.up-list > .toast-anchor'), anchor('.invite > .toast-anchor')]}; }'''
+VERB_JS = '''(toast, verb) => { const walk = document.createTreeWalker(toast, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) { const node = walk.currentNode; const at = node.textContent.indexOf(verb); if (at < 0) continue;
+    const range = document.createRange(); range.setStart(node, at); range.setEnd(node, at + verb.length);
+    const rects = [...range.getClientRects()]; const box = toast.getBoundingClientRect();
+    return rects.length === 1 && rects[0].left >= box.left && rects[0].right <= box.right; }
+  return false; }'''
 
 
 def focused(locator):
@@ -94,6 +108,160 @@ def worker_trash(env, page, ctx):
         context.close()
 
 
+def scroll_y(page):
+    return page.evaluate('() => scrollY')
+
+
+def delete_row(page, name):
+    row = row_of(page, name)
+    row.evaluate('el => el.scrollIntoView({block: "center"})')
+    item = open_menu(row).get_by_role('menuitem', name='지우기')
+    item.scroll_into_view_if_needed()
+    height, before = row.bounding_box()['height'], scroll_y(page)
+    item.click()
+    return row, height, before
+
+
+def check_placed(page, what):
+    page.locator('.up-list .toast').wait_for()
+    seen = page.evaluate(PLACE_JS)
+    check(seen['top'] >= seen['header'] - 0.5 and seen['bottom'] <= seen['height'] + 0.5, f'{what}: 알림이 머리 바 아래의 창 안에 없습니다: {seen}')
+    check(near(seen['anchors']), f'{what}: 초대 링크 알림과 다른 자리입니다: {seen["anchors"]}')
+    check_toast_clear(page, [], what)
+    if scroll_y(page) == 0:
+        check_toast_clear(page, FIXED_CONTROLS, what)
+
+
+def close_notice(page, keyboard, expected, what):
+    button = page.locator('.up-list .toast').get_by_role('button', name='알림 닫기')
+    before = scroll_y(page)
+    if keyboard:
+        button.focus()
+        page.keyboard.press('Enter')
+    else:
+        button.click()
+    page.locator('.up-list .toast').wait_for(state='detached')
+    page.wait_for_timeout(100)
+    check(page.evaluate(FOCUS_JS) == expected, f'{what}: 알림을 닫은 뒤 초점이 {expected!r}가 아니라 {page.evaluate(FOCUS_JS)!r}입니다')
+    check(scroll_y(page) == before, f'{what}: 알림을 닫자 스크롤이 {before}에서 {scroll_y(page)}로 바뀝니다')
+
+
+def use_in_document(env, target, names, source=None):
+    ids = {m['name']: m['id'] for m in env.dev.call('GET', f'/api/media?project_id={(source or target)["id"]}')}
+    version = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['version']
+    env.dev.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': version, 'batch_id': f'used-{stamp()}', 'ops': [
+        {'op': 'cut.add', 'args': {'id': f'c_used_{i}', 'media': ids[name], 'src_in_t': {'num': 0, 'den': 1}, 'src_out_t': {'num': 1, 'den': 1}, 'seq_in': i * 600}}
+        for i, name in enumerate(names)]})
+
+
+def long_list(env, page, ctx):
+    a, _ = sibling_projects(env, ctx, '긴 목록')
+    ns = stamp()
+    director_upload(env, page, a, *[f'긴목록_{i:02d}_{ns}.mp4' for i in range(12)])
+    ids = {m['name']: m['id'] for m in env.dev.call('GET', f'/api/media?project_id={a["id"]}')}
+
+    def reload():
+        page.reload()
+        page.locator('.up-row .row-menu').nth(11).wait_for()
+        page.locator('.invite input').first.wait_for()
+        page.evaluate('() => window.scrollTo(0, 0)')
+        return page.locator('.up-row .name').all_inner_texts()
+
+    for end, keyboard in ((0, True), (-1, False)):
+        names = reload()
+        name, neighbor = names[end], names[1 if end == 0 else -2]
+        what = f'긴 목록 {"첫" if end == 0 else "끝"} 줄 지우기'
+        row, height, before = delete_row(page, name)
+        row.wait_for(state='detached')
+        check_placed(page, what)
+        page.wait_for_timeout(200)
+        check(focused(page.get_by_role('button', name='되돌리기')), f'{what}: 초점이 「되돌리기」에 없습니다')
+        check(0 <= before - scroll_y(page) <= height + 1, f'{what}: 스크롤이 줄 높이 {height}보다 크게 움직입니다({before}에서 {scroll_y(page)})')
+        if end == 0:
+            shot(page, ctx, 'media-trash-long-first')
+        close_notice(page, keyboard, neighbor, what)
+        env.dev.call('POST', f'/api/media/{ids[name]}/restore', {})
+    names = reload()
+    page.route('**/api/media/*', lambda route: route.fulfill(status=500, content_type='application/json', body='{"error":"boom"}') if route.request.method == 'DELETE' else route.fallback())
+
+    def refused(kind, message):
+        for end, keyboard in ((0, False), (-1, True)):
+            what = f'긴 목록 {"첫" if end == 0 else "끝"} 줄 {kind}'
+            page.evaluate('() => window.scrollTo(0, 0)')
+            row, _, _ = delete_row(page, names[end])
+            page.locator('.up-list .toast').get_by_text(message).wait_for()
+            check_placed(page, what)
+            check(row.count() == 1, f'{what}: 줄이 사라집니다')
+            if end == -1:
+                shot(page, ctx, f'media-trash-long-{kind}')
+            close_notice(page, keyboard, names[end], what)
+
+    refused('500', '지우지 못했어요')
+    page.unroute('**/api/media/*')
+    use_in_document(env, a, [names[0], names[-1]])
+    names = reload()
+    refused('409', '지울 수 없어요')
+
+
+def short_list(env, page, ctx):
+    a, b = sibling_projects(env, ctx, '짧은 목록')
+    ns = stamp()
+    director_upload(env, page, a, f'boss_rush_{ns}.mp4', f'field_night_{ns}.mp4')
+    page.reload()
+    page.locator('.up-row .row-menu').nth(1).wait_for()
+    page.locator('.invite input').first.wait_for()
+    first, second = page.locator('.up-row .name').all_inner_texts()
+    open_menu(row_of(page, first)).get_by_role('menuitem', name=MOVE_LABEL).click()
+    row_of(page, first).get_by_role('menuitem', name=b['title']).click()
+    row_of(page, first).wait_for(state='detached')
+    check_placed(page, '짧은 목록 옮기기')
+    shot(page, ctx, 'media-trash-short-move')
+    close_notice(page, True, second, '옮긴 뒤')
+    open_menu(row_of(page, second)).get_by_role('menuitem', name='지우기').click()
+    row_of(page, second).wait_for(state='detached')
+    check_placed(page, '짧은 목록 마지막 파일 지우기')
+    shot(page, ctx, 'media-trash-short-delete')
+    close_notice(page, False, '파일 고르기', '목록이 빈 뒤')
+
+
+def check_names(page, ctx, verb, count, what):
+    toast = page.locator('.up-list .toast')
+    toast.wait_for()
+    names = toast.locator('.grow .ell')
+    check(names.count() == count, f'{what}: 말줄임하는 이름 칸이 {count}개가 아니라 {names.count()}개입니다')
+    for name in names.all():
+        box = name.evaluate('el => ({rects: el.getClientRects().length, cut: el.scrollWidth > el.clientWidth, width: el.clientWidth})')
+        check(box['rects'] == 1 and name.evaluate(LINES_JS) == 1 and box['cut'] and box['width'] >= 40, f'{what}: 긴 이름이 읽을 수 있는 한 줄 말줄임이 아닙니다: {box}')
+    check(toast.evaluate(VERB_JS, verb), f'{what}: 「{verb}」가 한 줄로 알림 안에 보이지 않습니다')
+    check_inside_window(page, toast, f'{what} 알림')
+    check_toast_clear(page, [], what)
+    check(page.evaluate(NO_OVERFLOW), f'{what}: 가로 넘침이 있습니다')
+    shot(page, ctx, f'media-trash-names-{what}')
+
+
+def long_names(env, page, ctx):
+    a, b = sibling_projects(env, ctx, '긴 이름 알림', long_title=True)
+    director_upload(env, page, a, LONG_FILE)
+    page.reload()
+    row = row_of(page, LONG_FILE)
+    row.wait_for()
+    open_menu(row).get_by_role('menuitem', name=MOVE_LABEL).click()
+    row.get_by_role('menuitem').first.click()
+    row.wait_for(state='detached')
+    check_names(page, ctx, '옮겼어요', 2, '옮기기')
+    page.get_by_role('button', name='되돌리기').click()
+    row.wait_for()
+    open_menu(row).get_by_role('menuitem', name='지우기').click()
+    row.wait_for(state='detached')
+    check_names(page, ctx, '지웠어요', 1, '지우기')
+    page.get_by_role('button', name='되돌리기').click()
+    row.wait_for()
+    use_in_document(env, b, [LONG_FILE], source=a)
+    open_menu(row).get_by_role('menuitem', name='지우기').click()
+    page.locator('.up-list .toast').get_by_text('지울 수 없어요').wait_for()
+    check_names(page, ctx, '지울 수 없어요', 1, '사용중')
+
+
 def director_move(env, page, ctx):
     a, b = sibling_projects(env, ctx, '옮기기')
     ns = stamp()
@@ -104,7 +272,10 @@ def director_move(env, page, ctx):
     row_of(page, mine).wait_for()
     row = row_of(page, mine)
     menu = open_menu(row)
-    check([i.strip() for i in menu.get_by_role('menuitem').all_inner_texts()] == ['지우기', '다른 프로젝트로 옮기기'], f'디렉터 줄 메뉴 항목이 다릅니다: {menu.inner_text()!r}')
+    check([i.strip() for i in menu.get_by_role('menuitem').all_inner_texts()] == [MOVE_LABEL, '지우기'], f'디렉터 줄 메뉴 항목이 다릅니다: {menu.inner_text()!r}')
+    submenu = menu.get_by_role('menuitem', name=MOVE_LABEL)
+    check(focused(submenu), '디렉터 줄 메뉴의 첫 초점이 옮기기가 아닙니다')
+    check(submenu.get_attribute('aria-haspopup') == 'menu' and submenu.locator('svg').count() == 2, '옮기기에 다음 목록이 열린다는 표시가 없습니다')
     shot(page, ctx, 'media-move-menu')
     menu.get_by_role('menuitem', name='다른 프로젝트로 옮기기').click()
     options = menu.get_by_role('menuitem')
@@ -158,11 +329,15 @@ def focus_14(env, page, ctx):
     director_upload(env, page, a, name)
     row = row_of(page, name)
     button = opener(row)
-    menu = open_menu(row)
-    check(focused(menu.get_by_role('menuitem').first), '메뉴를 열었는데 첫 항목에 초점이 없습니다')
+    button.focus()
+    page.keyboard.press('Enter')
+    menu = row.get_by_role('menu')
+    menu.wait_for()
+    check(focused(menu.get_by_role('menuitem', name=MOVE_LABEL)), '키보드로 메뉴를 열었는데 첫 초점이 옮기기가 아닙니다')
     page.keyboard.press('Escape')
     check(menu.count() == 0 and focused(button), 'Esc 뒤 초점이 줄 메뉴 단추로 돌아가지 않았습니다')
     open_menu(row)
+    page.keyboard.press('ArrowDown')
     page.keyboard.press('Enter')
     row.wait_for(state='detached')
     undo = page.get_by_role('button', name='되돌리기')
@@ -181,6 +356,7 @@ def tab_15(env, page, ctx):
     button = opener(row)
     menu = open_menu(row)
     items = menu.get_by_role('menuitem')
+    check([i.strip() for i in items.all_inner_texts()] == [MOVE_LABEL, '지우기'] and focused(items.nth(0)), '디렉터 메뉴가 옮기기부터 시작하지 않습니다')
     page.keyboard.press('ArrowDown')
     check(focused(items.nth(1)), '아래 화살표가 둘째 항목으로 가지 않습니다')
     page.keyboard.press('ArrowDown')
@@ -256,6 +432,8 @@ def resize_18(env, page, ctx):
     name = f'폭_촬영_{stamp()}.mp4'
     director_upload(env, page, a, name)
     row = row_of(page, name)
+    typed = page.locator('.invite input').first
+    typed.fill('입력 중인 이름')
     open_menu(row)
     page.set_viewport_size({'width': 390, 'height': 900})
     page.wait_for_function('() => getComputedStyle(document.querySelector(".up-row")).gridTemplateColumns.split(" ").length <= 3')
@@ -270,6 +448,7 @@ def resize_18(env, page, ctx):
     check_toast_clear(page, [ROW_ACTIONS, '.up-drop'], '폭 바꾼 뒤')
     page.get_by_role('button', name='되돌리기').click()
     row.wait_for()
+    check(typed.input_value() == '입력 중인 이름', '폭을 바꾸고 되돌리자 입력 중인 글이 사라집니다')
     check(page.evaluate(NO_OVERFLOW), '폭을 되돌린 뒤 가로 넘침이 있습니다')
 
 
@@ -282,4 +461,7 @@ STATES = [
     ('media-trash-narrow-16', narrow_16, [360], (*MENU_OPEN, *TOAST_OPEN)),
     ('media-trash-error-17', error_17, [1440], (*MENU_OPEN, *TOAST_OPEN, REFUSED)),
     ('media-trash-resize-18', resize_18, [1440], (*MENU_OPEN, *TOAST_OPEN)),
+    ('media-trash-long-list', long_list, [1440, 390, 360], (*MENU_OPEN, *TOAST_OPEN, REFUSED)),
+    ('media-trash-short-list', short_list, [1440, 390, 360], (*MENU_OPEN, *TOAST_OPEN)),
+    ('media-trash-long-names', long_names, [360], (*MENU_OPEN, *TOAST_OPEN, REFUSED)),
 ]

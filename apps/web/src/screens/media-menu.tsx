@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { FolderIcon, MoreIcon, TrashIcon } from '../icons';
+import { FolderIcon, MoreIcon, NextIcon, TrashIcon } from '../icons';
 
 export type Destination = { id: string; title: string };
 type Props = { onTrash: () => void; destinations: Destination[]; onMove: ((to: Destination) => void) | null };
@@ -39,8 +39,8 @@ export function MediaMenu({ onTrash, destinations, onMove }: Props) {
       <button ref={button} type="button" className="ibtn" aria-label="더 보기" title="더 보기" aria-haspopup="menu" aria-expanded={open} onClick={() => setView(open ? 'closed' : 'main')}><MoreIcon /></button>
       {view === 'main' && (
         <div className="pop" role="menu" aria-label="파일">
+          {onMove && destinations.length > 0 && <button type="button" role="menuitem" className="menu-item" aria-haspopup="menu" onClick={() => setView('move')}><FolderIcon /><span className="grow">다른 프로젝트로 옮기기</span><NextIcon /></button>}
           <button type="button" role="menuitem" className="menu-item" onClick={() => { close(); onTrash(); }}><TrashIcon />지우기</button>
-          {onMove && destinations.length > 0 && <button type="button" role="menuitem" className="menu-item" onClick={() => setView('move')}><FolderIcon />다른 프로젝트로 옮기기</button>}
         </div>
       )}
       {view === 'move' && onMove && (

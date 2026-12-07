@@ -5,7 +5,7 @@ import { NumField } from './inspector';
 import { fpsValue } from './layout';
 import { trimClipStart, updateClip } from './ops';
 
-type Props = { clip: AudioClip; name: string; fps: Rational; duration: number | null; canEdit: boolean; onEdit: (op: Op) => Promise<Outcome>; onRemove: () => void };
+type Props = { clip: AudioClip; name: string; fps: Rational; duration: number | null; canEdit: boolean; onEdit: (build: (clip: AudioClip) => Op) => Promise<Outcome>; onRemove: () => void };
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const tidy = (value: number) => String(Math.round(value * 100) / 100);
@@ -26,11 +26,11 @@ export function AudioInspector({ clip, name, fps, duration, canEdit, onEdit, onR
       </div>
       <dl className="facts">
         <dt>길이</dt><dd>{lengthLabel(length / rate)}</dd>
-        <dt>시작</dt><dd><NumField label="시작" value={clip.seq_in} show={String} parse={(t) => clamp(Math.round(t), earliest, clip.seq_out - 1)} unit="f" step={1} disabled={!canEdit} onCommit={(value) => onEdit(trimClipStart(clip, value, fps))} /></dd>
-        <dt>끝</dt><dd><NumField label="끝" value={clip.seq_out} show={String} parse={(t) => clamp(Math.round(t), clip.seq_in + 1, latest)} unit="f" step={1} disabled={!canEdit} onCommit={(value) => onEdit(updateClip(clip, { seq_out: value }))} /></dd>
-        <dt>페이드 인</dt><dd><NumField label="페이드 인" value={clip.fade_in} show={seconds} parse={fade(clip.fade_in)} unit="초" step={1} disabled={!canEdit} onCommit={(value) => onEdit(updateClip(clip, { fade_in: value }))} /></dd>
-        <dt>페이드 아웃</dt><dd><NumField label="페이드 아웃" value={clip.fade_out} show={seconds} parse={fade(clip.fade_out)} unit="초" step={1} disabled={!canEdit} onCommit={(value) => onEdit(updateClip(clip, { fade_out: value }))} /></dd>
-        <dt>음량</dt><dd><NumField label="음량" value={clip.level_db ?? 0} show={tidy} parse={(t) => clamp(Math.round(t * 10) / 10, -60, 12)} unit="dB" step={1} signed disabled={!canEdit} onCommit={(value) => onEdit(updateClip(clip, { level_db: value }))} /></dd>
+        <dt>시작</dt><dd><NumField label="시작" value={clip.seq_in} show={String} parse={(t) => clamp(Math.round(t), earliest, clip.seq_out - 1)} unit="f" step={1} disabled={!canEdit} onCommit={(value) => onEdit((now) => trimClipStart(now, value, fps))} /></dd>
+        <dt>끝</dt><dd><NumField label="끝" value={clip.seq_out} show={String} parse={(t) => clamp(Math.round(t), clip.seq_in + 1, latest)} unit="f" step={1} disabled={!canEdit} onCommit={(value) => onEdit((now) => updateClip(now, { seq_out: value }))} /></dd>
+        <dt>페이드 인</dt><dd><NumField label="페이드 인" value={clip.fade_in} show={seconds} parse={fade(clip.fade_in)} unit="초" step={1} disabled={!canEdit} onCommit={(value) => onEdit((now) => updateClip(now, { fade_in: value }))} /></dd>
+        <dt>페이드 아웃</dt><dd><NumField label="페이드 아웃" value={clip.fade_out} show={seconds} parse={fade(clip.fade_out)} unit="초" step={1} disabled={!canEdit} onCommit={(value) => onEdit((now) => updateClip(now, { fade_out: value }))} /></dd>
+        <dt>음량</dt><dd><NumField label="음량" value={clip.level_db ?? 0} show={tidy} parse={(t) => clamp(Math.round(t * 10) / 10, -60, 12)} unit="dB" step={1} signed disabled={!canEdit} onCommit={(value) => onEdit((now) => updateClip(now, { level_db: value }))} /></dd>
       </dl>
     </aside>
   );

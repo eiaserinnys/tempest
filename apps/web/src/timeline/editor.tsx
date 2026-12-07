@@ -4,7 +4,7 @@ import { api, type Me, type Media } from '../api';
 import type { Catalog } from '../catalog';
 import { EditorStore } from '../doc/editor-store';
 import { fpsOf, gridFrame, hasSound, probeOf, proxyOf, sec, timecode } from '../doc/time';
-import type { Cell, Cut, MediaViews } from '../doc/types';
+import type { Cell, Cut, Edit, MediaViews } from '../doc/types';
 import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
 import { CheckIcon, PauseGlyph, PlayGlyph, RedoIcon, SkipBackIcon, SkipNextIcon, UndoIcon, UploadIcon } from '../icons';
 import { KINDS } from '../kinds';
@@ -22,11 +22,11 @@ import { useCellActions } from './cell-actions';
 import { clampCell, neighborCell } from './cells';
 import { CellInspector, CutInspector, EmptyInspector, SlateInspector } from './inspector';
 import { pieceOfDrag } from './drag';
-import { clampFrame, frameKey, useNudge } from './keys';
+import { clampFrame, frameKey, useNudge, useSlip } from './keys';
 import { clampZoom, fpsValue, Geometry, type Bar } from './layout';
 import { SoundMenu, UndoConfirm } from './menus';
 import { langsOf, type Cue } from '../shorts/local-ops';
-import { addClip, choicePiece, dropPiece, insertPiece, leaveCell, moveClip, moveCut, removeClip, removeItem, SHORT, slip, songFrames, trimFree, trimSlot, updateClip, updateSlate, withSound, type Piece } from './ops';
+import { addClip, choicePiece, dropPiece, insertPiece, leaveCell, moveClip, moveCut, onClip, onCut, onSlate, removeClip, removeItem, SHORT, songFrames, trimFree, trimSlot, updateClip, updateSlate, withSound, type Piece } from './ops';
 import { Preview, type PreviewControls, type Source } from './preview';
 import { SourceMonitor, sourceKey, ViewSeg, type SourceMonitorHandle } from './source-monitor';
 import { SourcePanel } from './source-panel';
@@ -63,11 +63,12 @@ export function EditorScreen({ me, projectId, catalog, onRetry }: Props) {
 
 function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categoryId: string }) {
   const state = useStore(store);
-  const nudge = useNudge(state.doc!, () => store.state.doc!, (cut, seqIn) => {
-    const target = { track: cut.track ?? 1, slot: null, seqIn };
-    return store.apply([moveCut(cut, target), ...leaveCell(store.state.doc!, cut, { ...target, end: seqIn + cut.seq_out - cut.seq_in })]);
-  }, (clip, seqIn) => store.apply([moveClip(clip, seqIn)]));
-  const text = useTextEdits(nudge.view, () => store.state.doc!, async (ops) => { await nudge.flush(); return store.apply(ops); });
+  const nudge = useNudge(state.doc!, () => store.state.doc!, (cut, seqIn) => store.apply(onCut(cut.id, (now, latest) => {
+    const target = { track: now.track ?? 1, slot: null, seqIn };
+    return [moveCut(now, target), ...leaveCell(latest, now, { ...target, end: seqIn + now.seq_out - now.seq_in })];
+  })), (clip, seqIn) => store.apply(onClip(clip.id, (now) => moveClip(now, seqIn))));
+  const slips = useSlip(state.doc!.sequence.fps, async (edit) => { await nudge.flush(); return store.apply(edit); });
+  const text = useTextEdits(nudge.view, async (edit) => { await slips.settle(); await nudge.flush(); return store.apply(edit); });
   const doc = text.view;
   const [zoom, setZoomState] = useState(loadZoom);
   const [view, setView] = useState(0);
@@ -121,19 +122,20 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   anchor.current = selected;
   const placing = useRef<Promise<unknown>>(Promise.resolve());
 
-  const flushEdits = useCallback(async () => { await nudge.flush(); await text.settled(); }, [nudge.flush, text.settled]);
-  const apply = useCallback(async (ops: Parameters<EditorStore['apply']>[0], select?: string | null) => {
+  const flushEdits = useCallback(async () => { const slipped = slips.settle(); await nudge.flush(); await text.settled(); await slipped; }, [slips.settle, nudge.flush, text.settled]);
+  const apply = useCallback(async (edit: Edit, select?: string | null) => {
     await flushEdits();
-    const outcome = await store.apply(ops);
+    const outcome = await store.apply(edit);
     if (outcome === 'ok' && select !== undefined) setSelected(select);
     return outcome;
   }, [store, flushEdits]);
   const undo = async () => { await flushEdits(); await store.undoMine(); };
   const redo = async () => { await flushEdits(); await store.redo(); };
+  const undoBatch = async (batch: string, confirm?: boolean) => { await flushEdits(); await store.undo(batch, confirm); };
   const durationOf = (media: string) => probeOf(details.get(media)?.probe ?? null)?.duration ?? null;
   const soundOf = (media: string) => hasSound(files?.find((f) => f.id === media) ?? details.get(media));
   const roomOf = (cut: Cut) => { const duration = durationOf(cut.media); return duration === null ? null : (duration - sec(cut.src_in_t)) * fpsValue(fps) / cut.speed; };
-  const move = async (cut: Cut, target: Parameters<typeof moveCut>[1] & { end: number }) => { if (await apply([moveCut(cut, target), ...leaveCell(doc, cut, target)]) === 'ok') setFocusId(cut.id); };
+  const move = async (cut: Cut, target: Parameters<typeof moveCut>[1] & { end: number }) => { if (await apply(onCut(cut.id, (now, latest) => [moveCut(now, target), ...leaveCell(latest, now, target)])) === 'ok') setFocusId(cut.id); };
   const tellShort = (piece: Piece) => bin.tell(piece.scene ? SHORT_CUT : SHORT_FILE);
   const place = (piece: Piece, spot: Bar | Cell | null) => {
     const placed = withSound(dropPiece(geo, piece, spot, durationOf(piece.media)), soundOf(piece.media));
@@ -149,7 +151,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
       if (await apply(placed.ops, placed.id) === 'ok') anchor.current = placed.id;
     });
   };
-  const slipBy = (frames: number) => { if (item?.kind === 'cut' && canEdit) void apply([slip(item.cut, frames, fps)]); };
+  const slipBy = (frames: number) => { if (item?.kind === 'cut' && canEdit) slips.push(item.id, frames); };
   const cellActions = useCellActions({
     geo, langs, apply, label: labelOf, room: roomOf, tellShort: () => bin.tell(SHORT_CUT), focusOn: setFocusId, focusNear: setRefocus,
     find: (seconds) => { setFit(seconds); search.current?.querySelector<HTMLInputElement>('input')?.focus(); },
@@ -157,9 +159,10 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const remove = async () => {
     if (!canEdit) return;
     if (cellBox) { await cellActions.remove(cellBox); return; }
-    if (sound) { if (await apply([removeClip(sound)], null) === 'ok') setRefocus({ start: sound.seq_in, track: sound.track }); return; }
+    if (sound) { if (await apply(onClip(sound.id, removeClip), null) === 'ok') setRefocus({ start: sound.seq_in, track: sound.track }); return; }
     if (!item) return;
-    if (await apply([removeItem(item.kind, item.kind === 'cut' ? item.cut : item.slate)], null) === 'ok') setRefocus({ start: item.start, track: item.track });
+    const drop = item.kind === 'cut' ? onCut(item.id, (now) => removeItem('cut', now)) : onSlate(item.id, (now) => removeItem('slate', now));
+    if (await apply(drop, null) === 'ok') setRefocus({ start: item.start, track: item.track });
   };
   useEffect(() => {
     if (refocus === null) return;
@@ -180,7 +183,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     document.querySelector<HTMLElement>(`[data-cut="${focusId}"] .clip-body, [data-cell="${focusId}"] .cell-body, [data-clip="${focusId}"]`)?.focus();
     setFocusId(null);
   }, [focusId, geo]);
-  const slide = async (clip: Parameters<typeof moveClip>[0], seqIn: number) => { if (await apply([moveClip(clip, seqIn)]) === 'ok') setFocusId(clip.id); };
+  const slide = async (clip: Parameters<typeof moveClip>[0], seqIn: number) => { if (await apply(onClip(clip.id, (now) => moveClip(now, seqIn))) === 'ok') setFocusId(clip.id); };
   const setGrid = (args: Record<string, unknown>) => void apply([{ op: 'marker.set_beat_grid', args }]);
 
   const analyze = async (target: Media | string) => {
@@ -206,7 +209,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
       await apply(added.ops, added.id);
     } else if (musicClips.length && file.id !== musicClip!.media) {
       const clip = musicClip!;
-      if (await apply([updateClip(clip, { media: file.id, src_in_t: { num: 0, den: 1 }, seq_out: clip.seq_in + framesOf(file) })]) === 'ok') await analyze(file);
+      if (await apply(onClip(clip.id, (now) => updateClip(now, { media: file.id, src_in_t: { num: 0, den: 1 }, seq_out: now.seq_in + framesOf(file) }))) === 'ok') await analyze(file);
     }
   };
 
@@ -312,10 +315,10 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
         {canEdit && <button type="button" className="ibtn" aria-label="되돌리기" title="되돌리기 (Ctrl+Z)" disabled={!state.mine} onClick={() => void undo()}><UndoIcon /></button>}
         {canEdit && <button type="button" className="ibtn" aria-label="다시 하기" title="다시 하기 (Ctrl+Shift+Z)" onClick={() => void redo()}><RedoIcon /></button>}
         <a className="btn" href={projectPath(doc.project.id)} onClick={followLink}><UploadIcon />올리기</a>
-        {state.pendingUndo && <UndoConfirm overwrites={state.pendingUndo.overwrites} onConfirm={() => void store.undo(state.pendingUndo!.batchId, true)} onCancel={store.cancelUndo} />}
+        {state.pendingUndo && <UndoConfirm overwrites={state.pendingUndo.overwrites} onConfirm={() => void undoBatch(state.pendingUndo!.batchId, true)} onCancel={store.cancelUndo} />}
       </div>
       <NoticeBar notice={bin.notice ?? state.notice} onClose={bin.notice ? bin.dismiss : store.dismiss}>
-        {!bin.notice && state.notice?.kind === 'agent' && state.notice.batchId && canEdit && <button type="button" className="btn" onClick={() => void store.undo(state.notice!.batchId)}><UndoIcon />되돌리기</button>}
+        {!bin.notice && state.notice?.kind === 'agent' && state.notice.batchId && canEdit && <button type="button" className="btn" onClick={() => void undoBatch(state.notice!.batchId!)}><UndoIcon />되돌리기</button>}
       </NoticeBar>
       <div className="ed-main">
         <div ref={search} className="drawer-slot">
@@ -360,11 +363,11 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
         <Splitter screen="editor" name="right" label="편집 속성 크기" target=".insp" neighbor=".pv" variable="--split-right" edge="start" min={220} neighborMin={360} />
         {inSource && bin.picked && <SourcePanel file={bin.picked} views={views.get(bin.picked.id)} scenes={fileScenes(scenes, bin.picked.id)} picked={bin.source.pick!.scene} current={bin.current} used={used}
           fileUsed={(bin.fileUsed.get(bin.picked.id) ?? 0) > 0} fit={fit} canEdit={canEdit} onPick={bin.source.pickScene} onPut={insert} onRemove={() => void bin.remove()} />}
-        {!inSource && item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} sound={soundOf(item.cut.media)} canEdit={canEdit} onSlip={slipBy} onEdit={(op) => apply([op])} onRemove={() => void remove()} />}
-        {!inSource && item?.kind === 'slate' && <SlateInspector slate={item.slate} fps={fps} lengthFrames={item.end - item.start} langs={langs} canEdit={canEdit} onText={(t) => void apply([updateSlate(item.slate, t)])} onRemove={() => void remove()} />}
+        {!inSource && item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} sound={soundOf(item.cut.media)} canEdit={canEdit} onSlip={slipBy} onEdit={(build) => apply(onCut(item.id, build))} onRemove={() => void remove()} />}
+        {!inSource && item?.kind === 'slate' && <SlateInspector slate={item.slate} fps={fps} lengthFrames={item.end - item.start} langs={langs} canEdit={canEdit} onText={(lang, value) => void apply(onSlate(item.id, (now) => updateSlate(now, { ...now.text, [lang]: value })))} onRemove={() => void remove()} />}
         {!inSource && cellBox && <CellInspector key={cellBox.id} cell={cellBox.cell} fps={fps} canEdit={canEdit} limit={(edge, at) => clampCell(doc, cellBox.id, edge, at)} onResize={(next) => cellActions.resize(cellBox.cell, next)}
           onSplit={(parts) => void cellActions.split(cellBox, parts)} onMerge={neighborCell(geo, cellBox) ? () => cellActions.merge(cellBox) : null} onRemove={() => void remove()} />}
-        {!inSource && sound && <AudioInspector key={sound.id} clip={sound} name={nameOf(sound.media)} fps={fps} duration={durationOf(sound.media)} canEdit={canEdit} onEdit={(op) => apply([op])} onRemove={() => void remove()} />}
+        {!inSource && sound && <AudioInspector key={sound.id} clip={sound} name={nameOf(sound.media)} fps={fps} duration={durationOf(sound.media)} canEdit={canEdit} onEdit={(build) => apply(onClip(sound.id, build))} onRemove={() => void remove()} />}
         {!inSource && !item && !cellBox && !sound && !captions.open && <EmptyInspector />}
         {captions.open && <CaptionInspector mode={captions} doc={doc} projectId={doc.project.id} version={state.version} lang={captionLang} langs={captionLangs} onLang={setPickedLang}
           onSelect={(cue) => pickCue(captionLang, cue, true)} edit={text.edit} reload={() => store.load()} canEdit={canEdit} frame={frame} />}
@@ -382,8 +385,9 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
             onDrop={(item, spot) => { const piece = pieceOfDrag(item, sceneById, files); if (piece && canEdit) place(piece, spot); }}
             onMove={(cut, target) => void move(cut, target)} onShort={() => bin.tell(SHORT_CUT)}
             onTrim={(cut, edge, target) => {
-              if (target.slot && cut.slot) void apply([trimSlot(cut, target.slot, (b) => gridFrame(geo.grid!, b, fps), fps)]);
-              else if (target.delta) void apply(trimFree(cut, edge, target.delta, fps));
+              const { slot, delta } = target;
+              if (slot && cut.slot) void apply(onCut(cut.id, (now) => (now.slot ? [trimSlot(now, slot, (b) => gridFrame(geo.grid!, b, fps), fps)] : [])));
+              else if (delta) void apply(onCut(cut.id, (now) => trimFree(now, edge, delta, fps)));
             }}
             onSlotMenu={(bar, anchor) => { if (canEdit) cellActions.openBar(bar, anchor); }} onMenu={cellActions.openMenu} onSlide={(clip, seqIn) => void slide(clip, seqIn)} onAddSound={openSounds}
             onResize={(cell, next) => void cellActions.resize(cell, { ...(next.seqIn !== cell.seq_in ? { seq_in: next.seqIn } : {}), ...(next.seqOut !== cell.seq_out ? { seq_out: next.seqOut } : {}) })} />

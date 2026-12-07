@@ -129,6 +129,16 @@ export function addClip(track: string, media: string, start: number, frames: num
   const id = newId('a');
   return { id, ops: [{ op: 'audio.add_clip', args: { id, track, media, seq_in: start, seq_out: start + frames } }] };
 }
+function onTarget<T extends { id: string }>(list: (doc: EditDoc) => T[]) {
+  return (id: string, build: (target: T, doc: EditDoc) => Op | Op[]) => (doc: EditDoc) => {
+    const target = list(doc).find((other) => other.id === id);
+    return target ? [build(target, doc)].flat() : null;
+  };
+}
+export const onCut = onTarget((doc) => doc.cuts);
+export const onClip = onTarget((doc) => doc.audio.clips);
+export const onCell = onTarget((doc) => doc.cells);
+export const onSlate = onTarget((doc) => doc.slates);
 export const removeItem = (kind: 'cut' | 'slate', target: { id: string; rev: number }): Op => edit(kind === 'cut' ? 'cut.remove' : 'slate.remove', target);
 export const addSlate = (slot: Slot, langs: string[]): { id: string; ops: Op[] } => {
   const id = newId('sl');

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AudioClip, Cut, EditDoc } from '../doc/types';
+import type { AudioClip, Cut, Edit, EditDoc, Rational } from '../doc/types';
 import { Geometry } from './layout';
+import { slip } from './ops';
 
 const KEY_BLOCK = 'input, textarea, [role=menu], [role=alertdialog], dialog, [role=radio], [role=slider], [role=separator], .knob';
 const NUDGE_IDLE_MS = 300;
@@ -30,6 +31,26 @@ function shifted(doc: EditDoc, pending: Pending | null): EditDoc {
 
 type Save<T> = (item: T, seqIn: number) => Promise<unknown> | void;
 export type Nudge = { view: EditDoc; moving: string | null; push: (id: string, delta: number) => void; flush: () => Promise<unknown> };
+
+export function useSlip(fps: Rational, send: (edit: Edit) => Promise<unknown>) {
+  const open = useRef<{ id: string; frames: number } | null>(null);
+  const sent = useRef<Promise<unknown>>(Promise.resolve());
+  const latest = useRef({ fps, send });
+  latest.current = { fps, send };
+
+  const push = useCallback((id: string, frames: number) => {
+    if (open.current?.id === id) { open.current.frames += frames; return; }
+    const waiting = { id, frames };
+    open.current = waiting;
+    sent.current = latest.current.send((doc) => {
+      if (open.current === waiting) open.current = null;
+      const cut = doc.cuts.find((c) => c.id === waiting.id);
+      return cut && waiting.frames ? [slip(cut, waiting.frames, latest.current.fps)] : null;
+    });
+  }, []);
+  const settle = useCallback((): Promise<unknown> => { open.current = null; return sent.current; }, []);
+  return { push, settle };
+}
 
 export function useNudge(stored: EditDoc, current: () => EditDoc, commit: Save<Cut>, commitClip?: Save<AudioClip>): Nudge {
   const [pending, setPending] = useState<Pending | null>(null);

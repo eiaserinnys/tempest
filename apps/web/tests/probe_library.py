@@ -9,7 +9,7 @@ NO_OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
 SCOPE_KEY = 'tempest:library:scope'
 SCOPE_NAMES = ['파도', '가람', '하늘', '나래', '타래', '다솜', '카누', '라온', '차돌', '마루', '자작', '바다']
 SCOPE_PROJECTS = {'하늘': 3, '나래': 1, '타래': 2}
-LONG_CATEGORY = '얼리 억세스 트레일러와 시즌 업데이트 홍보 영상을 한데 모아 두는 아주 긴 이름의 대분류'
+LONG_CATEGORY = '시즌 오프닝 트레일러와 시즌 업데이트 홍보 영상을 한데 모아 두는 아주 긴 이름의 대분류'
 OPEN_LIST = '.picker-list'
 
 

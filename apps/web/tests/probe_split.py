@@ -334,7 +334,7 @@ def final_ext(env, page, ctx):
 def import_ext(env, page, ctx):
     target, _, _ = prproj.prepared(env, ctx['width'], bound=True)
     prproj.open_import(env, page, target)
-    prproj.choose(page, 'EA 가편집')
+    prproj.choose(page, '데모 가편집')
     handle = drag_extreme(page, '가져오기 요약 크기', dx=2000)
     check_panels(page, ['.imp-side'])
     check_pointer_focus(handle)
@@ -347,7 +347,7 @@ def import_ext(env, page, ctx):
 def trim_edge(env, page, ctx):
     target, _, _ = prproj.prepared(env, ctx['width'], bound=True)
     prproj.open_import(env, page, target)
-    prproj.choose(page, 'EA 가편집')
+    prproj.choose(page, '데모 가편집')
     prproj.import_button(page).click()
     page.wait_for_url('**/edit')
     page.locator('.tl-lane[data-track="V1"] .clip-body').first.click()

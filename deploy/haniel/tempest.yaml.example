@@ -2,14 +2,14 @@ repos:
   tempest:
     url: git@github.com:eiaserinnys/tempest.git
     branch: main
-    path: /home/eias/services/haniel/services/tempest
+    path: /srv/haniel/services/tempest
     auto_apply: false
     pull_strategy: force
     staging_checkout_timeout: 300
 services:
   tempest-server:
-    run: "bash -lc 'set -a && source /home/eias/services/tempest/shared/.env && set +a && exec env NODE_ENV=production /opt/node/24/bin/node apps/server/dist/index.js'"
-    cwd: /home/eias/services/haniel/services/tempest
+    run: "bash -lc 'set -a && source /srv/tempest/shared/.env && set +a && exec env NODE_ENV=production /opt/node/24/bin/node apps/server/dist/index.js'"
+    cwd: /srv/haniel/services/tempest
     repo: tempest
     restart_delay: 10
     after: []
@@ -18,11 +18,11 @@ services:
     enabled: true
     hooks:
       timeout: 900
-      post_pull: /home/eias/services/haniel/services/tempest/deploy/haniel/build.sh
+      post_pull: /srv/haniel/services/tempest/deploy/haniel/build.sh
     reflect: false
   tempest-worker:
-    run: "bash -lc 'set -a && source /home/eias/services/tempest/shared/.env && set +a && exec worker/.venv/bin/python -m tempest_worker run'"
-    cwd: /home/eias/services/haniel/services/tempest
+    run: "bash -lc 'set -a && source /srv/tempest/shared/.env && set +a && exec worker/.venv/bin/python -m tempest_worker run'"
+    cwd: /srv/haniel/services/tempest
     repo: tempest
     restart_delay: 10
     after: [tempest-server]

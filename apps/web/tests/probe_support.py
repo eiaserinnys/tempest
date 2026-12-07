@@ -15,7 +15,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[3]
 MIB = 1024 * 1024
-LONG_TITLE = '얼리 억세스 트레일러 가편집 타임라인 재구성 세 번째 판과 그 다음 판을 위한 아주 긴 프로젝트 이름'
+LONG_TITLE = '시즌 오프닝 트레일러 가편집 타임라인 재구성 세 번째 판과 그 다음 판을 위한 아주 긴 프로젝트 이름'
 LONG_FILE = 'boss_rush_take03_extremely_long_camera_angle_name_for_wrapping_check_final_final.mp4'
 
 
@@ -97,7 +97,7 @@ class ServerProcess:
         except urllib.error.HTTPError as error:
             return error.code
 
-    def project(self, title, kind='trailer', category='엠버 앤 블레이드'):
+    def project(self, title, kind='trailer', category='데모 게임'):
         found = [c for c in self.call('GET', '/api/categories') if c['name'] == category]
         category_id = found[0]['id'] if found else self.call('POST', '/api/categories', {'name': category})['id']
         return self.call('POST', '/api/projects', {'category_id': category_id, 'kind': kind, 'title': title})

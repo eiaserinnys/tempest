@@ -38,7 +38,7 @@ export class EditorStore extends Emitter<EditorState> {
       await this.load();
       return 'ok';
     } catch (error) {
-      const failure = readFailure(error);
+      const failure = readFailure(error, ops);
       if (failure.outcome === 'conflict') await this.load();
       this.set({ notice: failure.notice });
       return failure.outcome;

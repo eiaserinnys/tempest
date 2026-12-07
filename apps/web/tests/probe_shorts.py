@@ -30,7 +30,7 @@ CONFLICT = {'error': 'Conflict', 'conflict': [{'op_index': 0, 'target_id': 'c_se
 def open_shorts(env, page, target):
     page.set_default_timeout(10000)
     page.goto(f'{env.dev.url}/p/{target["id"]}/edit')
-    page.locator('.ed.short .vstage').wait_for()
+    page.locator('.ed.short .vstage:not(.skeleton)').wait_for()
 
 
 def radio(page, group, name):

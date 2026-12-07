@@ -187,6 +187,8 @@ svg.i.lg { width: var(--icon-lg); height: var(--icon-lg); }
 .input.lg { height: var(--ctl-h-lg); }
 .input:focus-within { outline: none; border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
 .input.invalid { border-color: var(--err); }
+.input:has(> input:disabled) { background: transparent; cursor: default; }
+.input input:disabled { color: var(--text-2); }
 .input input { flex: 1 1 auto; min-width: 0; height: 100%; border: 0; background: transparent; padding: 0; outline: none; }
 input.input::placeholder, .input input::placeholder { color: var(--text-3); }
 .input input::-webkit-search-cancel-button { display: none; }

@@ -20,6 +20,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 FONT = Path(lull_cuts.__file__).parent / 'fonts' / 'Pretendard-Bold.ttf'
 THUMB = (320, 180)
 LABEL_WIDTH, ROW_GAP, ROWS_PER_COLUMN = 240, 6, 12
+CUT_COLORS = {lull_cuts.VALLEY: '#1a9a1a', lull_cuts.DARK: 'black', lull_cuts.FORCED: 'darkorange'}
 EDGE_OFFSET = 0.2
 BAND_SECONDS = 0.5
 MAX_VIDEO_BYTES = 100 * 1024 * 1024
@@ -33,8 +34,9 @@ def parse_args():
     parser.add_argument('--out', required=True, type=Path)
     parser.add_argument('--motion-weight', type=float, default=lull_cuts.MOTION_WEIGHT)
     parser.add_argument('--smooth', type=float, default=lull_cuts.SMOOTH)
-    parser.add_argument('--lull-percentile', type=float, default=lull_cuts.LULL_PERCENTILE)
-    parser.add_argument('--min-lull', type=float, default=lull_cuts.MIN_LULL)
+    parser.add_argument('--sound-smooth', type=float, default=lull_cuts.SOUND_SMOOTH)
+    parser.add_argument('--min-prominence', type=float, default=lull_cuts.MIN_PROMINENCE)
+    parser.add_argument('--dark-share', type=float, default=lull_cuts.DARK_SHARE)
     parser.add_argument('--min-scene', type=float, default=lull_cuts.MIN_SCENE)
     parser.add_argument('--max-scene', type=float, default=lull_cuts.MAX_SCENE)
     parser.add_argument('--threads', type=int, default=4)
@@ -60,25 +62,23 @@ def draw_activity(result, existing_cuts, path):
     fig, axes = plt.subplots(3, 1, sharex=True, figsize=(max(20, result.duration / 8), 8), dpi=80)
     times = result.cell_times
     axes[0].plot(times, result.motion, color='#1f77b4', lw=0.8)
-    axes[0].set_ylabel('motion')
+    axes[0].set_ylabel('motion (shift removed)')
     axes[1].plot(times, result.sound, color='#9467bd', lw=0.8)
-    axes[1].set_ylabel('sound')
+    axes[1].set_ylabel('sound (smoothed)')
     axes[2].plot(times, result.activity, color='black', lw=1.0)
-    axes[2].axhline(result.threshold, color='orange', lw=1.2, label=f'threshold {result.threshold:.2f}')
-    for start, end in result.lulls:
-        axes[2].axvspan(start, end, color='#2ca02c', alpha=0.2)
     axes[2].set_ylabel('activity')
-    axes[2].legend(loc='upper right')
     for axis in axes:
+        for start, end in result.dark_spans:
+            axis.axvspan(start, end, color='gray', alpha=0.35)
         for cut in existing_cuts:
             axis.axvline(cut, color='red', ls='--', lw=0.8)
-        for cut in result.cuts:
-            axis.axvline(cut, color='#1a9a1a', lw=1.6)
-        axis.set_ylim(0, None if axis is axes[1] else 1.05)
+        for cut, kind in zip(result.cuts, result.kinds):
+            axis.axvline(cut, color=CUT_COLORS[kind], lw=1.6)
+        axis.set_ylim(0, 1.05)
         axis.set_xlim(0, result.duration)
         axis.grid(axis='x', alpha=0.2)
     axes[2].set_xticks(np.arange(0, result.duration + 1, 10))
-    axes[2].set_xlabel('seconds (green = lull cuts, red dashed = existing cuts)')
+    axes[2].set_xlabel('seconds (valley green, dark black, forced orange; red dashed = existing cuts; gray = blackout)')
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
@@ -140,6 +140,13 @@ def write_preview(video, lull_scenes, existing_scenes, cuts, path, threads):
         raise RuntimeError(f'{path.name} is {path.stat().st_size} bytes, over the 100MB limit')
 
 
+def cut_table(result):
+    return ['| # | time | frame | kind | prominence |', '|--:|--:|--:|:--|--:|',
+            *(f'| {n} | {cut:.2f} | {round(cut * result.fps)} | {kind} | '
+              f'{"-" if prominence is None else format(prominence, ".3f")} |'
+              for n, (cut, kind, prominence) in enumerate(zip(result.cuts, result.kinds, result.prominences), 1))]
+
+
 def table(rows):
     return ['| # | start | end | length | activity |', '|--:|--:|--:|--:|--:|',
             *(f'| {n} | {s:.2f} | {e:.2f} | {e - s:.2f} | {a:.3f} |' for n, s, e, a in rows)]
@@ -162,7 +169,7 @@ def main():
     for name in OUTPUTS:
         (out / name).unlink(missing_ok=True)
     params = {key: getattr(args, key) for key in
-              ('motion_weight', 'smooth', 'lull_percentile', 'min_lull', 'min_scene', 'max_scene')}
+              ('motion_weight', 'smooth', 'sound_smooth', 'min_prominence', 'dark_share', 'min_scene', 'max_scene')}
     shown = set()
 
     def report(fraction):
@@ -183,24 +190,28 @@ def main():
 
     lull_rows = [(n, s, e, mean_activity(result, s, e)) for n, (s, e) in enumerate(lull_scenes, 1)]
     old_rows = [(n, s, e, mean_activity(result, s, e)) for n, (s, e) in enumerate(existing_scenes, 1)]
-    above = sum(activity_at(result, cut) > result.threshold for cut in existing_cuts)
-    summary = {'lull_cuts': len(result.cuts), 'existing_cuts': len(existing_cuts),
+    median = float(np.median(result.activity))
+    above = sum(activity_at(result, cut) > median for cut in existing_cuts)
+    kinds = {kind: result.kinds.count(kind) for kind in (lull_cuts.DARK, lull_cuts.VALLEY, lull_cuts.FORCED)}
+    summary = {'lull_cuts': len(result.cuts), 'cut_kinds': kinds, 'existing_cuts': len(existing_cuts),
                'lull_lengths': length_stats(lull_scenes), 'existing_lengths': length_stats(existing_scenes),
-               'existing_cuts_above_threshold': above}
+               'existing_cuts_above_median': above}
     (out / 'cuts.json').write_text(json.dumps({
         'video': str(args.video), 'duration': result.duration, 'fps': result.fps, 'params': params,
-        'threshold': result.threshold, 'lulls': result.lulls,
-        'lull_cut_frames': [round(cut * result.fps) for cut in result.cuts],
+        'median_activity': median, 'dark_spans': result.dark_spans,
+        'cuts': [{'index': n, 'time': cut, 'frame': round(cut * result.fps), 'kind': kind, 'prominence': prominence}
+                 for n, (cut, kind, prominence) in enumerate(zip(result.cuts, result.kinds, result.prominences), 1)],
         'lull_scenes': [{'index': n, 'start': s, 'end': e, 'length': e - s, 'activity': a} for n, s, e, a in lull_rows],
         'existing_scenes': [{'index': n, 'start': s, 'end': e, 'length': e - s, 'activity': a} for n, s, e, a in old_rows],
         'summary': summary}, indent=1, ensure_ascii=False))
     (out / 'cuts.md').write_text('\n'.join([
         f'# {args.video.name}', '', f'duration {result.duration:.1f}s, {result.fps:g}fps', '',
         '## 파라미터', '', *(f'- {key}: {value}' for key, value in params.items()),
-        f'- threshold (합친 활동량): {result.threshold:.3f}', '',
+        f'- 활동량 중앙값: {median:.3f}', '',
         '## 요약', '', stats_line('소강 컷', lull_scenes), stats_line('기존 컷', existing_scenes),
-        f'- 기존 컷 {len(existing_cuts)}개 가운데 그 시각 활동량이 문턱 위인 것: {above}개', '',
-        '## 소강 컷 씬', '', *table(lull_rows), '', '## 기존 컷 씬', '', *table(old_rows), '']))
+        '- 컷 종류: ' + ', '.join(f'{kind} {count}' for kind, count in kinds.items()),
+        f'- 기존 컷 {len(existing_cuts)}개 가운데 그 시각 활동량이 영상 중앙값 위인 것: {above}개', '',
+        '## 소강 컷', '', *cut_table(result), '', '## 소강 컷 씬', '', *table(lull_rows), '', '## 기존 컷 씬', '', *table(old_rows), '']))
 
     missing = [name for name in OUTPUTS if not (out / name).is_file() or (out / name).stat().st_size == 0]
     if missing:

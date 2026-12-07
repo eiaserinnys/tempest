@@ -200,6 +200,7 @@ def focus(env, page, ctx):
     opener.press('Enter')
     dialog.wait_for()
     check(dialog.evaluate(ACTIVE_IN_JS), '키보드로 연 설정 창의 초점이 창 안에 없습니다')
+    page.wait_for_function('() => document.activeElement.getAttribute("aria-checked") === "true"')
     for key in ('ArrowRight', 'ArrowRight', 'Tab', 'Tab', 'Enter'):
         page.keyboard.press(key)
     dialog.wait_for(state='detached')

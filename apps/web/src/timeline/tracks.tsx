@@ -24,10 +24,10 @@ export type TrackActions = {
   onSlotMenu: (bar: Bar, anchor: HTMLElement) => void; onCue: (lang: string, cue: Cue) => void;
   onSlide: (clip: AudioClip, seqIn: number) => void; onAddSound: (track: string, anchor: HTMLElement) => void;
 };
-type Props = TrackActions & { geo: Geometry; frame: number; selected: string | null; selectedCue: string | null; playing: boolean; thumb: (cut: Cut) => string | null; label: (cut: Cut) => string; mediaName: (id: string) => string; clips: AudioClip[]; canEdit: boolean; room: (cut: Cut) => number | null; handle: Ref<TimelineHandle>; onZoom: (zoom: number) => void; onView: (width: number) => void };
+type Props = TrackActions & { geo: Geometry; frame: number; selected: string | null; nudged: string | null; selectedCue: string | null; playing: boolean; thumb: (cut: Cut) => string | null; label: (cut: Cut) => string; mediaName: (id: string) => string; clips: AudioClip[]; canEdit: boolean; room: (cut: Cut) => number | null; handle: Ref<TimelineHandle>; onZoom: (zoom: number) => void; onView: (width: number) => void };
 
 export function Tracks(props: Props) {
-  const { geo, frame, selected, selectedCue, playing, thumb, label, mediaName, clips, canEdit } = props;
+  const { geo, frame, selected, nudged, selectedCue, playing, thumb, label, mediaName, clips, canEdit } = props;
   const scroll = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const [gesture, setGesture] = useState<Gesture>(null);
@@ -100,6 +100,12 @@ export function Tracks(props: Props) {
     const visible = node.clientWidth - canvas.current!.offsetLeft;
     if (x < node.scrollLeft || x > node.scrollLeft + visible - 40) node.scrollLeft = Math.max(0, x - 80);
   }, [frame, playing, geo]);
+  useLayoutEffect(() => {
+    const node = scroll.current; const clip = clips.find((other) => other.id === nudged); if (!node || !clip) return;
+    const from = geo.x(clip.seq_in); const to = geo.x(clip.seq_out);
+    const view = node.clientWidth - canvas.current!.offsetLeft; const keep = Math.min(to - from, view / 2);
+    node.scrollLeft = Math.min(Math.max(node.scrollLeft, from + keep - view), to - keep);
+  }, [nudged, geo]);
 
   const trimTarget = (g: NonNullable<Gesture>) => {
     const item = g.item; if (item.kind !== 'cut') return null;

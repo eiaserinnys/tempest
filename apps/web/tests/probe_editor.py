@@ -105,6 +105,9 @@ def slot_menu(env, page, ctx):
         page.wait_for_timeout(100)
     page.evaluate(FIRST_TAB_JS)
     page.keyboard.press('Tab')
+    for add in page.locator('.tl-heads .tl-add').all():
+        check(add.evaluate('el => el === document.activeElement'), '타임라인의 Tab이 소리 줄 머리의 「+」를 먼저 지나지 않습니다')
+        page.keyboard.press('Tab')
     if ctx['width'] > 1024:
         check(page.get_by_role('separator', name='편집 트랙 머리 크기').evaluate('el => el === document.activeElement'), '타임라인의 첫 Tab이 트랙 머리 경계에 닿지 않습니다')
         page.keyboard.press('Tab')

@@ -253,6 +253,7 @@ span.bfield { padding-right: var(--sp-1); }
 .slot-menu { width: 260px; }
 .sound-menu { max-height: calc(var(--ctl-h-lg) * 6 + var(--sp-2) * 2); overflow-y: auto; }
 .sound-menu > .menu-item { min-width: 0; }
+.sound-menu .meta { flex: none; }
 .pop-note { display: block; margin: 0; padding: var(--sp-2) var(--sp-3); }
 .tl { position: relative; height: 100%; border-radius: var(--r-12); background: var(--surface-2); overflow: auto; scroll-padding: var(--ruler-h) 0 0 var(--tl-head-w); max-height: var(--split-timeline, calc(var(--ruler-h) + var(--lane-h) * 4 + var(--ctl-h-lg) * 2)); }
 .tl-body { position: relative; display: flex; width: max-content; min-width: 100%; }
@@ -261,7 +262,7 @@ span.bfield { padding-right: var(--sp-1); }
 .tl-head { display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); height: var(--lane-h); font-size: var(--type-meta); color: var(--text-2); white-space: nowrap; }
 .tl-head.ruler-head { position: sticky; top: 0; z-index: 1; height: var(--ruler-h); background: var(--surface-2); }
 .tl-canvas { position: relative; flex: none; }
-.tl-body > .tl-heads { order: -1; container-type: inline-size; }
+.tl-body > .tl-heads { container-type: inline-size; }
 .tl-ruler { position: sticky; top: 0; z-index: 3; height: var(--ruler-h); background: var(--surface-2); border-bottom: var(--line-w) solid var(--line); cursor: pointer; touch-action: none; }
 .tick { position: absolute; bottom: 0; width: 1px; height: 6px; background: var(--line-strong); }
 .tick.major { height: 12px; background: var(--text-3); }

@@ -20,7 +20,7 @@ import { cutThumb, useEditorData } from './data';
 import { FileDrawer, fileScenes } from './drawer';
 import { CutInspector, EmptyInspector, SlateInspector } from './inspector';
 import { pieceOfDrag } from './drag';
-import { clampFrame, frameKey, useCutNudge } from './keys';
+import { clampFrame, frameKey, useNudge } from './keys';
 import { clampZoom, fpsValue, Geometry, type Bar } from './layout';
 import { SlotMenu, SoundMenu, UndoConfirm } from './menus';
 import { langsOf, type Cue } from '../shorts/local-ops';
@@ -61,7 +61,7 @@ export function EditorScreen({ me, projectId, catalog, onRetry }: Props) {
 
 function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categoryId: string }) {
   const state = useStore(store);
-  const nudge = useCutNudge(state.doc!, () => store.state.doc!, (cut, seqIn) => store.apply([moveCut(cut, { track: cut.track ?? 1, slot: null, seqIn })]));
+  const nudge = useNudge(state.doc!, () => store.state.doc!, (cut, seqIn) => store.apply([moveCut(cut, { track: cut.track ?? 1, slot: null, seqIn })]), (clip, seqIn) => store.apply([moveClip(clip, seqIn)]));
   const text = useTextEdits(nudge.view, () => store.state.doc!, async (ops) => { await nudge.flush(); return store.apply(ops); });
   const doc = text.view;
   const [zoom, setZoomState] = useState(loadZoom);
@@ -240,7 +240,10 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     if (step) {
       event.preventDefault();
       if (step.kind === 'playhead') { setPlaying(false); setFrame((current) => clampFrame(current + step.delta, geo.docEnd())); }
-      else if (canEdit && item?.kind === 'cut') nudge.push(item.id, step.delta);
+      else if (canEdit) {
+        const id = target.closest<HTMLElement>('.clip.aud')?.dataset.clip ?? (item?.kind === 'cut' ? item.id : sound?.id);
+        if (id) nudge.push(id, step.delta);
+      }
       return;
     }
     if (mod || event.altKey) return;
@@ -359,7 +362,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
           zoom={{ value: geo.zoom, min: geo.minZoom, zoomIn: () => timeline.current?.zoomTo(geo.zoom * ZOOM_STEP), zoomOut: () => timeline.current?.zoomTo(geo.zoom / ZOOM_STEP), fit: () => timeline.current?.fit() }} />
         {geo.all.length === 0 && <p className="meta tl-empty">{geo.grid ? '씬을 빈 칸에 끌어 놓으세요' : '씬을 여기에 끌어 놓으세요'}</p>}
         <div className="tl-wrap">
-          <Tracks geo={geo} frame={frame} selected={selected} selectedCue={captions.picked?.id ?? null} onCue={(cueLang, cue) => pickCue(cueLang, cue, false)} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips} canEdit={canEdit} room={roomOf} handle={timeline} onZoom={setZoom} onView={setView}
+          <Tracks geo={geo} frame={frame} selected={selected} nudged={nudge.moving} selectedCue={captions.picked?.id ?? null} onCue={(cueLang, cue) => pickCue(cueLang, cue, false)} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips} canEdit={canEdit} room={roomOf} handle={timeline} onZoom={setZoom} onView={setView}
             onSelect={(id) => { void nudge.flush(); showTimeline(); setSelected(id); const picked = geo.all.find((i) => i.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { showTimeline(); setFrame(f); }}
             onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
             onDrop={(item, bar) => { const piece = pieceOfDrag(item, sceneById, files); if (piece && canEdit) place(piece, bar); }}

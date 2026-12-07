@@ -12,7 +12,7 @@ import { SHORT_FILE, useBin } from '../timeline/bin';
 import { cutThumb, useEditorData } from '../timeline/data';
 import { pieceOfDrag, type DragItem } from '../timeline/drag';
 import { fileScenes } from '../timeline/drawer';
-import { clampFrame, frameKey, useCutNudge } from '../timeline/keys';
+import { clampFrame, frameKey, useNudge } from '../timeline/keys';
 import { Geometry } from '../timeline/layout';
 import { choicePiece, dropAt, insertPiece, moveCut, pieceFrames, SHORT, withSound, type Piece, type Placement } from '../timeline/ops';
 import type { PreviewControls, Source } from '../timeline/preview';
@@ -59,7 +59,7 @@ export function ShortsScreen({ me, projectId, catalog }: Props) {
 
 function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categoryId: string }) {
   const state = useStore(store);
-  const nudge = useCutNudge(state.doc!, () => store.state.doc!, (cut, seqIn) => store.edit([moveCut(cut, { track: cut.track ?? 1, slot: null, seqIn })]));
+  const nudge = useNudge(state.doc!, () => store.state.doc!, (cut, seqIn) => store.edit([moveCut(cut, { track: cut.track ?? 1, slot: null, seqIn })]));
   const doc = nudge.view;
   const geo = useMemo(() => new Geometry(doc), [doc]);
   const { media, files, scenes, failed, details, reloadLists, reloadLibrary, refreshDetail } = useEditorData(doc.project.id, doc);

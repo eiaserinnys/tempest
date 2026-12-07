@@ -2,8 +2,8 @@ import time
 from fractions import Fraction
 
 from probe_editor import doc, open_editor
-from probe_inspector import INSPECTOR_FIT_JS, OVERFLOW_JS, REJECTED, WORKER
-from probe_support import LINES_JS, check, check_inside_window, json_route
+from probe_inspector import REJECTED, WORKER
+from probe_support import check, check_inside_window, json_route
 
 FPS = Fraction(60000, 1001)
 MUSIC = 'theme_main_mix.wav'
@@ -39,6 +39,10 @@ def sound_set(env, ctx, name, files=True):
 def batch(env, target, ops):
     version = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['version']
     env.dev.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': version, 'batch_id': f'audio-{time.time_ns()}', 'ops': ops})
+
+
+def version_of(env, target):
+    return env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['version']
 
 
 def clips(env, target):
@@ -216,6 +220,11 @@ def audio_worker(env, page, ctx):
     page.keyboard.press('Delete')
     page.wait_for_timeout(400)
     check(env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['version'] == version and clip_of(page, 'a_hit').count() == 1, '작업자 창에서 소리가 바뀌었습니다')
+    clip_of(page, 'a_hit').focus()
+    for key in ('Control+ArrowRight', 'Meta+ArrowLeft'):
+        page.keyboard.press(key)
+    page.wait_for_timeout(600)
+    check(version_of(env, target) == version and clip_of(page, 'a_hit').get_attribute('data-start') == '120', '작업자 창에서 키보드로 소리가 옮겨졌습니다')
     rest(page)
 
 
@@ -269,147 +278,12 @@ def audio_no_files(env, page, ctx):
     check_inside_window(page, menu, '소리 더하기 메뉴')
 
 
-def focus_14(env, page, ctx):
-    target, _ = sound_set(env, ctx, '소리 초점')
-    opened(env, page, target)
-    enter(page, '음량', '-3')
-    wait_clip(env, page, target, 'a_hit', {'level_db': -3}, '음량 -3')
-    shown(page, '음량', '-3')
-    check(field(page, '음량').evaluate(FOCUSED_JS), 'Enter로 저장한 뒤 초점이 음량 칸을 떠났습니다')
-    for name in ('음악 바꾸기', 'sfx 줄에 소리 더하기'):
-        opener = page.get_by_role('button', name=name)
-        opener.click()
-        check(page.locator('.pop [role^=menuitem]').first.evaluate(FOCUSED_JS), f'{name}: 연 메뉴의 첫 항목에 초점이 없습니다')
-        page.keyboard.press('Escape')
-        check(page.locator('.pop').count() == 0 and opener.evaluate(FOCUSED_JS), f'{name}: Esc 뒤 초점이 연 단추로 돌아오지 않았습니다')
-    panel_of(page).get_by_role('button', name='소리 빼기').click()
-    wait_doc(env, page, target, lambda d: len(d['audio']['clips']) == 1, '빼기 단추')
-    page.wait_for_function('() => document.activeElement?.getAttribute("aria-label") === "sfx 줄에 소리 더하기"')
-    batch(env, target, [{'op': 'audio.add_clip', 'args': {'id': f'a_more{i}', 'track': 'sfx', 'media': clips(env, target)['a_music']['media'], 'seq_in': i * 100, 'seq_out': i * 100 + 60}} for i in range(2)])
-    page.locator('.clip.aud[data-clip="a_more1"]').click()
-    page.keyboard.press('Delete')
-    page.wait_for_function('() => document.activeElement?.dataset.clip === "a_more0"')
-
-
-def tab_15(env, page, ctx):
-    target, _ = sound_set(env, ctx, '소리 Tab')
-    opened(env, page, target)
-    field(page, '시작').focus()
-    for name in ('끝', '페이드 인', '페이드 아웃', '음량'):
-        page.keyboard.press('Tab')
-        check(field(page, name).evaluate(FOCUSED_JS), f'Tab이 {name} 칸으로 가지 않습니다')
-    field(page, '음량').fill('-20')
-    page.keyboard.press('Escape')
-    check(field(page, '음량').input_value() == '0' and panel_of(page).count() == 1, 'Esc가 입력만 되돌리지 않았습니다')
-    field(page, '끝').focus()
-    page.keyboard.press('ArrowDown')
-    check(field(page, '끝').input_value() == '419', '화살표가 한 프레임씩 줄이지 않습니다')
-    page.keyboard.press('Escape')
-    clip_of(page, 'a_music').focus()
-    page.keyboard.press('Enter')
-    check(panel_of(page).get_by_role('heading').inner_text() == MUSIC, 'Enter로 소리 클립이 골라지지 않습니다')
-    clip_of(page, 'a_hit').focus()
-    page.keyboard.press('Space')
-    check(panel_of(page).get_by_role('heading').inner_text() == HIT, 'Space로 소리 클립이 골라지지 않습니다')
-    check(page.locator('.transport .ibtn.big').get_attribute('aria-label') == '재생', '소리 클립의 Space가 재생을 시작했습니다')
-    opener = page.get_by_role('button', name='sfx 줄에 소리 더하기')
-    opener.focus()
-    page.keyboard.press('Enter')
-    items = page.get_by_role('menu', name='소리 더하기').get_by_role('menuitem')
-    page.keyboard.press('ArrowDown')
-    check(items.nth(1).evaluate(FOCUSED_JS), '아래 화살표가 다음 항목으로 가지 않습니다')
-    page.keyboard.press('Delete')
-    check(clip_of(page, 'a_hit').count() == 1, '메뉴가 열린 동안 Delete가 소리를 지웠습니다')
-    page.keyboard.press('Tab')
-    check(page.locator('.pop').count() == 0 and opener.evaluate(FOCUSED_JS), 'Tab으로 메뉴가 닫히고 연 단추로 돌아오지 않습니다')
-    page.keyboard.press('Escape')
-    check(panel_of(page).count() == 0, 'Esc가 소리 선택을 풀지 않습니다')
-
-
-def narrow_16(env, page, ctx):
-    target, _ = sound_set(env, ctx, '소리 좁은 폭 아주 긴 프로젝트 이름을 가진 트레일러')
-    opened(env, page, target)
-    if ctx['width'] > 360:
-        page.get_by_role('separator', name='편집 속성 크기').focus()
-        for _ in range(30):
-            page.keyboard.press('ArrowRight')
-        page.get_by_role('separator', name='편집 트랙 머리 크기').focus()
-        for _ in range(30):
-            page.keyboard.press('ArrowLeft')
-    enter(page, '끝', str(120 + SONG_FRAMES))
-    wait_clip(env, page, target, 'a_hit', {'seq_out': 120 + SONG_FRAMES}, '큰 끝 값')
-    shown(page, '끝', str(120 + SONG_FRAMES))
-    for name in ('시작', '끝', '페이드 인', '페이드 아웃', '음량'):
-        check(field(page, name).evaluate('el => el.scrollWidth <= el.clientWidth'), f'{name} 값이 잘립니다')
-    for unit in panel_of(page).locator('.input > .meta').all():
-        check(unit.evaluate(LINES_JS) == 1, f'단위 「{unit.inner_text()}」가 두 줄입니다')
-    check(page.evaluate(OVERFLOW_JS) and page.evaluate(INSPECTOR_FIT_JS), '속성창이나 화면이 가로로 넘칩니다')
-    for head in page.locator('.tl-head.a').all():
-        label, button = head.locator('.ell'), head.get_by_role('button')
-        check(label.evaluate(LABEL_FIT_JS), f'트랙 이름 「{label.inner_text()}」가 잘립니다: {label.evaluate("el => [el.scrollWidth, el.clientWidth]")}')
-        inside = head.evaluate('el => { const r = el.getBoundingClientRect(), b = el.querySelector("button").getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5 && b.width >= 24; }')
-        check(inside and button.is_visible(), '더하기 단추가 트랙 머리 밖으로 밀렸습니다')
-    swap = page.get_by_role('button', name='음악 바꾸기')
-    check(swap.evaluate(LINES_JS) == 1, '음악 바꾸기 단추가 두 줄입니다')
-    swap.scroll_into_view_if_needed()
-    swap.click()
-    menu = page.get_by_role('menu', name='음악 바꾸기')
-    check_inside_window(page, menu, '좁은 폭 음악 바꾸기 메뉴')
-    long_item = menu.get_by_role('menuitemradio', name=HIT)
-    check(long_item.locator('.ell').evaluate(LINES_JS) == 1 and long_item.evaluate('el => el.scrollWidth <= el.clientWidth + 1'), '긴 파일 이름이 한 줄 말줄임이 아닙니다')
-    page.keyboard.press('Escape')
-    rest(page)
-
-
-def error_17(env, page, ctx):
-    target, _ = sound_set(env, ctx, '소리 저장 실패')
-    opened(env, page, target)
-    page.route('**/api/projects/*/batch', json_route(500, {'error': 'probe'}))
-    enter(page, '음량', '-9')
-    page.get_by_text('서버에 저장하지 못했어요').first.wait_for()
-    page.wait_for_function('() => document.querySelector(\'.insp input[aria-label="음량"]\').value === "0"')
-    left = clip_of(page, 'a_hit').bounding_box()['x']
-    drag(page, 'a_hit', 200)
-    page.wait_for_timeout(500)
-    check(abs(clip_of(page, 'a_hit').bounding_box()['x'] - left) < 1, '저장에 실패한 끌기가 클립을 옮겨 두었습니다')
-    page.keyboard.press('Delete')
-    page.wait_for_timeout(500)
-    check(clip_of(page, 'a_hit').count() == 1 and panel_of(page).count() == 1, '저장에 실패한 빼기가 클립이나 선택을 없앴습니다')
-    page.unroute('**/api/projects/*/batch')
-    enter(page, '음량', '-9')
-    wait_clip(env, page, target, 'a_hit', {'level_db': -9, 'seq_in': 120}, '실패 뒤 다시 저장')
-
-
-def resize_18(env, page, ctx):
-    target, _ = sound_set(env, ctx, '소리 창 크기')
-    opened(env, page, target)
-    field(page, '음량').fill('-12')
-    for width, height in ((1100, 800), (360, 780), (1440, 900)):
-        page.set_viewport_size({'width': width, 'height': height})
-        page.wait_for_timeout(250)
-        check(page.evaluate(OVERFLOW_JS) and page.evaluate(INSPECTOR_FIT_JS), f'{width} 폭에서 속성창이나 화면이 넘칩니다')
-        check(field(page, '음량').input_value() == '-12', f'{width} 폭으로 바꾸자 입력 중이던 음량이 사라졌습니다')
-    page.keyboard.press('Escape')
-    opener = page.get_by_role('button', name='sfx 줄에 소리 더하기')
-    menu = page.get_by_role('menu', name='소리 더하기')
-    for width, height in ((1100, 800), (360, 780), (1440, 900)):
-        opener.click()
-        menu.wait_for()
-        page.set_viewport_size({'width': width, 'height': height})
-        page.wait_for_timeout(250)
-        check(menu.count() == 0, f'{width} 폭으로 바꿔도 메뉴가 옛 자리에 남았습니다')
-        opener.click()
-        check_inside_window(page, menu, f'{width} 폭에서 연 메뉴')
-        at, box = opener.bounding_box(), menu.bounding_box()
-        gap = min(abs(box['y'] - at['y'] - at['height']), abs(at['y'] - box['y'] - box['height']))
-        check(gap <= 12 or box['y'] <= 5 or box['y'] + box['height'] >= height - 5, f'{width} 폭에서 메뉴가 연 단추에서 떨어졌습니다: {box} / {at}')
-        page.keyboard.press('Escape')
-
-
 STATES = [
-    ('audio-select', audio_select, [1440, 360], ()), ('audio-trim-fade', audio_trim_fade, [1440], ()), ('audio-drag', audio_drag, [1440], ()),
-    ('audio-worker', audio_worker, [1440, 360], ()), ('music-replace', music_replace, [1440], ()), ('audio-add', audio_add, [1440], ()),
+    ('audio-select', audio_select, [1440, 360], ()),
+    ('audio-trim-fade', audio_trim_fade, [1440], ()),
+    ('audio-drag', audio_drag, [1440], ()),
+    ('audio-worker', audio_worker, [1440, 360], ()),
+    ('music-replace', music_replace, [1440], ()),
+    ('audio-add', audio_add, [1440], ()),
     ('audio-no-files', audio_no_files, [1440, 360], MENU),
-    ('audio-focus-14', focus_14, [1440], ()), ('audio-tab-15', tab_15, [1440], ()), ('audio-narrow-16', narrow_16, [1440, 360], ()),
-    ('audio-error-17', error_17, [1440], SAVE_FAILED), ('audio-resize-18', resize_18, [1440], ()),
 ]

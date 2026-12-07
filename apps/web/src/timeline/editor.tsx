@@ -19,7 +19,7 @@ import { FileDrawer, fileScenes } from './drawer';
 import { CutInspector, EmptyInspector, SlateInspector } from './inspector';
 import { pieceOfDrag } from './drag';
 import { clampFrame, frameKey, useCutNudge } from './keys';
-import { fpsValue, Geometry, type Bar } from './layout';
+import { clampZoom, fpsValue, Geometry, type Bar } from './layout';
 import { SlotMenu, UndoConfirm } from './menus';
 import { langsOf } from '../shorts/local-ops';
 import { addSlate, choicePiece, dropPiece, insertPiece, newId, moveCut, removeItem, SHORT, slip, trimFree, trimSlot, updateSlate, type Piece } from './ops';
@@ -27,7 +27,8 @@ import { Preview, type PreviewControls, type Source } from './preview';
 import { SourceMonitor, sourceKey, ViewSeg, type SourceMonitorHandle } from './source-monitor';
 import { SourcePanel } from './source-panel';
 import { TextLayer } from './text-layer';
-import { Tracks } from './tracks';
+import { Tracks, type TimelineHandle } from './tracks';
+import { loadZoom, saveZoom, ZOOM_STEP } from './zoom';
 
 type Props = { me: Me; projectId: string; catalog: Catalog; onRetry: () => void };
 const HOLD = ['open', 'held'] as const;
@@ -59,7 +60,11 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const state = useStore(store);
   const nudge = useCutNudge(state.doc!, () => store.state.doc!, (cut, seqIn) => store.apply([moveCut(cut, { track: cut.track ?? 1, slot: null, seqIn })]));
   const doc = nudge.view;
-  const geo = useMemo(() => new Geometry(doc), [doc]);
+  const [zoom, setZoomState] = useState(loadZoom);
+  const [view, setView] = useState(0);
+  const geo = useMemo(() => new Geometry(doc, zoom, view), [doc, zoom, view]);
+  const timeline = useRef<TimelineHandle>(null);
+  const setZoom = useCallback((next: number) => { const value = clampZoom(next); setZoomState(value); saveZoom(value); }, []);
   const { media, files, scenes, failed, details, reloadLists, reloadLibrary, refreshDetail } = useEditorData(doc.project.id, doc);
   const bin = useBin({ projectId: doc.project.id, files, cuts: doc.cuts, reloadLibrary });
   const monitor = useRef<SourceMonitorHandle>(null);
@@ -310,10 +315,11 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
       <Splitter screen="editor" name="bottom" label="편집 타임라인 높이" target=".ed-tl" neighbor=".ed-main" variable="--split-timeline" axis="y" edge="start" min={160} neighborMin={360} />
       <section className="panel ed-tl">
         <BeatBar grid={doc.markers.beat_grid} music={music} analyzing={analyzing !== null} canEdit={canEdit} hasMusicClip={Boolean(musicClip)}
-          onPickMusic={(m) => void pickMusic(m)} onReanalyze={() => { if (musicClip) void analyze(musicClip.media); }} onGrid={setGrid} />
+          onPickMusic={(m) => void pickMusic(m)} onReanalyze={() => { if (musicClip) void analyze(musicClip.media); }} onGrid={setGrid}
+          zoom={{ value: geo.zoom, min: geo.minZoom, zoomIn: () => timeline.current?.zoomTo(geo.zoom * ZOOM_STEP), zoomOut: () => timeline.current?.zoomTo(geo.zoom / ZOOM_STEP), fit: () => timeline.current?.fit() }} />
         {geo.all.length === 0 && <p className="meta tl-empty">{geo.grid ? '씬을 빈 칸에 끌어 놓으세요' : '씬을 여기에 끌어 놓으세요'}</p>}
         <div className="tl-wrap">
-          <Tracks geo={geo} frame={frame} selected={selected} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips} canEdit={canEdit} room={roomOf}
+          <Tracks geo={geo} frame={frame} selected={selected} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips} canEdit={canEdit} room={roomOf} handle={timeline} onZoom={setZoom} onView={setView}
             onSelect={(id) => { void nudge.flush(); showTimeline(); setSelected(id); const picked = geo.all.find((i) => i.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { showTimeline(); setFrame(f); }}
             onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
             onDrop={(item, bar) => { const piece = pieceOfDrag(item, sceneById, files); if (piece && canEdit) place(piece, bar); }}

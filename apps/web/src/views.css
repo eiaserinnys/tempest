@@ -254,11 +254,13 @@ span.bfield { padding-right: var(--sp-1); }
 .tick { position: absolute; bottom: 0; width: 1px; height: 6px; background: var(--line-strong); }
 .tick.major { height: 12px; background: var(--text-3); }
 .tick-n { position: absolute; left: var(--sp-1); bottom: var(--sp-1); font-size: var(--type-meta); color: var(--text-2); white-space: nowrap; }
+.tick-n.end { left: auto; right: var(--sp-1); }
 .tl-lane { position: relative; height: var(--lane-h); border-bottom: var(--line-w) solid var(--line); }
 .tl-lane.v1.free.over { background: var(--accent-soft); }
 .tl-lane.a, .tl-head.a { height: var(--ctl-h-lg); }
-.slot-empty { position: absolute; top: var(--sp-1); bottom: var(--sp-1); border: 1.5px dashed var(--line-strong); border-radius: var(--r-12); display: grid; place-items: center; }
+.slot-empty { position: absolute; top: var(--sp-1); bottom: var(--sp-1); border: 1.5px dashed var(--line-strong); border-radius: var(--r-12); display: grid; place-items: center; justify-content: center; overflow: hidden; container-type: inline-size; }
 .slot-empty.over { border-color: var(--accent); background: var(--accent-soft); }
+@container (max-width: 9px) { .slot-empty svg { visibility: hidden; } }
 .clip { position: absolute; top: var(--sp-1); bottom: var(--sp-1); border-radius: var(--r-12); overflow: hidden; background: var(--surface-4); border: 2px solid transparent; padding: 0; color: var(--text); }
 .clip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.55; pointer-events: none; }
 .clip.on { border-color: var(--accent); }
@@ -279,6 +281,8 @@ span.bfield { padding-right: var(--sp-1); }
 .tl-head.ruler-head.fresh { color: var(--accent); }
 .clip.aud { background: var(--ok-soft); border-color: transparent; display: flex; align-items: center; padding: 0 var(--sp-2); font-size: var(--type-meta); }
 .tl-playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; z-index: 4; }
+.tl-snap-line { position: absolute; top: 0; bottom: 0; width: var(--line-w); background: var(--accent); pointer-events: none; z-index: 4; }
+.beatbar .zoom { flex: none; margin-left: auto; }
 
 @media (max-width: 1200px) {
   :root { --detail-w: 300px; --side-w: 220px; --tile-lg: 208px; --bin-w: 320px; --src-w: 304px; }

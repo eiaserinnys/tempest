@@ -3,6 +3,9 @@ import type { BeatGrid, Cut, EditDoc, Rational, Slate, Slot } from '../doc/types
 
 export const PX_PER_BEAT = 28;
 export const PX_PER_SECOND = 56;
+export const ZOOM_MIN = 0.1;
+export const ZOOM_MAX = 16;
+export const clampZoom = (zoom: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));
 
 export type Item = { kind: 'cut'; id: string; cut: Cut; start: number; end: number; track: number } | { kind: 'slate'; id: string; slate: Slate; start: number; end: number; track: number };
 export type Bar = { index: number; slot: Slot; start: number; end: number; empty: boolean };
@@ -72,7 +75,8 @@ export function layersAhead(items: Item[], edges: number[], frame: number, until
 export class Geometry {
   readonly fps: Rational; readonly grid: BeatGrid | null; readonly all: Item[]; readonly items: Item[]; readonly shown: Item[]; readonly bars: Bar[]; readonly frames: number; readonly beats: number;
   private readonly lanes = new Map<number, Item[]>();
-  constructor(readonly doc: EditDoc) {
+  readonly zoom: number; readonly minZoom: number;
+  constructor(readonly doc: EditDoc, zoom = 1, readonly view = 0) {
     this.fps = doc.sequence.fps; this.grid = doc.markers.beat_grid;
     const slateItems: Item[] = this.grid ? doc.slates.map((slate) => ({ kind: 'slate', id: slate.id, slate, start: this.beatFrame(slate.slot.from_marker), end: this.beatFrame(slate.slot.to_marker), track: 1 })) : [];
     const cutItems: Item[] = doc.cuts.map((cut) => ({ kind: 'cut', id: cut.id, cut, start: cut.seq_in, end: cut.seq_out, track: cut.track ?? 1 }));
@@ -83,8 +87,11 @@ export class Geometry {
     const content = Math.max(0, ...this.all.map((item) => item.end), ...doc.audio.clips.map((clip) => clip.seq_out));
     const minimum = this.grid ? this.beatFrame(this.grid.bars * 8) : Math.round(fpsValue(this.fps) * 30);
     const tail = this.grid ? this.beatFrame(this.grid.bars * 2) - this.beatFrame(0) : Math.round(fpsValue(this.fps) * 4);
-    this.frames = Math.max(minimum, content + tail);
-    this.beats = this.grid ? Math.ceil((this.frames - this.grid.offset_frame) / this.framesPerBeat()) : 0;
+    const length = Math.max(minimum, content + tail);
+    this.beats = this.grid ? Math.ceil((length - this.grid.offset_frame) / this.framesPerBeat() / this.grid.bars) * this.grid.bars : 0;
+    this.frames = this.grid ? Math.max(length, this.beatFrame(this.beats)) : length;
+    this.minZoom = view > 0 ? clampZoom((view - 1) / (this.frames * this.basePxPerFrame())) : ZOOM_MIN;
+    this.zoom = Math.max(this.minZoom, clampZoom(zoom));
     const bars: Bar[] = [];
     if (this.grid) {
       const size = this.grid.bars;
@@ -98,7 +105,8 @@ export class Geometry {
   }
   framesPerBeat() { return this.grid ? (60 / this.grid.bpm) * fpsValue(this.fps) : fpsValue(this.fps); }
   beatFrame(beat: number) { return this.grid ? gridFrame(this.grid, beat, this.fps) : 0; }
-  pxPerFrame() { return this.grid ? PX_PER_BEAT / this.framesPerBeat() : PX_PER_SECOND / fpsValue(this.fps); }
+  private basePxPerFrame() { return this.grid ? PX_PER_BEAT / this.framesPerBeat() : PX_PER_SECOND / fpsValue(this.fps); }
+  pxPerFrame() { return this.basePxPerFrame() * this.zoom; }
   x(frame: number) { return frame * this.pxPerFrame(); }
   frameAt(x: number) { return Math.max(0, Math.round(x / this.pxPerFrame())); }
   width() { return this.x(this.frames); }

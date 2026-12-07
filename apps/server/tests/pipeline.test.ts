@@ -55,5 +55,25 @@ describe('subtitles', () => {
     expect(exported.statusCode).toBe(200);
     expect(exported.body).toBe(srt);
   });
+
+  it.each([{ slot: undefined }, { slot: 'caption' }])('creates the bottom caption slot together with the cues when slot is $slot', async ({ slot }) => {
+    const app = setup(); const p = await project(app, 'S', 'promo_fhd');
+    const srt = '1\n00:00:01,000 --> 00:00:02,000\n첫 줄\n\n2\n00:00:03,000 --> 00:00:04,000\n둘째\n';
+    expect((await call(app, 'POST', `/api/projects/${p.id}/texts/import_srt`, { lang: 'KO', srt, slot, base_version: 0 })).statusCode).toBe(200);
+    const loaded = (await call(app, 'GET', `/api/projects/${p.id}/doc`)).json();
+    expect(loaded.version).toBe(1);
+    expect(loaded.doc.text_slots.caption).toMatchObject({ size: 49, pos: [960, 972], anchor: 'bottom', max_width: 1690 });
+    expect(loaded.doc.texts.KO.map((c: { slot: string }) => c.slot)).toEqual(['caption', 'caption']);
+  });
+
+  it('keeps a caption slot that the project already defines', async () => {
+    const app = setup(); const p = await project(app, 'S', 'promo_fhd');
+    expect((await batch(app, p.id, [{ op: 'slot.update', args: { name: 'caption', style: { size: 33, anchor: 'bottom', pos: [100, 200] } } }])).statusCode).toBe(200);
+    const srt = '1\n00:00:01,000 --> 00:00:02,000\n첫 줄\n';
+    expect((await call(app, 'POST', `/api/projects/${p.id}/texts/import_srt`, { lang: 'KO', srt, base_version: 1 })).statusCode).toBe(200);
+    const { doc } = (await call(app, 'GET', `/api/projects/${p.id}/doc`)).json();
+    expect(doc.text_slots.caption).toMatchObject({ size: 33, pos: [100, 200] });
+    expect(doc.texts.KO[0].slot).toBe('caption');
+  });
 });
 

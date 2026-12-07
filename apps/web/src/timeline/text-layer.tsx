@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { resolveTextSlot } from '../../../../packages/edit-doc/src/text-slot';
 import type { Media } from '../api';
 import type { EditDoc, TextCue, TextSlot } from '../doc/types';
 import { useProjectFonts, type Face } from '../fonts/project-fonts';
@@ -13,8 +14,7 @@ const PILL_BORDER = 8;
 const rgba = (hex: string, alpha = 0) => `rgb(${[1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)).join(' ')} / ${(255 - alpha) / 255})`;
 
 function slotOf(doc: EditDoc, cue: TextCue) {
-  const slots: Record<string, TextSlot> = { Default: DEFAULT_SLOT, ...doc.text_slots as Record<string, TextSlot> };
-  return (cue.slot && slots[cue.slot]) || slots.Default;
+  return resolveTextSlot(cue.slot, doc.text_slots as Record<string, TextSlot>, DEFAULT_SLOT, doc.sequence).slot;
 }
 
 function fadeDurations(cue: TextCue, slot: TextSlot, ms: (frames: number) => number) {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { importAss, parseSrt, writeAss, writeSrt } from '@tempest/edit-doc';
+import { defaultTextSlot, importAss, parseSrt, writeAss, writeSrt } from '@tempest/edit-doc';
 import { z } from 'zod';
 import { HttpError, readers, writers } from './context.js';
 import { findProject, loadDoc, newBatchId } from './doc-store.js';
@@ -53,9 +53,15 @@ export const textOperations = [
     run: (services, principal, input) => {
       const project = findProject(services.db, input.project_id);
       if (!project) throw new HttpError(404, { error: 'Not found' });
-      const cues = parseSrt(input.srt, loadDoc(services.db, project).doc.sequence.fps, input.offset_frames);
+      const { doc } = loadDoc(services.db, project);
+      const cues = parseSrt(input.srt, doc.sequence.fps, input.offset_frames);
       if (!cues.length) throw new HttpError(400, { error: 'SRT has no cues' });
-      const ops = cues.map((cue) => ({ op: 'text.add' as const, args: { lang: input.lang, ...cue, ...(input.slot ? { slot: input.slot } : {}) } }));
+      const slot = input.slot ?? 'caption';
+      const missing = !doc.text_slots[slot] && (slot === 'caption' || slot === 'title');
+      const ops = [
+        ...(missing ? [{ op: 'slot.update' as const, args: { name: slot, style: defaultTextSlot(slot, doc.sequence) } }] : []),
+        ...cues.map((cue) => ({ op: 'text.add' as const, args: { lang: input.lang, ...cue, slot } })),
+      ];
       return ok({ ...applyBatch(services, project, principal, newBatchId(), ops), cues: cues.length });
     },
   }),

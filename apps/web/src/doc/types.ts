@@ -3,7 +3,9 @@ export type Slot = { from_marker: number; to_marker: number };
 export type Cut = {
   id: string; rev: number; media: string; scene: string | null; src_in_t: Rational; src_out_t: Rational; seq_in: number; seq_out: number; speed: number;
   track: number; origin: string; slot: Slot | null; cell_id?: string | null; layout: unknown; motion: { scale: number; pos: [number, number] }; opacity: number; dissolve_in: number; dissolve_out: number;
+  audio?: CutAudio | null;
 };
+export type CutAudio = { level_db: number };
 export type Cell = { id: string; rev: number; track: number; seq_in: number; seq_out: number; origin: 'manual' | 'beat' };
 export type Slate = { id: string; rev: number; bg: string; slot: Slot; text: Record<string, string>; preset: string };
 export type BeatGrid = { bpm: number; offset_frame: number; bars: number; source: string | null };
@@ -37,7 +39,7 @@ export type UndoResult = { version: number; batch_id: string } | { needs_confirm
 export type Scene = { id: string; media: string; rev: number; in_t: Rational; out_t: Rational; label: string | null; tags: string[]; by: string; clip_key: string | null; thumb_key: string | null; detected_by: string | null };
 export type SceneQuery = { category?: string; project?: string; library?: string; limit?: number; source?: string; tags?: string[]; text?: string; minLen?: number; maxLen?: number };
 export type MediaViews = { proxy_url: string | null; pts_url: string | null; thumbs: { t: number; url: string }[]; scenes: { id: string; clip_url: string | null; thumb_url: string | null }[] };
-export type Probe = { duration: number; width: number | null; height: number | null; fps_num: number | null; fps_den: number | null };
+export type Probe = { duration: number; width: number | null; height: number | null; fps_num: number | null; fps_den: number | null; has_audio?: boolean };
 export type ProxyInfo = { key: string; width: number; height: number; fps_num: number; fps_den: number; frames: number };
 export type MediaDetail = import('../api').Media & { url: string | null; views: MediaViews };
 export type Notice = { kind: 'conflict' | 'slip-limit' | 'held' | 'rejected' | 'failed' | 'agent' | 'info'; text: string; batchId?: string; version?: number };

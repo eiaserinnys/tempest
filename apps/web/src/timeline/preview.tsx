@@ -37,7 +37,8 @@ export function Preview(props: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const videos = useRef<(HTMLVideoElement | null)[]>([]);
   const stills = useRef<(HTMLImageElement | null)[]>([]);
-  const audio = usePreviewAudio({ audio: props.audio, details: props.details, fps: props.fps, refreshDetail: props.refreshDetail });
+  const cuts = props.items.flatMap((item) => item.kind === 'cut' ? [item.cut] : []);
+  const audio = usePreviewAudio({ audio: props.audio, cuts, details: props.details, fps: props.fps, refreshDetail: props.refreshDetail });
   const slots = useRef<(Slot | null)[]>(VIDEOS.map(() => null));
   const stillSlots = useRef<(StillSlot | null)[]>(STILLS.map(() => null));
   const shownVideos = useRef(new Set<number>());

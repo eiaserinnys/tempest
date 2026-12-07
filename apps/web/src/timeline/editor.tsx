@@ -3,7 +3,7 @@ import { Splitter } from '../ui/splitter';
 import { api, type Me, type Media } from '../api';
 import type { Catalog } from '../catalog';
 import { EditorStore } from '../doc/editor-store';
-import { fpsOf, gridFrame, probeOf, proxyOf, sec, timecode } from '../doc/time';
+import { fpsOf, gridFrame, hasSound, probeOf, proxyOf, sec, timecode } from '../doc/time';
 import type { Cell, Cut, MediaViews } from '../doc/types';
 import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
 import { CheckIcon, PauseGlyph, PlayGlyph, RedoIcon, SkipBackIcon, SkipNextIcon, UndoIcon, UploadIcon } from '../icons';
@@ -24,7 +24,7 @@ import { clampFrame, frameKey, useCutNudge } from './keys';
 import { clampZoom, fpsValue, Geometry, type Bar } from './layout';
 import { UndoConfirm } from './menus';
 import { langsOf } from '../shorts/local-ops';
-import { choicePiece, dropPiece, insertPiece, leaveCell, newId, moveCut, removeItem, SHORT, slip, trimFree, trimSlot, updateSlate, type Piece } from './ops';
+import { choicePiece, dropPiece, insertPiece, leaveCell, newId, moveCut, removeItem, SHORT, slip, trimFree, trimSlot, updateSlate, withSound, type Piece } from './ops';
 import { Preview, type PreviewControls, type Source } from './preview';
 import { SourceMonitor, sourceKey, ViewSeg, type SourceMonitorHandle } from './source-monitor';
 import { SourcePanel } from './source-panel';
@@ -121,11 +121,12 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const undo = async () => { await nudge.flush(); await store.undoMine(); };
   const redo = async () => { await nudge.flush(); await store.redo(); };
   const durationOf = (media: string) => probeOf(details.get(media)?.probe ?? null)?.duration ?? null;
+  const soundOf = (media: string) => hasSound(files?.find((f) => f.id === media) ?? details.get(media));
   const roomOf = (cut: Cut) => { const duration = durationOf(cut.media); return duration === null ? null : (duration - sec(cut.src_in_t)) * fpsValue(fps) / cut.speed; };
   const move = async (cut: Cut, target: Parameters<typeof moveCut>[1] & { end: number }) => { if (await apply([moveCut(cut, target), ...leaveCell(doc, cut, target)]) === 'ok') setFocusId(cut.id); };
   const tellShort = (piece: Piece) => bin.tell(piece.scene ? SHORT_CUT : SHORT_FILE);
   const place = (piece: Piece, spot: Bar | Cell | null) => {
-    const placed = dropPiece(geo, piece, spot, durationOf(piece.media));
+    const placed = withSound(dropPiece(geo, piece, spot, durationOf(piece.media)), soundOf(piece.media));
     if (placed === SHORT) tellShort(piece); else void apply(placed.ops, placed.id);
   };
   const insert = (piece: Piece) => {
@@ -133,7 +134,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
       const now = new Geometry(store.state.doc!);
       const at = now.all.find((i) => i.id === anchor.current);
       const chosen = now.cells.find((box) => box.id === anchor.current && box.empty && !box.bound);
-      const placed = chosen ? dropPiece(now, piece, chosen.cell, durationOf(piece.media)) : insertPiece(now, at?.kind === 'cut' ? at.cut : null, piece, durationOf(piece.media));
+      const placed = withSound(chosen ? dropPiece(now, piece, chosen.cell, durationOf(piece.media)) : insertPiece(now, at?.kind === 'cut' ? at.cut : null, piece, durationOf(piece.media)), soundOf(piece.media));
       if (placed === SHORT) { tellShort(piece); return; }
       if (await apply(placed.ops, placed.id) === 'ok') anchor.current = placed.id;
     });
@@ -223,7 +224,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     }
     if (mod || event.altKey) return;
     if (inSource) {
-      if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen'))) { event.preventDefault(); monitor.current?.toggle(); return; }
+      if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen, .stage-sound'))) { event.preventDefault(); monitor.current?.toggle(); return; }
       const file = bin.picked;
       if (file) {
         const fileScenesList = fileScenes(scenes, file.id);
@@ -320,7 +321,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
         <Splitter screen="editor" name="right" label="편집 속성 크기" target=".insp" neighbor=".pv" variable="--split-right" edge="start" min={220} neighborMin={360} />
         {inSource && bin.picked && <SourcePanel file={bin.picked} views={views.get(bin.picked.id)} scenes={fileScenes(scenes, bin.picked.id)} picked={bin.source.pick!.scene} current={bin.current} used={used}
           fileUsed={(bin.fileUsed.get(bin.picked.id) ?? 0) > 0} fit={fit} canEdit={canEdit} onPick={bin.source.pickScene} onPut={insert} onRemove={() => void bin.remove()} />}
-        {!inSource && item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} canEdit={canEdit} onSlip={slipBy} onEdit={(op) => apply([op])} onRemove={() => void remove()} />}
+        {!inSource && item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} sound={soundOf(item.cut.media)} canEdit={canEdit} onSlip={slipBy} onEdit={(op) => apply([op])} onRemove={() => void remove()} />}
         {!inSource && item?.kind === 'slate' && <SlateInspector slate={item.slate} fps={fps} lengthFrames={item.end - item.start} langs={langs} canEdit={canEdit} onText={(t) => void apply([updateSlate(item.slate, t)])} onRemove={() => void remove()} />}
         {!inSource && cellBox && <CellInspector key={cellBox.id} cell={cellBox.cell} fps={fps} canEdit={canEdit} limit={(edge, at) => clampCell(doc, cellBox.id, edge, at)} onResize={(next) => cellActions.resize(cellBox.cell, next)}
           onSplit={(parts) => void cellActions.split(cellBox, parts)} onMerge={neighborCell(geo, cellBox) ? () => cellActions.merge(cellBox) : null} onRemove={() => void remove()} />}

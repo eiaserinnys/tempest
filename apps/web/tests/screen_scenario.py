@@ -384,6 +384,8 @@ def scenario(probe):
     for name, fn in [('library-resize', library.resize), ('editor-resize', editor.resize), ('prproj-resize', prproj.resize), ('intake-resize', intake.resize), ('invite-resize', invite.resize)]:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)
     probe.state('invite-narrow', with_env(invite.narrow), widths=[360], themes=THEMES)
+    for name, fn, widths in source.NOTICE_STATES:
+        probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=(*ALLOW['failed'], *ALLOW['toast']))
     for name, fn, tags in people.STATES:
         probe.state(name, with_env(fn), widths=[1440] if name.endswith('resize') else [1440, 1100, 390], themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     for name, fn, width, allow in [

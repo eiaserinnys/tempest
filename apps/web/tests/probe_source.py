@@ -1,3 +1,5 @@
+import json
+
 from probe_cut_move import center, drag
 from probe_optimistic import REVERTED, hold, release
 from probe_support import boxes, check, check_still, check_toast_clear, json_route
@@ -6,6 +8,12 @@ TRANSPORT = '.src-left .transport'
 FOCUSED = 'el => el === document.activeElement'
 NO_OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
 AGENT_LABEL = '에이전트가 고친 라벨'
+NOTICE_HEIGHTS = {360: 800, 834: 1112, 1024: 768, 1440: 1000}
+NOTICE_JS = '''() => { const r = document.querySelector('.toast').getBoundingClientRect(); return {top: r.top, bottom: r.bottom, window: innerHeight, scroll: scrollY}; }'''
+SPOT_JS = '''() => { const box = (s) => document.querySelector(s).getBoundingClientRect(); const a = box('.toast-anchor'), t = box('.toast'), head = box('.src-top');
+  return {anchor: a.top, head: head.bottom, center: (t.left + t.right) / 2 - (head.left + head.right) / 2, top: t.top}; }'''
+TOPS_JS = '''() => ['.src-top', '.src-body', '.bbar'].map(s => document.querySelector(s).getBoundingClientRect().top)'''
+HIDE_ANCHOR_JS = '''(hidden) => { document.querySelector('.toast-anchor').style.display = hidden ? 'none' : ''; }'''
 LONG_LABEL = '보스가 화면 끝까지 돌진한 뒤 방패를 내려놓고 천천히 뒤돌아보는 아주 긴 장면 라벨'
 
 
@@ -338,6 +346,47 @@ def resize_18(env, page, ctx):
     check(shown > before and stored_end(env, media, 1) == shown, '크기를 바꾼 뒤 경계가 저장되지 않았습니다')
 
 
+def failed_notice(page):
+    page.get_by_text(REVERTED).wait_for()
+    return page.evaluate(NOTICE_JS)
+
+
+def notice_scrolled(env, page, ctx):
+    page.set_viewport_size({'width': ctx['width'], 'height': NOTICE_HEIGHTS[ctx['width']]})
+    opened(env, page, ctx, 'noticescroll')
+    page.route('**/batch', json_route(500, {'error': 'boom'}))
+    page.locator('.slist .srow').nth(4).scroll_into_view_if_needed()
+    relabel(page, 5, '실패할 라벨')
+    label = failed_notice(page)
+    page.screenshot(path=str(ctx['out'] / f'source-notice-label-{ctx["width"]}.png'))
+    page.get_by_role('button', name='알림 닫기').click()
+    drag_boundary(page, 3)
+    bound = failed_notice(page)
+    page.screenshot(path=str(ctx['out'] / f'source-notice-bound-{ctx["width"]}.png'))
+    hidden = {name: seen for name, seen in (('라벨', label), ('경계', bound)) if seen['top'] < 64 or seen['bottom'] > seen['window']}
+    check(not hidden, f'아래로 내린 채 저장이 실패하면 알림이 화면에 없습니다: {hidden}')
+
+
+def notice_top(env, page, ctx):
+    page.set_viewport_size({'width': ctx['width'], 'height': NOTICE_HEIGHTS[ctx['width']]})
+    opened(env, page, ctx, 'noticetop')
+    tops = page.evaluate(TOPS_JS)
+    page.evaluate(HIDE_ANCHOR_JS, True)
+    bare = page.evaluate(TOPS_JS)
+    page.evaluate(HIDE_ANCHOR_JS, False)
+    check(all(abs(a - b) <= 1 for a, b in zip(tops, bare)), f'알림 자리가 화면 배치를 밀어냅니다: {tops} / {bare}')
+    page.route('**/batch', json_route(500, {'error': 'boom'}))
+    relabel(page, 1, '실패할 라벨')
+    page.get_by_text(REVERTED).wait_for()
+    page.evaluate('() => window.scrollTo(0, 0)')
+    spot = page.evaluate(SPOT_JS)
+    (ctx['out'] / f'source-notice-top-{ctx["width"]}.json').write_text(json.dumps({'tops': tops, 'notice': spot}))
+    page.screenshot(path=str(ctx['out'] / f'source-notice-top-{ctx["width"]}.png'))
+    check(abs(spot['anchor'] - spot['head']) <= 1 and abs(spot['center']) <= 1, f'스크롤 0에서 알림이 머리 줄 바로 아래 가운데가 아닙니다: {spot}')
+    check_toast_clear(page, ['.src-top > :not(.toast-anchor)', '.transport button'], '원본 머리 줄')
+
+
+NOTICE_STATES = [('source-notice-scrolled', notice_scrolled, [360, 834, 1024]), ('source-notice-top', notice_top, [360, 834, 1024, 1440])]
 STATES = [
     ('source-held-drag', held_drag, ()), ('source-nudge-burst', nudge_burst, ()), ('source-rollback', rollback, ('failed', 'toast')),
     ('source-held-remote', held_remote, ()), ('source-optimistic-focus-14', focus_14, ()), ('source-optimistic-tab-15', tab_15, ()),

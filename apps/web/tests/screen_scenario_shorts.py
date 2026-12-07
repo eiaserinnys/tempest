@@ -14,6 +14,7 @@ import probe_insert as insert  # noqa: E402
 import probe_library as library  # noqa: E402
 import probe_project_settings as project_settings  # noqa: E402
 import probe_shorts as shorts  # noqa: E402
+from probe_invite import worker_window  # noqa: E402
 from probe_media import Seed  # noqa: E402
 from probe_shorts_seed import Shorts  # noqa: E402
 from probe_support import LONG_TITLE, ServerProcess, check, json_route  # noqa: E402
@@ -292,6 +293,50 @@ def tab_walk(env, page, ctx, kind):
         check_tabs(page, label, f'{what} {label}')
 
 
+HEADER_JS = '''() => { const head = document.querySelector('.ptop'); const shown = (el) => !!el && el.getClientRects().length > 0 && el.getBoundingClientRect().width > 0;
+  const boxes = [...head.children].filter((el) => !el.classList.contains('sp') && shown(el)).map((el) => el.getBoundingClientRect());
+  const middles = boxes.map((b) => b.top + b.height / 2);
+  const crumb = head.querySelector('.path-part:last-child .crumb');
+  let name = null;
+  if (shown(crumb)) {
+    const range = document.createRange(); range.setStart(crumb.firstChild, 0); range.setEnd(crumb.firstChild, 2);
+    const style = getComputedStyle(crumb); const pen = document.createElement('canvas').getContext('2d'); pen.font = style.font;
+    name = { room: crumb.clientWidth, need: range.getBoundingClientRect().width + pen.measureText('…').width, ellipsis: style.display === 'block' && style.textOverflow === 'ellipsis' };
+  }
+  return { edge: innerWidth - head.querySelector('.who-me .av').getBoundingClientRect().right, path: shown(head.querySelector('.path')), sep: shown(head.querySelector(':scope > .vsep')), name,
+           oneRow: Math.max(...middles) - Math.min(...middles) <= 1, overlap: boxes.some((b, i) => i > 0 && b.left < boxes[i - 1].right - 0.5), overflow: head.scrollWidth - head.clientWidth }; }'''
+
+
+def check_header(page, width):
+    page.set_viewport_size({'width': width, 'height': 900})
+    page.wait_for_timeout(200)
+    head = page.evaluate(HEADER_JS)
+    check(abs(head['edge'] - 32) <= 1, f'{width}: 아바타 오른쪽 끝 여백이 {head["edge"]:.0f}입니다(32)')
+    check(head['path'] == head['sep'], f'{width}: 경로 보임 {head["path"]}, 구분선 보임 {head["sep"]}')
+    name = head['name']
+    check(not head['path'] or (name and name['ellipsis'] and name['room'] >= name['need']), f'{width}: 경로에 두 글자와 말줄임 자리가 없습니다({name})')
+    check(head['oneRow'] and not head['overlap'] and head['overflow'] <= 1, f'{width}: 머리 줄이 한 줄이 아니거나 겹치거나 넘칩니다({head})')
+
+
+def header_edge(env, page, ctx):
+    target = Shorts(env).project(ctx, LONG_TITLE)
+    shorts.open_shorts(env, page, target)
+    page.get_by_role('button', name=project_settings.OPEN).wait_for()
+    for width in (1024, 834, 801, 800, 768, 721):
+        check_header(page, width)
+    made = env.dev.call('POST', '/api/invites', {'name': '머리 줄 시험', 'project_ids': [target['id']], 'expires_days': 7})
+    context, window = worker_window(env, page, made['url'])
+    try:
+        window.goto(f'{env.google.url}/p/{target["id"]}/edit')
+        window.get_by_role('navigation', name='편집기').wait_for()
+        for width in (834, 768, 721):
+            window.set_viewport_size({'width': width, 'height': 900})
+            window.wait_for_timeout(200)
+            check(window.locator('.ptop .path').is_visible() and window.locator('.ptop > .vsep').is_visible(), f'{width}: 작업자 머리 줄에서 경로나 구분선이 사라졌습니다')
+    finally:
+        context.close()
+
+
 def scenario(probe):
     server = ServerProcess()
     google = ServerProcess('google', server)
@@ -311,6 +356,7 @@ def scenario(probe):
     for name, fn, widths, tags in project_settings.STATES:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     probe.state('shorts-resize', with_env(shorts.resize), widths=[1440], themes=THEMES)
+    probe.state('header-edge', with_env(header_edge), widths=[1024], themes=THEMES)
     for name, fn, widths, _, tags in insert.STATES + drawer.STATES:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     for name, fn, widths, tags in bin_probe.STATES + bin_review.STATES + file_insert.STATES:

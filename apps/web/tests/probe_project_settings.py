@@ -17,6 +17,29 @@ IS_ACTIVE_JS = 'el => el === document.activeElement'
 RATE = {'50': {'num': 50, 'den': 1}, '60': {'num': 60, 'den': 1}, '59.94': {'num': 60000, 'den': 1001}}
 
 
+HEIGHTS = {1440: 1000, 1100: 800, 360: 740}
+DOC = '**/api/projects/*/doc'
+CLEAR_JS = '() => window.getSelection().removeAllRanges()'
+SELECTED_JS = '() => String(window.getSelection()).trim()'
+WORD_POINT_JS = '''(el) => { const node = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode(); const range = document.createRange(); range.setStart(node, 0); range.setEnd(node, Math.min(2, node.length)); const b = range.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }'''
+ANCHOR_JS = '''() => { const dialog = document.querySelector('.modal'); const m = dialog.getBoundingClientRect(); const group = dialog.querySelector('[role=radiogroup]').getBoundingClientRect();
+  return { head: dialog.querySelector('.modal-head').getBoundingClientRect().top, group: group.top, center: m.left + m.width / 2, top: m.top, bottom: m.bottom, hidden: dialog.scrollHeight - dialog.clientHeight }; }'''
+NOTE_JS = '''() => { const dialog = document.querySelector('.modal'); const note = [...dialog.querySelectorAll('.modal-body > .row')].find((el) => el.textContent.includes('프레임'));
+  const icon = note.querySelector('svg'), text = note.querySelector('.grow'), label = dialog.querySelector('.section-label'), style = getComputedStyle(note);
+  const color = (el) => getComputedStyle(el).color;
+  const token = (name) => { const probe = document.createElement('i'); probe.style.color = `var(${name})`; dialog.append(probe); const value = color(probe); probe.remove(); return value; };
+  const i = icon.getBoundingClientRect(), t = text.getBoundingClientRect(), range = document.createRange(), node = text.firstChild, split = [];
+  let offset = 0;
+  for (const word of node.textContent.split(' ')) { range.setStart(node, offset); range.setEnd(node, offset + word.length); if (range.getClientRects().length > 1) split.push(word); offset += word.length + 1; }
+  return { icon: color(icon), text: color(text), banner: color(dialog.querySelector('.banner > .grow')), warn: token('--warn'), muted: token('--text-2'), body: token('--text'),
+           middle: i.top + i.height / 2 - (t.top + t.height / 2), left: i.left - label.getBoundingClientRect().left, fill: style.backgroundColor, border: style.borderTopWidth, split }; }'''
+def lower_rate(route):
+    response = route.fetch()
+    body = response.json()
+    body['doc']['sequence']['fps'] = {'num': 24000, 'den': 1001}
+    route.fulfill(response=response, json=body)
+
+
 def read(env, target):
     return env.dev.call('GET', f'/api/projects/{target["id"]}/doc')
 
@@ -249,13 +272,7 @@ def narrow(env, page, ctx):
     check(hit, '설정 단추가 다른 요소에 덮여 눌리지 않습니다')
     check(page.locator('.ptop').evaluate('el => el.scrollWidth <= el.clientWidth + 1'), '머리 줄이 가로로 넘칩니다')
 
-    def lowered(route):
-        response = route.fetch()
-        body = response.json()
-        body['doc']['sequence']['fps'] = {'num': 24000, 'den': 1001}
-        route.fulfill(response=response, json=body)
-
-    page.route('**/api/projects/*/doc', lowered)
+    page.route(DOC, lower_rate)
     opener, dialog = open_dialog(page)
     labels = [radio.inner_text().strip() for radio in dialog.get_by_role('radio').all()]
     check(labels == ['23.98', '50', '59.94', '60'], f'목록 밖 현재 값이 함께 보이지 않습니다: {labels}')
@@ -313,6 +330,129 @@ def loading(env, page, ctx):
     dialog.get_by_role('radiogroup', name='편집 단위').wait_for()
 
 
+def word_selection(page, locator):
+    page.evaluate(CLEAR_JS)
+    point = locator.evaluate(WORD_POINT_JS)
+    page.mouse.dblclick(point['x'], point['y'])
+    return page.evaluate(SELECTED_JS)
+
+
+def drag_selection(page, start, end):
+    page.evaluate(CLEAR_JS)
+    a, b = start.bounding_box(), end.bounding_box()
+    page.mouse.move(a['x'] + 2, a['y'] + a['height'] / 2)
+    page.mouse.down()
+    page.mouse.move(b['x'] + b['width'] - 20, b['y'] + b['height'] / 2, steps=8)
+    page.mouse.up()
+    return page.evaluate(SELECTED_JS)
+
+
+def fail_save(page, dialog):
+    page.route(EDIT_RATE, json_route(500, {'error': 'boom'}))
+    dialog.get_by_role('button', name='바꾸기').click()
+    dialog.get_by_role('alert').filter(has_text=FAILED).wait_for()
+
+
+def selecting(env, page, ctx):
+    page.set_viewport_size({'width': ctx['width'], 'height': HEIGHTS[ctx['width']]})
+    shorts_open(env, page, ctx, '편집 단위 글자 선택')
+    opener, dialog = open_dialog(page)
+    rate(dialog, '60').click()
+    dialog.get_by_text(IRREVERSIBLE).wait_for()
+    labels = dialog.locator('.section-label')
+    for what, part in (('제목', dialog.locator('.modal-head')), ('편집 단위 이름표', labels.nth(0)), ('출력 fps 이름표', labels.nth(1)), ('라디오', rate(dialog, '60'))):
+        got = word_selection(page, part)
+        check(got == '', f'{what}을 두 번 눌렀더니 글자가 선택됩니다: {got!r}')
+    got = drag_selection(page, dialog.locator('.modal-head'), dialog.locator('.banner'))
+    check(got == '', f'제목에서 경고 띠까지 끌었더니 글자가 선택됩니다: {got!r}')
+    fail_save(page, dialog)
+    error = dialog.locator('.load-error .selectable')
+    got = word_selection(page, error)
+    check(got != '' and got in FAILED, f'오류 문구를 두 번 눌러도 선택되지 않습니다: {got!r}')
+    got = drag_selection(page, dialog.locator('.modal-head'), error)
+    check(got in FAILED, f'제목에서 오류 문구까지 끌었더니 오류 문구 밖 글자가 선택됩니다: {got!r}')
+    page.evaluate(CLEAR_JS)
+
+
+def anchored(env, page, ctx):
+    width, height = ctx['width'], HEIGHTS[ctx['width']]
+    page.set_viewport_size({'width': width, 'height': height})
+    shorts_open(env, page, ctx, LONG_TITLE)
+    page.route(DOC, lower_rate)
+    opener, dialog = open_dialog(page)
+    first = page.evaluate(ANCHOR_JS)
+
+    def stays(what):
+        now = page.evaluate(ANCHOR_JS)
+        check(abs(now['head'] - first['head']) <= 1 and abs(now['group'] - first['group']) <= 1,
+              f'{width}x{height} {what}: 제목 {first["head"]:.0f}->{now["head"]:.0f}, 라디오 묶음 {first["group"]:.0f}->{now["group"]:.0f}로 움직입니다')
+        check(abs(now['center'] - width / 2) <= 1, f'{width}x{height} {what}: 설정 창이 가로 가운데에 없습니다({now["center"]:.0f})')
+        return now
+
+    for name in ('50', '59.94', '60', '23.98', '60'):
+        rate(dialog, name).click()
+        stays(name)
+    fail_save(page, dialog)
+    now = stays('저장 오류')
+    check(now['top'] >= 0 and now['bottom'] <= height and now['hidden'] <= 1, f'{width}x{height}: 가장 긴 상태가 창에 다 들지 않습니다({now})')
+
+
+def low(env, page, ctx):
+    page.set_viewport_size({'width': ctx['width'], 'height': 390})
+    shorts_open(env, page, ctx, '편집 단위 낮은 창')
+    opener, dialog = open_dialog(page)
+    rate(dialog, '60').click()
+    fail_save(page, dialog)
+    check_inside_window(page, dialog, '낮은 창의 설정 창')
+    check(page.evaluate(ANCHOR_JS)['hidden'] > 0, '낮은 창에서 설정 창 안에 스크롤할 것이 없습니다(시험 전제 깨짐)')
+    dialog.evaluate('el => el.scrollTo(0, 0)')
+    box = dialog.bounding_box()
+    page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+    page.mouse.wheel(0, 1000)
+    page.wait_for_function('() => { const d = document.querySelector(".modal"); return d.scrollTop + d.clientHeight >= d.scrollHeight - 1; }')
+    for name in ('취소', '바꾸기'):
+        button = dialog.get_by_role('button', name=name)
+        check_inside_window(page, button, f'낮은 창의 「{name}」 단추')
+        check(button.evaluate('el => { const b = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); }'), f'낮은 창에서 「{name}」 단추가 눌리지 않습니다')
+
+
+def skeleton(env, page, ctx):
+    page.set_viewport_size({'width': ctx['width'], 'height': HEIGHTS[ctx['width']]})
+    shorts_open(env, page, ctx, '편집 단위 뼈대')
+    held = []
+    page.route(DOC, lambda route: held.append(route))
+    page.get_by_role('button', name=OPEN).click()
+    dialog = page.get_by_role('dialog', name=OPEN)
+    dialog.locator('.skeleton').first.wait_for()
+
+    def shape():
+        return dialog.bounding_box()['height'], dialog.get_by_role('button', name='닫기').bounding_box()['y']
+
+    waiting = shape()
+    for route in held:
+        route.continue_()
+    page.unroute(DOC)
+    dialog.get_by_role('radiogroup', name='편집 단위').wait_for()
+    check(dialog.get_by_text(MISMATCH).count() == 0, '안내가 없는 상태가 아닙니다(시험 전제 깨짐)')
+    ready = shape()
+    check(abs(waiting[0] - ready[0]) <= 1 and abs(waiting[1] - ready[1]) <= 1,
+          f'불러오는 중(높이 {waiting[0]:.0f}, 닫기 {waiting[1]:.0f})과 읽은 뒤(높이 {ready[0]:.0f}, 닫기 {ready[1]:.0f})의 틀이 다릅니다')
+
+
+def warning(env, page, ctx):
+    page.set_viewport_size({'width': ctx['width'], 'height': HEIGHTS[ctx['width']]})
+    shorts_open(env, page, ctx, '편집 단위 경고')
+    opener, dialog = open_dialog(page)
+    rate(dialog, '60').click()
+    dialog.get_by_text(IRREVERSIBLE).wait_for()
+    note = page.evaluate(NOTE_JS)
+    check(note['icon'] == note['warn'] and note['text'] == note['muted'], f'정수배 아님 안내의 아이콘 {note["icon"]}, 글 {note["text"]}: 아이콘만 경고색이어야 합니다')
+    check(note['banner'] == note['body'], f'되돌릴 수 없음 띠의 글이 본문색이 아닙니다: {note["banner"]}')
+    check(abs(note['middle']) <= 1 and abs(note['left']) <= 1, f'안내 아이콘이 글 세로 가운데에서 {note["middle"]:.1f}, 이름표 시작선에서 {note["left"]:.1f} 어긋납니다')
+    check(note['fill'] == 'rgba(0, 0, 0, 0)' and note['border'] == '0px', f'정수배 아님 안내에 상자가 생겼습니다: {note}')
+    check(not note['split'], f'낱말 가운데에서 줄이 바뀝니다: {note["split"]}')
+
+
 STATES = [
     ('edit-rate-menu', menu, [1440, 1100, 360], ('modal',)),
     ('edit-rate-change', change, [1440], ('modal',)),
@@ -324,4 +464,9 @@ STATES = [
     ('edit-rate-narrow', narrow, [360], ('modal', 'failed')),
     ('edit-rate-resize', resize, [1440], ('modal',)),
     ('edit-rate-loading', loading, [1440, 360], ('modal', 'failed')),
+    ('edit-rate-select', selecting, [1440, 360], ('modal', 'failed')),
+    ('edit-rate-anchor', anchored, [1440, 1100, 360], ('modal', 'failed')),
+    ('edit-rate-low', low, [844], ('modal', 'failed')),
+    ('edit-rate-skeleton', skeleton, [1440, 360], ('modal',)),
+    ('edit-rate-warning', warning, [1440, 360], ('modal',)),
 ]

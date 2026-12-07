@@ -1,10 +1,13 @@
-.modal { padding: 0; border: var(--line-w) solid var(--line-strong); border-radius: var(--r-frame); background: var(--surface-1); color: var(--text); box-shadow: var(--shadow-pop); width: min(var(--pop-w), calc(100vw - var(--sp-8))); max-width: none; max-height: calc(100dvh - var(--sp-8)); overflow-y: auto; }
+.modal { padding: 0; border: var(--line-w) solid var(--line-strong); border-radius: var(--r-frame); background: var(--surface-1); color: var(--text); box-shadow: var(--shadow-pop); width: min(var(--pop-w), calc(100vw - var(--sp-8))); max-width: none; margin-block: calc(var(--sp-12) * 2) auto; max-height: calc(100dvh - var(--sp-12) * 2 - var(--sp-4)); overflow-y: auto; user-select: none; }
 .modal::backdrop { background: var(--scrim); }
 .modal-body { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-5); min-width: 0; }
 .modal-head { font-size: var(--type-section); font-weight: var(--w-bold); line-height: var(--lh-tight); }
 .modal-foot { display: flex; justify-content: flex-end; gap: var(--sp-2); }
 .modal .set-row { display: grid; grid-template-columns: calc(var(--sp-12) * 2) minmax(0, 1fr); align-items: center; gap: var(--sp-3); min-height: var(--ctl-h); }
 .modal .set-row > .seg { justify-self: start; }
+.modal .set-bone { width: calc(var(--sp-12) * 3); height: var(--ctl-h); border-radius: var(--r-pill); }
+.modal .set-note > svg { color: var(--warn); }
+.modal .set-note > .grow { color: var(--text-2); }
 .modal .load-error { margin: 0; }
 
 @media (max-width: 720px) {

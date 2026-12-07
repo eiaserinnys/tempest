@@ -11,6 +11,8 @@ const MISMATCH = '출력과 프레임이 맞지 않아 원본 프레임이 가�
 const IRREVERSIBLE = '바꾸면 지난 편집을 되돌릴 수 없어요. 위치는 가장 가까운 프레임으로 옮겨져요';
 const RELOADED = '편집 단위가 이미 바뀌어 새로 불러왔어요';
 const FAILED = '편집 단위를 바꾸지 못했어요';
+const RATE_LABEL = '편집 단위';
+const OUT_LABEL = '출력 fps';
 
 type Choice = { key: string; rate: Rational; fps: EditRate | null };
 const STANDARD: Choice[] = [
@@ -51,7 +53,12 @@ function ProjectSettings({ projectId, onClose, onChanged }: { projectId: string;
         : (
           <>
             {state.status === 'loading'
-              ? <div className="stack g3" aria-busy="true"><span className="skeleton line" /><span className="skeleton line short" /></div>
+              ? (
+                <>
+                  <div className="set-row" aria-busy="true"><span className="section-label">{RATE_LABEL}</span><span className="skeleton set-bone" /></div>
+                  <div className="set-row" aria-busy="true"><span className="section-label">{OUT_LABEL}</span><span className="skeleton-text"><span className="skeleton line short" /></span></div>
+                </>
+              )
               : <LoadError message="프로젝트 설정을 불러오지 못했어요" onRetry={retry} />}
             <div className="modal-foot"><button type="button" className="btn" onClick={onClose}>닫기</button></div>
           </>
@@ -89,16 +96,16 @@ function EditRateForm({ view, projectId, reloaded, onClose, onChanged, onStale }
   return (
     <>
       <div className="set-row">
-        <span className="section-label">편집 단위</span>
-        <span ref={group} className="seg wrap" role="radiogroup" aria-label="편집 단위">
+        <span className="section-label">{RATE_LABEL}</span>
+        <span ref={group} className="seg wrap" role="radiogroup" aria-label={RATE_LABEL}>
           {choices.map((item) => <button key={item.key} type="button" className={item.key === picked ? 'on' : undefined} disabled={busy} {...radio(item.key)}>{item.key}</button>)}
         </span>
       </div>
       <div className="set-row">
-        <span className="section-label">출력 fps</span>
+        <span className="section-label">{OUT_LABEL}</span>
         <span>{label(out)}</span>
       </div>
-      {!multipleOf(choice.rate, out) && <div className="row g3"><WarnIcon /><span className="grow warn-text">{MISMATCH}</span></div>}
+      {!multipleOf(choice.rate, out) && <div className="row g3 set-note"><WarnIcon /><span className="grow">{MISMATCH}</span></div>}
       {reloaded && !changed && <div className="row g3"><InfoIcon /><span className="grow">{RELOADED}</span></div>}
       {changed && <div className="banner warn"><WarnIcon /><span className="grow">{IRREVERSIBLE}</span></div>}
       {failed && <div className="load-error" role="alert"><WarnIcon /><span className="grow selectable">{FAILED}</span></div>}

@@ -142,7 +142,6 @@ svg.i.lg { width: var(--icon-lg); height: var(--icon-lg); }
 .sep { display: inline-block; width: 3px; height: 3px; margin: 0 6px; border-radius: var(--r-pill); background: currentColor; opacity: 0.6; vertical-align: middle; flex: none; }
 .badge > .sep, .row > .sep { margin: 0 2px; }
 .err-text { color: var(--err); }
-.warn-text { color: var(--warn); }
 
 .brand { width: 32px; height: 32px; border-radius: var(--r-12); background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-weight: var(--w-bold); font-size: var(--type-body); flex: none; }
 .crumb { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--text-2); white-space: nowrap; min-width: 0; }

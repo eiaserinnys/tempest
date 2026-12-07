@@ -56,9 +56,9 @@ function PopMenu({ anchor, at, pressedTop, avoid, framed, label, className, with
   );
 }
 
-export function TimelineMenu({ entries, ...pop }: Placement & { label: string; entries: MenuEntry[]; onClose: () => void }) {
+export function TimelineMenu({ entries, within = 'timeline', ...pop }: Placement & { label: string; entries: MenuEntry[]; within?: 'timeline' | 'window'; onClose: () => void }) {
   return (
-    <PopMenu {...pop} className="pop slot-menu" within="timeline" onContextMenu={(e) => e.preventDefault()}>
+    <PopMenu {...pop} className="pop slot-menu" within={within} onContextMenu={(e) => e.preventDefault()}>
       {entries.map((entry) => (
         <button key={entry.label} type="button" role="menuitem" className="menu-item" aria-disabled={entry.disabled || undefined} onClick={() => { if (!entry.disabled) entry.onPick(); }}>{entry.icon}{entry.label}</button>
       ))}

@@ -261,6 +261,8 @@ span.bfield { padding-right: var(--sp-1); }
 .tl.skeleton { height: calc(var(--ruler-h) + var(--lane-h) * 2); }
 .tl-heads { position: sticky; left: 0; z-index: 6; flex: none; width: var(--tl-head-w); display: flex; flex-direction: column; background: var(--surface-2); border-right: var(--line-w) solid var(--line); }
 .tl-head { display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); height: var(--lane-h); font-size: var(--type-meta); color: var(--text-2); white-space: nowrap; }
+.tl-heads :is(.tl-head, .tl-add) { scroll-margin-left: calc(-1 * var(--tl-head-w)); }
+.tl-head:focus-visible { outline-offset: calc(-1 * var(--sp-1)); border-radius: var(--r-12); }
 .tl-head.ruler-head { position: sticky; top: 0; z-index: 1; height: var(--ruler-h); background: var(--surface-2); }
 .tl-canvas { position: relative; flex: none; }
 .tl-body > .tl-heads { container-type: inline-size; }

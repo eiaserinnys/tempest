@@ -32,6 +32,7 @@ import { SourceMonitor, sourceKey, ViewSeg, type SourceMonitorHandle } from './s
 import { SourcePanel } from './source-panel';
 import { useTextEdits } from './text-edits';
 import { TextLayer } from './text-layer';
+import { useTrackMenu } from './track-menu';
 import { Tracks, type TimelineHandle } from './tracks';
 import { loadZoom, saveZoom, ZOOM_STEP } from './zoom';
 
@@ -154,6 +155,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     geo, langs, apply, label: labelOf, room: roomOf, tellShort: () => bin.tell(SHORT_CUT), focusOn: setFocusId, focusNear: setRefocus,
     find: (seconds) => { setFit(seconds); search.current?.querySelector<HTMLInputElement>('input')?.focus(); },
   });
+  const trackMenu = useTrackMenu({ doc, apply, onOpen: () => setSoundMenu(null) });
   const remove = async () => {
     if (!canEdit) return;
     if (cellBox) { await cellActions.remove(cellBox); return; }
@@ -385,9 +387,10 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
               if (target.slot && cut.slot) void apply([trimSlot(cut, target.slot, (b) => gridFrame(geo.grid!, b, fps), fps)]);
               else if (target.delta) void apply(trimFree(cut, edge, target.delta, fps));
             }}
-            onSlotMenu={(bar, anchor) => { if (canEdit) cellActions.openBar(bar, anchor); }} onMenu={cellActions.openMenu} onSlide={(clip, seqIn) => void slide(clip, seqIn)} onAddSound={openSounds}
+            onSlotMenu={(bar, anchor) => { if (canEdit) cellActions.openBar(bar, anchor); }} onMenu={cellActions.openMenu} onHeadMenu={trackMenu.open} onSlide={(clip, seqIn) => void slide(clip, seqIn)} onAddSound={openSounds}
             onResize={(cell, next) => void cellActions.resize(cell, { ...(next.seqIn !== cell.seq_in ? { seq_in: next.seqIn } : {}), ...(next.seqOut !== cell.seq_out ? { seq_out: next.seqOut } : {}) })} />
           {cellActions.menuNode}
+          {trackMenu.menuNode}
           {soundMenu && (
             <SoundMenu anchor={soundMenu.anchor} label={soundMenu.track === null ? '음악 바꾸기' : '소리 더하기'} files={music} current={soundMenu.track === null ? musicClip?.media ?? null : null}
               uploadPath={projectPath(doc.project.id)} onPick={(file) => void pickSound(file)} onClose={closeSounds} />

@@ -14,5 +14,6 @@ function countChanged(before: Keyed[], after: Keyed[]) {
 export function describeChanges(before: EditDoc, after: EditDoc): string[] {
   const parts = COLLECTIONS.map(([name, pick]) => [name, countChanged(pick(before), pick(after))] as const).filter(([, count]) => count > 0).map(([name, count]) => `${name} ${count}개`);
   if (JSON.stringify(before.markers.beat_grid) !== JSON.stringify(after.markers.beat_grid)) parts.push('박자 격자');
+  if (JSON.stringify([before.video_tracks, before.audio.order]) !== JSON.stringify([after.video_tracks, after.audio.order])) parts.push('트랙 배치');
   return parts;
 }

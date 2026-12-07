@@ -330,6 +330,7 @@ def error_17(env, page, ctx):
     page.unroute('**/batch')
     page.keyboard.press('ArrowRight')
     valuenow(page, 1, 51)
+    settled(page)
     check(frame_of(server_scenes(env, media)[0]['out_t']) == 51, '다시 시도한 저장이 되지 않습니다')
 
 

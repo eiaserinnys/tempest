@@ -5,7 +5,7 @@ import { PencilIcon, TagIcon, VideoIcon } from '../icons';
 import { sceneOrStripThumb } from '../library/scene-tile';
 import { InlineEdit, useRestoringFocus } from '../screens/inline-edit';
 
-type Props = { scenes: Scene[]; views: MediaViews | undefined; selected: string | null; canEdit: boolean; onPick: (scene: Scene) => void; onLabel: (scene: Scene, label: string | null, tags: string[]) => Promise<void> };
+type Props = { scenes: Scene[]; views: MediaViews | undefined; selected: string | null; canEdit: boolean; onPick: (scene: Scene) => void; onLabel: (scene: Scene, label: string | null, tags: string[]) => void };
 
 function Row({ scene, index, views, selected, canEdit, onPick, onLabel }: Omit<Props, 'scenes' | 'selected'> & { scene: Scene; index: number; selected: boolean }) {
   const [editing, setEditing] = useState<'label' | 'tags' | null>(null);
@@ -19,8 +19,8 @@ function Row({ scene, index, views, selected, canEdit, onPick, onLabel }: Omit<P
         {thumb ? <img src={thumb} alt="" draggable={false} /> : <span className="thumb-blank"><VideoIcon /></span>}
       </button>
       <div className="stack g1 grow">
-        {editing === 'label' && <InlineEdit label="씬 라벨" initial={scene.label ?? ''} onSave={(label) => onLabel(scene, label, scene.tags)} onDone={() => setEditing(null)} />}
-        {editing === 'tags' && <InlineEdit label="태그, 쉼표로 나눔" initial={scene.tags.join(', ')} onSave={(text) => onLabel(scene, scene.label, [...new Set(text.split(',').map((t) => t.trim()).filter(Boolean))])} onDone={() => setEditing(null)} />}
+        {editing === 'label' && <InlineEdit label="씬 라벨" initial={scene.label ?? ''} onSave={async (label) => onLabel(scene, label, scene.tags)} onDone={() => setEditing(null)} />}
+        {editing === 'tags' && <InlineEdit label="태그, 쉼표로 나눔" initial={scene.tags.join(', ')} onSave={async (text) => onLabel(scene, scene.label, [...new Set(text.split(',').map((t) => t.trim()).filter(Boolean))])} onDone={() => setEditing(null)} />}
         {editing === null && (
           <div className="row">
             <span className={scene.label ? 'slabel' : 'slabel dim'}>{scene.label ?? '라벨 없음'}</span>

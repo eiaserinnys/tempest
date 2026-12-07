@@ -12,6 +12,7 @@ import { followLink, projectPath } from '../router';
 import { LoadError } from '../screens/projects';
 import { useRadioGroup } from '../screens/radio';
 import { NoticeBar } from '../ui/controls';
+import { AudioInspector } from './audio-inspector';
 import { BeatBar } from './beatbar';
 import { SHORT_CUT, SHORT_FILE, useBin } from './bin';
 import { cutThumb, useEditorData } from './data';
@@ -20,9 +21,9 @@ import { CutInspector, EmptyInspector, SlateInspector } from './inspector';
 import { pieceOfDrag } from './drag';
 import { clampFrame, frameKey, useCutNudge } from './keys';
 import { clampZoom, fpsValue, Geometry, type Bar } from './layout';
-import { SlotMenu, UndoConfirm } from './menus';
+import { SlotMenu, SoundMenu, UndoConfirm } from './menus';
 import { langsOf } from '../shorts/local-ops';
-import { addSlate, choicePiece, dropPiece, insertPiece, newId, moveCut, removeItem, SHORT, slip, trimFree, trimSlot, updateSlate, withSound, type Piece } from './ops';
+import { addClip, addSlate, choicePiece, dropPiece, insertPiece, moveClip, moveCut, removeClip, removeItem, SHORT, slip, songFrames, trimFree, trimSlot, updateClip, updateSlate, withSound, type Piece } from './ops';
 import { Preview, type PreviewControls, type Source } from './preview';
 import { SourceMonitor, sourceKey, ViewSeg, type SourceMonitorHandle } from './source-monitor';
 import { SourcePanel } from './source-panel';
@@ -76,7 +77,8 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const preview = useRef<PreviewControls>(null);
   const [fit, setFit] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ bar: Bar; anchor: HTMLElement } | null>(null);
-  const [refocus, setRefocus] = useState<{ start: number; track: number } | null>(null);
+  const [refocus, setRefocus] = useState<{ start: number; track: number | string } | null>(null);
+  const [soundMenu, setSoundMenu] = useState<{ anchor: HTMLElement; track: string | null } | null>(null);
   const [moved, setMoved] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState<string | null>(null);
   const search = useRef<HTMLDivElement>(null);
@@ -103,6 +105,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const musicClip = [...(musicClips.length ? musicClips : doc.audio.clips)].sort((a, b) => (b.seq_out - b.seq_in) - (a.seq_out - a.seq_in))[0] ?? null;
   const resumeScrub = useRef(false);
   const item = geo.all.find((i) => i.id === selected) ?? null;
+  const sound = item ? null : doc.audio.clips.find((clip) => clip.id === selected) ?? null;
   const anchor = useRef(selected);
   anchor.current = selected;
   const placing = useRef<Promise<unknown>>(Promise.resolve());
@@ -134,24 +137,31 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   };
   const slipBy = (frames: number) => { if (item?.kind === 'cut' && canEdit) void apply([slip(item.cut, frames, fps)]); };
   const remove = async () => {
-    if (!item || !canEdit) return;
+    if (!canEdit) return;
+    if (sound) { if (await apply([removeClip(sound)], null) === 'ok') setRefocus({ start: sound.seq_in, track: sound.track }); return; }
+    if (!item) return;
     if (await apply([removeItem(item.kind, item.kind === 'cut' ? item.cut : item.slate)], null) === 'ok') setRefocus({ start: item.start, track: item.track });
   };
   useEffect(() => {
     if (refocus === null) return;
-    const nearest = (track: number) => [...document.querySelectorAll<HTMLElement>(`.tl-lane[data-track="V${track}"] button[data-start]`)]
+    const nearest = (lane: string) => [...document.querySelectorAll<HTMLElement>(`.tl-lane[data-track="${CSS.escape(lane)}"] button[data-start]`)]
       .sort((a, b) => Math.abs(Number(a.dataset.start) - refocus.start) - Math.abs(Number(b.dataset.start) - refocus.start))[0];
-    for (let track = refocus.track; track >= 1; track -= 1) {
-      const target = nearest(track);
-      if (target) { target.focus(); break; }
+    if (typeof refocus.track === 'string') {
+      (nearest(refocus.track) ?? document.querySelector<HTMLElement>(`.tl-head[data-track="${CSS.escape(refocus.track)}"] button`))?.focus();
+    } else {
+      for (let track = refocus.track; track >= 1; track -= 1) {
+        const target = nearest(`V${track}`);
+        if (target) { target.focus(); break; }
+      }
     }
     setRefocus(null);
   }, [refocus, geo]);
   useEffect(() => {
     if (moved === null) return;
-    document.querySelector<HTMLElement>(`[data-cut="${moved}"] .clip-body`)?.focus();
+    document.querySelector<HTMLElement>(`[data-cut="${moved}"] .clip-body, [data-clip="${moved}"]`)?.focus();
     setMoved(null);
   }, [moved, geo]);
+  const slide = async (clip: Parameters<typeof moveClip>[0], seqIn: number) => { if (await apply([moveClip(clip, seqIn)]) === 'ok') setMoved(clip.id); };
   const setGrid = (args: Record<string, unknown>) => void apply([{ op: 'marker.set_beat_grid', args }]);
 
   const analyze = async (target: Media | string) => {
@@ -162,10 +172,23 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
       if (result.result) { setAnalyzing(null); await store.apply([{ op: 'marker.set_beat_grid', args: { source: id } }]); }
     } catch { setAnalyzing(null); }
   };
+  const framesOf = (file: Media) => songFrames(probeOf(file.probe)?.duration ?? 0, fps);
   const pickMusic = async (m: Media) => {
-    await nudge.flush();
-    const duration = probeOf(m.probe)?.duration ?? 0;
-    if (await store.apply([{ op: 'audio.add_clip', args: { id: newId('a'), track: 'music', media: m.id, seq_in: 0, seq_out: Math.max(1, Math.round(duration * fpsValue(fps))) } }]) === 'ok') await analyze(m);
+    if (await apply(addClip('music', m.id, 0, framesOf(m)).ops) === 'ok') await analyze(m);
+  };
+  const closeSounds = () => { soundMenu?.anchor.focus({ preventScroll: true }); setSoundMenu(null); };
+  const openSounds = (track: string | null, anchor: HTMLElement) => setSoundMenu((open) => (open?.anchor === anchor ? null : { track, anchor }));
+  const pickSound = async (file: Media) => {
+    const track = soundMenu!.track;
+    closeSounds();
+    if (track !== null) {
+      const added = addClip(track, file.id, frame, framesOf(file));
+      showTimeline();
+      await apply(added.ops, added.id);
+    } else if (musicClips.length && file.id !== musicClip!.media) {
+      const clip = musicClip!;
+      if (await apply([updateClip(clip, { media: file.id, src_in_t: { num: 0, den: 1 }, seq_out: clip.seq_in + framesOf(file) })]) === 'ok') await analyze(file);
+    }
   };
 
   const settle = useRef<{ timer?: number; media: Set<string> }>({ media: new Set() });
@@ -224,7 +247,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
       return;
     }
     if (event.code === 'Comma' || event.code === 'Period') { event.preventDefault(); slipBy((event.code === 'Comma' ? -1 : 1) * (event.shiftKey ? 10 : 1)); return; }
-    if ((event.key === 'Delete' || event.key === 'Backspace') && item) { event.preventDefault(); void remove(); return; }
+    if ((event.key === 'Delete' || event.key === 'Backspace') && (item || sound)) { event.preventDefault(); void remove(); return; }
     if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen'))) { event.preventDefault(); togglePlayback(); return; }
     if (event.key === 'Escape' && selected) setSelected(null);
   };
@@ -311,12 +334,13 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
           fileUsed={(bin.fileUsed.get(bin.picked.id) ?? 0) > 0} fit={fit} canEdit={canEdit} onPick={bin.source.pickScene} onPut={insert} onRemove={() => void bin.remove()} />}
         {!inSource && item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} sound={soundOf(item.cut.media)} canEdit={canEdit} onSlip={slipBy} onEdit={(op) => apply([op])} onRemove={() => void remove()} />}
         {!inSource && item?.kind === 'slate' && <SlateInspector slate={item.slate} fps={fps} lengthFrames={item.end - item.start} langs={langs} canEdit={canEdit} onText={(t) => void apply([updateSlate(item.slate, t)])} onRemove={() => void remove()} />}
-        {!inSource && !item && <EmptyInspector />}
+        {!inSource && sound && <AudioInspector key={sound.id} clip={sound} name={nameOf(sound.media)} fps={fps} duration={durationOf(sound.media)} canEdit={canEdit} onEdit={(op) => apply([op])} onRemove={() => void remove()} />}
+        {!inSource && !item && !sound && <EmptyInspector />}
       </div>
       <Splitter screen="editor" name="bottom" label="편집 타임라인 높이" target=".ed-tl" neighbor=".ed-main" variable="--split-timeline" axis="y" edge="start" min={160} neighborMin={360} />
       <section className="panel ed-tl">
         <BeatBar grid={doc.markers.beat_grid} music={music} analyzing={analyzing !== null} canEdit={canEdit} hasMusicClip={Boolean(musicClip)}
-          onPickMusic={(m) => void pickMusic(m)} onReanalyze={() => { if (musicClip) void analyze(musicClip.media); }} onGrid={setGrid}
+          onPickMusic={(m) => void pickMusic(m)} onSwapMusic={musicClips.length ? (anchor) => openSounds(null, anchor) : null} onReanalyze={() => { if (musicClip) void analyze(musicClip.media); }} onGrid={setGrid}
           zoom={{ value: geo.zoom, min: geo.minZoom, zoomIn: () => timeline.current?.zoomTo(geo.zoom * ZOOM_STEP), zoomOut: () => timeline.current?.zoomTo(geo.zoom / ZOOM_STEP), fit: () => timeline.current?.fit() }} />
         {geo.all.length === 0 && <p className="meta tl-empty">{geo.grid ? '씬을 빈 칸에 끌어 놓으세요' : '씬을 여기에 끌어 놓으세요'}</p>}
         <div className="tl-wrap">
@@ -329,11 +353,15 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
               if (target.slot && cut.slot) void apply([trimSlot(cut, target.slot, (b) => gridFrame(geo.grid!, b, fps), fps)]);
               else if (target.delta) void apply(trimFree(cut, edge, target.delta, fps));
             }}
-            onSlotMenu={(bar, anchor) => setMenu({ bar, anchor })} />
+            onSlotMenu={(bar, anchor) => setMenu({ bar, anchor })} onSlide={(clip, seqIn) => void slide(clip, seqIn)} onAddSound={openSounds} />
           {menu && (
             <SlotMenu anchor={menu.anchor} onClose={() => { const anchor = menu.anchor; setMenu(null); anchor.focus(); }}
               onFind={() => { setFit((menu.bar.end - menu.bar.start) / fpsValue(fps)); setMenu(null); search.current?.querySelector<HTMLInputElement>('input')?.focus(); }}
               onSlate={() => { const { id, ops } = addSlate(menu.bar.slot, langs); setMenu(null); void apply(ops, id); }} />
+          )}
+          {soundMenu && (
+            <SoundMenu anchor={soundMenu.anchor} label={soundMenu.track === null ? '음악 바꾸기' : '소리 더하기'} files={music} current={soundMenu.track === null ? musicClip?.media ?? null : null}
+              uploadPath={projectPath(doc.project.id)} onPick={(file) => void pickSound(file)} onClose={closeSounds} />
           )}
         </div>
       </section>

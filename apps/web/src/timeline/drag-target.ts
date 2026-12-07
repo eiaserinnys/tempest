@@ -1,4 +1,4 @@
-import type { Cut, Slot } from '../doc/types';
+import type { AudioClip, Cut, Slot } from '../doc/types';
 import { trackKind, type Geometry } from './layout';
 
 export const GRAB_PX = 6;
@@ -11,7 +11,7 @@ export function snapTargets(geo: Geometry, exceptId: string, playhead: number) {
   if (geo.grid) for (let beat = 0; beat <= geo.beats; beat++) frames.add(geo.beatFrame(beat));
   for (const marker of geo.doc.markers.list) frames.add(marker.frame);
   for (const item of geo.all) if (item.id !== exceptId) { frames.add(item.start); frames.add(item.end); }
-  for (const clip of geo.doc.audio.clips) { frames.add(clip.seq_in); frames.add(clip.seq_out); }
+  for (const clip of geo.doc.audio.clips) if (clip.id !== exceptId) { frames.add(clip.seq_in); frames.add(clip.seq_out); }
   return [...frames].sort((a, b) => a - b);
 }
 
@@ -23,6 +23,14 @@ export function snapSpan(start: number, length: number, targets: number[], reach
     }
   }
   return best ? { start: start + best.shift, at: best.at } : { start, at: null };
+}
+
+export function slideTarget(geo: Geometry, clip: AudioClip, dx: number, playhead: number) {
+  const length = clip.seq_out - clip.seq_in;
+  const free = Math.max(0, clip.seq_in + Math.round(dx / geo.pxPerFrame()));
+  const { start, at } = snapSpan(free, length, snapTargets(geo, clip.id, playhead), GRAB_PX / geo.pxPerFrame());
+  const seqIn = Math.max(0, start);
+  return { seqIn, end: seqIn + length, snapFrame: at };
 }
 
 export function dragTarget({ geo, cut, dx, frame, over, shift, playhead, room }: DragSpec): DragTarget {

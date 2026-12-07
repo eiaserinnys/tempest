@@ -1,6 +1,6 @@
 import type { LibraryItem } from '../api';
 import { addT, frameT, fromSec, probeOf, rat, sec, subT } from '../doc/time';
-import type { Cut, CutAudio, Op, Rational, Scene, Slot } from '../doc/types';
+import type { AudioClip, Cut, CutAudio, Op, Rational, Scene, Slot } from '../doc/types';
 import { fpsValue, type Bar, type Geometry } from './layout';
 
 export const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
@@ -89,6 +89,19 @@ export const setOpacity = (cut: Cut, opacity: number): Op => edit('cut.set_opaci
 export const setMotion = (cut: Cut, args: { scale: number } | { pos: [number, number] }): Op => edit('cut.set_motion', cut, args);
 export const setSpeed = (cut: Cut, speed: number): Op => edit('cut.set_speed', cut, { speed });
 export const setAudio = (cut: Cut, audio: CutAudio | null): Op => edit('cut.set_audio', cut, { audio });
+export type ClipPatch = Partial<Pick<AudioClip, 'seq_in' | 'seq_out' | 'src_in_t' | 'fade_in' | 'fade_out' | 'level_db' | 'media'>>;
+export const updateClip = (clip: AudioClip, patch: ClipPatch): Op => edit('audio.update_clip', clip, patch);
+export const removeClip = (clip: AudioClip): Op => edit('audio.remove_clip', clip);
+export const moveClip = (clip: AudioClip, seqIn: number): Op => updateClip(clip, { seq_in: seqIn, seq_out: seqIn + clip.seq_out - clip.seq_in });
+export function trimClipStart(clip: AudioClip, seqIn: number, fps: Rational): Op {
+  const from = addT(clip.src_in_t, frameT(seqIn - clip.seq_in, fps, clip.atempo));
+  return updateClip(clip, { seq_in: seqIn, src_in_t: sec(from) < 0 ? rat(0) : from });
+}
+export const songFrames = (duration: number, fps: Rational) => Math.max(1, Math.round(duration * fpsValue(fps)));
+export function addClip(track: string, media: string, start: number, frames: number): { id: string; ops: Op[] } {
+  const id = newId('a');
+  return { id, ops: [{ op: 'audio.add_clip', args: { id, track, media, seq_in: start, seq_out: start + frames } }] };
+}
 export const removeItem = (kind: 'cut' | 'slate', target: { id: string; rev: number }): Op => edit(kind === 'cut' ? 'cut.remove' : 'slate.remove', target);
 export const addSlate = (slot: Slot, langs: string[]): { id: string; ops: Op[] } => {
   const id = newId('sl');

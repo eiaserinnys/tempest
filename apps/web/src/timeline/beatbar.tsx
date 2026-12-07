@@ -8,7 +8,7 @@ import type { ZoomControls } from './zoom';
 
 type Props = {
   grid: BeatGrid | null; music: Media[]; analyzing: boolean; canEdit: boolean; hasMusicClip: boolean;
-  onPickMusic: (media: Media) => void; onReanalyze: () => void; onGrid: (args: Record<string, number>) => void; zoom: ZoomControls;
+  onPickMusic: (media: Media) => void; onSwapMusic: ((anchor: HTMLElement) => void) | null; onReanalyze: () => void; onGrid: (args: Record<string, number>) => void; zoom: ZoomControls;
 };
 
 function ZoomButtons({ zoom }: { zoom: ZoomControls }) {
@@ -31,7 +31,8 @@ function Field({ label, value, unit, edit, canEdit, onSave }: { label: string; v
   );
 }
 
-export function BeatBar({ grid, music, analyzing, canEdit, hasMusicClip, onPickMusic, onReanalyze, onGrid, zoom }: Props) {
+export function BeatBar({ grid, music, analyzing, canEdit, hasMusicClip, onPickMusic, onSwapMusic, onReanalyze, onGrid, zoom }: Props) {
+  const swap = canEdit && onSwapMusic && <button key="swap" type="button" className="btn" aria-haspopup="menu" onClick={(e) => onSwapMusic(e.currentTarget)}><MusicIcon />음악 바꾸기</button>;
   if (!grid) {
     return (
       <div className="beatbar none">
@@ -39,6 +40,7 @@ export function BeatBar({ grid, music, analyzing, canEdit, hasMusicClip, onPickM
         <span className="beat-none">{analyzing ? '박자를 찾는 중이에요' : '박자 격자가 없어요'}</span>
         {canEdit && !analyzing && !hasMusicClip && music.map((m) => <button key={m.id} type="button" className="btn" disabled={m.status !== 'ready'} onClick={() => onPickMusic(m)}><span className="ell">{m.name}</span></button>)}
         {canEdit && !analyzing && !hasMusicClip && music.length === 0 && <span className="meta">음악을 올리면 박자를 찾아요</span>}
+        {swap}
         <span className="sp" />
         {canEdit && <Field label="손으로" value="120" unit="BPM" edit="템포" canEdit={canEdit} onSave={(bpm) => onGrid({ bpm })} />}
         <ZoomButtons zoom={zoom} />
@@ -51,6 +53,7 @@ export function BeatBar({ grid, music, analyzing, canEdit, hasMusicClip, onPickM
       <Field label="첫 박" value={String(grid.offset_frame)} unit="f" edit="첫 박" canEdit={canEdit} onSave={(offset) => onGrid({ offset_frame: Math.round(offset) })} />
       <Field label="굵은 선" value={String(grid.bars)} unit="비트마다" edit="굵은 선 간격" canEdit={canEdit} onSave={(bars) => onGrid({ bars: Math.round(bars) })} />
       {grid.source && canEdit && <button type="button" className="btn" disabled={analyzing} onClick={onReanalyze}><RetryIcon />{analyzing ? '분석 중' : '다시 분석'}</button>}
+      {swap}
       <ZoomButtons zoom={zoom} />
     </div>
   );

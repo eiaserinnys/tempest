@@ -4,7 +4,7 @@ servers:
   - id: tempest
     name: Tempest
     type: streamable_http
-    url: https://tempest.eiaserinnys.me/mcp
+    url: https://tempest.example.com/mcp
     headers:
       Authorization: "Bearer <TEMPEST_BEARER_TOKEN>"
       X-Tempest-Actor: "agent:<에이전트 id>"

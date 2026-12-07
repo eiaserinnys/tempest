@@ -30,7 +30,7 @@ export function Monitor(p: Props) {
   const index = cut ? p.geo.items.filter((i) => i.kind === 'cut').findIndex((i) => i.id === cut.id) + 1 : 0;
   const pos = drag ?? cut?.motion.pos ?? [0.5, 0.5];
   const box = cut ? panelBoxes(cut, p.doc.sequence)[0] : null;
-  const showing = (cuesOf(p.doc)[p.lang] ?? []).filter((cue) => cue.seq_in <= p.frame && p.frame < cue.seq_out);
+  const showing = (cuesOf(p.doc)[p.lang] ?? []).filter((cue) => cue.text && cue.seq_in <= p.frame && p.frame < cue.seq_out);
   const title = showing.find((cue) => isTitle(p.doc, cue));
   const caption = showing.find((cue) => !isTitle(p.doc, cue));
   const pointAt = (event: PointerEvent) => {

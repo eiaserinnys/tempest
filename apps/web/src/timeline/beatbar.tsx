@@ -1,15 +1,16 @@
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 import type { Media } from '../api';
 import type { BeatGrid } from '../doc/types';
-import { FitIcon, MinusIcon, MusicIcon, PencilIcon, PlusIcon, RetryIcon } from '../icons';
+import { FitIcon, MinusIcon, MusicIcon, PencilIcon, PlusIcon, RetryIcon, TextIcon } from '../icons';
 import { InlineEdit } from '../screens/inline-edit';
 import { ZOOM_MAX } from './layout';
 import type { ZoomControls } from './zoom';
 
 type Props = {
   grid: BeatGrid | null; music: Media[]; analyzing: boolean; canEdit: boolean; hasMusicClip: boolean;
-  onPickMusic: (media: Media) => void; onSwapMusic: ((anchor: HTMLElement) => void) | null; onReanalyze: () => void; onGrid: (args: Record<string, number>) => void; zoom: ZoomControls;
+  onPickMusic: (media: Media) => void; onSwapMusic: ((anchor: HTMLElement) => void) | null; onReanalyze: () => void; onGrid: (args: Record<string, number>) => void; zoom: ZoomControls; captions: CaptionToggle;
 };
+type CaptionToggle = { open: boolean; button: Ref<HTMLButtonElement>; toggle: () => void };
 
 function ZoomButtons({ zoom }: { zoom: ZoomControls }) {
   return (
@@ -19,6 +20,10 @@ function ZoomButtons({ zoom }: { zoom: ZoomControls }) {
       <button type="button" className="ibtn" aria-label="전체 맞춤" title="전체 맞춤" onClick={zoom.fit}><FitIcon /></button>
     </span>
   );
+}
+
+function CaptionButton({ captions }: { captions: CaptionToggle }) {
+  return <button ref={captions.button} type="button" className={captions.open ? 'btn on' : 'btn'} aria-pressed={captions.open} onClick={captions.toggle}><TextIcon />자막</button>;
 }
 
 function Field({ label, value, unit, edit, canEdit, onSave }: { label: string; value: string; unit: string; edit: string; canEdit: boolean; onSave: (value: number) => void }) {
@@ -31,7 +36,7 @@ function Field({ label, value, unit, edit, canEdit, onSave }: { label: string; v
   );
 }
 
-export function BeatBar({ grid, music, analyzing, canEdit, hasMusicClip, onPickMusic, onSwapMusic, onReanalyze, onGrid, zoom }: Props) {
+export function BeatBar({ grid, music, analyzing, canEdit, hasMusicClip, onPickMusic, onSwapMusic, onReanalyze, onGrid, zoom, captions }: Props) {
   const swap = canEdit && onSwapMusic && <button key="swap" type="button" className="btn" aria-haspopup="menu" onClick={(e) => onSwapMusic(e.currentTarget)}><MusicIcon />음악 바꾸기</button>;
   if (!grid) {
     return (
@@ -44,6 +49,7 @@ export function BeatBar({ grid, music, analyzing, canEdit, hasMusicClip, onPickM
         <span className="sp" />
         {canEdit && <Field label="손으로" value="120" unit="BPM" edit="템포" canEdit={canEdit} onSave={(bpm) => onGrid({ bpm })} />}
         <ZoomButtons zoom={zoom} />
+        <CaptionButton captions={captions} />
       </div>
     );
   }
@@ -55,6 +61,7 @@ export function BeatBar({ grid, music, analyzing, canEdit, hasMusicClip, onPickM
       {grid.source && canEdit && <button type="button" className="btn" disabled={analyzing} onClick={onReanalyze}><RetryIcon />{analyzing ? '분석 중' : '다시 분석'}</button>}
       {swap}
       <ZoomButtons zoom={zoom} />
+      <CaptionButton captions={captions} />
     </div>
   );
 }

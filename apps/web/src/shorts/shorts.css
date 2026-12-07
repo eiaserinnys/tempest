@@ -85,8 +85,10 @@ button.chg-item:hover { background: var(--surface-2); }
 .cue-edit { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-12); background: var(--surface-2); box-shadow: inset 0 0 0 var(--line-w) var(--accent-line); }
 .cue-text { display: block; width: 100%; min-height: var(--ctl-h); field-sizing: content; resize: none; padding: var(--sp-1) var(--sp-3); border: var(--line-w) solid var(--line); border-radius: var(--r-12); background: var(--surface-1); color: var(--text); font: inherit; line-height: var(--lh-body); user-select: text; }
 .cue-text:focus { outline: none; border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+.cue-text:disabled { background: transparent; color: var(--text-2); cursor: default; }
 .cue-times { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; gap: var(--sp-2) var(--sp-3); }
 .cue-place { flex-wrap: wrap; }
+.cue-tools { margin-left: auto; }
 .track-row { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-12); background: var(--surface-2); }
 .track-name { font-weight: var(--w-medium); }
 .clip-line { padding-left: calc(var(--icon) + var(--sp-2)); }

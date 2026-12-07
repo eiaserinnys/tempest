@@ -14,7 +14,7 @@ function doc(cuts: Cut[], opts: { grid?: boolean; markers?: number[]; audio?: [n
     markers: { beat_grid: opts.grid ? { bpm: 120, offset_frame: 0, bars: 4, source: null } : null, list: (opts.markers ?? []).map((frame, i) => ({ id: `k${i}`, frame, label: '' })) as never },
     cuts, cells: [], slates: [], text_slots: {}, texts: {},
     audio: { tracks: {}, clips: (opts.audio ?? []).map(([a, b], i) => ({ id: `au${i}`, track: 'music', media: 'm2', seq_in: a, seq_out: b })) as never, mutes: [], target: { lufs: -14, tp: -1.5 } },
-    outputs: [], project: { id: 'p1', category: 'c', kind: 'trailer', title: '시험', version: 1, hold: false },
+    outputs: [], project: { id: 'p1', category: 'c', kind: 'longform', title: '시험', version: 1, hold: false },
   };
 }
 

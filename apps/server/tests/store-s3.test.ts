@@ -52,7 +52,7 @@ describe('S3 storage contract', () => {
     const presign = async () => 'https://storage.example.invalid/signed';
     const { app } = setup({ s3Client: client, presign });
     const category = (await app.inject({ method: 'POST', url: '/api/categories', headers, payload: { name: 'test' } })).json();
-    const project = (await app.inject({ method: 'POST', url: '/api/projects', headers, payload: { category_id: category.id, kind: 'trailer', title: 'test' } })).json();
+    const project = (await app.inject({ method: 'POST', url: '/api/projects', headers, payload: { category_id: category.id, kind: 'longform', title: 'test' } })).json();
     const started = (await app.inject({ method: 'POST', url: '/api/media/upload_init', headers, payload: { project_id: project.id, name: 'clip.mp4', size: 3 } })).json();
     const result = await app.inject({ method: 'POST', url: '/api/media/upload_complete', headers, payload: { upload_id: started.upload_id, etags: [], sha256: 'a'.repeat(64) } });
     expect(result.statusCode).toBe(409); expect(result.json()).toEqual({ error: 'Checksum or size mismatch' });
@@ -85,7 +85,7 @@ describe('S3 storage contract', () => {
     const db = new DatabaseSync(env.TEMPEST_DB_FILE);
     const key = 'render/project/완성본__v2.mp4';
     db.prepare('INSERT INTO categories (id, name, created_by) VALUES (?, ?, ?)').run('category', 'test', 'agent:test');
-    db.prepare('INSERT INTO projects (id, category_id, kind, title, status) VALUES (?, ?, ?, ?, ?)').run('project', 'category', 'trailer', 'test', 'open');
+    db.prepare('INSERT INTO projects (id, category_id, kind, title, status) VALUES (?, ?, ?, ?, ?)').run('project', 'category', 'longform', 'test', 'open');
     db.prepare('INSERT INTO jobs (id, kind, priority, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').run('job', 'render', 0, 'done', 1, 1);
     db.prepare('INSERT INTO renders (job_id, project_id, output, version, key, result, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run('job', 'project', '완성본', 2, key, JSON.stringify({ key }), 1);
     db.close();

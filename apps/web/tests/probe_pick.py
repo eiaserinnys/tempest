@@ -23,8 +23,8 @@ def add_source(env, server, project, name):
 
 def seed(env, title='담을 프로젝트 P', names=NAMES):
     category = f'담기 시험 {time.time_ns()}'
-    store = env.dev.project('담기 원본', 'trailer', category)
-    target = env.dev.project(title, 'trailer', category)
+    store = env.dev.project('담기 원본', 'longform', category)
+    target = env.dev.project(title, 'longform', category)
     sources = {name: add_source(env, env.google if index == 1 else env.dev, store, name) for index, name in enumerate(names)}
     return {'scope': target['category_id'], 'target': target, 'sources': sources}
 
@@ -135,7 +135,7 @@ def pick(env, page, ctx):
     check(f'to={data["target"]["id"]}' in page.url, '씬 격자로 바꾸자 to가 사라집니다')
     page.get_by_role('radiogroup', name='보기').get_by_role('radio', name='소스별').click()
     check(f'to={data["target"]["id"]}' in page.url, '소스별로 바꾸자 to가 사라집니다')
-    other = env.dev.project('다른 범위 프로젝트', 'trailer', f'다른 범위 {time.time_ns()}')
+    other = env.dev.project('다른 범위 프로젝트', 'longform', f'다른 범위 {time.time_ns()}')
     side = page.get_by_role('complementary', name='거르기')
     side.get_by_role('button', name=re.compile('^대분류 ')).click()
     category = next(c['name'] for c in env.dev.call('GET', '/api/categories') if c['id'] == other['category_id'])

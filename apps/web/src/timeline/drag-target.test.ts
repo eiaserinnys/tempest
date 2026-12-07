@@ -12,7 +12,7 @@ const cell = (id: string, track: number, seqIn: number, seqOut: number): Cell =>
 function doc(cuts: Cut[], grid = false, cells: Cell[] = []): EditDoc {
   return {
     schema: 'edit/3', sequence: { w: 1920, h: 1080, fps: t(25), out_fps: t(25), length: 0 }, markers: { beat_grid: grid ? { bpm: 120, offset_frame: 0, bars: 4, source: null } : null, list: [] }, cuts, cells, slates: [], text_slots: {}, texts: {},
-    audio: { tracks: {}, clips: [], mutes: [], target: { lufs: -14, tp: -1.5 } }, outputs: [], project: { id: 'p1', category: 'c', kind: 'trailer', title: '시험', version: 1, hold: false },
+    audio: { tracks: {}, clips: [], mutes: [], target: { lufs: -14, tp: -1.5 } }, outputs: [], project: { id: 'p1', category: 'c', kind: 'longform', title: '시험', version: 1, hold: false },
   };
 }
 

@@ -54,8 +54,10 @@ bash worker/scripts/test.sh
 | `GET /api/me` | 읽기 | 현재 주체 |
 | `POST /api/categories`, `PATCH /api/categories/:id` | 쓰기 | 대분류 만들기, 이름 바꾸기 |
 | `GET /api/categories` | 읽기 | 대분류 목록 |
-| `POST /api/projects`, `PATCH /api/projects/:id` | 쓰기 | 프로젝트 만들기(`category_id`, `kind`, `title`), 이름과 상태 바꾸기 |
-| `GET /api/projects`, `GET /api/projects/:id` | 읽기 | 프로젝트 목록과 하나 |
+| `GET /api/project-kinds` | 읽기 | 프로젝트 종류 목록(순서대로 `id`, `name`, `sequence`(`w`, `h`, `fps`, `out_fps`)와 그 종류를 쓰는 프로젝트 수 `projects`) |
+| `PUT /api/project-kinds` | 쓰기 | 종류 목록 전체 바꾸기(`kinds`). `id`가 있으면 고치고 없으면 새로 더하며 빠진 종류는 지운다. 쓰는 프로젝트가 있는 종류를 빼면 409, 빈 목록, 겹치는 이름, 1~20자 밖 이름, 128~7680 밖이거나 홀수인 크기는 400이고 목록은 그대로다 |
+| `POST /api/projects`, `PATCH /api/projects/:id` | 쓰기 | 프로젝트 만들기(`category_id`, `kind`: 종류 id나 이름, `title`), 이름과 상태 바꾸기 |
+| `GET /api/projects`, `GET /api/projects/:id` | 읽기 | 프로젝트 목록과 하나. `sequence`는 그 프로젝트 편집 문서의 크기와 프레임 |
 | `GET /api/projects/:project_id/used_media` | 읽기 | 타임라인의 컷과 오디오 클립이 쓰는 원본 목록(이름, 크기, 종류, 원래 이름으로 받는 서명 URL, 12시간) |
 | `POST /api/invites` | 디렉터 | 작업자 초대(`name`, `project_ids`, `expires_days`) |
 | `GET /api/invites` | 디렉터 | 끝난 것까지 모든 초대(`id`, `name`, `project_ids`, `expires_at`(초), `url`, `ended`) |
@@ -97,7 +99,8 @@ bash worker/scripts/test.sh
 | 도구 | REST | 입력 |
 |---|---|---|
 | `category_list`, `category_create` | `GET`, `POST /api/categories` | `name` |
-| `project_list`, `project_get`, `project_create` | `GET /api/projects`, `GET /api/projects/:id`, `POST /api/projects` | `category_id`, `project_id`, `kind`, `title` |
+| `project_kind_list` | `GET /api/project-kinds` | 없음 |
+| `project_list`, `project_get`, `project_create` | `GET /api/projects`, `GET /api/projects/:id`, `POST /api/projects` | `category_id`, `project_id`, `kind`(종류 id나 이름), `title` |
 | `project_set_hold` | `POST /api/projects/:id/hold` | `project_id`, `hold` |
 | `invite_create`, `invite_list`, `invite_revoke` | `POST`, `GET /api/invites`, `DELETE /api/invites/:invite_id`(모두 디렉터만) | `name`, `project_ids`, `expires_days`, `invite_id` |
 | `library_list`, `library_add`, `library_remove` | `GET`, `POST /api/projects/:project_id/library`, `DELETE .../library/:media_id` | `project_id`, `media_ids`, `media_id` |

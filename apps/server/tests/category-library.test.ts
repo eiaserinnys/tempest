@@ -17,7 +17,7 @@ async function video(app: App, projectId: string, name: string) {
   return media;
 }
 async function sibling(app: App, categoryId: string, title: string) {
-  return (await call(app, 'POST', '/api/projects', { category_id: categoryId, kind: 'trailer', title })).json();
+  return (await call(app, 'POST', '/api/projects', { category_id: categoryId, kind: 'longform', title })).json();
 }
 async function worker(app: App, projectId: string) {
   const invite = (await call(app, 'POST', '/api/invites', { name: 'w', project_ids: [projectId] }, director)).json();

@@ -29,6 +29,7 @@ TOAST = ({'rule': 'overlap', 'selector': ':not(.toast, .toast *)', 'why': '떠 �
          {'rule': 'contrast', 'selector': ':not(.toast, .toast *)', 'why': '떠 있는 알림의 그림자가 덮은 아래 판 글자'})
 ALLOW = {
     'failed': (FAILED_CONSOLE,),
+    'inspector-edge': ({'rule': 'contrast', 'selector': 'aside.insp dl > dt:nth-child(13)', 'why': '1025 폭에서 컷 속성 칸의 스크롤 가장자리에 잘려 칸 밖 바탕으로 재어지는 이름표. 종류 변경 전 코드에서도 같은 지적'},),
     'conflict': ({'rule': 'console-error', 'selector': 'console', 'why': '다른 쪽이 먼저 고쳤다는 409를 일부러 돌려준 상태'},),
     'toast': TOAST,
     'scrolled': ({'rule': 'contrast', 'selector': '.src-grid .tile-label', 'why': '스크롤 칸 가장자리에서 잘려 아래 단추 자리로 재어지는 글자'},),

@@ -94,9 +94,9 @@ def many_scenes(page, media):
 def many(env, page, ctx, kind):
     width = ctx['width']
     d = B.data(env)
-    target = B.project(env, ctx, '씬 많음', kind=kind, cuts=2 if kind != 'trailer' else 1)
+    target = B.project(env, ctx, '씬 많음', kind=kind, cuts=2 if kind != 'longform' else 1)
     many_scenes(page, d['media'][0]['id'])
-    (open_ed if kind == 'trailer' else open_sh)(env, page, target, width)
+    (open_ed if kind == 'longform' else open_sh)(env, page, target, width)
     B.pick_file(page, B.NAMES[0])
     page.wait_for_timeout(600)
     top = page.evaluate(MANY_JS)
@@ -115,7 +115,7 @@ def many(env, page, ctx, kind):
 
 def layout(env, page, ctx, kind):
     width = ctx['width']
-    trailer = kind == 'trailer'
+    trailer = kind == 'longform'
     target = B.project(env, ctx, '보기 오가기', kind=kind, cuts=2 if not trailer else 1)
     (open_ed if trailer else open_sh)(env, page, target, width)
     main = '.ed-main' if trailer else '.short-main'
@@ -156,7 +156,7 @@ def split_saved(env, page, ctx):
 
 def monitor(env, page, ctx, kind):
     page.add_init_script('Element.prototype.requestFullscreen = undefined')
-    trailer = kind == 'trailer'
+    trailer = kind == 'longform'
     target = B.project(env, ctx, '전체 화면', kind=kind, cuts=2 if not trailer else 1)
     (open_ed if trailer else open_sh)(env, page, target, ctx['width'])
     page.wait_for_function('() => document.querySelector(".pv-stage .preview-fullscreen, .vstage .preview-fullscreen")')
@@ -242,13 +242,13 @@ def current_and_fit(env, page, ctx):
 
 
 STATES = [
-    ('bin-many', lambda env, page, ctx: many(env, page, ctx, 'trailer'), [1440, 1100, 1025, 360], ('scrolled',)),
-    ('bin-many-shorts', lambda env, page, ctx: many(env, page, ctx, 'ssy_shorts'), [1440, 1100], ('scrolled',)),
-    ('bin-layout', lambda env, page, ctx: layout(env, page, ctx, 'trailer'), [1440, 1200, 1100, 1025, 360], ()),
-    ('bin-layout-shorts', lambda env, page, ctx: layout(env, page, ctx, 'ssy_shorts'), [1440, 1100, 1025, 360], ()),
+    ('bin-many', lambda env, page, ctx: many(env, page, ctx, 'longform'), [1440, 1100, 1025, 360], ('scrolled',)),
+    ('bin-many-shorts', lambda env, page, ctx: many(env, page, ctx, 'shorts50'), [1440, 1100], ('scrolled',)),
+    ('bin-layout', lambda env, page, ctx: layout(env, page, ctx, 'longform'), [1440, 1200, 1100, 1025, 360], ('inspector-edge',)),
+    ('bin-layout-shorts', lambda env, page, ctx: layout(env, page, ctx, 'shorts50'), [1440, 1100, 1025, 360], ()),
     ('bin-split-saved', split_saved, [1440], ()),
-    ('bin-monitor', lambda env, page, ctx: monitor(env, page, ctx, 'trailer'), [1440], ()),
-    ('bin-monitor-shorts', lambda env, page, ctx: monitor(env, page, ctx, 'ssy_shorts'), [1440], ()),
+    ('bin-monitor', lambda env, page, ctx: monitor(env, page, ctx, 'longform'), [1440], ()),
+    ('bin-monitor-shorts', lambda env, page, ctx: monitor(env, page, ctx, 'shorts50'), [1440], ()),
     ('bin-file-states', file_states, [1440], ()),
     ('bin-current-fit', current_and_fit, [1440], ()),
 ]

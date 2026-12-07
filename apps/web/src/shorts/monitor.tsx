@@ -44,7 +44,7 @@ export function Monitor(p: Props) {
     p.onPos(cut, [clamp(pos[0] + step[0] * (event.shiftKey ? 10 : 1)), clamp(pos[1] + step[1] * (event.shiftKey ? 10 : 1))]);
   };
   const style = {
-    '--px': `${box?.left ?? 0}%`, '--py': `${box?.top ?? 0}%`, '--pw': `${box?.width ?? 100}%`, '--ph': `${box?.height ?? 100}%`, '--ox': `${pos[0] * 100}%`, '--oy': `${pos[1] * 100}%`,
+    '--px': `${box?.left ?? 0}%`, '--py': `${box?.top ?? 0}%`, '--pw': `${box?.width ?? 100}%`, '--ph': `${box?.height ?? 100}%`, '--ox': `${pos[0] * 100}%`, '--oy': `${pos[1] * 100}%`, '--seq-ratio': p.doc.sequence.w / p.doc.sequence.h,
   } as CSSProperties;
   const end = Math.max(p.geo.docEnd(), 1);
   return (

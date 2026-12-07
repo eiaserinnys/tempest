@@ -1,10 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { projectKind } from '@tempest/contracts';
 import type { Principal } from '../auth.js';
 import type { Config } from '../config.js';
 import { HttpError, writers, readers } from './context.js';
-import { findProject, loadDoc } from './doc-store.js';
+import { findProject, loadDoc, projectRows } from './doc-store.js';
+import { listKinds } from './kind-store.js';
 import { ok, operation } from './operation.js';
 import { posterUrl } from './project-media.js';
 import { actorOf, canSeeProject, invitedProjects } from './visibility.js';
@@ -48,14 +48,17 @@ export const projectOperations = [
     },
   }),
   operation({
-    tool: { name: 'project_create', description: '대분류 아래에 프로젝트를 만든다. kind가 시퀀스 규격을 정한다.' },
-    route: { method: 'POST', url: '/api/projects' }, roles: writers.roles, input: z.object({ category_id: name, kind: projectKind, title: name }),
+    tool: { name: 'project_create', description: '대분류 아래에 프로젝트를 만든다. kind는 project_kind_list에 있는 종류의 id나 이름이고, 그 종류의 규격이 첫 시퀀스가 된다.' },
+    route: { method: 'POST', url: '/api/projects' }, roles: writers.roles, input: z.object({ category_id: name, kind: name, title: name }),
     run: ({ db }, _principal, input) => {
       if (!db.prepare('SELECT id FROM categories WHERE id = ?').get(input.category_id)) throw new HttpError(404, { error: 'Category not found' });
+      const kinds = listKinds(db);
+      const kind = kinds.find((item) => item.id === input.kind) ?? kinds.find((item) => item.name === input.kind);
+      if (!kind) throw new HttpError(400, { error: `Unknown kind: ${input.kind}. Use one of: ${kinds.map((item) => `${item.id} (${item.name})`).join(', ')}` });
       const projectId = randomUUID();
-      db.prepare('INSERT INTO projects (id, category_id, kind, title, status) VALUES (?, ?, ?, ?, ?)').run(projectId, input.category_id, input.kind, input.title, 'open');
+      db.prepare('INSERT INTO projects (id, category_id, kind, title, status) VALUES (?, ?, ?, ?, ?)').run(projectId, input.category_id, kind.id, input.title, 'open');
       loadDoc(db, findProject(db, projectId)!);
-      return ok(db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId), 201);
+      return ok(projectRows(db, [findProject(db, projectId)!])[0], 201);
     },
   }),
   operation({
@@ -64,7 +67,7 @@ export const projectOperations = [
     run: async ({ db, store }, principal, input) => {
       const allowed = invitedProjects(db, principal);
       const visible = db.prepare('SELECT * FROM projects').all().filter((project) => (!input.category_id || project.category_id === input.category_id) && (!isWorker(principal) || allowed.includes(project.id as string)));
-      return ok(await Promise.all(visible.map(async (project) => ({ ...project, poster_url: await posterUrl(db, store, project.id as string) }))));
+      return ok(await Promise.all(projectRows(db, visible).map(async (project) => ({ ...project, poster_url: await posterUrl(db, store, project.id as string) }))));
     },
   }),
   operation({
@@ -73,7 +76,7 @@ export const projectOperations = [
     run: ({ db }, principal, input) => {
       const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(input.project_id);
       if (!project || !canSeeProject(db, principal, input.project_id)) throw new HttpError(404, { error: 'Not found' });
-      return ok(project);
+      return ok(projectRows(db, [project])[0]);
     },
   }),
   operation({
@@ -83,7 +86,7 @@ export const projectOperations = [
       const old = db.prepare('SELECT * FROM projects WHERE id = ?').get(input.project_id);
       if (!old) throw new HttpError(404, { error: 'Not found' });
       db.prepare('UPDATE projects SET title = ?, status = ? WHERE id = ?').run(input.title ?? old.title as string, input.status ?? old.status as string, input.project_id);
-      return ok(db.prepare('SELECT * FROM projects WHERE id = ?').get(input.project_id));
+      return ok(projectRows(db, [findProject(db, input.project_id)!])[0]);
     },
   }),
   operation({

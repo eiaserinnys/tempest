@@ -18,7 +18,7 @@ MENU = ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '열린 소
 
 
 def sound_set(env, ctx, name, files=True):
-    target = env.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', 'trailer', '소리 편집 시험')
+    target = env.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', 'longform', '소리 편집 시험')
     if not files:
         return target, {}
     theme = (env.seed.fixtures / 'theme.wav').read_bytes()

@@ -3,6 +3,7 @@ import { NoticeBar } from '../ui/controls';
 import { Splitter } from '../ui/splitter';
 import type { Me } from '../api';
 import type { Catalog } from '../catalog';
+import { kindView, type KindView } from '../kinds';
 import { fpsOf, hasSound, probeOf, proxyOf } from '../doc/time';
 import type { Cut, MediaViews, Op } from '../doc/types';
 import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
@@ -30,8 +31,6 @@ import { Monitor } from './monitor';
 import { ShortsStore, type ShortsState } from './store';
 import './shorts.css';
 
-export const isShorts = (kind: string | undefined) => kind === 'eb_shorts' || kind === 'ssy_shorts';
-
 export function ShortsSkeleton() {
   return (
     <main className="ed short" aria-busy="true" aria-label="불러오는 중">
@@ -53,13 +52,14 @@ export function ShortsScreen({ me, projectId, catalog }: Props) {
   const store = useMemo(() => new ShortsStore(projectId, actor), [projectId, actor]);
   const state = useStore(store);
   useEffect(() => { void store.load(); }, [store]);
-  const project = catalog.status === 'ready' ? catalog.projects.find((p) => p.id === projectId) : undefined;
+  const ready = catalog.status === 'ready' ? catalog : null;
+  const project = ready?.projects.find((p) => p.id === projectId);
   if (state.status === 'error') return <main className="ed solo"><LoadError message="숏츠를 불러오지 못했어요" onRetry={store.retry} /></main>;
-  if (state.status === 'loading' || !state.doc || !project) return <ShortsSkeleton />;
-  return <Shorts me={me} store={store} categoryId={project.category_id} />;
+  if (state.status === 'loading' || !state.doc || !ready || !project) return <ShortsSkeleton />;
+  return <Shorts me={me} store={store} categoryId={project.category_id} kind={kindView(ready.kinds, project.kind)} />;
 }
 
-function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categoryId: string }) {
+function Shorts({ me, store, categoryId, kind }: { me: Me; store: ShortsStore; categoryId: string; kind: KindView }) {
   const state = useStore<ShortsState>(store);
   const doc = state.doc!;
   useEffect(() => store.release, [store]);
@@ -190,7 +190,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
 
   return (
     <main className="ed short" aria-label="숏츠 편집">
-      <ShortsBar me={me} store={store} state={state} doc={doc} />
+      <ShortsBar me={me} store={store} state={state} doc={doc} kind={kind} />
       {stacked && notice}
       {state.agent && <AgentBar store={store} state={state} doc={doc} changedOnly={changedOnly} onChangedOnly={setChangedOnly} onRender={render} canEdit={canEdit} />}
       <div className="short-main">

@@ -16,7 +16,7 @@ it('keeps running when the sweep meets a write lock and requeues the stale job o
   const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
   const root = mkdtempSync(join(tmpdir(), 'tempest-sweep-')); const file = join(root, 'db.sqlite');
   const db = openDatabase(file, { busyTimeoutMs: 20 }); const now = Date.now();
-  db.exec("INSERT INTO categories (id, name, created_by) VALUES ('c', 'C', 'test'); INSERT INTO projects (id, category_id, kind, title, status) VALUES ('p', 'c', 'trailer', 'P', 'active')");
+  db.exec("INSERT INTO categories (id, name, created_by) VALUES ('c', 'C', 'test'); INSERT INTO projects (id, category_id, kind, title, status) VALUES ('p', 'c', 'longform', 'P', 'active')");
   const id = enqueue(db, now, 'render', null, null, { projectId: 'p' });
   db.prepare("UPDATE jobs SET status = 'running', worker_id = 'gone', heartbeat_at = ? WHERE id = ?").run(now - STALE_MS - 1, id);
   const app = Fastify(); registerJobs(app, { db, store: {} as never, config: {} as never, events: new Events(), now: () => now });

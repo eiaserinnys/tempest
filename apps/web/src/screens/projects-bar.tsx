@@ -1,35 +1,37 @@
 import type { ReactNode } from 'react';
 import type { ProjectKind } from '../api';
 import { SearchIcon } from '../icons';
-import { KIND_ORDER, KINDS } from '../kinds';
 import { useRadioGroup } from './radio';
 
-export type KindFilter = ProjectKind | 'all';
-const KIND_FILTERS = ['all', ...KIND_ORDER] as const;
-
 type Props = {
-  kind: KindFilter;
-  onKind: (kind: KindFilter) => void;
+  kinds: ProjectKind[] | null;
+  kind: string;
+  onKind: (kind: string) => void;
   count: number | null;
   query: string;
   onQuery: (query: string) => void;
   disabled?: boolean;
+  failed?: boolean;
+  edit?: ReactNode;
   children?: ReactNode;
 };
 
-export function ProjectsBar({ kind, onKind, count, query, onQuery, disabled, children }: Props) {
-  const kindRadio = useRadioGroup(KIND_FILTERS, kind, onKind);
+export function ProjectsBar({ kinds, kind, onKind, count, query, onQuery, disabled, failed, edit, children }: Props) {
+  const filters = [{ id: 'all', name: '전체' }, ...(kinds ?? [])];
+  const kindRadio = useRadioGroup(filters.map((item) => item.id), kind, onKind);
   return (
     <div className="proj-bar">
       <h1 className="panel-title page-title">프로젝트</h1>
       <div className="seg-box">
         <div className="seg wrap" role="radiogroup" aria-label="종류">
-          {KIND_FILTERS.map((key) => (
-            <button key={key} type="button" disabled={disabled} className={kind === key ? 'on' : undefined} {...kindRadio(key)}>
-              {key === 'all' ? <>전체{count !== null && <span className="n">{count}</span>}</> : KINDS[key].label}
+          {filters.map((item) => (
+            <button key={item.id} type="button" disabled={disabled} className={kind === item.id ? 'on' : undefined} {...kindRadio(item.id)}>
+              {item.name}{item.id === 'all' && count !== null && <span className="n">{count}</span>}
             </button>
           ))}
+          {!kinds && !failed && [0, 1].map((n) => <span key={n} className="skeleton kind-bone" aria-hidden="true" />)}
         </div>
+        {edit}
       </div>
       <span className="sp" />
       <label className="input search">
@@ -39,4 +41,8 @@ export function ProjectsBar({ kind, onKind, count, query, onQuery, disabled, chi
       {children}
     </div>
   );
+}
+
+export function KindEditButton({ disabled, onClick }: { disabled?: boolean; onClick?: () => void }) {
+  return <button type="button" className="btn" disabled={disabled} onClick={onClick}>종류 편집</button>;
 }

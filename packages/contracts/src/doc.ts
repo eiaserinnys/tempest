@@ -120,11 +120,10 @@ export const editDoc = z.object({
 export type EditDoc = z.infer<typeof editDoc>;
 export type Cut = z.infer<typeof cut>;
 
-export const projectKind = z.enum(['trailer', 'promo_fhd', 'eb_shorts', 'ssy_shorts']);
+export const projectKindName = z.string().trim().min(1).max(20);
+const presetSide = z.number().int().min(128).max(7680).multipleOf(2);
+export const projectKind = z.object({
+  id: z.string().min(1), name: projectKindName,
+  sequence: z.object({ w: presetSide, h: presetSide, fps, out_fps: fps }),
+});
 export type ProjectKind = z.infer<typeof projectKind>;
-export const sequencePresets: Record<ProjectKind, z.infer<typeof sequence>> = {
-  trailer: { w: 2560, h: 1440, fps: { num: 60000, den: 1001 }, out_fps: { num: 60000, den: 1001 }, length: 0 },
-  promo_fhd: { w: 1920, h: 1080, fps: { num: 60000, den: 1001 }, out_fps: { num: 60000, den: 1001 }, length: 0 },
-  eb_shorts: { w: 1080, h: 1920, fps: { num: 60000, den: 1001 }, out_fps: { num: 60000, den: 1001 }, length: 0 },
-  ssy_shorts: { w: 1080, h: 1920, fps: { num: 50, den: 1 }, out_fps: { num: 25, den: 1 }, length: 0 },
-};

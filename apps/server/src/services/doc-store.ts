@@ -1,21 +1,32 @@
 import { randomUUID } from 'node:crypto';
-import { editDoc, sequencePresets, type EditDoc, type ProjectKind } from '@tempest/contracts';
+import { editDoc, type EditDoc, type ProjectKind } from '@tempest/contracts';
 import type { Inverse, OpContext } from '@tempest/edit-doc';
 import type { Database } from '../db.js';
 import { HttpError } from './context.js';
+import { listKinds } from './kind-store.js';
 import { findScene, inT, outT, type SceneInverse } from './scene-store.js';
 
 export const MAX_DOC_BYTES = 1024 * 1024;
 export const KEPT_INVERSES = 200;
-export type ProjectRow = { id: string; category_id: string; kind: ProjectKind; title: string; status: string; hold: number };
+export type ProjectRow = { id: string; category_id: string; kind: string; title: string; status: string; hold: number };
 export type BatchRow = { seq: number; project_id: string; batch_id: string; kind: 'apply' | 'undo' | 'redo' | 'checkpoint'; name: string | null; version: number; ops: string; inverse: string | null; touched: string; undo_of: string | null; undone_by: string | null; by: string; at: string };
 export type StoredInverse = { doc: Inverse; scenes: SceneInverse };
 
 export const findProject = (db: Database, id: string) => db.prepare('SELECT * FROM projects WHERE id = ?').get(id) as ProjectRow | undefined;
 
-export function emptyDoc(kind: ProjectKind): EditDoc {
+export function projectRows<T extends Record<string, unknown>>(db: Database, rows: T[]) {
+  const kinds = listKinds(db);
+  const stored = db.prepare("SELECT json_extract(json, '$.sequence') AS sequence FROM edit_docs WHERE project_id = ?");
+  return rows.map((row) => {
+    const doc = stored.get(row.id as string) as { sequence: string } | undefined;
+    const { w, h, fps, out_fps } = doc ? JSON.parse(doc.sequence) as ProjectKind['sequence'] : kinds.find((kind) => kind.id === row.kind)!.sequence;
+    return { ...row, sequence: { w, h, fps, out_fps } };
+  });
+}
+
+export function emptyDoc(preset: ProjectKind['sequence']): EditDoc {
   return {
-    schema: 'edit/3', sequence: structuredClone(sequencePresets[kind]), markers: { beat_grid: null, list: [] }, cuts: [], cells: [], slates: [], text_slots: {}, texts: { EN: [], KO: [] },
+    schema: 'edit/3', sequence: { ...structuredClone(preset), length: 0 }, markers: { beat_grid: null, list: [] }, cuts: [], cells: [], slates: [], text_slots: {}, texts: { EN: [], KO: [] },
     audio: { tracks: {}, clips: [], mutes: [], target: { lufs: -14, tp: -1.5 } }, outputs: [],
   };
 }
@@ -23,7 +34,7 @@ export function emptyDoc(kind: ProjectKind): EditDoc {
 export function loadDoc(db: Database, project: ProjectRow) {
   const row = db.prepare('SELECT version, unit_version, json FROM edit_docs WHERE project_id = ?').get(project.id) as { version: number; unit_version: number; json: string } | undefined;
   if (row) return { version: row.version, unitVersion: row.unit_version, doc: editDoc.parse(JSON.parse(row.json)) };
-  const doc = emptyDoc(project.kind);
+  const doc = emptyDoc(listKinds(db).find((kind) => kind.id === project.kind)!.sequence);
   db.prepare('INSERT INTO edit_docs (project_id, version, json) VALUES (?, 0, ?)').run(project.id, JSON.stringify(doc));
   return { version: 0, unitVersion: 0, doc };
 }

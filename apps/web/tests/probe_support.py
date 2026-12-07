@@ -19,6 +19,13 @@ LONG_TITLE = '시즌 오프닝 트레일러 가편집 타임라인 재구성 세
 LONG_FILE = 'boss_rush_take03_extremely_long_camera_angle_name_for_wrapping_check_final_final.mp4'
 
 
+RATE = {'num': 60000, 'den': 1001}
+PROBE_KINDS = {
+    'shorts50': ('숏츠 50', {'w': 1080, 'h': 1920, 'fps': {'num': 50, 'den': 1}, 'out_fps': {'num': 25, 'den': 1}}),
+    'qhd': ('롱폼 QHD', {'w': 2560, 'h': 1440, 'fps': RATE, 'out_fps': RATE}),
+}
+
+
 class ServerProcess:
     def __init__(self, auth='dev', share=None):
         server = ROOT / 'apps/server/dist/index.js'
@@ -97,10 +104,19 @@ class ServerProcess:
         except urllib.error.HTTPError as error:
             return error.code
 
-    def project(self, title, kind='trailer', category='데모 게임'):
+    def kind(self, key):
+        if key not in PROBE_KINDS:
+            return key
+        name, sequence = PROBE_KINDS[key]
+        kinds = self.call('GET', '/api/project-kinds')
+        if all(item['name'] != name for item in kinds):
+            self.call('PUT', '/api/project-kinds', {'kinds': [*({k: item[k] for k in ('id', 'name', 'sequence')} for item in kinds), {'name': name, 'sequence': sequence}]})
+        return name
+
+    def project(self, title, kind='longform', category='데모 게임'):
         found = [c for c in self.call('GET', '/api/categories') if c['name'] == category]
         category_id = found[0]['id'] if found else self.call('POST', '/api/categories', {'name': category})['id']
-        return self.call('POST', '/api/projects', {'category_id': category_id, 'kind': kind, 'title': title})
+        return self.call('POST', '/api/projects', {'category_id': category_id, 'kind': self.kind(kind), 'title': title})
 
     def write_file(self, name, size):
         path = self.temp / 'files' / f'{time.time_ns()}' / name

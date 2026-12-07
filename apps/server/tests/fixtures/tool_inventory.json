@@ -201,6 +201,10 @@
     ]
   },
   {
+    "name": "project_kind_list",
+    "inputs": []
+  },
+  {
     "name": "project_list",
     "inputs": [
       "category_id"

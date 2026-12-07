@@ -4,6 +4,7 @@
 .picker-btn[aria-expanded=true] { border-color: var(--accent-line); }
 .picker-n { flex: none; white-space: nowrap; }
 .picker-list { --picker-fade: calc(var(--sp-8) - var(--sp-1)); top: calc(100% + var(--sp-1)); left: 0; width: 100%; max-height: calc(var(--ctl-h-lg) * 7 + var(--sp-2) * 2); overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-1); }
+.picker-list.floating { position: fixed; margin-block: var(--sp-1); }
 .picker-list .menu-item { min-width: 0; flex: none; scroll-margin-block: var(--picker-fade); }
 .picker-list .menu-item[aria-selected=true] > .grow { color: var(--accent-text); font-weight: var(--w-medium); }
 .picker-list::before, .picker-list::after { content: ''; position: sticky; z-index: 1; flex: none; height: var(--picker-fade); opacity: 0; pointer-events: none; }

@@ -2,17 +2,17 @@ import { useRef } from 'react';
 import type { Me } from '../api';
 import type { EditDoc } from '../doc/types';
 import { CheckIcon, RedoIcon, SparkIcon, UndoIcon, VideoIcon } from '../icons';
-import { KINDS } from '../kinds';
+import type { KindView } from '../kinds';
 import { personName } from '../people';
 import { useRadioGroup } from '../screens/radio';
+import { rateLabel } from '../screens/rates';
 import { UndoConfirm } from '../timeline/menus';
 import type { ShortsState, ShortsStore } from './store';
 import { countDraft, draftSentence } from './summary';
 
 const HOLD = ['open', 'held'] as const;
 
-export function ShortsBar({ me, store, state, doc }: { me: Me; store: ShortsStore; state: ShortsState; doc: EditDoc }) {
-  const kind = KINDS[doc.project.kind as keyof typeof KINDS];
+export function ShortsBar({ me, store, state, doc, kind }: { me: Me; store: ShortsStore; state: ShortsState; doc: EditDoc; kind: KindView }) {
   const director = me.role === 'director';
   const canEdit = me.role !== 'worker';
   const holdRadio = useRadioGroup(HOLD, state.hold ? 'held' : 'open', (next) => void store.setHold(next === 'held'));
@@ -20,7 +20,7 @@ export function ShortsBar({ me, store, state, doc }: { me: Me; store: ShortsStor
   return (
     <div className="ed-bar">
       <h1 className="ed-title ell">{doc.project.title}</h1>
-      <span className="badge kind-badge"><span className="kind-dot" style={{ background: kind?.color }} />{kind?.label}<span className="sep" aria-hidden="true" />{doc.sequence.w}×{doc.sequence.h}{kind?.rate && <><span className="sep" aria-hidden="true" />{kind.rate}</>}</span>
+      <span className="badge kind-badge"><span className="kind-dot" style={{ background: kind.color }} /><span className="ell">{kind.label}</span><span className="sep" aria-hidden="true" />{doc.sequence.w}×{doc.sequence.h}<span className="sep" aria-hidden="true" />{rateLabel(doc.sequence.out_fps)}</span>
       <span className="sp" />
       <span className="meta saved" aria-live="polite">{state.saving ? '저장 중' : <><CheckIcon />판 {state.version}</>}</span>
       {director && (

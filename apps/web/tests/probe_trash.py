@@ -56,8 +56,8 @@ def open_menu(row):
 
 def sibling_projects(env, ctx, label, long_title=False):
     category = f'{label} {ctx["width"]}'
-    first = env.dev.project(f'{label} 시작 {stamp()}', 'trailer', category)
-    second = env.dev.project(LONG_TITLE if long_title else f'{label} 도착 {stamp()}', 'trailer', category)
+    first = env.dev.project(f'{label} 시작 {stamp()}', 'longform', category)
+    second = env.dev.project(LONG_TITLE if long_title else f'{label} 도착 {stamp()}', 'longform', category)
     return first, second
 
 
@@ -303,7 +303,7 @@ def director_move(env, page, ctx):
 
 
 def used_blocked(env, page, ctx):
-    a = env.dev.project(f'쓰는 파일 {stamp()}', 'trailer', f'쓰는 파일 시험 {ctx["width"]}')
+    a = env.dev.project(f'쓰는 파일 {stamp()}', 'longform', f'쓰는 파일 시험 {ctx["width"]}')
     name = f'쓰는_촬영_{stamp()}.mp4'
     director_upload(env, page, a, name)
     media = next(m for m in env.dev.call('GET', f'/api/media?project_id={a["id"]}') if m['name'] == name)

@@ -57,7 +57,7 @@ def probe(ctx):
         fps_num, fps_den = rate(video)
         path = ctx.directory / 'pts.json'
         path.write_text(json.dumps(table, separators=(',', ':')), encoding='utf-8')
-        key = ctx.upload(f"pts/{ctx.job['media_id']}.json", path, 'application/json')
+        key = ctx.upload(f"pts/{ctx.job['media_id']}.{ctx.job['id']}.json", path, 'application/json')
         result.update(width=video['width'], height=video['height'], fps_num=fps_num,
                       fps_den=fps_den, vfr=vfr, frames=len(pts), codec=video.get('codec_name'), pts_key=key)
     return result
@@ -75,7 +75,7 @@ def thumbs(ctx):
     keys = []
     for index, path in enumerate(files):
         ctx.progress = index / len(files)
-        keys.append(ctx.upload(f"thumb/{ctx.job['media_id']}/{index * interval:06d}.jpg", path, 'image/jpeg'))
+        keys.append(ctx.upload(f"thumb/{ctx.job['media_id']}/{ctx.job['id']}/{index * interval:06d}.jpg", path, 'image/jpeg'))
     prefix = keys[0].rsplit('/', 1)[0] + '/'
     if any(key.rsplit('/', 1)[0] + '/' != prefix for key in keys):
         raise ValueError('thumbnail keys do not share a prefix')
@@ -101,7 +101,7 @@ def proxy(ctx):
     output_video = dimensions(ctx, output)
     frames = int(output_video.get('nb_read_frames') or output_video['nb_frames'])
     ctx.progress = 0.9
-    key = ctx.upload(f"proxy/{ctx.job['media_id']}.mp4", output, 'video/mp4')
+    key = ctx.upload(f"proxy/{ctx.job['media_id']}.{ctx.job['id']}.mp4", output, 'video/mp4')
     return {'key': key, 'width': output_video['width'], 'height': output_video['height'],
             'fps_num': num, 'fps_den': den, 'frames': frames}
 
@@ -200,8 +200,9 @@ def scene_clip(ctx):
     video = dimensions(ctx, output)
     frames = int(video.get('nb_read_frames') or video['nb_frames'])
     ctx.progress = 0.9
-    key = ctx.upload(f"scene/{args['scene_id']}.mp4", output, 'video/mp4')
-    thumb_key = ctx.upload(f"scene/{args['scene_id']}.jpg", thumb, 'image/jpeg')
+    stem = f"scene/{args['scene_id']}.{ctx.job['id']}"
+    key = ctx.upload(f'{stem}.mp4', output, 'video/mp4')
+    thumb_key = ctx.upload(f'{stem}.jpg', thumb, 'image/jpeg')
     return {'key': key, 'thumb_key': thumb_key, 'frames': frames}
 
 

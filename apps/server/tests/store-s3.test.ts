@@ -59,25 +59,48 @@ describe('S3 storage contract', () => {
     expect(commands).toContain('HeadObjectCommand');
   });
 
-  it('reuses a signed GET URL for a short time, per key, expiry and download name', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(0);
-    let signed = 0;
-    const presign = async () => `https://storage.example.invalid/${++signed}`;
-    const { env } = setup(); const store = new S3Store(readConfig(env), undefined, presign);
-    const first = await store.getUrl('a.jpg');
-    expect(await store.getUrl('a.jpg')).toBe(first);
-    const others = [await store.getUrl('b.jpg'), await store.getUrl('a.jpg', 7200), await store.getUrl('a.jpg', 3600, 'a.jpg')];
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const windowStart = Date.UTC(2030, 0, 1);
+  const signedStore = () => new S3Store(readConfig(setup().env));
+  const remainingSec = (url: string) => {
+    const query = new URL(url).searchParams;
+    const [, year, month, day, hour, minute, second] = query.get('X-Amz-Date')!.match(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/)!.map(Number);
+    return (Date.UTC(year, month - 1, day, hour, minute, second) - Date.now()) / 1000 + Number(query.get('X-Amz-Expires'));
+  };
+
+  it('signs the same GET URL for a key within one day window, even from a new store', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(windowStart + 60_000);
+    const first = await signedStore().getUrl('a.jpg');
+    vi.setSystemTime(windowStart + 20 * 60 * 60_000);
+    const restarted = signedStore();
+    expect(await restarted.getUrl('a.jpg')).toBe(first);
+    const others = [await restarted.getUrl('b.jpg'), await restarted.getUrl('a.jpg', 7200), await restarted.getUrl('a.jpg', 3600, 'a.jpg')];
     expect(new Set([first, ...others]).size).toBe(4);
-    const brief = await store.getUrl('brief.jpg', 60);
-    vi.setSystemTime(11_000);
-    expect(await store.getUrl('brief.jpg', 60)).not.toBe(brief);
-    vi.setSystemTime(10 * 60_000 - 1);
+  });
+
+  it('keeps the same GET URL after signing thousands of other keys', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(windowStart);
+    const store = signedStore();
+    const first = await store.getUrl('a.jpg');
+    for (let index = 0; index < 8000; index++) await store.getUrl(`fill/${index}`);
+    vi.setSystemTime(windowStart + 11 * 60_000);
     expect(await store.getUrl('a.jpg')).toBe(first);
-    vi.setSystemTime(10 * 60_000);
-    const renewed = await store.getUrl('a.jpg');
-    expect(renewed).not.toBe(first);
-    for (let index = 0; index < 5000; index++) await store.getUrl(`fill/${index}`);
-    expect(await store.getUrl('a.jpg')).not.toBe(renewed);
+  }, 60_000);
+
+  it('never hands out a GET URL that expires sooner than asked, and renews it in the next window', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(windowStart + DAY_MS - 1000);
+    const store = signedStore();
+    const asked = [60, 3600, 12 * 60 * 60, 7 * 24 * 60 * 60];
+    const urls = await Promise.all(asked.map((sec) => store.getUrl('a.mp4', sec)));
+    urls.forEach((url, index) => expect(remainingSec(url)).toBeGreaterThanOrEqual(asked[index]));
+    for (const url of urls) {
+      const query = new URL(url).searchParams;
+      const maxAge = Number(query.get('response-cache-control')?.match(/^private, max-age=(\d+), immutable$/)?.[1]);
+      expect(maxAge).toBeGreaterThan(0);
+      expect(maxAge).toBeLessThanOrEqual(Number(query.get('X-Amz-Expires')));
+    }
+    vi.setSystemTime(windowStart + DAY_MS);
+    expect(await store.getUrl('a.mp4')).not.toBe(urls[1]);
   });
 
   it('returns a signed render download URL with the Unicode file name', async () => {

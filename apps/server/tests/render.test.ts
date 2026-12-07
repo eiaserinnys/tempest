@@ -32,7 +32,8 @@ describe('render jobs', () => {
 
     const job = await claim(app, ['render']);
     expect(job).toMatchObject({ kind: 'render', media_id: null, project_id: p.id });
-    expect(job.args).toMatchObject({ output: { name: 'final', lang: 'KO', w: 1080, h: 1920, preset: 'final' }, version, key: `render/${p.id}/final__v${version}.mp4` });
+    expect(job.args).toMatchObject({ output: { name: 'final', lang: 'KO', w: 1080, h: 1920, preset: 'final' }, version });
+    expect(job.args.key).toMatch(new RegExp(`^render/${p.id}/[0-9a-f-]{36}/final__v${version}\\.mp4$`));
     expect(job.args.doc).toMatchObject({ schema: 'edit/3', cuts: [{ id: 'c1', media: video.id, track: 1 }] });
     expect(job.args.media[video.id]).toMatchObject({ name: 'voice.mp4', kind: 'video', probe: { duration: 10 } });
     expect(job.args.media[audio.id]).toMatchObject({ name: 'bgm.wav', kind: 'audio' });

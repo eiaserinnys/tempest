@@ -94,6 +94,15 @@ describe('scene_detect modes', () => {
     expect(queued.json().job.args).not.toHaveProperty('mode');
   });
 
+  it('queues a lull detection with detector lull and rejects unknown modes', async () => {
+    const { detect } = await clipped();
+    const queued = await detect({ mode: 'lull', force: true });
+    expect(queued.statusCode).toBe(202);
+    expect(queued.json()).toMatchObject({ mode: 'lull', job: { kind: 'scene_detect', args: { detector: 'lull' } } });
+    expect(queued.json().job.args).not.toHaveProperty('mode');
+    expect((await detect({ mode: 'sparkle', force: true })).statusCode).toBe(400);
+  });
+
   it('refuses a whole scene when the length of the source is unknown', async () => {
     const app = setup(); const p = await project(app, 'A'); const media = await upload(app, p.id, 'v.mp4', Buffer.from('video'));
     expect((await call(app, 'POST', `/api/media/${media.id}/scene_detect`, { mode: 'single' })).statusCode).toBe(409);

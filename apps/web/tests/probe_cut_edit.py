@@ -15,6 +15,7 @@ EDGES_JS = '''() => {
            right: [rect('.bbar > .btn:last-child').right, rect('.bstrip-scroll').right, rect('.src-top .anchor > .btn').right] };
 }'''
 ADAPTIVE = '장면 전환으로 다시 나누기'
+LULL = '소강 구간으로 다시 나누기'
 EARLIER = '경계 1프레임 앞으로 (Shift 10프레임)'
 LATER = '경계 1프레임 뒤로 (Shift 10프레임)'
 BOXES_JS = '''() => {
@@ -187,7 +188,7 @@ def modes(env, page, ctx):
     opener.click()
     menu = page.get_by_role('menu', name=MENU)
     items = menu.get_by_role('menuitem')
-    check(items.all_inner_texts() == [ADAPTIVE, SINGLE], f'재분할 방식이 다릅니다: {items.all_inner_texts()}')
+    check(items.all_inner_texts() == [ADAPTIVE, LULL, SINGLE], f'재분할 방식이 다릅니다: {items.all_inner_texts()}')
     check(items.first.evaluate(FOCUSED), '메뉴를 열었는데 첫 항목에 초점이 없습니다')
     check_inside_window(page, menu, '재분할 메뉴')
     page.screenshot(path=str(ctx['out'] / f'cut-menu-{ctx["width"]}.png'))

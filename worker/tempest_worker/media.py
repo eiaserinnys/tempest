@@ -115,11 +115,23 @@ def picture_cuts(ctx, video):
                        progress=lambda fraction: setattr(ctx, 'progress', fraction))
 
 
+LULL_TUNING = ('motion_weight', 'smooth', 'sound_smooth', 'min_prominence', 'dark_share', 'min_scene', 'max_scene')
+
+
+def lull_cuts(ctx, video):
+    from .lull_cuts import detect_lull_cuts
+
+    args = ctx.job['args']
+    tuning = {key: args[key] for key in LULL_TUNING if key in args}
+    return detect_lull_cuts(video, **tuning, check=ctx.check, threads=ctx.config.ffmpeg_threads,
+                            progress=lambda fraction: setattr(ctx, 'progress', fraction))
+
+
 def no_cuts(ctx, video):
     return []
 
 
-SCENE_DETECTORS = {'adaptive': picture_cuts, 'content': picture_cuts, 'single': no_cuts}
+SCENE_DETECTORS = {'adaptive': picture_cuts, 'content': picture_cuts, 'lull': lull_cuts, 'single': no_cuts}
 
 
 def scene_detect(ctx):

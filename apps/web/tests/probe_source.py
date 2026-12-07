@@ -76,10 +76,10 @@ def conflict(env, page, ctx):
     check(all((s['label'] or '라벨 없음') in text for s, text in zip(server, labels)), f'화면의 씬 목록이 서버와 다릅니다: {labels}')
 
 
-def zero(env, page, ctx):
+def single(env, page, ctx):
     lib = env.library()
-    page.goto(f'{env.dev.url}/m/{lib["bare"]["id"]}')
-    page.get_by_text('나뉜 씬이 없어요').wait_for()
+    open_source(env, page, lib['bare'])
+    check(page.locator('.srow').count() == 1 and page.get_by_text('나뉜 씬이 없어요').count() == 0, '컷이 없는 원본이 통 씬 하나로 보이지 않습니다')
 
 
 def detect(env, page, ctx):
@@ -107,6 +107,6 @@ def loading(env, page, ctx):
 
 
 STATES = [
-    ('source', browse, ()), ('source-boundary', boundary, ()), ('source-conflict', conflict, ('conflict', 'toast')), ('source-zero', zero, ()),
+    ('source', browse, ()), ('source-boundary', boundary, ()), ('source-conflict', conflict, ('conflict', 'toast')), ('source-single', single, ()),
     ('source-detect', detect, ('conflict',)), ('source-loading', loading, ()),
 ]

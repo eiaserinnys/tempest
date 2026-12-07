@@ -23,7 +23,7 @@ export type JobView = { id: string; kind: string; status: 'queued' | 'running' |
 export type Use = { projectId: string; title: string; from: number; to: number };
 export type CategoryLibrary = {
   media: Media[]; scenes: (Scene & { thumb_url: string | null; clip_url: string | null })[];
-  uses: Record<string, Use[]>; jobs: Record<string, Pick<JobView, 'kind' | 'progress' | 'status'>>;
+  uses: Record<string, Use[]>; jobs: Record<string, Pick<JobView, 'kind' | 'progress' | 'status'>>; detecting: string[];
 };
 
 export type EditRate = 50 | 59.94 | 60;

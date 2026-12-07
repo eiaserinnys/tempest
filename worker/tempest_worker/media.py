@@ -117,13 +117,16 @@ def scene_detect(ctx):
     try:
         ctx.execute(['-hide_banner', '-loglevel', 'error', '-y', '-i', ctx.job['inputs']['proxy'],
                      '-map', '0', '-c', 'copy', local])
-        cuts = detect_cuts(local, **tuning, check=ctx.check,
+        cuts = detect_cuts(local, **tuning, check=ctx.check, threads=ctx.config.ffmpeg_threads,
                            progress=lambda fraction: setattr(ctx, 'progress', fraction))
         video = dimensions(ctx, local)
-        total = int(video.get('nb_read_frames') or video['nb_frames'])
+        total = int(video.get('nb_read_frames') or video.get('nb_frames') or 0)
         ctx.check()
+        if total <= 0:
+            return {'scenes': []}
+        inner = [cut for cut in cuts if 0 < cut < total]
         return {'scenes': [{'in_frame': start, 'out_frame': end}
-                           for start, end in zip([0, *cuts], [*cuts, total])]}
+                           for start, end in zip([0, *inner], [*inner, total])]}
     finally:
         local.unlink(missing_ok=True)
 

@@ -57,6 +57,8 @@ class Worker:
         self.proxies = {}
         self.lengths = {}
         self.tempos = {}
+        self.detecting = {}
+        self.clipping = {}
 
     def call(self, path, body):
         return self.server.call('POST', path, body, headers={'authorization': 'Bearer probe-worker'})
@@ -111,16 +113,39 @@ class Worker:
         elif kind == 'proxy':
             key = self.put(job, f'proxy/{media}.webm', self.proxies.get(media, f / f'{voice}proxy.webm'))
             self.complete(job, {'key': key, 'width': 320, 'height': 180, 'fps_num': FPS, 'fps_den': 1, 'frames': round(self.lengths[media] * FPS) if media in self.lengths else 300})
+        elif kind == 'scene_detect' and plan == 'detecting':
+            self.call(f'/api/jobs/{job["id"]}/heartbeat', {'worker_id': 'probe', 'progress': 0.4})
+            self.detecting[media] = job
+            held.add(job['id'])
         elif kind == 'scene_detect':
             scenes = [] if plan == 'no-scenes' else [{'in_frame': a, 'out_frame': b} for a, b in SCENES]
             self.complete(job, {'scenes': scenes})
+        elif kind == 'scene_clip' and plan == 'clipping':
+            self.call(f'/api/jobs/{job["id"]}/heartbeat', {'worker_id': 'probe', 'progress': 0.4})
+            self.clipping.setdefault(media, []).append(job)
+            held.add(job['id'])
         elif kind == 'scene_clip':
-            args = job['args']
-            index = next((i for i, (a, _) in enumerate(SCENES) if a >= args['in_frame']), 0)
-            scene = args['scene_id']
-            key = self.put(job, f'scene/{scene}.webm', f / f'{voice}scene_{index}.webm')
-            thumb = self.put(job, f'scene/{scene}.jpg', f / f'scene_{index}.jpg')
-            self.complete(job, {'key': key, 'thumb_key': thumb, 'frames': args['out_frame'] - args['in_frame']})
+            self.complete(job, self.clip(job, voice))
+
+    def clip(self, job, voice=''):
+        args = job['args']
+        index = next((i for i, (a, _) in enumerate(SCENES) if a >= args['in_frame']), 0)
+        scene = args['scene_id']
+        key = self.put(job, f'scene/{scene}.webm', self.fixtures / f'{voice}scene_{index}.webm')
+        thumb = self.put(job, f'scene/{scene}.jpg', self.fixtures / f'scene_{index}.jpg')
+        return {'key': key, 'thumb_key': thumb, 'frames': args['out_frame'] - args['in_frame']}
+
+    def complete_on(self, watched, job, result):
+        watched.call('POST', f'/api/jobs/{job["id"]}/complete', {'worker_id': 'probe', 'result': result}, headers={'authorization': 'Bearer probe-worker'})
+
+    def finish_detect(self, media, watched):
+        self.plans[media] = 'clipping'
+        self.complete_on(watched, self.detecting.pop(media), {'scenes': []})
+        self.drain()
+
+    def finish_clips(self, media, watched):
+        for job in self.clipping.pop(media):
+            self.complete_on(watched, job, self.clip(job))
 
 
 def upload(server, project_id, name, data):

@@ -11,7 +11,7 @@ import { sceneFits } from './drawer';
 import { choicePiece, scenePiece, type Piece } from './ops';
 
 type Props = {
-  file: LibraryItem; views: MediaViews | undefined; scenes: Scene[]; picked: string | null; current: string | null; used: Map<string, number>; fileUsed: boolean; fit: number | null;
+  file: LibraryItem; views: MediaViews | undefined; scenes: Scene[]; picked: string | null; current: string | null; used: Map<string, number>; fileUsed: boolean; fit: number | null; detecting: boolean;
   canEdit: boolean; className?: string; onPick: (scene: string | null) => void; onPut: (piece: Piece) => void; onDrag?: (piece: Piece | null) => void; onRemove: () => void;
 };
 
@@ -29,7 +29,7 @@ export function SourcePanel(p: Props) {
   const key = (piece: Piece | null) => (event: KeyboardEvent) => { if (event.key === 'Enter' && p.canEdit && piece) { event.preventDefault(); p.onPut(piece); } };
   const click = (piece: Piece | null, id: string | null) => (event: MouseEvent) => { p.onPick(id); if (event.detail === 2 && p.canEdit && piece) p.onPut(piece); };
   const drag = (piece: Piece | null, item: DragItem) => p.canEdit && piece ? (event: DragEvent) => { startDrag(event, item); p.onDrag?.(piece); } : undefined;
-  const empty = p.scenes.length > 0 ? null : p.file.status === 'ready' ? '씬이 없어요' : p.file.status === 'failed' ? '파일을 처리하지 못해 씬을 찾지 못했어요' : '씬을 찾는 중이에요';
+  const empty = p.scenes.length > 0 ? null : p.detecting ? '씬 찾는 중' : p.file.status === 'ready' ? '씬이 없어요' : p.file.status === 'failed' ? '파일을 처리하지 못해 씬을 찾지 못했어요' : '씬을 찾는 중이에요';
   return (
     <aside className={`panel insp src-panel${p.className ? ` ${p.className}` : ''}`} aria-label="소스">
       <div className="insp-head">

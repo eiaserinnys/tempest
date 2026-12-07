@@ -7,7 +7,7 @@ import { useJobProgress } from './jobs';
 export type { Use };
 export type LibraryData = {
   status: 'loading' | 'error' | 'ready'; media: Media[]; scenes: CategoryLibrary['scenes'];
-  uses: Map<string, Use[]>; activeJobs: CategoryLibrary['jobs']; notice: Notice | null;
+  uses: Map<string, Use[]>; detecting: ReadonlySet<string>; activeJobs: CategoryLibrary['jobs']; notice: Notice | null;
 };
 
 function viewsOf(scenes: CategoryLibrary['scenes'], strips: ReadonlyMap<string, MediaViews['thumbs']>) {
@@ -35,7 +35,7 @@ function useThumbStrips() {
 }
 
 export function useLibraryData(categoryId: string | null) {
-  const [data, setData] = useState<LibraryData>({ status: 'loading', media: [], scenes: [], uses: new Map(), activeJobs: {}, notice: null });
+  const [data, setData] = useState<LibraryData>({ status: 'loading', media: [], scenes: [], uses: new Map(), detecting: new Set(), activeJobs: {}, notice: null });
   const generation = useRef(0);
   const load = useCallback(async () => {
     if (!categoryId) return;
@@ -43,7 +43,7 @@ export function useLibraryData(categoryId: string | null) {
     try {
       const found = await api.categoryLibrary(categoryId);
       if (mine !== generation.current) return;
-      setData((old) => ({ ...old, status: 'ready', media: found.media, scenes: found.scenes, uses: new Map(Object.entries(found.uses)), activeJobs: found.jobs }));
+      setData((old) => ({ ...old, status: 'ready', media: found.media, scenes: found.scenes, uses: new Map(Object.entries(found.uses)), detecting: new Set(found.detecting), activeJobs: found.jobs }));
     } catch {
       if (mine === generation.current) setData((old) => (old.status === 'ready' ? old : { ...old, status: 'error' }));
     }
@@ -85,6 +85,9 @@ export function useLibraryData(categoryId: string | null) {
 }
 
 export const sceneLength = (scene: Scene) => sec(scene.out_t) - sec(scene.in_t);
+export function sceneThumb(views: Map<string, MediaViews>, scene: Scene) {
+  return views.get(scene.media)?.scenes.find((s) => s.id === scene.id)?.thumb_url ?? null;
+}
 export function sceneClip(views: Map<string, MediaViews>, scene: Scene) {
   return views.get(scene.media)?.scenes.find((s) => s.id === scene.id)?.clip_url ?? null;
 }

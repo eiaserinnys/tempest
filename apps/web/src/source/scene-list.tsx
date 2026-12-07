@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { clock, lengthLabel, sec } from '../doc/time';
 import type { MediaViews, Scene } from '../doc/types';
 import { PencilIcon, TagIcon, VideoIcon } from '../icons';
+import { sceneOrStripThumb } from '../library/scene-tile';
 import { InlineEdit, useRestoringFocus } from '../screens/inline-edit';
 
 type Props = { scenes: Scene[]; views: MediaViews | undefined; selected: string | null; canEdit: boolean; onPick: (scene: Scene) => void; onLabel: (scene: Scene, label: string | null, tags: string[]) => Promise<void> };
@@ -9,7 +10,7 @@ type Props = { scenes: Scene[]; views: MediaViews | undefined; selected: string 
 function Row({ scene, index, views, selected, canEdit, onPick, onLabel }: Omit<Props, 'scenes' | 'selected'> & { scene: Scene; index: number; selected: boolean }) {
   const [editing, setEditing] = useState<'label' | 'tags' | null>(null);
   const pencil = useRestoringFocus(editing !== null);
-  const thumb = views?.scenes.find((s) => s.id === scene.id)?.thumb_url;
+  const thumb = sceneOrStripThumb(views, scene);
   const length = sec(scene.out_t) - sec(scene.in_t);
   return (
     <li className={selected ? 'srow on' : 'srow'}>

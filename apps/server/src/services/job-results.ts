@@ -15,11 +15,13 @@ const handlers: { [K in JobKind]: Handler<K> } = {
   proxy: (db, _now, job, result) => { media(db, 'proxy', JSON.stringify(result), job.media_id); },
   scene_detect: (db, now, job, result) => {
     const row = db.prepare('SELECT proxy, probe FROM media WHERE id = ?').get(job.media_id) as { proxy: string | null; probe: string | null };
-    const source = JSON.parse(row.proxy ?? row.probe ?? '{}') as { fps_num?: number; fps_den?: number };
+    const source = JSON.parse(row.proxy ?? row.probe ?? '{}') as { fps_num?: number; fps_den?: number; frames?: number | null; duration?: number | null };
     if (!source.fps_num || !source.fps_den) throw new Error('scene_detect needs a proxy with fps');
     const { fps_num: num, fps_den: den } = source; const detector = (JSON.parse(job.args) as { detector?: string }).detector ?? null;
+    const total = source.frames ?? Math.round((source.duration ?? 0) * num / den);
+    const scenes = result.scenes.length === 0 && total > 0 ? [{ in_frame: 0, out_frame: total }] : result.scenes;
     db.prepare('DELETE FROM scenes WHERE media_id = ?').run(job.media_id);
-    result.scenes.forEach((scene, index) => {
+    scenes.forEach((scene, index) => {
       const created = newScene(job.media_id!, `s_${randomUUID()}`, { in_t: { num: scene.in_frame * den, den: num }, out_t: { num: scene.out_frame * den, den: num }, label: null, tags: [] }, 'detector', detector);
       writeScene(db, created); enqueueSceneClip(db, now, created, index === 0 ? 4 : 5);
     });

@@ -6,6 +6,7 @@ import type { Catalog } from '../catalog';
 import { fpsOf, hasSound, probeOf, proxyOf } from '../doc/time';
 import type { Cut, MediaViews } from '../doc/types';
 import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
+import { changesScenes } from '../library/jobs';
 import { finalPath, navigate } from '../router';
 import { LoadError } from '../screens/projects';
 import { SHORT_FILE, useBin } from '../timeline/bin';
@@ -62,7 +63,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
   const nudge = useNudge(state.doc!, () => store.state.doc!, (cut, seqIn) => store.edit([moveCut(cut, { track: cut.track ?? 1, slot: null, seqIn })]));
   const doc = nudge.view;
   const geo = useMemo(() => new Geometry(doc), [doc]);
-  const { media, files, scenes, failed, details, reloadLists, reloadLibrary, refreshDetail } = useEditorData(doc.project.id, doc);
+  const { media, files, scenes, detecting, failed, details, reloadLists, reloadLibrary, refreshDetail } = useEditorData(doc.project.id, doc);
   const bin = useBin({ projectId: doc.project.id, files, cuts: doc.cuts, reloadLibrary });
   const monitor = useRef<SourceMonitorHandle>(null);
   const inSource = bin.source.view === 'source' && bin.picked !== null;
@@ -140,7 +141,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
     if (event.type === 'doc') void store.remote(event);
     if (event.type === 'hold') store.holdChanged(event.hold);
     if (event.type === 'library') void reloadLibrary();
-    if (event.type === 'job' && event.job.media_id && event.job.status === 'done' && (event.job.kind === 'scene_clip' || event.job.kind === 'proxy')) {
+    if (event.type === 'job' && event.job.media_id && changesScenes(event.job)) {
       const pending = settle.current;
       pending.media.add(event.job.media_id);
       window.clearTimeout(pending.timer);
@@ -201,7 +202,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
           onPos={(target, pos) => edit([{ op: 'cut.set_motion', target_id: target.id, args: { pos } }])} canEdit={canEdit} />
         <Splitter screen="shorts" name="right" label="숏츠 속성 크기" target=".short-insp" neighbor=".mon" variable="--split-right" edge="start" min={300} neighborMin={440} />
         {inSource && bin.picked ? (
-          <SourcePanel className="short-insp" file={bin.picked} views={views.get(bin.picked.id)} scenes={fileScenes(scenes, bin.picked.id)} picked={bin.source.pick!.scene} current={bin.current} used={used}
+          <SourcePanel className="short-insp" file={bin.picked} views={views.get(bin.picked.id)} scenes={fileScenes(scenes, bin.picked.id)} detecting={detecting.has(bin.picked.id)} picked={bin.source.pick!.scene} current={bin.current} used={used}
             fileUsed={(bin.fileUsed.get(bin.picked.id) ?? 0) > 0} fit={null} canEdit={canEdit} onPick={bin.source.pickScene} onPut={place} onDrag={setDragged} onRemove={() => void bin.remove()} />
         ) : <Inspector tab={tab} onTab={setTab} doc={doc} cut={cut} media={mediaById} edit={edit} canEdit={canEdit}
           captions={<CaptionPanel doc={doc} projectId={doc.project.id} version={state.version} lang={lang} langs={langs} onLang={setLang} pick={selectedCue}

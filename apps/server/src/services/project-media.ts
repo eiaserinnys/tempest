@@ -5,7 +5,7 @@ import type { Database } from '../db.js';
 import type { ObjectStore } from '../store/types.js';
 import { HttpError, readers, transaction, writers } from './context.js';
 import { findProject, loadDoc } from './doc-store.js';
-import { thumbKey } from './media-view.js';
+import { fallbackThumbKey, signedUrl, thumbKey } from './media-view.js';
 import { ok, operation } from './operation.js';
 import { actorOf, canSeeMedia, canSeeProject, type MediaVisibility } from './visibility.js';
 
@@ -29,11 +29,7 @@ async function mediaPosterUrl(db: Database, store: ObjectStore, media: Pictured)
   const scene = db.prepare('SELECT thumb_key FROM scenes WHERE media_id = ? AND thumb_key IS NOT NULL AND in_sec <= ? AND in_sec + len_sec > ? ORDER BY in_sec DESC LIMIT 1')
     .get(media.id, middle, middle) as { thumb_key: string } | undefined;
   if (scene) return store.getUrl(scene.thumb_key);
-  if (!media.thumbs) return null;
-  const { prefix, count, interval } = JSON.parse(media.thumbs) as { prefix: string; count: number; interval: number };
-  if (count === 0) return null;
-  const nearest = Math.min(Math.round(middle / interval), count - 1);
-  return store.getUrl(thumbKey(prefix, Math.round(nearest * interval)));
+  return signedUrl(store, fallbackThumbKey(media.thumbs, middle));
 }
 
 export function usedMediaIds(doc: EditDoc) {

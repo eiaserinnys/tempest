@@ -15,10 +15,12 @@ TOP_CROP, BOTTOM_CROP = 0.10, 0.20
 DETECT_SHARE = 0.6
 
 
-def detect_cuts(path, adaptive_threshold=2.5, min_scene_len=15, same_picture=0.65, check=None, progress=None):
+def detect_cuts(path, adaptive_threshold=2.5, min_scene_len=15, same_picture=0.65, check=None, progress=None, threads=None):
     """Return the first frame of every scene after the first one."""
     check = check or (lambda: None)
     progress = progress or (lambda fraction: None)
+    if threads:
+        cv2.setNumThreads(threads)
     found, total, fps = candidates(path, adaptive_threshold, check, progress)
     near = {cut: ({max(0, cut - 1 - round(seconds * fps)) for seconds in BEFORE_SECONDS},
                   {min(total - 1, cut + round(seconds * fps)) for seconds in AFTER_SECONDS})
@@ -30,7 +32,7 @@ def detect_cuts(path, adaptive_threshold=2.5, min_scene_len=15, same_picture=0.6
         before, after = near[cut]
         if returns_to_same_picture(frames, before, after, same_picture):
             continue
-        if cut - last >= min_scene_len and total - cut >= min_scene_len:
+        if 0 < cut < total and cut - last >= min_scene_len and total - cut >= min_scene_len:
             kept.append(cut)
             last = cut
     return kept
@@ -55,7 +57,8 @@ def candidates(path, adaptive_threshold, check, progress):
     manager.detect_scenes(video=video, show_progress=False)
     check()
     scenes = manager.get_scene_list(start_in_scene=True)
-    return [start.frame_num for start, _ in scenes[1:]], scenes[-1][1].frame_num, float(video.frame_rate)
+    total = scenes[-1][1].frame_num if scenes else 0
+    return [start.frame_num for start, _ in scenes[1:]], total, float(video.frame_rate)
 
 
 def small_frames(path, wanted, check, progress):

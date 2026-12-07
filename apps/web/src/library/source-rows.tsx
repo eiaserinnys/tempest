@@ -11,18 +11,20 @@ import { isProcessing } from './model';
 import { SceneTile, TileSkeleton } from './scene-tile';
 
 type Props = {
-  sources: Media[]; scenes: Map<string, Scene[]>; views: Map<string, MediaViews>; jobs: Map<string, JobProgress>; uses: Map<string, Use[]>; selected: string | null; onPick: (scene: Scene) => void;
+  sources: Media[]; scenes: Map<string, Scene[]>; views: Map<string, MediaViews>; jobs: Map<string, JobProgress>; detecting: ReadonlySet<string>; uses: Map<string, Use[]>; selected: string | null; onPick: (scene: Scene) => void;
   onReprocess: ((media: Media) => void) | null; ensureThumbs: (mediaId: string) => void;
   action: ((media: Media) => ReactNode) | null; onActionPress: (media: Media) => void;
 };
 
-export function SourceRows({ sources, scenes, views, jobs, uses, selected, onPick, onReprocess, ensureThumbs, action, onActionPress }: Props) {
+export function SourceRows({ sources, scenes, views, jobs, detecting, uses, selected, onPick, onReprocess, ensureThumbs, action, onActionPress }: Props) {
   return (
     <div className="src-rows">
       {sources.map((media) => {
         const list = scenes.get(media.id) ?? [];
         const probe = probeOf(media.probe); const job = jobs.get(media.id);
         const busy = isProcessing(media);
+        const finding = media.status === 'ready' && list.length === 0 && detecting.has(media.id);
+        const settled = !busy && !finding && media.status !== 'failed';
         return (
           <section key={media.id} className="src-row" aria-label={media.name}>
             <div className="src-head">
@@ -33,13 +35,14 @@ export function SourceRows({ sources, scenes, views, jobs, uses, selected, onPic
               {busy && job && <span className="meta ell">{progressLabel(job)}</span>}
               {media.status === 'failed' && <span className="badge err"><span className="dot" />처리 실패</span>}
               {media.status === 'failed' && onReprocess && <button type="button" className="btn" onClick={() => onReprocess(media)}><RetryIcon />다시 처리</button>}
-              {!busy && media.status !== 'failed' && <span className="badge">씬 {list.length}</span>}
+              {finding && <span className="badge warn"><span className="dot" />씬 찾는 중</span>}
+              {settled && <span className="badge">씬 {list.length}</span>}
               {action && <span className="src-pick" onClickCapture={() => onActionPress(media)}>{action(media)}</span>}
             </div>
             <div className="src-strip">
               {list.map((scene) => <SceneTile key={scene.id} scene={scene} views={views.get(media.id)} ensureThumbs={ensureThumbs} selected={scene.id === selected} used={uses.has(scene.id) ? '씀' : null} onPick={() => onPick(scene)} />)}
-              {busy && list.length === 0 && [0, 1, 2, 3].map((n) => <TileSkeleton key={n} />)}
-              {!busy && media.status !== 'failed' && list.length === 0 && <span className="meta strip-note">씬이 없어요</span>}
+              {(busy || finding) && list.length === 0 && [0, 1, 2, 3].map((n) => <TileSkeleton key={n} />)}
+              {settled && list.length === 0 && <span className="meta strip-note">씬이 없어요</span>}
               {media.status === 'failed' && <span className="meta strip-note err-text">이 파일을 처리하지 못했어요</span>}
             </div>
           </section>

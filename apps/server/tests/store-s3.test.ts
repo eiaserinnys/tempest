@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { readConfig } from '../src/config.js';
 import { S3Store } from '../src/store/s3.js';
@@ -21,6 +21,7 @@ function setup(options: object = {}) {
   const app = buildApp(env, options); apps.push(app);
   return { app, env };
 }
+afterEach(() => { vi.useRealTimers(); });
 afterEach(async () => { await Promise.all(apps.splice(0).map((app) => app.close())); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
 describe('S3 storage contract', () => {
@@ -56,6 +57,27 @@ describe('S3 storage contract', () => {
     const result = await app.inject({ method: 'POST', url: '/api/media/upload_complete', headers, payload: { upload_id: started.upload_id, etags: [], sha256: 'a'.repeat(64) } });
     expect(result.statusCode).toBe(409); expect(result.json()).toEqual({ error: 'Checksum or size mismatch' });
     expect(commands).toContain('HeadObjectCommand');
+  });
+
+  it('reuses a signed GET URL for a short time, per key, expiry and download name', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(0);
+    let signed = 0;
+    const presign = async () => `https://storage.example.invalid/${++signed}`;
+    const { env } = setup(); const store = new S3Store(readConfig(env), undefined, presign);
+    const first = await store.getUrl('a.jpg');
+    expect(await store.getUrl('a.jpg')).toBe(first);
+    const others = [await store.getUrl('b.jpg'), await store.getUrl('a.jpg', 7200), await store.getUrl('a.jpg', 3600, 'a.jpg')];
+    expect(new Set([first, ...others]).size).toBe(4);
+    const brief = await store.getUrl('brief.jpg', 60);
+    vi.setSystemTime(11_000);
+    expect(await store.getUrl('brief.jpg', 60)).not.toBe(brief);
+    vi.setSystemTime(10 * 60_000 - 1);
+    expect(await store.getUrl('a.jpg')).toBe(first);
+    vi.setSystemTime(10 * 60_000);
+    const renewed = await store.getUrl('a.jpg');
+    expect(renewed).not.toBe(first);
+    for (let index = 0; index < 5000; index++) await store.getUrl(`fill/${index}`);
+    expect(await store.getUrl('a.jpg')).not.toBe(renewed);
   });
 
   it('returns a signed render download URL with the Unicode file name', async () => {

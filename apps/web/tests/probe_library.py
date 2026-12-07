@@ -1,7 +1,7 @@
+import re
 import time
 
-import re
-
+from probe_library_entry import entry
 from probe_support import (LINES_JS, ServerProcess, category_button, category_option, check, check_inside_window,
                            json_route, pick_category)
 
@@ -52,6 +52,7 @@ def open_library(env, page, view=None):
     lib = env.library()
     page.goto(f'{env.dev.url}/library?scope={lib["category"]}' + (f'&view={view}' if view else ''))
     page.locator('.src-row, .scene-tile').first.wait_for()
+    page.evaluate('() => document.fonts.ready.then(() => true)')
     return lib
 
 
@@ -72,6 +73,7 @@ def sources(env, page, ctx):
     tile.evaluate('el => el.scrollIntoView({block: "nearest", inline: "nearest"})')
     box = tile.bounding_box()
     page.mouse.move(box['x'] + 4, box['y'] + box['height'] / 2)
+    tile.locator('.scrub-time').wait_for()
     first = tile.locator('img').get_attribute('src')
     page.mouse.move(box['x'] + box['width'] - 4, box['y'] + box['height'] / 2)
     page.wait_for_timeout(100)
@@ -123,7 +125,7 @@ def empty(env, page, ctx):
 
 def loading(env, page, ctx):
     lib = env.library()
-    page.route('**/api/scenes?*', lambda route: None)
+    page.route('**/api/categories/*/library', lambda route: None)
     page.goto(f'{env.dev.url}/library?scope={lib["category"]}')
     page.locator('.lib-main .skeleton').first.wait_for()
     check(page.locator('.ptop').is_visible() and page.locator('.lib-side').is_visible(), '불러오는 동안 화면 틀이 먼저 서지 않습니다')
@@ -132,7 +134,7 @@ def loading(env, page, ctx):
 def error(env, page, ctx):
     lib = env.library()
     calls = []
-    page.route('**/api/scenes?*', lambda route: (calls.append(1), route.fulfill(status=500, body='{}'))[1])
+    page.route('**/api/categories/*/library', lambda route: (calls.append(1), route.fulfill(status=500, body='{}'))[1])
     page.goto(f'{env.dev.url}/library?scope={lib["category"]}')
     retry = page.get_by_role('button', name='다시 시도')
     retry.wait_for()
@@ -469,7 +471,7 @@ def scope_resize(env, page, ctx):
 
 
 STATES = [
-    ('upload-processing', upload_processing, ()),
+    ('upload-processing', upload_processing, ()), ('library-entry', entry, ()),
     ('library-sources', sources, ()), ('library-grid', grid, ()), ('library-grid-none', grid_none, ()), ('library-empty', empty, ()),
     ('library-loading', loading, ()), ('library-error', error, ('failed',)), ('library-label', label, ()), ('source-error', scene_error, ('failed',)),
 ]

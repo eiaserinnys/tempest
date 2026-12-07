@@ -374,7 +374,7 @@ def scenario(probe):
 
     for module in (auth, library, source, editor, prproj, intake, invite):
         for name, fn, tags in module.STATES:
-            probe.state(name, with_env(fn), widths=WIDTHS, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
+            probe.state(name, with_env(fn), widths=[1440, 1100, 360] if name == 'library-entry' else WIDTHS, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     for name, fn in [('library-resize', library.resize), ('editor-resize', editor.resize), ('prproj-resize', prproj.resize), ('intake-resize', intake.resize), ('invite-resize', invite.resize)]:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)
     probe.state('invite-narrow', with_env(invite.narrow), widths=[360], themes=THEMES)

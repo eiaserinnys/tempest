@@ -6,9 +6,9 @@ import type { Use } from './data';
 import { SceneTile } from './scene-tile';
 
 export type Condition = { key: string; label: string; clear: () => void };
-type Props = { scenes: Scene[]; media: Map<string, Media>; views: Map<string, MediaViews>; uses: Map<string, Use[]>; selected: string | null; onPick: (scene: Scene) => void; conditions: Condition[]; onClearAll: () => void };
+type Props = { scenes: Scene[]; media: Map<string, Media>; views: Map<string, MediaViews>; uses: Map<string, Use[]>; selected: string | null; onPick: (scene: Scene) => void; ensureThumbs: (mediaId: string) => void; conditions: Condition[]; onClearAll: () => void };
 
-export function SceneGrid({ scenes, media, views, uses, selected, onPick, conditions, onClearAll }: Props) {
+export function SceneGrid({ scenes, media, views, uses, selected, onPick, ensureThumbs, conditions, onClearAll }: Props) {
   return (
     <div className="scene-grid-wrap">
       {conditions.length > 0 && (
@@ -26,7 +26,7 @@ export function SceneGrid({ scenes, media, views, uses, selected, onPick, condit
               const source = media.get(scene.media);
               return (
                 <SceneTile
-                  key={scene.id} scene={scene} views={views.get(scene.media)} size="lg" selected={scene.id === selected} used={uses.has(scene.id) ? '씀' : null} onPick={() => onPick(scene)}
+                  key={scene.id} scene={scene} views={views.get(scene.media)} ensureThumbs={ensureThumbs} size="lg" selected={scene.id === selected} used={uses.has(scene.id) ? '씀' : null} onPick={() => onPick(scene)}
                   caption={source && <span className="tile-src meta"><Person by={source.uploaded_by} /><span className="ell">{source.name}</span></span>}
                 />
               );

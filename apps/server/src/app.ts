@@ -12,6 +12,7 @@ import { openDatabase } from './db.js';
 import { migrateEditRate } from './migrate-edit-rate.js';
 import { registerMcp } from './mcp.js';
 import type { Services } from './services/context.js';
+import { categoryLibraryOperations } from './services/category-library.js';
 import { docOperations } from './services/docs.js';
 import { editRateOperations } from './services/edit-rate.js';
 import { Events, registerEvents } from './services/events.js';
@@ -41,7 +42,7 @@ export function buildApp(env: NodeJS.ProcessEnv = process.env, options: AppOptio
   registerAuth(app, config, db, webIndex(root));
   if (store instanceof FsStore) store.register(app);
   const services: Services = { db, store, config, events: new Events(), now };
-  const operations = [...projectOperations, ...projectMediaOperations, ...mediaOperations, ...mediaTrashOperations, ...jobOperations, ...sceneOperations, ...docOperations, ...editRateOperations, ...historyOperations, ...renderOperations, ...prprojOperations, ...textOperations, ...frameOperations];
+  const operations = [...projectOperations, ...categoryLibraryOperations, ...projectMediaOperations, ...mediaOperations, ...mediaTrashOperations, ...jobOperations, ...sceneOperations, ...docOperations, ...editRateOperations, ...historyOperations, ...renderOperations, ...prprojOperations, ...textOperations, ...frameOperations];
   registerOperations(app, services, operations); registerJobs(app, services); registerEvents(app, services); registerMcp(app, services, operations, version);
   app.addHook('preClose', async () => { services.events.closeAll(); });
   app.addHook('onClose', async () => { db.close(); });

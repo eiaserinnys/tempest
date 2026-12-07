@@ -5,7 +5,7 @@ import type { Principal } from '../auth.js';
 import type { Part, Upload } from '../store/types.js';
 import { HttpError, readers, transaction, writers, type Services } from './context.js';
 import { createChain, notifyJob } from './jobs-queue.js';
-import { mediaViews } from './media-view.js';
+import { mediaViews, thumbStrip } from './media-view.js';
 import { ok, operation } from './operation.js';
 import { addToLibrary } from './project-media.js';
 import { actorOf, canSeeMedia, canUpload, visibleMedia } from './visibility.js';
@@ -92,8 +92,10 @@ export const mediaOperations = [
     tool: { name: 'media_list', description: '보이는 미디어 목록을 돌려준다. project_id로 좁힐 수 있다.' },
     route: { method: 'GET', url: '/api/media' }, roles: readers.roles, input: z.object({ project_id: z.string().optional() }),
     run: ({ db }, principal, input) => {
-      const all = db.prepare('SELECT * FROM media WHERE trashed_at IS NULL').all() as Media[];
-      return ok(all.filter((media) => (!input.project_id || media.project_id === input.project_id) && canSeeMedia(db, principal, media)));
+      const rows = (input.project_id
+        ? db.prepare('SELECT * FROM media WHERE trashed_at IS NULL AND project_id = ?').all(input.project_id)
+        : db.prepare('SELECT * FROM media WHERE trashed_at IS NULL').all()) as Media[];
+      return ok(rows.filter((media) => canSeeMedia(db, principal, media)));
     },
   }),
   operation({
@@ -103,6 +105,10 @@ export const mediaOperations = [
       const media = visible(services, principal, input.media_id);
       return ok({ ...media, url: media.status === 'uploading' ? null : await services.store.getUrl(media.storage_key), views: await mediaViews(services.db, services.store, media) });
     },
+  }),
+  operation({
+    route: { method: 'GET', url: '/api/media/:media_id/thumbs' }, roles: readers.roles, input: z.object({ media_id: id }),
+    run: async (services, principal, input) => ok({ thumbs: await thumbStrip(services.store, visible(services, principal, input.media_id)) }),
   }),
   operation({
     route: { method: 'POST', url: '/api/media/:media_id/url' }, roles: readers.roles, input: z.object({ media_id: id }),

@@ -294,6 +294,7 @@ def keys(env, page, ctx):
     check(page.evaluate('() => !!document.activeElement.closest(".pick-list")'), '찾기 칸 다음 Tab이 후보 목록으로 가지 않습니다')
     page.keyboard.press('Escape')
     check(search.count() == 0, 'Esc로 찾기가 닫히지 않습니다')
+    page.evaluate('() => new Promise(requestAnimationFrame)')
     check(opener.evaluate('el => el === document.activeElement'), '찾기를 닫은 뒤 초점이 찾기 단추로 돌아가지 않습니다')
     choose(page, 'B롤 묶음')
     page.wait_for_function('() => [...document.querySelectorAll(".map-tbl tr[data-ref]")].some(tr => tr.dataset.name === "whoosh.wav")')

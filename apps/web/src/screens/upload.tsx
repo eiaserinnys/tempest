@@ -8,7 +8,10 @@ import { expandEntries, sortFiles, type Sorted } from '../upload/folder';
 import type { Uploader, UploadView } from '../upload/uploader';
 import { useJobProgress } from '../library/jobs';
 import { isSource } from '../library/model';
+import { NoticeBar } from '../ui/controls';
 import { InviteLinks } from './invite-links';
+import { MediaMenu, type Destination } from './media-menu';
+import { failedToast, phrases, trashFailure, type Origin, type Toast } from './media-notice';
 import { LoadError } from './projects';
 import { MediaRow, UploadRow } from './upload-row';
 
@@ -20,9 +23,9 @@ export function UploadRowSkeleton() {
   return <div className="up-row" aria-busy="true"><span className="fico" /><div className="stack g1 up-name"><span className="skeleton line" /><span className="skeleton line short" /></div></div>;
 }
 
-type DropProps = { onPick?: () => void; onFiles?: (files: FileList) => void; onPickFolder?: () => void; onFolders?: (entries: FileSystemEntry[]) => void; folderButton?: Ref<HTMLButtonElement> };
+type DropProps = { onPick?: () => void; onFiles?: (files: FileList) => void; onPickFolder?: () => void; onFolders?: (entries: FileSystemEntry[]) => void; folderButton?: Ref<HTMLButtonElement>; pickButton?: Ref<HTMLButtonElement> };
 
-function DropZone({ onPick, onFiles, onPickFolder, onFolders, folderButton }: DropProps) {
+function DropZone({ onPick, onFiles, onPickFolder, onFolders, folderButton, pickButton }: DropProps) {
   const [dragging, setDragging] = useState(false);
   const over = (event: DragEvent) => { if (!onFiles) return; event.preventDefault(); setDragging(true); };
   const drop = (event: DragEvent) => {
@@ -39,7 +42,7 @@ function DropZone({ onPick, onFiles, onPickFolder, onFolders, folderButton }: Dr
         <span className="t">파일이나 폴더를 여기에 끌어 놓으세요</span>
         <span className="meta">여러 개를 한꺼번에<span className="sep" aria-hidden="true" />큰 파일도 그대로</span>
       </div>
-      <button type="button" className="btn lg" disabled={!onPick} onClick={onPick}><FolderIcon />파일 고르기</button>
+      <button ref={pickButton} type="button" className="btn lg" disabled={!onPick} onClick={onPick}><FolderIcon />파일 고르기</button>
       <button ref={folderButton} type="button" className="btn lg" disabled={!onPickFolder} onClick={onPickFolder}><FolderUpIcon />폴더 고르기</button>
     </div>
   );
@@ -78,6 +81,60 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
   const refreshMedia = useCallback(() => { api.media(projectId).then((list) => setMedia({ status: 'ready', media: list }), () => undefined); }, [projectId]);
   const jobs = useJobProgress(media.status === 'ready' ? media.media : [], refreshMedia);
   const [notes, setNotes] = useState<Map<string, string>>(new Map());
+  const [gone, setGone] = useState<Set<string>>(new Set());
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [refocus, setRefocus] = useState<string | null>(null);
+  const toastAction = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLElement>(null);
+  const pickButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (toast?.action?.focus) toastAction.current?.focus(); }, [toast]);
+  useEffect(() => {
+    if (!refocus) return;
+    const button = document.querySelector<HTMLElement>(`[data-media="${refocus}"] .row-menu > .ibtn`);
+    if (button) { button.focus(); setRefocus(null); }
+  });
+  const hide = (mediaId: string) => {
+    setGone((old) => new Set(old).add(mediaId));
+    setMedia((old) => (old.status === 'ready' ? { ...old, media: old.media.filter((m) => m.id !== mediaId) } : old));
+  };
+  const show = (mediaId: string) => {
+    setGone((old) => { const next = new Set(old); next.delete(mediaId); return next; });
+    refreshMedia();
+    setRefocus(mediaId);
+  };
+  const menuButtons = () => [...(list.current?.querySelectorAll<HTMLElement>('.row-menu > .ibtn') ?? [])];
+  const menuOf = (buttons: HTMLElement[], mediaId: string) => buttons.findIndex((button) => button.closest(`[data-media="${mediaId}"]`));
+  const origin = (mediaId: string) => ({ mediaId, slot: menuOf(menuButtons(), mediaId) });
+  const closeToast = ({ mediaId, slot }: Toast) => {
+    const buttons = menuButtons();
+    const target = buttons[menuOf(buttons, mediaId)] ?? buttons[Math.min(slot, buttons.length - 1)] ?? pickButton.current;
+    target?.focus({ preventScroll: true });
+    setToast(null);
+  };
+  const trash = async (mediaId: string, name: string) => {
+    setToast(null);
+    try { await api.deleteMedia(mediaId); } catch (error) { setToast(trashFailure(origin(mediaId), error, () => void trash(mediaId, name))); return; }
+    const from = origin(mediaId);
+    hide(mediaId);
+    setToast({ ...from, notice: { kind: 'info', text: phrases([{ name }, ' 지웠어요']) }, action: { label: '되돌리기', focus: true, run: () => void restore(from) } });
+  };
+  const restore = async (from: Origin) => {
+    try { await api.restoreMedia(from.mediaId); } catch { setToast(failedToast(from, '되돌리지 못했어요', () => void restore(from))); return; }
+    setToast(null);
+    show(from.mediaId);
+  };
+  const move = async (mediaId: string, name: string, to: Destination) => {
+    setToast(null);
+    try { await api.moveMedia(mediaId, to.id); } catch { setToast(failedToast(origin(mediaId), '옮기지 못했어요', () => void move(mediaId, name, to))); return; }
+    const from = origin(mediaId);
+    hide(mediaId);
+    setToast({ ...from, notice: { kind: 'info', text: phrases([{ name }, ' 옮겼어요'], ['(', { name: to.title }, ')']) }, action: { label: '되돌리기', focus: true, run: () => void moveBack(from) } });
+  };
+  const moveBack = async (from: Origin) => {
+    try { await api.moveMedia(from.mediaId, projectId); } catch { setToast(failedToast(from, '되돌리지 못했어요', () => void moveBack(from))); return; }
+    setToast(null);
+    show(from.mediaId);
+  };
   const reprocess = async (target: Media) => {
     try {
       await api.retryMedia(target.id);
@@ -96,7 +153,11 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
   const category = project && catalog.status === 'ready' ? catalog.categories.find((c) => c.id === project.category_id) : undefined;
   const siblings = project && catalog.status === 'ready' ? catalog.projects.filter((p) => p.category_id === project.category_id && p.status === 'open') : [];
 
-  const mine = items.filter((item) => item.projectId === projectId);
+  const mine = items.filter((item) => item.projectId === projectId && !(item.mediaId && gone.has(item.mediaId)));
+  const others: Destination[] = siblings.filter((p) => p.id !== projectId).map((p) => ({ id: p.id, title: p.title }));
+  const menu = (mediaId: string, name: string) => (
+    <MediaMenu onTrash={() => void trash(mediaId, name)} destinations={others} onMove={me.role === 'director' ? (to) => void move(mediaId, name, to) : null} />
+  );
   const stalled = mine.filter((item) => item.state === 'stalled');
   const active = mine.filter(isActive);
   const tracked = new Set(mine.map((item) => item.mediaId));
@@ -121,7 +182,7 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
 
   const dropArea = (
     <>
-      <DropZone onPick={pick} onFiles={add} onPickFolder={pickFolder} onFolders={dropFolders} folderButton={folderButton} />
+      <DropZone onPick={pick} onFiles={add} onPickFolder={pickFolder} onFolders={dropFolders} folderButton={folderButton} pickButton={pickButton} />
       {(folderNote.skipped.length > 0 || folderNote.unread) && (
         <div ref={noteBox} className="banner warn folder-note" role="status">
           <WarnIcon large />
@@ -168,7 +229,10 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
           </div>
         )}
         {stalled.length === 0 && dropArea}
-        <section className="panel up-list" aria-label="올린 파일">
+        <section ref={list} className="panel up-list" aria-label="올린 파일">
+          <NoticeBar notice={toast?.notice ?? null} onClose={() => toast && closeToast(toast)}>
+            {toast?.action && <button ref={toastAction} type="button" className="btn" onClick={toast.action.run}>{toast.action.label}</button>}
+          </NoticeBar>
           <div className="up-group" role="group" aria-label="내가 올린 파일">
             <div className="up-head">
               <span className="section-label">내가 올린 파일 {mine.length + uploaded.length}</span>
@@ -183,8 +247,8 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
             </div>
             {media.status === 'loading' && <UploadRowSkeleton />}
             {media.status === 'error' && <LoadError message="올린 파일 목록을 불러오지 못했어요" onRetry={loadMedia} />}
-            {mine.map((item) => <UploadRow key={item.key} item={item} actions={actions} />)}
-            {uploaded.map((m) => <MediaRow key={m.id} media={m} job={jobs.get(m.id)} note={notes.get(m.id) ?? null} onReprocess={me.role === 'worker' ? null : () => void reprocess(m)} />)}
+            {mine.map((item) => <UploadRow key={item.key} item={item} actions={actions} menu={item.mediaId ? menu(item.mediaId, item.name) : null} />)}
+            {uploaded.map((m) => <MediaRow key={m.id} media={m} job={jobs.get(m.id)} note={notes.get(m.id) ?? null} onReprocess={me.role === 'worker' ? null : () => void reprocess(m)} menu={menu(m.id, m.name)} />)}
             {media.status === 'ready' && mine.length + uploaded.length === 0 && <p className="meta up-empty">아직 올린 파일이 없어요</p>}
             {active.length > 0 && (
               <div className="up-note meta"><InfoIcon /><span>창을 닫으면 멈춰요. 다시 열고 같은 파일을 고르면 남은 조각부터 올려요.</span></div>
@@ -194,7 +258,7 @@ export function UploadScreen({ projectId, catalog, onRetry, uploader, items, me 
             <div className="up-group" role="group" aria-label="팀원이 올린 파일">
               <div className="up-head"><span className="section-label">팀원이 올린 파일 {teammates.length}</span></div>
               {teammates.length === 0 && <p className="meta up-empty">아직 올린 파일이 없어요</p>}
-              {teammates.map((m) => <MediaRow key={m.id} media={m} job={jobs.get(m.id)} note={notes.get(m.id) ?? null} onReprocess={() => void reprocess(m)} showUploader />)}
+              {teammates.map((m) => <MediaRow key={m.id} media={m} job={jobs.get(m.id)} note={notes.get(m.id) ?? null} onReprocess={() => void reprocess(m)} showUploader menu={menu(m.id, m.name)} />)}
             </div>
           )}
         </section>

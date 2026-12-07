@@ -303,7 +303,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
     <main className="ed">
       <div className="ed-bar">
         <h1 className="ed-title ell">{doc.project.title}</h1>
-        <span className="badge kind-badge"><span className="kind-dot" style={{ background: kind.color }} />{kind.label}<span className="sep" aria-hidden="true" />{doc.sequence.w}×{doc.sequence.h}</span>
+        <span className="badge kind-badge"><span className="kind-dot" style={{ background: kind.color }} /><span className="ell">{kind.label}</span><span className="sep" aria-hidden="true" />{doc.sequence.w}×{doc.sequence.h}</span>
         <span className="sp" />
         <span className="meta saved" aria-live="polite">{state.saving ? '저장 중' : <><CheckIcon />판 {state.version}</>}</span>
         {director && (

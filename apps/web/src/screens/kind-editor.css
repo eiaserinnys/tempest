@@ -1,6 +1,6 @@
 .modal.wide { width: min(calc(var(--pop-w) * 2), calc(100vw - var(--sp-8))); scroll-padding-block: calc(var(--type-section) * var(--lh-tight) + var(--sp-5) + var(--sp-4)) calc(var(--ctl-h) + var(--sp-3) + var(--sp-5) + var(--sp-2)); }
-.modal.wide .modal-head { position: sticky; top: 0; z-index: 2; background: var(--surface-1); margin: calc(-1 * var(--sp-5)) 0 calc(-1 * var(--sp-4)); padding: var(--sp-5) 0 var(--sp-4); }
-.kind-form .modal-foot { position: sticky; bottom: 0; z-index: 2; background: var(--surface-1); margin: calc(-1 * var(--sp-3)) 0 calc(-1 * var(--sp-5)); padding: var(--sp-3) 0 var(--sp-5); }
+.modal.wide .modal-head { position: sticky; top: 0; z-index: 2; background: var(--surface-1); margin: calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5)) calc(-1 * var(--sp-4)); padding: var(--sp-5) var(--sp-5) var(--sp-4); }
+.kind-form .modal-foot { position: sticky; bottom: 0; z-index: 2; background: var(--surface-1); margin: calc(-1 * var(--sp-3)) calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5)); padding: var(--sp-3) var(--sp-5) var(--sp-5); }
 .kind-form { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
 .kind-head, .kind-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, calc(var(--sp-12) * 1.5)) repeat(2, calc(var(--sp-12) * 2)) calc(var(--sp-12) * 1.5) var(--ctl-h); align-items: center; gap: var(--sp-2); }
 .kind-field { min-width: 0; }

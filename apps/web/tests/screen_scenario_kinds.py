@@ -4,6 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from kinds_checks import NO_OVERFLOW_JS, check_badge, check_fits, check_frame, check_ring  # noqa: E402
 from probe_support import ServerProcess, check, check_chips, json_route  # noqa: E402
 
 WIDTHS = [1440, 360]
@@ -20,16 +21,6 @@ MODAL = ({'rule': 'overlap', 'selector': ':not(.modal, .modal *)', 'why': '열�
 SCROLLED = ({'rule': 'overlap', 'selector': '.kind-row, .kind-row *, .kind-add, .kind-add *', 'why': '창을 내리면 종류 줄이 고정된 제목과 단추 줄 밑으로 지나가는 것은 의도한 겹침'},)
 FAILED = ({'rule': 'console-error', 'selector': 'console', 'why': '실패 응답을 일부러 만든 상태'},)
 ACTIVE_JS = 'el => el === document.activeElement'
-NO_OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
-FRAME_JS = '''(dialog) => {
-  const box = (el) => el && el.getBoundingClientRect();
-  const d = box(dialog), head = box(dialog.querySelector('.modal-head')), foot = box(dialog.querySelector('.modal-foot'));
-  const save = box([...dialog.querySelectorAll('button')].find((b) => b.textContent.trim() === '저장'));
-  const note = box(dialog.querySelector('[role=alert]'));
-  return { head: head.top >= d.top - 0.5 && head.bottom <= d.bottom + 0.5, save: save.top >= d.top && save.bottom <= d.bottom - 1 && save.bottom <= innerHeight,
-    below: Math.round(d.bottom - save.bottom), beside: Math.round(d.right - save.right),
-    note: note ? note.top >= head.bottom - 0.5 && note.bottom <= foot.top + 0.5 : null };
-}'''
 LIST_JS = '''(list) => {
   const r = list.getBoundingClientRect(), foot = list.closest('dialog').querySelector('.modal-foot').getBoundingClientRect();
   const points = [[r.left + r.width / 2, r.top + 6], [r.left + r.width / 2, r.bottom - 6], [r.left + 8, r.top + r.height / 2], [r.right - 8, r.top + r.height / 2]];
@@ -38,9 +29,8 @@ LIST_JS = '''(list) => {
     foot: r.left < foot.right && r.right > foot.left && r.top < foot.bottom - 0.5 && r.bottom > foot.top + 0.5,
     rect: [Math.round(r.top), Math.round(r.bottom)], footTop: Math.round(foot.top) };
 }'''
-FITS_JS = '''(dialog) => ({ dialog: dialog.scrollWidth - dialog.clientWidth,
-  outside: [...dialog.querySelectorAll('input, button, .section-label, .meta')].filter((el) => { const r = el.getBoundingClientRect(), d = dialog.getBoundingClientRect(); return r.width > 0 && (r.left < d.left - 0.5 || r.right > d.right + 0.5); }).map((el) => el.getAttribute('aria-label') || el.textContent),
-  cut: [...dialog.querySelectorAll('input')].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.value) })'''
+WIDE_NAME = '가로긴종류이름스무자를꽉채운본편영상용도'
+TALL_NAME = '아주긴종류이름스무자를꽉채운세로숏츠용도'
 
 
 class Site:
@@ -127,13 +117,6 @@ def check_shorts_editor(page, what):
 def check_long_editor(page, what):
     page.locator('.tl-canvas').wait_for()
     check(page.locator('.vstage').count() == 0, f'{what}: 일반 편집기가 아닙니다')
-
-
-def check_fits(page, dialog, what):
-    info = dialog.evaluate(FITS_JS)
-    check(page.evaluate(NO_OVERFLOW_JS) and info['dialog'] <= 1, f'{what}: 가로 넘침이 있습니다 {info}')
-    check(not info['outside'], f'{what}: 창 밖으로 나간 것이 있습니다 {info["outside"]}')
-    check(not info['cut'], f'{what}: 칸에서 잘리는 값이 있습니다 {info["cut"]}')
 
 
 def p1_create(probe, page, ctx):
@@ -284,13 +267,6 @@ def p5_retry(probe, page, ctx):
     check(opener.evaluate(ACTIVE_JS), '저장 뒤 초점이 종류 편집 단추에 없습니다')
 
 
-def check_frame(dialog, what):
-    info = dialog.evaluate(FRAME_JS)
-    check(info['head'] and info['save'], f'{what}: 제목이나 단추 줄이 창 보이는 영역 밖입니다 {info}')
-    check(abs(info['below'] - info['beside']) <= 1, f'{what}: 단추 아래 여백이 옆 여백과 다릅니다 {info}')
-    check(info['note'] is not False, f'{what}: 실패 안내가 제목과 단추 줄 사이에 다 보이지 않습니다 {info}')
-
-
 def p5_frame(probe, page, ctx):
     site = Site(probe)
     site.open(page, ctx)
@@ -303,7 +279,11 @@ def p5_frame(probe, page, ctx):
         for where in ('0', 'd.scrollHeight / 2', 'd.scrollHeight'):
             dialog.evaluate(f'(d) => {{ d.scrollTop = {where}; }}')
             check_frame(dialog, f'16줄 scrollTop {where}')
-        dialog.evaluate('(d) => { d.scrollTop = 0; }')
+    else:
+        for index in range(2):
+            dialog.get_by_role('button', name='종류 추가').click()
+            dialog.get_by_role('textbox', name='이름').last.fill(f'더한 종류 {index + 1}')
+    check_ring(page, dialog, f'{ctx["width"]} 초점 테두리', lambda where: ctx['out'] / f'modal-ring-{where}-{ctx["width"]}.png')
     shot(page, ctx, 'modal-frame')
     failing_save(page, [])
     name_box(dialog, 0).fill('본편 영상')
@@ -370,6 +350,22 @@ def p5_card(probe, page, ctx):
     badge.wait_for()
     check('1920×1080' in badge.inner_text() and '59.94' in badge.inner_text(), f'.prproj 머리가 문서 값이 아닙니다: {badge.inner_text()}')
     shot(page, ctx, 'prproj-head')
+
+
+def p5_badge(probe, page, ctx):
+    site = Site(probe)
+    rate = {'num': 60000, 'den': 1001}
+    added = [{'name': name, 'sequence': {'w': w, 'h': h, 'fps': rate, 'out_fps': rate}} for name, w, h in ((WIDE_NAME, 3840, 2160), (TALL_NAME, 1080, 1350))]
+    site.server.call('PUT', '/api/project-kinds', {'kinds': [{key: kind[key] for key in ('id', 'name', 'sequence')} for kind in site.kinds()] + added})
+    wide, tall = site.project('긴 종류의 본편', WIDE_NAME), site.project('긴 종류의 세로 영상', TALL_NAME)
+    page.set_viewport_size({'width': ctx['width'], 'height': HEIGHTS[ctx['width']]})
+    for what, project, route, texts in (('prproj', wide, 'import', ['3840×2160', '59.94']), ('editor', wide, 'edit', ['3840×2160']), ('shorts', tall, 'edit', ['1080×1350', '59.94'])):
+        page.goto(f'{site.server.url}/p/{project["id"]}/{route}')
+        badge = page.locator('.kind-badge').first
+        badge.wait_for()
+        page.evaluate('() => document.fonts.ready.then(() => null)')
+        check_badge(badge, f'{ctx["width"]} {what} 종류 배지', texts)
+        shot(page, ctx, f'badge-{what}')
 
 
 def focus_14(probe, page, ctx):
@@ -470,5 +466,6 @@ def scenario(probe):
         ('loading-13', loading_13, WIDTHS, ()), ('p5-load-error-17', load_error_17, WIDTHS, FAILED),
         ('p5-retry', p5_retry, WIDTHS, FAILED), ('p5-frame', p5_frame, WIDTHS, MODAL + SCROLLED + FAILED), ('p5-outside', p5_outside, WIDTHS, MODAL),
         ('p5-picker', p5_picker, WIDTHS, MODAL + SCROLLED), ('p5-card', p5_card, WIDTHS, ()),
+        ('p5-badge', p5_badge, [1440, 1100, 360], ()),
     ]:
         probe.state(name, lambda page, ctx, fn=fn: fn(probe, page, ctx), widths=widths, themes=THEMES, allow=allow)

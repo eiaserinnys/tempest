@@ -10,6 +10,13 @@ ROWS_JS = '''() => { const box = (el) => { const r = el.getBoundingClientRect();
   return {heads: [...document.querySelectorAll('.tl-heads .tl-head')].slice(1).map(box), lanes: [...document.querySelectorAll('.tl-canvas > .tl-lane')].map(box),
           page: document.documentElement.scrollWidth - innerWidth,
           headsOver: [...document.querySelectorAll('.tl-heads .tl-head')].map((el) => el.scrollWidth - el.clientWidth).filter((over) => over > 0)}; }'''
+HEAD_FIT_JS = '''() => [...document.querySelectorAll('.tl-heads .tl-head')].map((head) => {
+  const box = head.getBoundingClientRect(), name = head.querySelector(':scope > .ell'), icon = head.querySelector(':scope > svg');
+  const parts = [...head.querySelectorAll('*')].filter((el) => el.getClientRects().length).map((el) => el.getBoundingClientRect());
+  return {head: head.dataset.track || head.dataset.lang || 'ruler',
+          spill: Math.max(0, ...parts.map((r) => Math.max(box.top - r.top, r.bottom - box.bottom, box.left - r.left, r.right - box.right))),
+          cut: name && /^V[0-9]+$/.test(name.textContent) ? name.scrollWidth - name.clientWidth : 0,
+          icon: icon ? icon.getClientRects().length > 0 : null}; })'''
 OPEN_MENU = ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '열린 트랙 메뉴가 뒤 화면을 덮는 것은 의도한 겹침'},
              {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 메뉴의 그림자가 덮은 뒤 화면 글자'},
              {'rule': 'contrast', 'selector': '.menu-item[aria-disabled="true"]', 'why': '지금 누를 수 없는 항목의 흐린 글자'})
@@ -308,6 +315,44 @@ def worker(env, page, ctx):
     check_rows(page, '작업자')
 
 
+def check_heads(page, what, width, icons):
+    page.wait_for_timeout(200)
+    column = page.locator('.tl-heads').bounding_box()['width']
+    check(abs(column - width) <= 1, f'{what}: 머리 열 폭이 {width}px이 아닙니다: {column}')
+    found = page.evaluate(HEAD_FIT_JS)
+    spilled = [item for item in found if item['spill'] > 0.5]
+    check(not spilled, f'{what}: 머리 내용이 머리 밖으로 넘칩니다: {spilled}')
+    cut = [item for item in found if item['cut'] > 0]
+    check(not cut, f'{what}: 비디오 트랙 이름이 말줄임됩니다: {cut}')
+    check({item['icon'] for item in found if item['icon'] is not None} == {icons}, f'{what}: 머리 아이콘 표시가 다릅니다: {found}')
+    check_rows(page, what)
+
+
+def narrow(env, page, ctx):
+    shorts = env.dev.project(f'좁은 머리 숏츠 {ctx["width"]} {time.time_ns() % 100000}', 'ssy_shorts', '서소영의 작업실')
+    page.goto(f'{env.dev.url}/p/{shorts["id"]}/edit')
+    page.locator('.stl .lh > svg').first.wait_for(state='attached')
+    check(all(icon.is_visible() for icon in page.locator('.stl .lh > svg').all()), '숏츠 편집기의 줄 머리 아이콘이 사라졌습니다')
+    target = project(env, ctx, '좁은 머리 열', grid=True)
+    batch(env, target, [{'op': 'track.add_video', 'args': {}},
+                        {'op': 'text.add', 'args': {'id': 't_ko', 'lang': 'ko', 'slot': 'caption', 'seq_in': 60, 'seq_out': 240, 'text': '검을 들어라'}},
+                        {'op': 'audio.set_track', 'args': {'track': 'music'}}, {'op': 'audio.set_track', 'args': {'track': LONG_FILE, 'kind': 'sfx'}}])
+    open_editor(env, page, target)
+    if ctx['width'] <= 1024:
+        check_heads(page, '좁은 창', 64, False)
+        return
+    check_heads(page, '기본 폭', 96, True)
+    splitter = page.get_by_role('separator', name='편집 트랙 머리 크기')
+    splitter.focus()
+    for _ in range(8):
+        page.keyboard.press('ArrowRight')
+    check_heads(page, '넓힌 폭', 176, True)
+    for _ in range(20):
+        page.keyboard.press('ArrowLeft')
+    head(page, 'V1').focus()
+    check_heads(page, '최소 폭', 64, False)
+
+
 WIDTHS = [1440, 1100, 360]
 STATES = [
     ('tracks-video', video, WIDTHS, ()),
@@ -317,4 +362,5 @@ STATES = [
     ('tracks-menu', open_menu, WIDTHS, OPEN_MENU),
     ('tracks-save-failed', failed, [1440, 360], SAVE_FAILED),
     ('tracks-worker', worker, WIDTHS, ()),
+    ('tracks-narrow-heads', narrow, WIDTHS, ()),
 ]

@@ -312,7 +312,7 @@ span.bfield { padding-right: var(--sp-1); }
 .tl-head.adds > .ell { flex: 1 1 auto; }
 .tl-head > .tl-add { margin-left: calc(-1 * var(--sp-2)); }
 @container (max-width: 6.5em) {
-  .tl-head.adds > svg { display: none; }
+  .tl-head > svg { display: none; }
   .tl-head > .ibtn.tl-add { width: var(--sp-6); }
 }
 .tl-playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; z-index: 4; }

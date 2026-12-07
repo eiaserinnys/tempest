@@ -219,6 +219,9 @@ def handle(ctx):
     if ctx.job['kind'] == 'font_probe':
         from .fontinfo import probe_job
         return probe_job(ctx)
+    if ctx.job['kind'] == 'peaks':
+        from .peaks import peaks_job
+        return peaks_job(ctx)
     handlers = {'probe': probe, 'thumbs': thumbs, 'proxy': proxy,
                 'scene_detect': scene_detect, 'scene_clip': scene_clip}
     return handlers[ctx.job['kind']](ctx)

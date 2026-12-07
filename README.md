@@ -71,6 +71,7 @@ bash worker/scripts/test.sh
 | `POST /api/media/:id/move` | 쓰기 | 다른 프로젝트로 옮기기 |
 | `GET /api/media/:id/jobs`, `GET /api/jobs/:id` | 읽기 | 처리 작업 상태 |
 | `POST /api/media/:id/analyze_music` | 쓰기 | 박자 분석 결과나 작업 |
+| `GET /api/media/:id/peaks` | 읽기 | 오디오와 비디오의 소리 크기 피크(`interval`초 구간마다 최대 절댓값, 정규화 없음, 소리가 없으면 빈 배열). 있으면 200 `ready`. 없으면 피크 작업을 걸고 202 `pending`과 `job`. 그 작업이 실패했으면 200 `failed`. 올리기가 끝나지 않았으면 409, 휴지통이나 다른 종류의 미디어는 404 |
 | `POST /api/media/:id/retry` | 쓰기 | `failed` 미디어의 처리 작업 사슬을 새로 걸어 `transcoding`으로 되돌림. 다른 상태면 409 |
 | `POST /api/media/:id/scene_detect` | 쓰기 | 씬 다시 탐지. `mode`는 `adaptive`(기본, 장면 전환), `lull`(화면 움직임과 타격음이 잦아드는 소강 구간에서 자르고 화면을 덮는 번쩍임과 이펙트 한가운데는 피함, 결과 씬의 `detected_by`는 `lull`), `single`(통 1씬). 라벨, 태그가 있거나 사람이 만든 씬이 있으면 `{force: true}` 없이 409. 선택 입력(`adaptive`만 씀): `adaptive_threshold`(1~10, 낮을수록 더 많이 자름), `min_scene_len`(1~600 정수 프록시 프레임, 이보다 짧은 씬은 앞 씬에 붙음), `same_picture`(0.3~0.95, 효과가 지나간 뒤 같은 화면으로 볼 상관 문턱, 낮을수록 덜 자름). 범위 밖이면 400 |
 | `GET /api/media/:id/scenes`, `GET /api/scenes` | 읽기 | 미디어의 씬, 씬 검색(`category`, `project`, `tags`, `text`, `min_len`, `max_len`, `source`, `uploaded_by`, `library`: 그 프로젝트 라이브러리에 담긴 소스의 씬만) |

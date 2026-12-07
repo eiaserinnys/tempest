@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { defaultTextSlot } from '../../../../packages/edit-doc/src/text-slot';
 import { api, srtPath } from '../api';
 import { clock } from '../doc/time';
 import type { EditDoc, Op } from '../doc/types';
@@ -28,12 +29,8 @@ function reveal(row: HTMLElement) {
   frame.scrollTop += top < view.top ? top - view.top - room : Math.min(bottom - view.bottom + room, top - view.top - room);
 }
 
-export function slotDefault(name: Place, doc: EditDoc): Op {
-  const { w, h } = doc.sequence;
-  const style = name === TITLE_SLOT
-    ? { size: Math.round(h * 0.05), pos: [w / 2, Math.round(h * 0.1)], anchor: 'top', max_width: w - 120 }
-    : { size: Math.round(h * 0.035), pos: [w / 2, Math.round(h * 0.78)], anchor: 'bottom', max_width: w - 120 };
-  return { op: 'slot.update', args: { name, style } };
+function slotDefault(name: Place, doc: EditDoc): Op {
+  return { op: 'slot.update', args: { name, style: defaultTextSlot(name, doc.sequence) } };
 }
 
 const withSlot = (doc: EditDoc, name: Place, ops: Op[]) => (slotsOf(doc)[name] ? ops : [slotDefault(name, doc), ...ops]);
@@ -51,14 +48,17 @@ function CueEdit({ cue, doc, edit, focus, canEdit, onRemove }: { cue: Cue; doc: 
     edit([{ op: 'text.update', target_id: cue.id, args: { [edge]: next } }]);
   };
   const place: Place = isTitle(doc, cue) ? TITLE_SLOT : CAPTION_SLOT;
-  const radio = useRadioGroup(PLACES, place, (next) => { if (next !== place) edit(withSlot(doc, next, [{ op: 'text.update', target_id: cue.id, args: { slot: next } }])); });
+  const unplaced = !cue.slot || !slotsOf(doc)[cue.slot];
+  const radio = useRadioGroup(PLACES, place, (next) => { if (next !== place || unplaced) edit(withSlot(doc, next, [{ op: 'text.update', target_id: cue.id, args: { slot: next } }])); });
   const slot = cue.slot ?? CAPTION_SLOT;
   const fading = slotsOf(doc)[slot]?.anim_in?.type === 'fade';
   const frames = fadeFrames(doc);
   const fade = () => {
     const anim = fading ? { type: 'none', dur: 0 } : { type: 'fade', dur: frames };
     const ops: Op[] = [{ op: 'slot.update', args: { name: slot, style: { anim_in: anim, anim_out: anim } } }];
-    edit(cue.slot ? ops : withSlot(doc, CAPTION_SLOT, [{ op: 'text.update', target_id: cue.id, args: { slot: CAPTION_SLOT } }, ...ops]));
+    const bound: Op[] = cue.slot ? ops : [{ op: 'text.update', target_id: cue.id, args: { slot } }, ...ops];
+    const standard = PLACES.find((name) => name === slot);
+    edit(standard ? withSlot(doc, standard, bound) : bound);
   };
   return (
     <div className="cue-edit">
@@ -127,7 +127,6 @@ export function CaptionPanel(p: Props) {
     setSrt('busy');
     try {
       await api.importSrt(p.projectId, { lang: p.lang, srt: await picked.text(), slot: CAPTION_SLOT, base_version: p.version });
-      if (!slotsOf(p.doc)[CAPTION_SLOT]) p.edit([slotDefault(CAPTION_SLOT, p.doc)]);
       await p.reload();
       setSrt('idle');
     } catch { setSrt('failed'); }

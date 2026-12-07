@@ -4,7 +4,7 @@ import time
 from probe_shorts import open_shorts, radio, wait_server
 from probe_shorts_seed import Shorts
 from probe_support import check, json_route
-from probe_text import FPS, dark_still, open_text, seek
+from probe_text import FPS, MEASURE_JS, dark_still, open_text, seek
 
 TOLERANCE = 2.5
 LONG = '눈이 그치지 않아서 소영이는 목도리를 두 번 감고 아주 오래 걸어서 언덕 너머 가로등이 켜질 때까지 돌아오지 않았다'
@@ -386,6 +386,66 @@ def resize_18(env, page, ctx):
         page.screenshot(path=str(ctx['out'] / f'caption-size-{width}x{height}.png'))
 
 
+def check_bottom(page, ctx, cue_id, canvas, name):
+    cue = page.locator(f'.pv-cue[data-cue="{cue_id}"]')
+    cue.wait_for()
+    drawn = page.evaluate(MEASURE_JS, [cue_id, *canvas])
+    shot(page, ctx, name)
+    check(0.80 <= drawn['bottom'] <= 1, f'{cue_id}: 자막 아래 끝이 화면 하단이 아닙니다(bottom {drawn["bottom"]:.3f})')
+    check(drawn['left'] >= 0 and drawn['right'] <= 1, f'{cue_id}: 자막이 화면 밖으로 넘칩니다(left {drawn["left"]:.3f}, right {drawn["right"]:.3f})')
+    return cue.locator('.pv-cue-line').first.evaluate('el => el.getClientRects().length')
+
+
+def bottom_import(env, page, ctx):
+    target = start(env, page, ctx, '하단 가져오기', {})
+    check(doc_of(env, target)['text_slots'] == {}, '시험 전제: 새 프로젝트에 자막 자리가 이미 있습니다')
+    toggle(page).click()
+    panel(page).get_by_text('KO 자막이 없어요').wait_for()
+    sent = batches(page)
+    import_srt(page, panel(page), SRT, 'ko.srt')
+    wait_server(lambda: len(texts_of(env, target, 'KO')), 2, 'SRT 가져오기')
+    wait_server(lambda: doc_of(env, target)['text_slots'].get('caption', {}).get('anchor'), 'bottom', '가져오기가 만든 하단 자막 자리')
+    first = texts_of(env, target, 'KO')[0]
+    page.locator('.tl-lane.t[data-lang="KO"] .clip.cue').nth(1).wait_for()
+    seek(page, (first['seq_in'] + first['seq_out']) // 2)
+    check_bottom(page, ctx, first['id'], (2560, 1440), 'caption-bottom-import')
+    check(sent == [], f'가져온 뒤 화면이 저장 묶음을 또 보냈습니다: {sent}')
+    check(page.locator('.toast').count() == 0, 'SRT 가져오기 뒤 실패나 충돌 알림이 떴습니다')
+
+
+def bottom_legacy(env, page, ctx):
+    target = env.dev.project(f'기존 자막 {time.time_ns() % 100000}', 'promo_fhd', '글자 검증')
+    still = env.seed.media(target, f'배경_{time.time_ns()}.png', data=dark_still())
+    long = f'{LONG} {LONG}'
+    ops = [{'op': 'cut.add', 'args': {'id': 'c_back', 'media': still['id'], 'src_in_t': {'num': 0, 'den': 1}, 'src_out_t': {'num': 12, 'den': 1}, 'seq_in': 0}},
+           {'op': 'text.add', 'args': {'id': 't_none', 'lang': 'KO', 'seq_in': 30, 'seq_out': 150, 'text': long}},
+           {'op': 'text.add', 'args': {'id': 't_named', 'lang': 'KO', 'slot': 'caption', 'seq_in': 180, 'seq_out': 330, 'text': long}},
+           {'op': 'text.add', 'args': {'id': 't_head', 'lang': 'KO', 'slot': 'title', 'seq_in': 360, 'seq_out': 480, 'text': '상단 제목'}}]
+    version = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['version']
+    env.dev.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': version, 'batch_id': f'legacy-{time.time_ns()}', 'ops': ops})
+    page.set_default_timeout(10000)
+    open_text(env, page, target)
+    for cue_id, frame in (('t_none', 90), ('t_named', 250)):
+        seek(page, frame)
+        lines = check_bottom(page, ctx, cue_id, (1920, 1080), f'caption-bottom-{cue_id}')
+        check(lines >= 2, f'{cue_id}: 긴 문장이 줄바꿈되지 않았습니다({lines}줄)')
+    check(doc_of(env, target)['text_slots'] == {}, '보기만 했는데 자막 자리가 저장되었습니다')
+    timeline_cue(page, 't_head').click()
+    page.wait_for_function('() => document.querySelector(".cue-row.on")?.dataset.row === "t_head"')
+    panel(page).get_by_role('button', name=re.compile('^페이드')).click()
+    wait_server(lambda: doc_of(env, target)['text_slots'].get('title', {}).get('anim_in', {}).get('type'), 'fade', '정의 없는 상단 자리의 페이드 누름')
+    check(doc_of(env, target)['text_slots']['title']['anchor'] == 'top', f'페이드를 누르자 상단 제목 자리가 {doc_of(env, target)["text_slots"]["title"]["anchor"]}로 저장되었습니다')
+    timeline_cue(page, 't_named').click()
+    radio(page, '자막 자리', '하단 자막')
+    wait_server(lambda: doc_of(env, target)['text_slots'].get('caption', {}).get('anchor'), 'bottom', '정의 없는 자리의 「하단 자막」 누름')
+    timeline_cue(page, 't_none').click()
+    page.wait_for_function('() => document.querySelector(".cue-row.on")?.dataset.row === "t_none"')
+    radio(page, '자막 자리', '하단 자막')
+    wait_server(lambda: found(env, target, 't_none')['slot'], 'caption', '자리 없는 자막의 「하단 자막」 누름')
+    check(panel(page).get_by_role('radio', name='하단 자막').evaluate('el => el === document.activeElement'), '「하단 자막」을 누른 뒤 초점이 그 단추에 없습니다')
+    check(page.locator('.toast').count() == 0, '자막 자리 저장이 실패하거나 충돌했습니다')
+
+
 def check_remove_at_end(page):
     card, remove = panel(page).locator('.cue-edit').bounding_box(), panel(page).get_by_role('button', name='자막 빼기').bounding_box()
     inset = card['x'] + card['width'] - remove['x'] - remove['width']
@@ -409,6 +469,8 @@ STATES = [
     ('text-edit', edit, [1440], ()),
     ('text-add', add, [1440], ()),
     ('text-srt', srt, [1440], ()),
+    ('caption-bottom-import', bottom_import, [1440], ()),
+    ('caption-bottom-legacy', bottom_legacy, [1440], ()),
     ('caption-first', first_cue, [1440, 360], ()),
     ('caption-srt-error', srt_error, [1440], ({'rule': 'console-error', 'selector': 'console', 'why': '잘못된 SRT의 400을 시험에서 일부러 부름'},)),
     ('caption-worker', worker, [1440], ()),

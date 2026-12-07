@@ -10,4 +10,5 @@ export { layoutPreset, type LayoutOptions } from './layout.js';
 export { parseSrt, writeSrt, type SrtCue } from './srt.js';
 export { importAss } from './ass-import.js';
 export { writeAss } from './ass-write.js';
+export { defaultTextSlot, type DefaultSlotName } from './text-slot.js';
 export * from './titles.js';

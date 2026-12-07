@@ -1,5 +1,6 @@
 import { textSlot, type EditDoc, type TextCue, type TextSlot } from '@tempest/contracts';
 import { gridFrame } from './grid.js';
+import { resolveTextSlot } from './text-slot.js';
 
 const pad = (n: number | string, width = 2) => String(n).padStart(width, '0');
 const pillBorder = 8;
@@ -80,13 +81,15 @@ function body(cue: TextCue, stepIndex: number, count: number, doc: EditDoc, slot
 }
 
 export function writeAss(doc: EditDoc, lang: string) {
-  const defaultSlot = textSlot.parse({});
-  const slots: Record<string, TextSlot> = { Default: defaultSlot, ...doc.text_slots };
+  const unstyled = textSlot.parse({});
+  const slots: Record<string, TextSlot> = { Default: unstyled, ...doc.text_slots };
+  const cues = (doc.texts[lang] ?? []).map((cue) => ({ cue, ...resolveTextSlot(cue.slot, slots, unstyled, doc.sequence) }));
+  const styles: Record<string, TextSlot> = { ...slots, ...Object.fromEntries(cues.map(({ name, slot }) => [name, slot])) };
   const lines = ['[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${doc.sequence.w}`, `PlayResY: ${doc.sequence.h}`,
     `WrapStyle: ${doc.wrap_style ?? 2}`, 'ScaledBorderAndShadow: yes',
     ...(doc.kerning ? ['Kerning: yes'] : []), '', '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    ...Object.entries(slots).map(([name, value]) => style(name, value, doc.sequence.w)), '', '[Events]',
+    ...Object.entries(styles).map(([name, value]) => style(name, value, doc.sequence.w)), '', '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text'];
   const event = (layer: number, start: number, end: number, name: string, value: string) =>
     lines.push(`Dialogue: ${layer},${time(start, doc)},${time(end, doc)},${name},,0,0,0,,${value}`);
@@ -98,8 +101,7 @@ export function writeAss(doc: EditDoc, lang: string) {
     event(0, start, end, 'Default', `{\\an7\\pos(0,0)\\bord0\\shad0\\c${inlineColor(background)}\\p1}m 0 0 l ${doc.sequence.w} 0 ${doc.sequence.w} ${doc.sequence.h} 0 ${doc.sequence.h}{\\p0}`);
     event(1, start, end, 'Default', `{\\an5\\pos(${doc.sequence.w / 2},${doc.sequence.h / 2})}${(slate.text[lang] ?? '').replace(/\n/g, '\\N')}`);
   }
-  for (const cue of doc.texts[lang] ?? []) {
-    const name = cue.slot && slots[cue.slot] ? cue.slot : 'Default'; const slot = slots[name];
+  for (const { cue, name, slot } of cues) {
     const steps = cue.steps?.length ? cue.steps : [{ offset: 0 }];
     for (let index = 0; index < steps.length; index++) {
       const start = cue.seq_in + steps[index].offset; const end = index + 1 < steps.length ? cue.seq_in + steps[index + 1].offset : cue.seq_out;

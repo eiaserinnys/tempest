@@ -5,6 +5,7 @@ const id = z.string().min(1);
 const frame = z.number().int();
 const none = z.object({});
 const record = z.record(z.string(), z.unknown());
+const direction = z.enum(['up', 'down']);
 const textFields = textCue.omit({ id: true, rev: true, pos: true, size: true, color: true }).partial().extend({
   pos: z.tuple([z.number(), z.number()]).nullable().optional(), size: z.number().positive().nullable().optional(), color: hexColor.nullable().optional(),
 });
@@ -41,6 +42,8 @@ export const docOpArgs = {
   'cell.split': z.object({ parts: z.union([z.literal(2), z.literal(3), z.literal(4)]) }),
   'cell.merge': z.object({ cell_ids: z.array(id).min(2), drop_items: z.boolean().optional() }),
   'cell.fill_beat': z.object({ track: z.number().int().min(1).default(1), from_frame: frame, to_frame: frame }),
+  'track.add_video': none,
+  'track.move_video': z.object({ track: z.number().int().min(1), direction }),
   'slate.add': z.object({ id, bg: z.string(), slot, text: z.record(z.string(), z.string()), preset: z.string().optional() }),
   'slate.update': z.object({ bg: z.string().optional(), slot: slot.optional(), text: z.record(z.string(), z.string()).optional(), preset: z.string().optional() }),
   'slate.remove': none,
@@ -51,6 +54,8 @@ export const docOpArgs = {
   'text.set_kerning': z.object({ kerning: z.boolean() }),
   'slot.update': z.object({ name: id, style: record }),
   'audio.set_track': z.object({ track: id, kind: z.string().optional(), level_db: z.number().optional() }),
+  'audio.add_track': z.object({ track: id.optional(), kind: z.string().optional() }),
+  'audio.move_track': z.object({ track: id, direction }),
   'audio.add_clip': z.object({
     id, track: id, media: id, seq_in: frame, seq_out: frame, src_in_t: rational.optional(), atempo: z.number().positive().optional(),
     level_db: z.number().nullable().optional(), fade_in: z.number().int().min(0).optional(), fade_out: z.number().int().min(0).optional(), muted: z.boolean().optional(),

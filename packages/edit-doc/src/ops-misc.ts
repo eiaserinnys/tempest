@@ -1,11 +1,12 @@
 import { textCue, textSlot, type DocOpArgs, type DocOpName, type EditDoc, type Rational } from '@tempest/contracts';
 import { defined, need, OpError, unique, type Handler, type OpContext } from './context.js';
 import { reflowSlots } from './grid.js';
+import type { TrackOpName } from './ops-track.js';
 import { seconds } from './time.js';
 import { PRPROJ_AUDIO_PREFIX, PRPROJ_CUE_PREFIX, PRPROJ_SLOT_PREFIX } from './titles.js';
 
 type AudioClip = EditDoc['audio']['clips'][number];
-type Name = Exclude<DocOpName, `cut.${string}` | `cell.${string}`>;
+type Name = Exclude<DocOpName, `cut.${string}` | `cell.${string}` | TrackOpName>;
 const findSlate = (doc: EditDoc, id: string | undefined) => need(doc.slates.find((slate) => slate.id === id), `slate not found: ${id}`);
 const findClip = (doc: EditDoc, id: string | undefined) => need(doc.audio.clips.find((clip) => clip.id === id), `audio clip not found: ${id}`);
 function findText(doc: EditDoc, id: string | undefined) {

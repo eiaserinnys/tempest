@@ -220,8 +220,8 @@ input.input::placeholder, .input input::placeholder { color: var(--text-3); }
 .menu-item { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-16); min-height: 40px; border: 0; background: transparent; text-align: left; width: 100%; }
 .menu-item.on { background: var(--surface-3); }
 .menu-item:hover { background: var(--surface-3); }
-.menu-item:disabled { color: var(--text-3); cursor: default; }
-.menu-item:disabled:hover { background: transparent; }
+.menu-item:disabled, .menu-item[aria-disabled='true'] { color: var(--text-3); cursor: default; }
+.menu-item:disabled:hover, .menu-item[aria-disabled='true']:hover { background: transparent; }
 .banner { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-20); }
 .banner.warn { background: var(--warn-soft); border: var(--line-w) solid var(--warn-line); }
 .banner.warn > svg { color: var(--warn); }

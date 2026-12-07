@@ -4,8 +4,9 @@ import { OpError, type Handler, type OpContext } from './context.js';
 import { cellHandlers } from './ops-cell.js';
 import { cutHandlers } from './ops-cut.js';
 import { miscHandlers } from './ops-misc.js';
+import { trackHandlers } from './ops-track.js';
 
-const handlers = { ...cutHandlers, ...cellHandlers, ...miscHandlers } as Record<DocOpName, Handler<unknown>>;
+const handlers = { ...cutHandlers, ...cellHandlers, ...miscHandlers, ...trackHandlers } as Record<DocOpName, Handler<unknown>>;
 export type Applied = { op_index: number; op: string; target_id: string | null; changed_length?: string[] };
 
 export function applyOps(doc: EditDoc, ops: Op[], ctx: OpContext) {

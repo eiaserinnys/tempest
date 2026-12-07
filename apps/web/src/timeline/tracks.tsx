@@ -9,6 +9,7 @@ import { changes, dragTarget, GRAB_PX, resizeTarget, slideTarget, type DragTarge
 import { clampZoom, fpsValue, trackKind, type Bar, type CellBox, type Geometry, type Item } from './layout';
 import type { MenuAt } from './menus';
 import { rulerMarks } from './ruler';
+import type { HeadMenuRequest, HeadTrack } from './track-menu';
 import { trackRows } from './track-rows';
 import { WHEEL_ZOOM } from './zoom';
 
@@ -17,6 +18,7 @@ export type TimelineHandle = { zoomTo: (zoom: number) => void; fit: () => void }
 type ZoomAnchor = { frame: number; view: number };
 const RULER_CHUNK_PX = 256;
 const FREE_LANE = -1;
+const isMenuKey = (event: { key: string; shiftKey: boolean }) => event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10');
 type Gesture = { kind: 'move' | 'in' | 'out'; item: Item; x0: number; y0: number; dx: number; moved: boolean; frame: number; over: number | 'new'; shift: boolean } | null;
 type Resize = { cell: Cell; edge: 'in' | 'out'; x0: number; dx: number };
 type Slide = { clip: AudioClip; x0: number; dx: number; moved: boolean } | null;
@@ -25,7 +27,7 @@ export type TrackActions = {
   onSelect: (id: string | null) => void; onSeek: (frame: number) => void; onDrop: (item: DragItem, spot: Bar | Cell | null) => void;
   onScrubStart: () => void; onScrubEnd: () => void;
   onMove: (cut: Cut, target: DragTarget) => void; onShort: () => void; onTrim: (cut: Cut, edge: 'in' | 'out', target: { slot: Slot | null; delta: number }) => void;
-  onSlotMenu: (bar: Bar, anchor: HTMLElement) => void; onMenu: (request: TrackMenuRequest) => void; onResize: (cell: Cell, next: { seqIn: number; seqOut: number }) => void; onCue: (lang: string, cue: Cue) => void;
+  onSlotMenu: (bar: Bar, anchor: HTMLElement) => void; onMenu: (request: TrackMenuRequest) => void; onHeadMenu: (request: HeadMenuRequest) => void; onResize: (cell: Cell, next: { seqIn: number; seqOut: number }) => void; onCue: (lang: string, cue: Cue) => void;
   onSlide: (clip: AudioClip, seqIn: number) => void; onAddSound: (track: string, anchor: HTMLElement) => void;
 };
 type Props = TrackActions & { geo: Geometry; frame: number; selected: string | null; nudged: string | null; selectedCue: string | null; playing: boolean; thumb: (cut: Cut) => string | null; label: (cut: Cut) => string; mediaName: (id: string) => string; clips: AudioClip[]; canEdit: boolean; room: (cut: Cut) => number | null; handle: Ref<TimelineHandle>; onZoom: (zoom: number) => void; onView: (width: number) => void };
@@ -241,6 +243,13 @@ export function Tracks(props: Props) {
     }
   };
 
+  const openHeadMenu = (source: HTMLElement, point: { x: number; y: number } | null) => {
+    const head = source.closest<HTMLElement>('.tl-head');
+    const { video, audio } = head?.dataset ?? {};
+    const track: HeadTrack | null = video ? { kind: 'video', track: Number(video) } : audio !== undefined ? { kind: 'audio', track: audio } : null;
+    props.onHeadMenu({ head: track, anchor: track ? head! : scroll.current!.querySelector<HTMLElement>('.ruler-head')!, at: point ? { left: point.x, top: point.y, bottom: point.y } : undefined });
+  };
+
   const renderSlot = (bar: Bar) => (
     <div
       key={bar.index} className={hover === bar.index ? 'slot-empty over' : 'slot-empty'} style={{ left: geo.x(bar.start), width: geo.x(bar.end) - geo.x(bar.start) }}
@@ -325,7 +334,7 @@ export function Tracks(props: Props) {
         className={track !== 1 ? 'tl-lane' : !open ? 'tl-lane v1' : `tl-lane v1 free${hover === FREE_LANE ? ' over' : ''}`}
         onDragOver={open ? (e) => { if (accepts(e)) { e.preventDefault(); setHover(FREE_LANE); } } : undefined} onDragLeave={() => setHover(null)} onDrop={open ? dropOn(null) : undefined}
         onContextMenu={(e) => { e.preventDefault(); openMenu(track, e.target as HTMLElement, { x: e.clientX, y: e.clientY }); }}
-        onKeyDown={(e) => { if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return; e.preventDefault(); openMenu(track, e.target as HTMLElement, null); }}
+        onKeyDown={(e) => { if (!isMenuKey(e)) return; e.preventDefault(); openMenu(track, e.target as HTMLElement, null); }}
       >
         {entries.map((entry) => entry.node)}
         {ghostOn(track)}
@@ -336,14 +345,20 @@ export function Tracks(props: Props) {
   return (
     <section ref={scroll} className="tl" aria-label="타임라인" onScroll={(e) => chunk(e.currentTarget.scrollLeft)}>
       <div className="tl-body">
-        <div className="tl-heads">
-          <span className={newTrackBand ? 'tl-head ruler-head meta fresh' : 'tl-head ruler-head meta'}>{newTrackBand ? '새 트랙' : grid ? '비트' : '초'}</span>
+        <div
+          className="tl-heads"
+          onContextMenu={canEdit ? (e) => { e.preventDefault(); openHeadMenu(e.target as HTMLElement, { x: e.clientX, y: e.clientY }); } : undefined}
+          onKeyDown={canEdit ? (e) => { if (!isMenuKey(e)) return; e.preventDefault(); openHeadMenu(e.target as HTMLElement, null); } : undefined}
+        >
+          <span tabIndex={canEdit ? -1 : undefined} className={newTrackBand ? 'tl-head ruler-head meta fresh' : 'tl-head ruler-head meta'}>{newTrackBand ? '새 트랙' : grid ? '비트' : '초'}</span>
           {rows.map((row) => (row.kind === 'text' ? (
             <span key={`t:${row.track}`} className={textClass('tl-head', row.track)} data-lang={row.track}>
               <TextIcon /><span>자막 {row.label}</span>
             </span>
           ) : (
-            <span key={`${row.kind}:${row.track}`} className={row.kind === 'video' ? 'tl-head' : canEdit ? 'tl-head a adds' : 'tl-head a'} data-track={row.kind === 'video' ? row.label : row.track} data-kind={row.kind === 'video' ? trackKind(grid, row.track) : undefined}>
+            <span key={`${row.kind}:${row.track}`} className={row.kind === 'video' ? 'tl-head' : canEdit ? 'tl-head a adds' : 'tl-head a'} data-track={row.kind === 'video' ? row.label : row.track} data-kind={row.kind === 'video' ? trackKind(grid, row.track) : undefined}
+              data-video={row.kind === 'video' ? row.track : undefined} data-audio={row.kind === 'audio' ? row.track : undefined}
+              {...(canEdit ? { tabIndex: 0, role: 'group', 'aria-label': `${row.label} 줄 머리` } : {})}>
               {row.kind === 'video' ? <VideoIcon /> : <MusicIcon />}<span className="ell">{row.label}</span>
               {row.kind === 'video' && trackKind(grid, row.track) === 'beat' && <span className="head-kind meta">비트</span>}
               {row.kind === 'audio' && canEdit && <button type="button" className="ibtn sm tl-add" aria-label={`${row.label} 줄에 소리 더하기`} title="소리 더하기" aria-haspopup="menu" onClick={(e) => props.onAddSound(row.track, e.currentTarget)}><PlusIcon /></button>}

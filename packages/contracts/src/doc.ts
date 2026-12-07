@@ -102,6 +102,7 @@ export const editDoc = z.object({
   markers: z.object({ beat_grid: beatGrid.nullable(), list: z.array(marker) }),
   cuts: z.array(cut),
   cells: z.array(cell).default([]),
+  video_tracks: z.number().int().min(1).optional(),
   slates: z.array(slate),
   wrap_style: z.number().int().min(0).max(3).optional(),
   kerning: z.boolean().optional(),
@@ -112,6 +113,7 @@ export const editDoc = z.object({
     clips: z.array(audioClip),
     mutes: z.array(z.object({ track: z.string(), from: z.number().int(), to: z.number().int() })),
     target: z.object({ lufs: z.number(), tp: z.number() }),
+    order: z.array(z.string().min(1)).optional(),
   }),
   outputs: z.array(output),
 });

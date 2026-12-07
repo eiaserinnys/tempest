@@ -49,18 +49,21 @@ export class EditorStore extends Emitter<EditorState> {
   async load() {
     try {
       const [view, history] = await Promise.all([this.client.doc(this.projectId), this.client.history(this.projectId).catch(() => null)]);
-      this.take(view, history?.batches ?? []);
+      this.take(view, history?.batches ?? null);
     } catch { if (!this.current.doc) this.set({ status: 'error' }); }
   }
 
   retry = () => { this.set({ status: 'loading' }); void this.load(); };
 
-  private take(view: DocView, history: HistoryBatch[]) {
+  private take(view: DocView, history: HistoryBatch[] | null) {
     if (view.version < this.current.version) return;
-    const mine = history.find((batch) => batch.by === this.me && batch.undoable)?.batch_id ?? null;
-    this.pending.confirm(view.version, new Set(history.map((batch) => batch.batch_id)));
-    this.set({ status: 'ready', version: view.version, confirmed: view.doc, doc: this.pending.view(view.doc), hold: view.hold, mine });
+    const batches = history ?? [];
+    const mine = batches.find((batch) => batch.by === this.me && batch.undoable)?.batch_id ?? null;
+    this.pending.confirm(view.version, new Set(batches.map((batch) => batch.batch_id)));
+    this.set({ status: 'ready', version: view.version, confirmed: view.doc, doc: this.pending.view(view.doc), hold: view.hold, mine, ...this.derive(view, history) });
   }
+
+  protected derive(_view: DocView, _history: HistoryBatch[] | null): object { return {}; }
 
   private remember(id: string) {
     this.ownBatches.add(id);
@@ -72,6 +75,10 @@ export class EditorStore extends Emitter<EditorState> {
   }
 
   release = () => this.pending.release();
+
+  barrier(task: (version: number) => Promise<unknown>): Promise<void> {
+    return this.pending.barrier(async () => { await task(this.current.version); await this.load(); });
+  }
 
   undo(target?: string, confirm = false): Promise<Outcome | 'confirm'> {
     return this.pending.barrier(() => this.sendUndo(target, confirm));
@@ -114,7 +121,10 @@ export class EditorStore extends Emitter<EditorState> {
     if (event.version <= this.current.version || this.ownBatches.has(event.batch_id)) return;
     const before = this.current.confirmed;
     await this.load();
-    if (event.by === this.me) return;
+    if (event.by !== this.me) this.announce(before, event);
+  }
+
+  protected announce(before: EditDoc | null, event: { version: number; batch_id: string; by: string }) {
     const parts = before && this.current.confirmed ? describeChanges(before, this.current.confirmed) : [];
     const what = parts.length ? `${parts.join(', ')}를 바꿨어요` : '고쳤어요';
     this.set({ notice: { kind: 'agent', text: `${personName(event.by)} 님이 ${what} · 판 ${event.version}`, batchId: event.batch_id, version: event.version } });

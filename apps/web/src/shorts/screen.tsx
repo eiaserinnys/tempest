@@ -5,21 +5,22 @@ import type { Me } from '../api';
 import type { Catalog } from '../catalog';
 import { kindView, type KindView } from '../kinds';
 import { fpsOf, hasSound, probeOf, proxyOf } from '../doc/time';
-import type { Cut, MediaViews } from '../doc/types';
+import type { Cut, MediaViews, Op } from '../doc/types';
 import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
 import { changesScenes } from '../library/jobs';
 import { finalPath, navigate } from '../router';
 import { LoadError } from '../screens/projects';
 import { SHORT_FILE, useBin } from '../timeline/bin';
-import { cutThumb, useEditorData } from '../timeline/data';
+import { cutThumb, opContext, useEditorData } from '../timeline/data';
 import { pieceOfDrag, type DragItem } from '../timeline/drag';
 import { fileScenes } from '../timeline/drawer';
-import { clampFrame, frameKey, useNudge } from '../timeline/keys';
+import { clampFrame, frameKey, nudgePress } from '../timeline/keys';
 import { Geometry } from '../timeline/layout';
-import { choicePiece, dropAt, insertPiece, moveCut, pieceFrames, SHORT, withSound, type Piece, type Placement } from '../timeline/ops';
+import { choicePiece, dropAt, insertPiece, pieceFrames, SHORT, withSound, type Piece, type Placement } from '../timeline/ops';
 import type { PreviewControls, Source } from '../timeline/preview';
 import { SourceMonitor, sourceKey, ViewSeg, type SourceMonitorHandle } from '../timeline/source-monitor';
 import { SourcePanel } from '../timeline/source-panel';
+import { useStacked } from '../timeline/use-stacked';
 import { AgentBar, ShortsBar } from './bar';
 import { CaptionPanel, type CuePick } from './captions';
 import { Dock, markClass, type DockTab } from './dock';
@@ -27,7 +28,7 @@ import { Inspector, type InspectorTab } from './inspector';
 import { Lanes } from './lanes';
 import { langsOf, type Cue } from './local-ops';
 import { Monitor } from './monitor';
-import { ShortsStore } from './store';
+import { ShortsStore, type ShortsState } from './store';
 import './shorts.css';
 
 export function ShortsSkeleton() {
@@ -59,12 +60,15 @@ export function ShortsScreen({ me, projectId, catalog }: Props) {
 }
 
 function Shorts({ me, store, categoryId, kind }: { me: Me; store: ShortsStore; categoryId: string; kind: KindView }) {
-  const state = useStore(store);
-  const nudge = useNudge(state.doc!, () => store.state.doc!, (cut, seqIn) => store.edit([moveCut(cut, { track: cut.track ?? 1, slot: null, seqIn })]));
-  const doc = nudge.view;
+  const state = useStore<ShortsState>(store);
+  const doc = state.doc!;
+  useEffect(() => store.release, [store]);
   const geo = useMemo(() => new Geometry(doc), [doc]);
   const { media, files, scenes, detecting, failed, details, reloadLists, reloadLibrary, refreshDetail } = useEditorData(doc.project.id, doc);
+  const context = useMemo(() => opContext(media, scenes, details), [media, scenes, details]);
+  useEffect(() => store.setContext(context), [store, context]);
   const bin = useBin({ projectId: doc.project.id, files, cuts: doc.cuts, reloadLibrary });
+  const stacked = useStacked();
   const monitor = useRef<SourceMonitorHandle>(null);
   const inSource = bin.source.view === 'source' && bin.picked !== null;
   const pickedFile = bin.picked;
@@ -84,7 +88,6 @@ function Shorts({ me, store, categoryId, kind }: { me: Me; store: ShortsStore; c
   const [dragged, setDragged] = useState<Piece | null>(null);
   const anchor = useRef(selectedCut);
   anchor.current = selectedCut;
-  const placing = useRef<Promise<unknown>>(Promise.resolve());
 
   const sceneById = useMemo(() => new Map(scenes.map((s) => [s.id, s])), [scenes]);
   const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media]);
@@ -98,26 +101,23 @@ function Shorts({ me, store, categoryId, kind }: { me: Me; store: ShortsStore; c
   const resumeScrub = useRef(false);
   const marks = { changedOnly: changedOnly && Boolean(state.agent), added: state.agent?.added ?? new Set<string>(), fixed: state.agent?.fixed ?? new Set<string>() };
   const mark = (key: string) => markClass(key, marks);
-  const edit = useCallback((ops: Parameters<ShortsStore['edit']>[0]) => { if (canEdit) { void nudge.flush(); store.edit(ops); } }, [store, canEdit, nudge.flush]);
-  const settledThen = async (act: () => Promise<unknown>) => { await nudge.flush(); await store.settled(); await act(); };
+  const edit = useCallback((ops: Op[], merge?: string) => { if (canEdit) void store.edit(ops, { merge }); }, [store, canEdit]);
 
-  const pickCut = (picked: Cut) => { void nudge.flush(); bin.source.toTimeline(); setSelectedCut(picked.id); setPlaying(false); setFrame(picked.seq_in); if (tab === 'captions') setTab('layout'); };
-  const pickCue = (cueLang: string, cue: Pick<Cue, 'id' | 'seq_in'>, focus: boolean) => { bin.source.toTimeline(); setLang(cueLang); setSelectedCue({ id: cue.id, focus }); setTab('captions'); setPlaying(false); setFrame(cue.seq_in); };
+  const pickCut = (picked: Cut) => { store.release(); bin.source.toTimeline(); setSelectedCut(picked.id); setPlaying(false); setFrame(picked.seq_in); if (tab === 'captions') setTab('layout'); };
+  const pickCue = (cueLang: string, cue: Pick<Cue, 'id' | 'seq_in'>, focus: boolean) => { store.release(); bin.source.toTimeline(); setLang(cueLang); setSelectedCue({ id: cue.id, focus }); setTab('captions'); setPlaying(false); setFrame(cue.seq_in); };
   const durationOf = (media: string) => probeOf(details.get(media)?.probe ?? null)?.duration ?? null;
   const soundOf = (media: string) => hasSound(files?.find((f) => f.id === media) ?? details.get(media));
   const put = (build: (now: Geometry) => Placement) => {
     if (!canEdit) return;
-    placing.current = placing.current.then(async () => {
-      await store.settled();
-      const placed = build(new Geometry(store.state.doc!));
-      if (placed === SHORT) { bin.tell(SHORT_FILE); return; }
-      const { id, ops } = placed;
-      const previous = anchor.current;
-      edit(ops);
-      anchor.current = id;
-      setSelectedCut(id);
-      await store.settled();
-      if (store.state.doc!.cuts.some((c) => c.id === id)) return;
+    const placed = build(new Geometry(store.state.doc!));
+    if (placed === SHORT) { bin.tell(SHORT_FILE); return; }
+    const { id, ops } = placed;
+    const previous = anchor.current;
+    const saved = store.edit(ops);
+    anchor.current = id;
+    setSelectedCut(id);
+    void saved.then((outcome) => {
+      if (outcome === 'ok') return;
       if (anchor.current === id) anchor.current = previous;
       setSelectedCut((current) => (current === id ? previous : current));
     });
@@ -128,7 +128,7 @@ function Shorts({ me, store, categoryId, kind }: { me: Me; store: ShortsStore; c
     setDragged(null);
     if (piece) put((now) => withSound(dropAt(now, at, piece, durationOf(piece.media)), soundOf(piece.media)));
   };
-  const render = async () => { await store.settled(); navigate(finalPath(doc.project.id, true)); };
+  const render = () => void store.barrier(async () => navigate(finalPath(doc.project.id, true)));
   const jump = (dir: 1 | -1) => {
     const starts = geo.items.map((i) => i.start);
     const next = dir > 0 ? starts.find((s) => s > frame) : [...starts].reverse().find((s) => s < frame);
@@ -159,12 +159,15 @@ function Shorts({ me, store, categoryId, kind }: { me: Me; store: ShortsStore; c
     const target = event.target as HTMLElement;
     if (target.closest('input, textarea, dialog, [role=alertdialog]')) return;
     const mod = event.metaKey || event.ctrlKey;
-    if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); void settledThen(() => (event.shiftKey ? store.redo() : store.undoMine())); return; }
+    if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); void (event.shiftKey ? store.redo() : store.undoMine()); return; }
     const step = inSource ? null : frameKey(event);
     if (step) {
       event.preventDefault();
       if (step.kind === 'playhead') { setPlaying(false); setFrame((current) => clampFrame(current + step.delta, geo.docEnd())); }
-      else if (canEdit && selectedCut) nudge.push(selectedCut, step.delta);
+      else if (canEdit && selectedCut) {
+        const press = nudgePress(store.state.doc!, selectedCut, step.delta);
+        if (press) void store.apply(...press);
+      }
       return;
     }
     if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen, .stage-sound'))) { event.preventDefault(); if (inSource) monitor.current?.toggle(); else togglePlayback(); return; }
@@ -183,30 +186,31 @@ function Shorts({ me, store, categoryId, kind }: { me: Me; store: ShortsStore; c
     return () => window.removeEventListener('keydown', listener);
   }, []);
   const showView = (next: 'timeline' | 'source') => { setPlaying(false); if (next === 'source') bin.source.toSource(); else bin.source.toTimeline(); };
+  const notice = <NoticeBar notice={bin.notice ?? state.notice} onClose={bin.notice ? bin.dismiss : store.dismiss} />;
 
   return (
     <main className="ed short" aria-label="숏츠 편집">
       <ShortsBar me={me} store={store} state={state} doc={doc} kind={kind} />
-      {bin.notice && <NoticeBar notice={bin.notice} onClose={bin.dismiss} />}
-      {state.agent && <AgentBar store={store} state={state} doc={doc} changedOnly={changedOnly} onChangedOnly={setChangedOnly} onRender={() => void render()} canEdit={canEdit} />}
+      {stacked && notice}
+      {state.agent && <AgentBar store={store} state={state} doc={doc} changedOnly={changedOnly} onChangedOnly={setChangedOnly} onRender={render} canEdit={canEdit} />}
       <div className="short-main">
         <Dock tab={dockTab} onTab={setDockTab} doc={doc} agent={state.agent} selected={selectedCut} marks={marks} label={label} thumb={thumb}
           onCut={pickCut} onCue={(cueLang, id) => { const found = doc.texts[cueLang] as Cue[] | undefined; const cue = found?.find((c) => c.id === id); if (cue) pickCue(cueLang, cue, false); }}
           library={{ files, scenes, failed, onRetry: () => void reloadLists(), views, used: bin.fileUsed, text: bin.text, onText: bin.setText, sort: bin.sort, onSort: bin.setSort, picked: bin.source.pick?.file ?? null, onPick: bin.source.show, categoryId, projectId: doc.project.id, canEdit, onDrag: setDragged }} />
         <Splitter screen="shorts" name="left" label="숏츠 목록 크기" target=".dock" neighbor=".mon" variable="--split-left" edge="end" min={220} neighborMin={440} />
-        <Monitor previewRef={preview} head={<ViewSeg view={inSource ? 'source' : 'timeline'} canSource={bin.picked !== null} onView={showView} />}
+        <Monitor previewRef={preview} notice={stacked ? null : notice} head={<ViewSeg view={inSource ? 'source' : 'timeline'} canSource={bin.picked !== null} onView={showView} />}
           sourceView={inSource && pickedFile ? (clockSlot) => <SourceMonitor handle={monitor} clockSlot={clockSlot} file={pickedFile} detail={details.get(pickedFile.id)} scenes={fileScenes(scenes, pickedFile.id)} picked={bin.source.pick!.scene} onPick={bin.source.pickScene} refreshDetail={refreshDetail} onScene={bin.setCurrent} /> : null}
           doc={doc} geo={geo} frame={frame} playing={playing} sources={sources} refreshDetail={refreshDetail} lang={lang} langs={langs} onLang={setLang} mask={mask} onMask={setMask} label={label}
           details={details}
           onFrame={setFrame} onStop={() => setPlaying(false)} onPlay={() => { if (!playing && frame >= geo.docEnd()) setFrame(0); togglePlayback(); }} onJump={jump}
-          onPos={(target, pos) => edit([{ op: 'cut.set_motion', target_id: target.id, args: { pos } }])} canEdit={canEdit} />
+          onPos={(target, pos) => edit([{ op: 'cut.set_motion', target_id: target.id, args: { pos } }], `motion:${target.id}`)} canEdit={canEdit} />
         <Splitter screen="shorts" name="right" label="숏츠 속성 크기" target=".short-insp" neighbor=".mon" variable="--split-right" edge="start" min={300} neighborMin={440} />
         {inSource && bin.picked ? (
           <SourcePanel className="short-insp" file={bin.picked} views={views.get(bin.picked.id)} scenes={fileScenes(scenes, bin.picked.id)} detecting={detecting.has(bin.picked.id)} picked={bin.source.pick!.scene} current={bin.current} used={used}
             fileUsed={(bin.fileUsed.get(bin.picked.id) ?? 0) > 0} fit={null} canEdit={canEdit} onPick={bin.source.pickScene} onPut={place} onDrag={setDragged} onRemove={() => void bin.remove()} />
         ) : <Inspector tab={tab} onTab={setTab} doc={doc} cut={cut} media={mediaById} edit={edit} canEdit={canEdit}
           captions={<CaptionPanel doc={doc} projectId={doc.project.id} version={state.version} lang={lang} langs={langs} onLang={setLang} pick={selectedCue}
-            onSelect={(cue) => pickCue(lang, cue, true)} edit={edit} reload={() => store.load()} canEdit={canEdit} marks={mark} frame={frame} />} />}
+            onSelect={(cue) => pickCue(lang, cue, true)} edit={edit} reload={() => store.load()} write={(send) => store.barrier(send)} canEdit={canEdit} marks={mark} frame={frame} />} />}
       </div>
       <Splitter screen="shorts" name="bottom" label="숏츠 타임라인 높이" target=".short-tl" neighbor=".short-main" variable="--split-timeline" axis="y" edge="start" min={160} neighborMin={440} />
       <Lanes doc={doc} geo={geo} frame={frame} lang={lang} langs={langs} selectedCut={selectedCut} selectedCue={selectedCue?.id ?? null} snap={snap} onSnap={setSnap} marks={mark} label={label}

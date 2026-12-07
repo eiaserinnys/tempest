@@ -16,6 +16,7 @@ const fadeFrames = (doc: EditDoc) => Math.round(FADE_SECONDS * fpsValue(doc.sequ
 const PLACES = [TITLE_SLOT, CAPTION_SLOT] as const;
 type Place = (typeof PLACES)[number];
 export type CuePick = { id: string; focus: boolean };
+type Write = (send: (version: number) => Promise<unknown>) => Promise<void>;
 
 function reveal(row: HTMLElement) {
   const frame = row.closest<HTMLElement>('.insp');
@@ -35,7 +36,7 @@ function slotDefault(name: Place, doc: EditDoc): Op {
 
 const withSlot = (doc: EditDoc, name: Place, ops: Op[]) => (slotsOf(doc)[name] ? ops : [slotDefault(name, doc), ...ops]);
 
-function CueEdit({ cue, doc, edit, focus, canEdit, onRemove }: { cue: Cue; doc: EditDoc; edit: (ops: Op[]) => void; focus: boolean; canEdit: boolean; onRemove: () => void }) {
+function CueEdit({ cue, doc, edit, focus, canEdit, onRemove }: { cue: Cue; doc: EditDoc; edit: (ops: Op[], merge?: string) => void; focus: boolean; canEdit: boolean; onRemove: () => void }) {
   const [draft, setDraft] = useState(cue.text);
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => setDraft(cue.text), [cue.id, cue.text]);
@@ -45,7 +46,7 @@ function CueEdit({ cue, doc, edit, focus, canEdit, onRemove }: { cue: Cue; doc: 
   const shift = (edge: 'seq_in' | 'seq_out', step: number) => {
     const next = cue[edge] + step;
     if (edge === 'seq_in' ? next < 0 || next >= cue.seq_out : next <= cue.seq_in) return;
-    edit([{ op: 'text.update', target_id: cue.id, args: { [edge]: next } }]);
+    edit([{ op: 'text.update', target_id: cue.id, args: { [edge]: next } }], `cue:${cue.id}:${edge}`);
   };
   const place: Place = isTitle(doc, cue) ? TITLE_SLOT : CAPTION_SLOT;
   const unplaced = !cue.slot || !slotsOf(doc)[cue.slot];
@@ -89,7 +90,7 @@ function CueEdit({ cue, doc, edit, focus, canEdit, onRemove }: { cue: Cue; doc: 
 
 type Props = {
   doc: EditDoc; projectId: string; version: number; lang: string; langs: string[]; onLang: (lang: string) => void; pick: CuePick | null;
-  onSelect: (cue: Cue) => void; edit: (ops: Op[]) => void; reload: () => Promise<void>; canEdit: boolean; marks: (key: string) => string; frame: number;
+  onSelect: (cue: Cue) => void; edit: (ops: Op[], merge?: string) => void; reload: () => Promise<void>; write?: Write; canEdit: boolean; marks: (key: string) => string; frame: number;
 };
 
 export function CaptionPanel(p: Props) {
@@ -126,8 +127,9 @@ export function CaptionPanel(p: Props) {
     if (!picked) return;
     setSrt('busy');
     try {
-      await api.importSrt(p.projectId, { lang: p.lang, srt: await picked.text(), slot: CAPTION_SLOT, base_version: p.version });
-      await p.reload();
+      const text = await picked.text();
+      const write: Write = p.write ?? (async (send) => { await send(p.version); await p.reload(); });
+      await write((version) => api.importSrt(p.projectId, { lang: p.lang, srt: text, slot: CAPTION_SLOT, base_version: version }));
       setSrt('idle');
     } catch { setSrt('failed'); }
     if (file.current) file.current.value = '';

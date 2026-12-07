@@ -7,7 +7,6 @@ import { personName } from '../people';
 import { useRadioGroup } from '../screens/radio';
 import { rateLabel } from '../screens/rates';
 import { UndoConfirm } from '../timeline/menus';
-import { NoticeBar } from '../ui/controls';
 import type { ShortsState, ShortsStore } from './store';
 import { countDraft, draftSentence } from './summary';
 
@@ -19,27 +18,24 @@ export function ShortsBar({ me, store, state, doc, kind }: { me: Me; store: Shor
   const holdRadio = useRadioGroup(HOLD, state.hold ? 'held' : 'open', (next) => void store.setHold(next === 'held'));
   const pending = state.pendingUndo && state.pendingUndo.batchId !== state.agent?.batch.batch_id ? state.pendingUndo : null;
   return (
-    <>
-      <div className="ed-bar">
-        <h1 className="ed-title ell">{doc.project.title}</h1>
-        <span className="badge kind-badge"><span className="kind-dot" style={{ background: kind.color }} /><span className="ell">{kind.label}</span><span className="sep" aria-hidden="true" />{doc.sequence.w}×{doc.sequence.h}<span className="sep" aria-hidden="true" />{rateLabel(doc.sequence.out_fps)}</span>
-        <span className="sp" />
-        <span className="meta saved" aria-live="polite">{state.saving ? '저장 중' : <><CheckIcon />판 {state.version}</>}</span>
-        {director && (
-          <span className="hold row">
-            <span className="meta">{state.hold ? '에이전트 변경은 거절해요' : '에이전트 쓰기'}</span>
-            <span className="seg" role="radiogroup" aria-label="에이전트 쓰기">
-              <button type="button" className={!state.hold ? 'on' : undefined} {...holdRadio('open')}>열림</button>
-              <button type="button" className={state.hold ? 'on' : undefined} {...holdRadio('held')}>보류</button>
-            </span>
+    <div className="ed-bar">
+      <h1 className="ed-title ell">{doc.project.title}</h1>
+      <span className="badge kind-badge"><span className="kind-dot" style={{ background: kind.color }} /><span className="ell">{kind.label}</span><span className="sep" aria-hidden="true" />{doc.sequence.w}×{doc.sequence.h}<span className="sep" aria-hidden="true" />{rateLabel(doc.sequence.out_fps)}</span>
+      <span className="sp" />
+      <span className="meta saved" aria-live="polite">{state.saving ? '저장 중' : <><CheckIcon />판 {state.version}</>}</span>
+      {director && (
+        <span className="hold row">
+          <span className="meta">{state.hold ? '에이전트 변경은 거절해요' : '에이전트 쓰기'}</span>
+          <span className="seg" role="radiogroup" aria-label="에이전트 쓰기">
+            <button type="button" className={!state.hold ? 'on' : undefined} {...holdRadio('open')}>열림</button>
+            <button type="button" className={state.hold ? 'on' : undefined} {...holdRadio('held')}>보류</button>
           </span>
-        )}
-        {canEdit && <button type="button" className="ibtn" aria-label="되돌리기" title="되돌리기 (Ctrl+Z)" disabled={!state.mine} onClick={() => void store.undoMine()}><UndoIcon /></button>}
-        {canEdit && <button type="button" className="ibtn" aria-label="다시 하기" title="다시 하기 (Ctrl+Shift+Z)" onClick={() => void store.redo()}><RedoIcon /></button>}
-        {pending && <UndoConfirm overwrites={pending.overwrites} onConfirm={() => void store.undo(pending.batchId, true)} onCancel={store.cancelUndo} />}
-      </div>
-      <NoticeBar notice={state.notice} onClose={store.dismiss} />
-    </>
+        </span>
+      )}
+      {canEdit && <button type="button" className="ibtn" aria-label="되돌리기" title="되돌리기 (Ctrl+Z)" disabled={!state.mine} onClick={() => void store.undoMine()}><UndoIcon /></button>}
+      {canEdit && <button type="button" className="ibtn" aria-label="다시 하기" title="다시 하기 (Ctrl+Shift+Z)" onClick={() => void store.redo()}><RedoIcon /></button>}
+      {pending && <UndoConfirm overwrites={pending.overwrites} onConfirm={() => void store.undo(pending.batchId, true)} onCancel={store.cancelUndo} />}
+    </div>
   );
 }
 

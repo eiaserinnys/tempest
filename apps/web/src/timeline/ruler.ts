@@ -5,7 +5,14 @@ const FRAME_LABEL_PX = 72;
 const FRAME_STEPS = [1, 2, 5, 10, 15, 30];
 const BEFORE_END_LABEL_PX = PX_PER_SECOND * 2;
 
-export type Mark = { key: string; x: number; major: boolean; label: string | null; end: boolean };
+const BEAT_LINE_MIN_PX = 8;
+
+export type Mark = { key: string; x: number; kind: 'unit' | 'frame'; major: boolean; label: string | null; end: boolean };
+
+export const beatLines = (geo: Geometry, marks: Mark[]) => {
+  const crowded = geo.framesPerBeat() * geo.pxPerFrame() < BEAT_LINE_MIN_PX;
+  return marks.filter((mark) => mark.kind === 'unit' && (mark.major || !crowded));
+};
 
 const labelStride = (unit: number) => { let stride = 1; while (stride * unit < PX_PER_SECOND) stride *= 2; return stride; };
 
@@ -30,7 +37,7 @@ export function rulerMarks(geo: Geometry, from: number, to: number): Mark[] {
       if (left < from || left > to) continue;
       const offset = frame - base;
       const clear = (frame - after) * ppf >= FRAME_LABEL_PX && (next - frame) * ppf >= beforeNext && geo.width() - left >= FRAME_LABEL_PX;
-      marks.push({ key: `f${frame}`, x: left, major: false, label: clear && offset % labelStep === 0 ? text(offset) : null, end: false });
+      marks.push({ key: `f${frame}`, x: left, kind: 'frame', major: false, label: clear && offset % labelStep === 0 ? text(offset) : null, end: false });
     }
   };
   const start = Math.max(0, Math.floor((from / ppf - (grid?.offset_frame ?? 0)) / geo.framesPerBeat()) - 1);
@@ -40,7 +47,7 @@ export function rulerMarks(geo: Geometry, from: number, to: number): Mark[] {
     const x = geo.x(at);
     const end = atEnd(at);
     const labelled = unit % every === 0 && (!end || every * unitPx >= BEFORE_END_LABEL_PX);
-    marks.push({ key: `u${unit}`, x, major: unit % major === 0, label: labelled ? name(unit) : null, end });
+    marks.push({ key: `u${unit}`, x, kind: 'unit', major: unit % major === 0, label: labelled ? name(unit) : null, end });
     const base = Math.round(at);
     if (tickStep) frameMarks(tickStep, base + tickStep, base, at, unitFrame(unit + 1), (offset) => `${name(unit)} ${offset}f`);
   }

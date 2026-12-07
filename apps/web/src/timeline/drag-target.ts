@@ -1,7 +1,8 @@
 import { videoTrackCount } from '../../../../packages/edit-doc/src/tracks';
+import { sec } from '../doc/time';
 import type { AudioClip, Cell, Cut, Slot } from '../doc/types';
 import { clampCell } from './cells';
-import { trackKind, type Geometry } from './layout';
+import { fpsValue, trackKind, type Geometry } from './layout';
 
 export const GRAB_PX = 6;
 
@@ -77,4 +78,26 @@ export function resizeTarget({ geo, cell, edge, frame, playhead, room }: ResizeS
     next = edge === 'in' ? Math.max(next, cell.seq_out - longest) : Math.min(next, cell.seq_in + longest);
   }
   return { seqIn: edge === 'in' ? next : cell.seq_in, seqOut: edge === 'out' ? next : cell.seq_out, snapFrame: next === snapped.at ? next : null };
+}
+
+export type TrimSpec = { geo: Geometry; cut: Cut; edge: 'in' | 'out'; frame: number; playhead: number; room: number | null };
+
+export function trimTarget({ geo, cut, edge, frame, playhead, room }: TrimSpec) {
+  const track = cut.track ?? 1;
+  const fit = (slot: Slot | null, seqIn: number, end: number, delta: number, snapFrame: number | null) =>
+    geo.free(seqIn, end, cut.id, track) ? { slot, seqIn, end, delta, snapFrame } : null;
+  if (geo.grid && cut.slot) {
+    const beat = geo.nearestBeat(frame);
+    const slot = edge === 'in' ? { from_marker: Math.min(beat, cut.slot.to_marker - 1), to_marker: cut.slot.to_marker } : { from_marker: cut.slot.from_marker, to_marker: Math.max(beat, cut.slot.from_marker + 1) };
+    const start = geo.beatFrame(slot.from_marker); const end = geo.beatFrame(slot.to_marker);
+    return fit(slot, start, end, 0, edge === 'in' ? start : end);
+  }
+  const snapped = snapSpan(frame, 0, snapTargets(geo, cut.id, playhead, cut.cell_id), GRAB_PX / geo.pxPerFrame());
+  const head = Math.floor(sec(cut.src_in_t) * fpsValue(geo.fps) / cut.speed + 1e-6);
+  const longest = room === null ? Infinity : Math.max(cut.seq_out - cut.seq_in, Math.floor(room + 1e-6));
+  const next = edge === 'in'
+    ? Math.min(Math.max(snapped.start, 0, cut.seq_in - head), cut.seq_out - 1)
+    : Math.max(Math.min(snapped.start, cut.seq_in + longest), cut.seq_in + 1);
+  const delta = next - (edge === 'in' ? cut.seq_in : cut.seq_out);
+  return fit(null, edge === 'in' ? next : cut.seq_in, edge === 'out' ? next : cut.seq_out, delta, next === snapped.at ? next : null);
 }

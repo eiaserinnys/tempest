@@ -5,10 +5,10 @@ import type { AudioClip, Cell, Cut, Slot } from '../doc/types';
 import { packRows, type Cue } from '../shorts/local-ops';
 import { MusicIcon, PlusIcon, TextIcon, VideoIcon } from '../icons';
 import { dragOf, type DragItem } from './drag';
-import { changes, dragTarget, GRAB_PX, resizeTarget, slideTarget, type DragTarget } from './drag-target';
+import { changes, dragTarget, GRAB_PX, resizeTarget, slideTarget, trimTarget, type DragTarget } from './drag-target';
 import { clampZoom, fpsValue, trackKind, type Bar, type CellBox, type Geometry, type Item } from './layout';
 import type { MenuAt } from './menus';
-import { rulerMarks } from './ruler';
+import { beatLines, rulerMarks } from './ruler';
 import type { HeadMenuRequest, HeadTrack } from './track-menu';
 import { trackRows } from './track-rows';
 import { WHEEL_ZOOM } from './zoom';
@@ -114,19 +114,8 @@ export function Tracks(props: Props) {
     node.scrollLeft = Math.min(Math.max(node.scrollLeft, from + keep - view), to - keep);
   }, [nudged, geo]);
 
-  const trimTarget = (g: NonNullable<Gesture>) => {
-    const item = g.item; if (item.kind !== 'cut') return null;
-    const cut = item.cut;
-    if (grid && cut.slot) {
-      const beat = geo.nearestBeat(g.frame);
-      const slot = g.kind === 'in' ? { from_marker: Math.min(beat, cut.slot.to_marker - 1), to_marker: cut.slot.to_marker } : { from_marker: cut.slot.from_marker, to_marker: Math.max(beat, cut.slot.from_marker + 1) };
-      const start = geo.beatFrame(slot.from_marker); const end = geo.beatFrame(slot.to_marker);
-      return geo.free(start, end, cut.id, item.track) ? { slot, seqIn: start, end, delta: 0 } : null;
-    }
-    const delta = g.kind === 'in' ? Math.min(g.frame, cut.seq_out - 1) - cut.seq_in : Math.max(g.frame, cut.seq_in + 1) - cut.seq_out;
-    const start = g.kind === 'in' ? cut.seq_in + delta : cut.seq_in; const end = g.kind === 'out' ? cut.seq_out + delta : cut.seq_out;
-    return geo.free(start, end, cut.id, item.track) ? { slot: null, seqIn: start, end, delta } : null;
-  };
+  const trimTo = (g: NonNullable<Gesture>) => g.item.kind === 'cut' && g.kind !== 'move'
+    ? trimTarget({ geo, cut: g.item.cut, edge: g.kind, frame: g.frame, playhead: frame, room: props.room(g.item.cut) }) : null;
   const moveTarget = (g: NonNullable<Gesture>): DragTarget | null => g.item.kind === 'cut'
     ? dragTarget({ geo, cut: g.item.cut, dx: g.dx, frame: g.frame, over: g.over, shift: g.shift, playhead: frame, room: props.room(g.item.cut) }) : null;
 
@@ -199,7 +188,7 @@ export function Tracks(props: Props) {
       else if (target && !target.block && changes(g.item.cut, target)) props.onMove(g.item.cut, target);
       return;
     }
-    const target = trimTarget(g);
+    const target = trimTo(g);
     if (target) props.onTrim(g.item.cut, g.kind, { slot: target.slot, delta: target.delta });
   };
   const dragging = gesture !== null || resizing !== null || slide !== null;
@@ -215,7 +204,7 @@ export function Tracks(props: Props) {
   };
   const ghost: Ghost | null = resizing ? resizeGhost(resizing) : !gesture?.moved ? null
     : gesture.kind === 'move' ? moveTarget(gesture)
-    : (() => { const target = trimTarget(gesture); return target ? { track: gesture.item.track, seqIn: target.seqIn, end: target.end, fresh: false, block: null, snapFrame: null } : null; })();
+    : (() => { const target = trimTo(gesture); return target ? { track: gesture.item.track, seqIn: target.seqIn, end: target.end, fresh: false, block: null, snapFrame: target.snapFrame } : null; })();
   const sliding = slide?.moved ? { track: slide.clip.track, ...slideTo(slide) } : null;
   const snapFrame = ghost?.snapFrame ?? sliding?.snapFrame ?? null;
 
@@ -377,6 +366,11 @@ export function Tracks(props: Props) {
             ))}
             {newTrackBand && <div className="tl-newtrack" aria-hidden="true">{ghost?.fresh && ghostBox(ghost)}</div>}
           </div>
+          {grid && (
+            <div className="tl-beat-grid" aria-hidden="true">
+              {beatLines(geo, marks).map((mark) => <i key={mark.key} className={mark.major ? 'tl-beat major' : 'tl-beat'} style={{ left: mark.x }} />)}
+            </div>
+          )}
           {rows.map((row) => {
             if (row.kind === 'text') {
               return <div key={`t:${row.track}`} className={textClass('tl-lane', row.track)} data-lang={row.track}>{[...row.cues].sort((a, b) => a.seq_in - b.seq_in).map((cue) => renderCue(row.track, cue))}</div>;

@@ -57,6 +57,7 @@ def boundary(env, page, ctx):
 
 def conflict(env, page, ctx):
     media, scenes = env.fresh_source(f'conflict_{ctx["width"]}')
+    page.route('**/events', lambda route: route.fulfill(status=200, content_type='text/event-stream', body='retry: 600000\n\n'))
     open_source(env, page, media)
     first = scenes[0]
     version = env.dev.call('GET', f'/api/projects/{media["project_id"]}/doc')['version']
@@ -87,6 +88,7 @@ def detect(env, page, ctx):
     open_source(env, page, lib['ready'])
     button = page.get_by_role('button', name='씬 다시 찾기')
     button.click()
+    page.get_by_role('menuitem', name='장면 전환으로 다시 나누기').click()
     page.get_by_text('고친 씬 5개가 바뀌어요').wait_for()
     focused = page.evaluate('() => document.activeElement.textContent.trim()')
     check(focused == '취소', f'확인 줄이 열렸는데 초점이 「취소」에 없습니다: {focused}')
@@ -94,6 +96,7 @@ def detect(env, page, ctx):
     check(page.get_by_text('고친 씬 5개가 바뀌어요').count() == 0, 'Esc로 확인 줄이 닫히지 않습니다')
     check(button.evaluate('el => el === document.activeElement'), '확인 줄을 닫은 뒤 초점이 「씬 다시 찾기」로 돌아가지 않습니다')
     button.click()
+    page.get_by_role('menuitem', name='장면 전환으로 다시 나누기').click()
     page.get_by_role('button', name='취소').click()
     check(button.count() == 1 and len(server_scenes(env, lib['ready'])) == 5, '취소했는데 씬이 바뀌었습니다')
 

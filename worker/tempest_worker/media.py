@@ -106,19 +106,31 @@ def proxy(ctx):
             'fps_num': num, 'fps_den': den, 'frames': frames}
 
 
-def scene_detect(ctx):
+def picture_cuts(ctx, video):
     from .scene_cuts import detect_cuts
 
     args = ctx.job['args']
-    if args.get('detector', 'adaptive') not in ('adaptive', 'content'):
-        raise ValueError('unsupported scene detector')
     tuning = {key: args[key] for key in ('adaptive_threshold', 'min_scene_len', 'same_picture') if key in args}
+    return detect_cuts(video, **tuning, check=ctx.check, threads=ctx.config.ffmpeg_threads,
+                       progress=lambda fraction: setattr(ctx, 'progress', fraction))
+
+
+def no_cuts(ctx, video):
+    return []
+
+
+SCENE_DETECTORS = {'adaptive': picture_cuts, 'content': picture_cuts, 'single': no_cuts}
+
+
+def scene_detect(ctx):
+    detector = SCENE_DETECTORS.get(ctx.job['args'].get('detector', 'adaptive'))
+    if detector is None:
+        raise ValueError('unsupported scene detector')
     local = ctx.directory / 'scene-input.mp4'
     try:
         ctx.execute(['-hide_banner', '-loglevel', 'error', '-y', '-i', ctx.job['inputs']['proxy'],
                      '-map', '0', '-c', 'copy', local])
-        cuts = detect_cuts(local, **tuning, check=ctx.check, threads=ctx.config.ffmpeg_threads,
-                           progress=lambda fraction: setattr(ctx, 'progress', fraction))
+        cuts = detector(ctx, local)
         video = dimensions(ctx, local)
         total = int(video.get('nb_read_frames') or video.get('nb_frames') or 0)
         ctx.check()

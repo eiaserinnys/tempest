@@ -1,12 +1,13 @@
 import { compare } from '@tempest/edit-doc';
 import { z } from 'zod';
 import type { Database } from '../db.js';
-import { HttpError, readers, writers } from './context.js';
+import type { Principal } from '../auth.js';
+import { HttpError, readers, writers, type Services } from './context.js';
 import { applyBatch } from './docs.js';
 import { findProject, newBatchId } from './doc-store.js';
 import { enqueue, findJob, jobView, latestJob, notifyJob } from './jobs-queue.js';
 import { ok, operation } from './operation.js';
-import { findScene, inT, outT, sceneView, type SceneRow } from './scene-store.js';
+import { findScene, frameRange, inT, outT, sceneView, sourceTiming, type SceneRow } from './scene-store.js';
 import { canSeeMedia, visibleMedia } from './visibility.js';
 
 const id = z.string().min(1);
@@ -17,9 +18,19 @@ const searchQuery = z.object({
 });
 const notFound = () => new HttpError(404, { error: 'Not found' });
 
+const scenesOfMedia = (db: Database, mediaId: string) => db.prepare('SELECT * FROM scenes WHERE media_id = ? ORDER BY in_sec').all(mediaId) as SceneRow[];
 function hasSceneGap(db: Database, mediaId: string) {
-  const rows = db.prepare('SELECT * FROM scenes WHERE media_id = ? ORDER BY in_sec').all(mediaId) as SceneRow[];
+  const rows = scenesOfMedia(db, mediaId);
   return rows.some((row, index) => compare(inT(row), index ? outT(rows[index - 1]) : { num: 0, den: 1 }) > 0);
+}
+
+function replaceWithWholeScene(services: Services, principal: Principal, media: { id: string; project_id: string }) {
+  const timing = sourceTiming(services.db, media.id);
+  if (!timing || timing.frames <= 0) throw new HttpError(409, { error: 'Media length is unknown' });
+  const removals = scenesOfMedia(services.db, media.id).map((scene) => ({ op: 'scene.remove' as const, target_id: scene.id, expected_rev: scene.rev }));
+  const whole = { op: 'scene.create' as const, args: { media: media.id, ...frameRange(timing.fps, 0, timing.frames) } };
+  const { batch_id } = applyBatch(services, findProject(services.db, media.project_id)!, principal, newBatchId(), [...removals, whole]);
+  return ok({ mode: 'single', batch_id, scenes: scenesOfMedia(services.db, media.id).map(sceneView) });
 }
 
 export const sceneOperations = [
@@ -29,7 +40,7 @@ export const sceneOperations = [
     run: ({ db }, principal, input) => {
       const media = visibleMedia<{ id: string; project_id: string; uploaded_by: string; trashed_at: string | null }>(db, principal, input.media_id);
       if (!media || media.trashed_at) throw notFound();
-      return ok((db.prepare('SELECT * FROM scenes WHERE media_id = ? ORDER BY in_sec').all(input.media_id) as SceneRow[]).map(sceneView));
+      return ok(scenesOfMedia(db, input.media_id).map(sceneView));
     },
   }),
   operation({
@@ -61,7 +72,8 @@ export const sceneOperations = [
     tool: {
       name: 'scene_detect',
       description: [
-        '프록시에서 씬 탐지 작업을 건다. 라벨이나 태그를 단 씬이 있으면 force가 있어야 덮어쓴다.',
+        '원본의 씬을 다시 나눈다. 라벨이나 태그를 달았거나 손으로 고친 씬이 있으면 force가 있어야 덮어쓴다.',
+        'mode: adaptive(기본)는 프록시에서 장면 전환 탐지 작업을 건다. single은 작업 없이 바로 원본 전체를 씬 하나로 바꾼다(history_undo로 되돌린다).',
         'adaptive_threshold(1~10): 낮을수록 더 많이 자른다.',
         'min_scene_len(1~600 정수, 프록시 프레임): 이보다 짧은 씬은 앞 씬에 붙는다.',
         'same_picture(0.3~0.95): 효과가 지나간 뒤 같은 화면으로 볼 상관 문턱. 낮을수록 더 많이 버린다(덜 자른다).',
@@ -69,20 +81,22 @@ export const sceneOperations = [
     },
     route: { method: 'POST', url: '/api/media/:media_id/scene_detect' }, roles: writers.roles,
     input: z.object({
-      media_id: id, force: z.boolean().default(false), adaptive_threshold: z.number().min(1).max(10).optional(),
+      media_id: id, force: z.boolean().default(false), mode: z.enum(['adaptive', 'single']).default('adaptive'), adaptive_threshold: z.number().min(1).max(10).optional(),
       min_scene_len: z.number().int().min(1).max(600).optional(), same_picture: z.number().min(0.3).max(0.95).optional(),
     }),
     run: (services, principal, input) => {
       const { db, now } = services;
-      const media = visibleMedia(db, principal, input.media_id);
+      const media = visibleMedia<{ id: string; project_id: string; uploaded_by: string }>(db, principal, input.media_id);
       if (!media) throw notFound();
       const kept = db.prepare("SELECT COUNT(*) AS n FROM scenes WHERE media_id = ? AND (label IS NOT NULL OR tags != '[]' OR by != 'detector')").get(media.id) as { n: number };
-      if ((kept.n > 0 || hasSceneGap(db, media.id)) && !input.force) throw new HttpError(409, { error: 'Media has labelled or edited scenes; send force to replace them', scenes: kept.n });
+      const gap = hasSceneGap(db, media.id);
+      if ((kept.n > 0 || gap) && !input.force) throw new HttpError(409, { error: 'Media has labelled or edited scenes; send force to replace them', scenes: kept.n, has_gap: gap });
+      if (input.mode === 'single') return replaceWithWholeScene(services, principal, media);
       const proxy = latestJob(db, media.id, 'proxy');
       if (!proxy) throw new HttpError(409, { error: 'Media has no proxy job' });
-      const { media_id: _media, force: _force, ...args } = input;
+      const { media_id: _media, force: _force, mode: _mode, ...args } = input;
       const jobId = enqueue(db, now(), 'scene_detect', media.id, proxy.id, { args }); notifyJob(services, jobId);
-      return ok({ job: jobView(db, findJob(db, jobId)!) }, 202);
+      return ok({ mode: 'adaptive', job: jobView(db, findJob(db, jobId)!) }, 202);
     },
   }),
   operation({

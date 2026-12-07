@@ -179,3 +179,17 @@ def test_one_frame_scene_at_proxy_end_gets_a_clip_and_thumbnail(server, run_work
     assert result['frames'] == 1
     assert server.blobs[result['thumb_key']][:2] == b'\xff\xd8'
     assert result['key'] == 'scene/s_end.mp4' and server.blobs[result['key']]
+
+
+def test_scene_detect_single_mode_returns_the_whole_source_and_unknown_modes_fail(server, tmp_path):
+    source = tmp_path / 'two-colors.mp4'
+    ffmpeg('-f', 'lavfi', '-i', 'color=red:s=128x72:r=30:d=1', '-f', 'lavfi', '-i', 'color=blue:s=128x72:r=30:d=1',
+           '-filter_complex', '[0:v][1:v]concat=n=2:v=1', '-c:v', 'libx264', source)
+    url = server.add_blob('two-colors.mp4', source)
+    work = tmp_path / 'work'
+    work.mkdir()
+    ctx = JobContext(Config(), {'inputs': {'proxy': url}, 'args': {'detector': 'single'}}, work, threading.Event())
+    assert scene_detect(ctx)['scenes'] == [{'in_frame': 0, 'out_frame': 60}]
+    ctx.job['args'] = {'detector': 'lull'}
+    with pytest.raises(ValueError, match='unsupported scene detector'):
+        scene_detect(ctx)

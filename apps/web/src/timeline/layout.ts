@@ -84,7 +84,8 @@ export class Geometry {
     for (const item of this.all) { const lane = this.lanes.get(item.track); if (lane) lane.push(item); else this.lanes.set(item.track, [item]); }
     this.items = this.lane(1);
     this.shown = topmost(this.all);
-    const content = Math.max(0, ...this.all.map((item) => item.end), ...doc.audio.clips.map((clip) => clip.seq_out));
+    const cueEnds = Object.values((doc.texts ?? {}) as Record<string, { seq_out: number }[]>).flat().map((cue) => cue.seq_out);
+    const content = Math.max(0, ...this.all.map((item) => item.end), ...doc.audio.clips.map((clip) => clip.seq_out), ...cueEnds);
     const minimum = this.grid ? this.beatFrame(this.grid.bars * 8) : Math.round(fpsValue(this.fps) * 30);
     const tail = this.grid ? this.beatFrame(this.grid.bars * 2) - this.beatFrame(0) : Math.round(fpsValue(this.fps) * 4);
     const length = Math.max(minimum, content + tail);

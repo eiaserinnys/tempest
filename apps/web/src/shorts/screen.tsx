@@ -204,7 +204,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
             fileUsed={(bin.fileUsed.get(bin.picked.id) ?? 0) > 0} fit={null} canEdit={canEdit} onPick={bin.source.pickScene} onPut={place} onDrag={setDragged} onRemove={() => void bin.remove()} />
         ) : <Inspector tab={tab} onTab={setTab} doc={doc} cut={cut} media={mediaById} edit={edit} canEdit={canEdit}
           captions={<CaptionPanel doc={doc} projectId={doc.project.id} version={state.version} lang={lang} langs={langs} onLang={setLang} selected={selectedCue?.id ?? null} focus={selectedCue?.focus ?? false}
-            onSelect={(cue) => pickCue(lang, cue, true)} edit={edit} reload={() => store.load()} canEdit={canEdit} marks={mark} />} />}
+            onSelect={(cue) => pickCue(lang, cue, true)} edit={edit} reload={() => store.load()} canEdit={canEdit} marks={mark} frame={frame} />} />}
       </div>
       <Splitter screen="shorts" name="bottom" label="숏츠 타임라인 높이" target=".short-tl" neighbor=".short-main" variable="--split-timeline" axis="y" edge="start" min={160} neighborMin={440} />
       <Lanes doc={doc} geo={geo} frame={frame} lang={lang} langs={langs} selectedCut={selectedCut} selectedCue={selectedCue?.id ?? null} snap={snap} onSnap={setSnap} marks={mark} label={label}

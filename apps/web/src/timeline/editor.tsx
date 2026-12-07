@@ -13,6 +13,7 @@ import { LoadError } from '../screens/projects';
 import { useRadioGroup } from '../screens/radio';
 import { NoticeBar } from '../ui/controls';
 import { BeatBar } from './beatbar';
+import { CaptionInspector, useCaptionMode } from './caption-mode';
 import { SHORT_CUT, SHORT_FILE, useBin } from './bin';
 import { cutThumb, useEditorData } from './data';
 import { FileDrawer, fileScenes } from './drawer';
@@ -21,11 +22,12 @@ import { pieceOfDrag } from './drag';
 import { clampFrame, frameKey, useCutNudge } from './keys';
 import { clampZoom, fpsValue, Geometry, type Bar } from './layout';
 import { SlotMenu, UndoConfirm } from './menus';
-import { langsOf } from '../shorts/local-ops';
+import { langsOf, type Cue } from '../shorts/local-ops';
 import { addSlate, choicePiece, dropPiece, insertPiece, newId, moveCut, removeItem, SHORT, slip, trimFree, trimSlot, updateSlate, type Piece } from './ops';
 import { Preview, type PreviewControls, type Source } from './preview';
 import { SourceMonitor, sourceKey, ViewSeg, type SourceMonitorHandle } from './source-monitor';
 import { SourcePanel } from './source-panel';
+import { useTextEdits } from './text-edits';
 import { TextLayer } from './text-layer';
 import { Tracks, type TimelineHandle } from './tracks';
 import { loadZoom, saveZoom, ZOOM_STEP } from './zoom';
@@ -59,7 +61,8 @@ export function EditorScreen({ me, projectId, catalog, onRetry }: Props) {
 function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categoryId: string }) {
   const state = useStore(store);
   const nudge = useCutNudge(state.doc!, () => store.state.doc!, (cut, seqIn) => store.apply([moveCut(cut, { track: cut.track ?? 1, slot: null, seqIn })]));
-  const doc = nudge.view;
+  const text = useTextEdits(nudge.view, () => store.state.doc!, async (ops) => { await nudge.flush(); return store.apply(ops); });
+  const doc = text.view;
   const [zoom, setZoomState] = useState(loadZoom);
   const [view, setView] = useState(0);
   const geo = useMemo(() => new Geometry(doc, zoom, view), [doc, zoom, view]);
@@ -89,6 +92,9 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const [pickedLang, setPickedLang] = useState<string | null>(null);
   const previewLang = pickedLang && cueLangs.includes(pickedLang) ? pickedLang : cueLangs[0] ?? langs[0];
   const langRadio = useRadioGroup(cueLangs, previewLang, setPickedLang);
+  const captionLangs = langsOf(doc);
+  const captionLang = pickedLang && captionLangs.includes(pickedLang) ? pickedLang : cueLangs[0] ?? captionLangs[0];
+  const captions = useCaptionMode({ doc, selected, inSource, lang: captionLang, onLang: setPickedLang, edit: text.edit, enter: () => { setSelected(null); bin.source.toTimeline(); } });
 
   const sceneById = useMemo(() => new Map((scenes ?? []).map((s) => [s.id, s])), [scenes]);
   const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media]);
@@ -107,14 +113,15 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   anchor.current = selected;
   const placing = useRef<Promise<unknown>>(Promise.resolve());
 
+  const flushEdits = useCallback(async () => { await nudge.flush(); await text.settled(); }, [nudge.flush, text.settled]);
   const apply = useCallback(async (ops: Parameters<EditorStore['apply']>[0], select?: string | null) => {
-    await nudge.flush();
+    await flushEdits();
     const outcome = await store.apply(ops);
     if (outcome === 'ok' && select !== undefined) setSelected(select);
     return outcome;
-  }, [store, nudge.flush]);
-  const undo = async () => { await nudge.flush(); await store.undoMine(); };
-  const redo = async () => { await nudge.flush(); await store.redo(); };
+  }, [store, flushEdits]);
+  const undo = async () => { await flushEdits(); await store.undoMine(); };
+  const redo = async () => { await flushEdits(); await store.redo(); };
   const durationOf = (media: string) => probeOf(details.get(media)?.probe ?? null)?.duration ?? null;
   const roomOf = (cut: Cut) => { const duration = durationOf(cut.media); return duration === null ? null : (duration - sec(cut.src_in_t)) * fpsValue(fps) / cut.speed; };
   const move = async (cut: Cut, target: Parameters<typeof moveCut>[1]) => { if (await apply([moveCut(cut, target)]) === 'ok') setMoved(cut.id); };
@@ -195,6 +202,9 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     setPlaying(!playing);
   };
   const showTimeline = () => { bin.source.toTimeline(); };
+  const pickCue = (cueLang: string, cue: Pick<Cue, 'id' | 'seq_in'>, focus: boolean) => {
+    void nudge.flush(); setPlaying(false); setFrame(cue.seq_in); captions.show(cueLang, { id: cue.id, focus });
+  };
   const showView = (next: 'timeline' | 'source') => { setPlaying(false); if (next === 'source') bin.source.toSource(); else showTimeline(); };
   const keys = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
@@ -224,8 +234,11 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     }
     if (event.code === 'Comma' || event.code === 'Period') { event.preventDefault(); slipBy((event.code === 'Comma' ? -1 : 1) * (event.shiftKey ? 10 : 1)); return; }
     if ((event.key === 'Delete' || event.key === 'Backspace') && item) { event.preventDefault(); void remove(); return; }
+    if ((event.key === 'Delete' || event.key === 'Backspace') && captions.cue && canEdit) { event.preventDefault(); captions.remove(); return; }
     if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen'))) { event.preventDefault(); togglePlayback(); return; }
-    if (event.key === 'Escape' && selected) setSelected(null);
+    if (event.key !== 'Escape') return;
+    if (selected) setSelected(null);
+    else if (captions.open) captions.dismiss();
   };
   const keyRef = useRef(keys);
   keyRef.current = keys;
@@ -310,16 +323,18 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
           fileUsed={(bin.fileUsed.get(bin.picked.id) ?? 0) > 0} fit={fit} canEdit={canEdit} onPick={bin.source.pickScene} onPut={insert} onRemove={() => void bin.remove()} />}
         {!inSource && item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} canEdit={canEdit} onSlip={slipBy} onEdit={(op) => apply([op])} onRemove={() => void remove()} />}
         {!inSource && item?.kind === 'slate' && <SlateInspector slate={item.slate} fps={fps} lengthFrames={item.end - item.start} langs={langs} canEdit={canEdit} onText={(t) => void apply([updateSlate(item.slate, t)])} onRemove={() => void remove()} />}
-        {!inSource && !item && <EmptyInspector />}
+        {!inSource && !item && !captions.open && <EmptyInspector />}
+        {captions.open && <CaptionInspector mode={captions} doc={doc} projectId={doc.project.id} version={state.version} lang={captionLang} langs={captionLangs} onLang={setPickedLang}
+          onSelect={(cue) => pickCue(captionLang, cue, true)} edit={text.edit} reload={() => store.load()} canEdit={canEdit} frame={frame} />}
       </div>
       <Splitter screen="editor" name="bottom" label="편집 타임라인 높이" target=".ed-tl" neighbor=".ed-main" variable="--split-timeline" axis="y" edge="start" min={160} neighborMin={360} />
       <section className="panel ed-tl">
-        <BeatBar grid={doc.markers.beat_grid} music={music} analyzing={analyzing !== null} canEdit={canEdit} hasMusicClip={Boolean(musicClip)}
+        <BeatBar grid={doc.markers.beat_grid} music={music} analyzing={analyzing !== null} canEdit={canEdit} hasMusicClip={Boolean(musicClip)} captions={captions}
           onPickMusic={(m) => void pickMusic(m)} onReanalyze={() => { if (musicClip) void analyze(musicClip.media); }} onGrid={setGrid}
           zoom={{ value: geo.zoom, min: geo.minZoom, zoomIn: () => timeline.current?.zoomTo(geo.zoom * ZOOM_STEP), zoomOut: () => timeline.current?.zoomTo(geo.zoom / ZOOM_STEP), fit: () => timeline.current?.fit() }} />
         {geo.all.length === 0 && <p className="meta tl-empty">{geo.grid ? '씬을 빈 칸에 끌어 놓으세요' : '씬을 여기에 끌어 놓으세요'}</p>}
         <div className="tl-wrap">
-          <Tracks geo={geo} frame={frame} selected={selected} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips} canEdit={canEdit} room={roomOf} handle={timeline} onZoom={setZoom} onView={setView}
+          <Tracks geo={geo} frame={frame} selected={selected} selectedCue={captions.picked?.id ?? null} onCue={(cueLang, cue) => pickCue(cueLang, cue, false)} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips} canEdit={canEdit} room={roomOf} handle={timeline} onZoom={setZoom} onView={setView}
             onSelect={(id) => { void nudge.flush(); showTimeline(); setSelected(id); const picked = geo.all.find((i) => i.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { showTimeline(); setFrame(f); }}
             onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
             onDrop={(item, bar) => { const piece = pieceOfDrag(item, sceneById, files); if (piece && canEdit) place(piece, bar); }}

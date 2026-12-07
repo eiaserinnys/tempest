@@ -365,6 +365,7 @@ def menu_place(env, page, ctx):
 
 def bar_still(env, page, ctx):
     fresh(env, page, ctx, 'still')
+    page.evaluate('() => document.fonts.ready.then(() => true)')
     seen = {'경계 안 고름': page.evaluate(BAR_JS)}
     page.locator('.bbar').screenshot(path=str(ctx['out'] / f'cut-bar-idle-{ctx["width"]}.png'))
     boundary(page, 1).click()

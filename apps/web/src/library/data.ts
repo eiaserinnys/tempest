@@ -1,54 +1,59 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, ApiError, type Media, type Project } from '../api';
+import { api, ApiError, type CategoryLibrary, type Media, type Use } from '../api';
 import { batchId, readFailure } from '../doc/batch';
 import { sec } from '../doc/time';
-import type { EditDoc, MediaViews, Notice, Scene } from '../doc/types';
+import type { MediaViews, Notice, Scene } from '../doc/types';
 import { useJobProgress } from './jobs';
-export type Use = { projectId: string; title: string; from: number; to: number };
+export type { Use };
 export type LibraryData = {
-  status: 'loading' | 'error' | 'ready'; media: Media[]; scenes: Scene[]; views: Map<string, MediaViews>;
-  uses: Map<string, Use[]>; notice: Notice | null;
+  status: 'loading' | 'error' | 'ready'; media: Media[]; scenes: CategoryLibrary['scenes'];
+  uses: Map<string, Use[]>; activeJobs: CategoryLibrary['jobs']; notice: Notice | null;
 };
 
-function usesOf(projects: Project[], docs: (EditDoc | null)[]) {
-  const uses = new Map<string, Use[]>();
-  docs.forEach((doc, index) => {
-    if (!doc) return;
-    for (const cut of doc.cuts) {
-      if (!cut.scene) continue;
-      const list = uses.get(cut.scene) ?? [];
-      list.push({ projectId: projects[index].id, title: projects[index].title, from: (cut.slot?.from_marker ?? -1) + 1, to: (cut.slot?.to_marker ?? -1) + 1 });
-      uses.set(cut.scene, list);
-    }
-  });
-  return uses;
+function viewsOf(scenes: CategoryLibrary['scenes'], strips: ReadonlyMap<string, MediaViews['thumbs']>) {
+  const views = new Map<string, MediaViews>();
+  for (const { media, id, thumb_url, clip_url } of scenes) {
+    const view = views.get(media) ?? { proxy_url: null, pts_url: null, thumbs: strips.get(media) ?? [], scenes: [] };
+    view.scenes.push({ id, thumb_url, clip_url });
+    views.set(media, view);
+  }
+  return views;
 }
 
-export function useLibraryData(categoryId: string | null, projects: Project[]) {
-  const [data, setData] = useState<LibraryData>({ status: 'loading', media: [], scenes: [], views: new Map(), uses: new Map(), notice: null });
-  const projectIds = useMemo(() => projects.map((p) => p.id), [projects]);
+function useThumbStrips() {
+  const [strips, setStrips] = useState<ReadonlyMap<string, MediaViews['thumbs']>>(new Map());
+  const asked = useRef(new Set<string>());
+  const ensureThumbs = useCallback((mediaId: string) => {
+    if (asked.current.has(mediaId)) return;
+    asked.current.add(mediaId);
+    void api.mediaThumbs(mediaId).then(({ thumbs }) => {
+      if (thumbs.length === 0) asked.current.delete(mediaId);
+      else setStrips((old) => new Map(old).set(mediaId, thumbs));
+    }, () => { asked.current.delete(mediaId); });
+  }, []);
+  return { strips, ensureThumbs };
+}
+
+export function useLibraryData(categoryId: string | null) {
+  const [data, setData] = useState<LibraryData>({ status: 'loading', media: [], scenes: [], uses: new Map(), activeJobs: {}, notice: null });
   const generation = useRef(0);
   const load = useCallback(async () => {
     if (!categoryId) return;
     const mine = ++generation.current;
     try {
-      const [all, scenes, docs] = await Promise.all([
-        api.media(), api.searchScenes({ category: categoryId }),
-        Promise.all(projects.map((p) => api.doc(p.id).then((view) => view.doc, () => null))),
-      ]);
-      const media = all.filter((m) => projectIds.includes(m.project_id));
-      const shown = media.filter((m) => m.kind === 'video' && m.status !== 'uploading');
-      const details = await Promise.all(shown.map((m) => api.mediaDetail(m.id).then((d) => [m.id, d.views] as const, () => null)));
+      const found = await api.categoryLibrary(categoryId);
       if (mine !== generation.current) return;
-      setData((old) => ({ ...old, status: 'ready', media, scenes, views: new Map(details.filter((d) => d !== null)), uses: usesOf(projects, docs) }));
+      setData((old) => ({ ...old, status: 'ready', media: found.media, scenes: found.scenes, uses: new Map(Object.entries(found.uses)), activeJobs: found.jobs }));
     } catch {
       if (mine === generation.current) setData((old) => (old.status === 'ready' ? old : { ...old, status: 'error' }));
     }
-  }, [categoryId, projects, projectIds]);
+  }, [categoryId]);
 
   useEffect(() => { setData((old) => ({ ...old, status: 'loading' })); void load(); }, [load]);
 
-  const jobs = useJobProgress(data.media, () => void load());
+  const jobs = useJobProgress(data.media, () => void load(), data.activeJobs);
+  const { strips, ensureThumbs } = useThumbStrips();
+  const views = useMemo(() => viewsOf(data.scenes, strips), [data.scenes, strips]);
 
   const editScene = useCallback(async (scene: Scene, args: Record<string, unknown>) => {
     const media = data.media.find((m) => m.id === scene.media);
@@ -76,13 +81,10 @@ export function useLibraryData(categoryId: string | null, projects: Project[]) {
     void load();
   }, [load]);
 
-  return { data, jobs, retry: () => { setData((old) => ({ ...old, status: 'loading' })); void load(); }, editScene, reprocess, dismiss: () => setData((old) => ({ ...old, notice: null })) };
+  return { data: { ...data, views }, ensureThumbs, jobs, retry: () => { setData((old) => ({ ...old, status: 'loading' })); void load(); }, editScene, reprocess, dismiss: () => setData((old) => ({ ...old, notice: null })) };
 }
 
 export const sceneLength = (scene: Scene) => sec(scene.out_t) - sec(scene.in_t);
-export function sceneThumb(views: Map<string, MediaViews>, scene: Scene) {
-  return views.get(scene.media)?.scenes.find((s) => s.id === scene.id)?.thumb_url ?? null;
-}
 export function sceneClip(views: Map<string, MediaViews>, scene: Scene) {
   return views.get(scene.media)?.scenes.find((s) => s.id === scene.id)?.clip_url ?? null;
 }

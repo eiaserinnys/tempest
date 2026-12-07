@@ -11,7 +11,7 @@ import { SceneTile } from './scene-tile';
 
 type Props = {
   scene: Scene | null; media: Media | undefined; views: Map<string, MediaViews>; uses: Use[]; neighbors: Scene[]; canEdit: boolean; pick: ReactNode;
-  onPick: (scene: Scene) => void; onEdit: (scene: Scene, args: Record<string, unknown>) => Promise<void>;
+  onPick: (scene: Scene) => void; ensureThumbs: (mediaId: string) => void; onEdit: (scene: Scene, args: Record<string, unknown>) => Promise<void>;
 };
 
 export function ClipPlayer({ url, length, fps, action }: { url: string | null; length: number; fps: number | null; action?: ReactNode }) {
@@ -40,7 +40,7 @@ export function ClipPlayer({ url, length, fps, action }: { url: string | null; l
   );
 }
 
-export function SceneDetail({ scene, media, views, uses, neighbors, canEdit, pick, onPick, onEdit }: Props) {
+export function SceneDetail({ scene, media, views, uses, neighbors, canEdit, pick, onPick, ensureThumbs, onEdit }: Props) {
   const [editing, setEditing] = useState<'label' | 'tag' | null>(null);
   const rename = useRestoringFocus(editing === 'label');
   if (!scene) return <aside className="panel lib-detail empty-detail" aria-label="씬"><span className="thumb-blank big"><VideoIcon large /></span><span className="meta">씬을 고르면 여기서 재생해요</span></aside>;
@@ -78,7 +78,7 @@ export function SceneDetail({ scene, media, views, uses, neighbors, canEdit, pic
       {neighbors.length > 1 && (
         <section className="stack">
           <h3 className="section-label">앞뒤 씬</h3>
-          <div className="near">{neighbors.map((n) => <SceneTile key={n.id} scene={n} views={views.get(n.media)} selected={n.id === scene.id} onPick={() => onPick(n)} />)}</div>
+          <div className="near">{neighbors.map((n) => <SceneTile key={n.id} scene={n} views={views.get(n.media)} ensureThumbs={ensureThumbs} selected={n.id === scene.id} onPick={() => onPick(n)} />)}</div>
         </section>
       )}
     </aside>

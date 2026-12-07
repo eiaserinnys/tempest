@@ -5,6 +5,7 @@ import { TimelineMenu } from '../timeline/menus';
 
 const MODES: Record<DetectMode, { label: string; confirm: string }> = {
   adaptive: { label: '장면 전환으로 다시 나누기', confirm: '그래도 찾기' },
+  lull: { label: '소강 구간으로 다시 나누기', confirm: '그래도 찾기' },
   single: { label: '통 1씬으로 합치기', confirm: '그래도 합치기' },
 };
 

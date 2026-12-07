@@ -18,7 +18,7 @@ export type PartEtag = { part_number: number; etag: string };
 export type RenderSummary = { duration: number; frames: number; w: number; h: number; lufs: number; peak_dbtp: number; size: number };
 export type RenderView = { job_id: string; output: string; version: number; key: string; status: 'queued' | 'running' | 'done' | 'failed'; progress: number; error: string | null; created_at: string; result: RenderSummary | null };
 export type RenderResult = Omit<RenderView, 'result'> & { result: RenderSummary & { fps_num: number; fps_den: number; elapsed_sec: number }; url: string; expires_at: string };
-export type DetectMode = 'adaptive' | 'single';
+export type DetectMode = 'adaptive' | 'lull' | 'single';
 export type JobView = { id: string; kind: string; status: 'queued' | 'running' | 'done' | 'failed'; progress: number; media_id: string | null; project_id: string | null; error: string | null; result: unknown };
 
 export type Use = { projectId: string; title: string; from: number; to: number };

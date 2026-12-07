@@ -6,6 +6,7 @@ import threading
 import pytest
 
 from conftest import ffmpeg, frame_numbers
+from test_lull_cuts import make_video
 from tempest_worker.media import scene_detect
 from tempest_worker.runner import Config, JobContext
 
@@ -190,6 +191,19 @@ def test_scene_detect_single_mode_returns_the_whole_source_and_unknown_modes_fai
     work.mkdir()
     ctx = JobContext(Config(), {'inputs': {'proxy': url}, 'args': {'detector': 'single'}}, work, threading.Event())
     assert scene_detect(ctx)['scenes'] == [{'in_frame': 0, 'out_frame': 60}]
-    ctx.job['args'] = {'detector': 'lull'}
+    ctx.job['args'] = {'detector': 'unknown'}
     with pytest.raises(ValueError, match='unsupported scene detector'):
         scene_detect(ctx)
+
+
+def test_scene_detect_lull_mode_cuts_inside_the_quiet_stretch_and_ignores_scene_change_arguments(server, tmp_path):
+    source = tmp_path / 'lull.mp4'
+    make_video(source, [('busy', 6), ('quiet', 2), ('busy', 6)])
+    url = server.add_blob('lull.mp4', source)
+    work = tmp_path / 'work'
+    work.mkdir()
+    args = {'detector': 'lull', 'min_scene': 3, 'max_scene': 30, 'adaptive_threshold': 2.5, 'min_scene_len': 15, 'same_picture': 0.65}
+    ctx = JobContext(Config(), {'inputs': {'proxy': url}, 'args': args}, work, threading.Event())
+    scenes = scene_detect(ctx)['scenes']
+    assert len(scenes) == 2 and scenes[0]['in_frame'] == 0 and scenes[1]['out_frame'] == 14 * 30
+    assert 6 * 30 <= scenes[0]['out_frame'] <= 8 * 30 and scenes[0]['out_frame'] == scenes[1]['in_frame'], scenes

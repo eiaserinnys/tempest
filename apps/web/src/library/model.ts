@@ -1,4 +1,6 @@
 import type { Media } from '../api';
+import { probeOf, sec, subT } from '../doc/time';
+import type { Scene } from '../doc/types';
 
 export type SourceFilter = { projects: Set<string>; uploaders: Set<string> | null; processing: boolean };
 const LISTED = new Set(['uploaded', 'transcoding', 'ready', 'failed']);
@@ -21,11 +23,41 @@ export function uploadedWithin(media: Media, within: UploadedWithin, now: number
   return media.created_at >= since;
 }
 
-export type SourceSort = 'latest' | 'name';
-export const SOURCE_SORTS: Record<SourceSort, string> = { latest: '최신순', name: '이름순' };
+export type LibrarySort = 'latest' | 'name' | 'duration';
+export type SortDir = 'asc' | 'desc';
+export type LibraryOrder = { sort: LibrarySort; dir: SortDir };
+export const LIBRARY_SORTS: Record<LibrarySort, string> = { latest: '최신순', name: '이름순', duration: '길이순' };
+export const DEFAULT_SORT_DIR: Record<LibrarySort, SortDir> = { latest: 'desc', name: 'asc', duration: 'desc' };
 
-export function sortSources(media: Media[], sort: SourceSort) {
-  return [...media].sort(sort === 'name'
-    ? (a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true })
-    : (a, b) => (b.created_at ?? -Infinity) - (a.created_at ?? -Infinity) || 0);
+const byText = (a: string, b: string) => a.localeCompare(b, 'ko', { numeric: true });
+const directed = (ascending: number, dir: SortDir) => (dir === 'asc' ? ascending : -ascending);
+
+function byNumber(a: number | null, b: number | null, dir: SortDir) {
+  if (a === null || b === null) return Number(a === null) - Number(b === null);
+  return directed(a - b, dir);
+}
+
+export function sortSources(media: Media[], sort: LibrarySort, dir: SortDir) {
+  const length = (m: Media) => probeOf(m.probe)?.duration ?? null;
+  const compare: Record<LibrarySort, (a: Media, b: Media) => number> = {
+    latest: (a, b) => byNumber(a.created_at, b.created_at, dir),
+    name: (a, b) => directed(byText(a.name, b.name), dir),
+    duration: (a, b) => byNumber(length(a), length(b), dir) || byText(a.name, b.name),
+  };
+  return [...media].sort(compare[sort]);
+}
+
+export function sortScenes<T extends Scene>(scenes: T[], mediaById: ReadonlyMap<string, Media>, sort: LibrarySort, dir: SortDir) {
+  const created = (s: Scene) => mediaById.get(s.media)?.created_at ?? null;
+  const file = (s: Scene) => mediaById.get(s.media)?.name ?? '';
+  const title = (s: Scene) => s.label?.trim() || file(s);
+  const length = (s: Scene) => sec(subT(s.out_t, s.in_t));
+  const byFile = (a: Scene, b: Scene) => byText(file(a), file(b));
+  const byStart = (a: Scene, b: Scene) => sec(a.in_t) - sec(b.in_t);
+  const compare: Record<LibrarySort, (a: Scene, b: Scene) => number> = {
+    latest: (a, b) => byNumber(created(a), created(b), dir) || byFile(a, b) || byStart(a, b),
+    name: (a, b) => directed(byText(title(a), title(b)), dir) || byFile(a, b) || byStart(a, b),
+    duration: (a, b) => byNumber(length(a), length(b), dir) || byStart(a, b),
+  };
+  return [...scenes].sort(compare[sort]);
 }

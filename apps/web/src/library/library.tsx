@@ -13,8 +13,8 @@ import { personName, usePeople } from '../people';
 import { NoticeBar } from '../ui/controls';
 import { DownloadUsed } from './download-used';
 import { LENGTHS, matchScene, useLibraryData, useProjectLibrary, type LengthBand, type SceneFilter } from './data';
-import { LibraryFilters } from './filters';
-import { librarySources, sortSources, uploadedWithin, type SourceSort, type UploadedWithin } from './model';
+import { LibraryFilters, SortControl } from './filters';
+import { DEFAULT_SORT_DIR, librarySources, sortScenes, sortSources, uploadedWithin, type LibraryOrder, type UploadedWithin } from './model';
 import { PickBar, PickToggle } from './pick';
 import { SceneDetail } from './scene-detail';
 import { SceneGrid, type Condition } from './scene-grid';
@@ -61,7 +61,7 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
   const [processing, setProcessing] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [within, setWithin] = useState<UploadedWithin>('all');
-  const [sort, setSort] = useState<SourceSort>('latest');
+  const [order, setOrder] = useState<LibraryOrder>({ sort: 'latest', dir: DEFAULT_SORT_DIR.latest });
   const [unpickedOnly, setUnpickedOnly] = useState(false);
   usePeople();
   const canPick = me.role !== 'worker';
@@ -81,7 +81,7 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
   const checked = new Set(projects.filter((p) => !unchecked.has(p.id)).map((p) => p.id));
   const now = Date.now();
   const sources = sortSources(librarySources(data.media, { projects: checked, uploaders: null, processing })
-    .filter((m) => !hidden.has(m.uploaded_by) && uploadedWithin(m, within, now) && !(hidingPicked && library.used.has(m.id))), sort);
+    .filter((m) => !hidden.has(m.uploaded_by) && uploadedWithin(m, within, now) && !(hidingPicked && library.used.has(m.id))), order.sort, order.dir);
   const mediaById = new Map<string, Media>(data.media.map((m) => [m.id, m]));
   const filter: SceneFilter = { text, tags, length, media: new Set(sources.map((m) => m.id)) };
   const band = LENGTHS[length];
@@ -90,7 +90,7 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
   const shownScenes = data.scenes.filter((s) => matchScene(s, filter, mediaById.get(s.media)?.name ?? ''));
   const found = searched.state.status === 'ready' ? searched.state.value?.filter((s) => filter.media.has(s.media)) : undefined;
   const foundIds = new Set(found?.map((s) => s.id));
-  const gridScenes = found ? [...found, ...shownScenes.filter((s) => !foundIds.has(s.id))] : shownScenes;
+  const gridScenes = sortScenes(found ? [...found, ...shownScenes.filter((s) => !foundIds.has(s.id))] : shownScenes, mediaById, order.sort, order.dir);
   const byMedia = new Map<string, Scene[]>();
   for (const s of shownScenes) byMedia.set(s.media, [...(byMedia.get(s.media) ?? []), s]);
   const filtering = Boolean(needle || tags.length || length !== 'all');
@@ -145,7 +145,7 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
           for (const by of uploaders.find((group) => group.bys[0] === rep)?.bys ?? [rep]) { if (on) next.delete(by); else next.add(by); }
           return next;
         })}
-        within={within} onWithin={setWithin} sort={view === 'sources' ? sort : null} onSort={setSort}
+        within={within} onWithin={setWithin}
         unpickedOnly={target && library.status !== 'error' ? unpickedOnly : null} onUnpickedOnly={setUnpickedOnly}
         length={length} onLength={setLength} tags={[...tagCounts].sort((a, b) => b[1] - a[1])} picked={tags}
         onTag={(tag) => setTags(tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag])} processing={processing} onProcessing={setProcessing}
@@ -158,9 +158,10 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
             <input type="search" aria-label="라벨, 태그, 파일 찾기" placeholder="라벨, 태그, 파일" value={text} onChange={(e) => setText(e.target.value)} />
           </label>
           <div className="seg" role="radiogroup" aria-label="보기">
-            <button type="button" className={view === 'sources' ? 'on' : undefined} {...viewRadio('sources')}><RowsIcon />소스별{data.status === 'ready' && <span className="n">{rows.length}</span>}</button>
-            <button type="button" className={view === 'scenes' ? 'on' : undefined} {...viewRadio('scenes')}><GridIcon />씬 격자{data.status === 'ready' && <span className="n">{view === 'scenes' ? gridScenes.length : shownScenes.length}</span>}</button>
+            <button type="button" className={view === 'sources' ? 'on' : undefined} {...viewRadio('sources')}><RowsIcon />소스별<span className="n">{data.status === 'ready' && rows.length}</span></button>
+            <button type="button" className={view === 'scenes' ? 'on' : undefined} {...viewRadio('scenes')}><GridIcon />씬 격자<span className="n">{data.status === 'ready' && (view === 'scenes' ? gridScenes.length : shownScenes.length)}</span></button>
           </div>
+          <SortControl order={order} onOrder={setOrder} />
           {single && (
             <div className="row g3 lib-actions">
               <DownloadUsed key={single} projectId={single} />

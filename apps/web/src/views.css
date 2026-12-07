@@ -200,6 +200,7 @@
 .playback-buttons { display: flex; align-items: center; gap: var(--sp-2); }
 .pv .transport > .meta { min-width: 0; }
 .pv-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-height: var(--ctl-h); }
+.pv > .toast-anchor { position: relative; top: 0; margin-top: calc(-1 * var(--sp-2)); }
 .pv-stage { position: relative; flex: 1 1 auto; min-height: 160px; border-radius: var(--r-16); overflow: hidden; background: var(--bg); }
 .preview-fullscreen { position: absolute; right: var(--sp-2); bottom: var(--sp-2); z-index: 10; }
 @media (hover: hover) { .preview-fullscreen { opacity: 0; } :is(.pv-stage, .proxy-stage):hover .preview-fullscreen, .preview-fullscreen:focus-visible { opacity: 1; } }

@@ -66,6 +66,7 @@ def music(env, page, ctx):
     open_editor(env, page, target)
     page.get_by_role('button', name='theme_b_rough_mix.wav').click()
     page.locator('.slot-empty').first.wait_for()
+    settle(page)
     grid = doc(env, target)['markers']['beat_grid']
     check(grid and grid['bpm'] == 107, f'음악을 넣었는데 박자 격자가 서지 않았습니다: {grid}')
     check(page.locator('.bfield', has_text='107.0').count() == 1, '템포가 보이지 않습니다')
@@ -82,6 +83,7 @@ def drop(env, page, ctx):
         tile.focus()
         page.keyboard.press('Enter')
     page.locator('.clip.cut').first.wait_for()
+    settle(page)
     cuts = doc(env, target)['cuts']
     check(len(cuts) == 1 and cuts[0]['slot'] == {'from_marker': 0, 'to_marker': 4}, f'빈 칸에 넣은 컷이 칸에 붙지 않았습니다: {cuts}')
     check(cuts[0]['scene'] == env.library()['scenes'][1]['id'], '끌어 넣은 씬이 아닙니다')
@@ -156,6 +158,7 @@ def slip(env, page, ctx):
     check(step.inner_text() == '0f', f'슬립 시작 값이 0f가 아닙니다: {step.inner_text()}')
     page.keyboard.press('Period')
     page.wait_for_function('() => document.querySelector(".step-v").textContent === "+1f"')
+    settle(page)
     before = doc(env, target)['cuts'][0]
     check(before['src_in_t']['num'] * 60000 == before['src_in_t']['den'] * 1001, f'1프레임 슬립이 저장되지 않았습니다: {before["src_in_t"]}')
     check((before['seq_in'], before['seq_out']) == (initial['seq_in'], initial['seq_out']), '슬립이 시퀀스 위치를 바꿨습니다')
@@ -253,7 +256,7 @@ def slip_keys(env, page, ctx):
     page.keyboard.press('Period')
     page.keyboard.press('Period')
     page.keyboard.press('Control+z')
-    check_slipped(env, page, ctx, target, conflicts, 6, start, '슬립 직후 되돌리기')
+    check_slipped(env, page, ctx, target, conflicts, 5, start, '슬립 직후 되돌리기')
     page.keyboard.press('Control+Shift+z')
     check_slipped(env, page, ctx, target, conflicts, 7, start, '되돌린 슬립 다시 하기')
 

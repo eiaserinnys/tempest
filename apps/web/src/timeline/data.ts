@@ -1,6 +1,7 @@
+import type { OpContext } from '@tempest/edit-doc';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type LibraryItem, type Media } from '../api';
-import { sec } from '../doc/time';
+import { probeOf, sec } from '../doc/time';
 import { detectingAmong } from '../library/jobs';
 import type { Cut, EditDoc, MediaDetail, Scene } from '../doc/types';
 
@@ -17,6 +18,16 @@ export function cutThumb(cut: Cut, detail: MediaDetail | undefined, scenes: Scen
   if (sceneThumb) return sceneThumb;
   const nearest = views.thumbs.reduce<(typeof views.thumbs)[number] | null>((best, thumb) => !best || Math.abs(thumb.t - time) < Math.abs(best.t - time) ? thumb : best, null);
   return nearest?.url ?? (detail.kind === 'image' ? detail.url : null);
+}
+
+export function opContext(media: Media[], scenes: Scene[], details: ReadonlyMap<string, MediaDetail>): OpContext {
+  const files = new Map<string, Media>([...media, ...details.values()].map((file) => [file.id, file]));
+  const sceneById = new Map(scenes.map((scene) => [scene.id, scene]));
+  return {
+    media: (id) => { const file = files.get(id); return file && { duration: probeOf(file.probe)?.duration ?? null }; },
+    scene: (id) => sceneById.get(id),
+    music: (id) => { const music = files.get(id)?.music; return music ? JSON.parse(music) as { bpm: number; offset: number } : undefined; },
+  };
 }
 
 export const libraryVideos = (library: LibraryItem[] | null) => library?.filter((item) => item.kind === 'video' && item.status !== 'uploading') ?? null;

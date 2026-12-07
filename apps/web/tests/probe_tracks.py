@@ -1,6 +1,6 @@
 import time
 
-from probe_editor import doc, open_editor, project
+from probe_editor import doc, open_editor, project, settle
 from probe_support import LONG_FILE, check, check_inside_window, json_route
 
 WORKER = {'actor': 'invite:probe', 'role': 'worker', 'inviteId': 'probe'}
@@ -111,17 +111,20 @@ def video(env, page, ctx):
 
     pick(right_click(page, 'V1', 'V1 트랙 메뉴'), '위로 옮기기')
     focus_on(page, 'V2', 'V1을 올린 뒤')
+    settle(page)
     check(cut_tracks(env, target) == {'c_low': 2, 'c_high': 1}, f'위로 옮기기가 저장되지 않았습니다: {cut_tracks(env, target)}')
     page.locator('.tl-lane[data-track="V2"] [data-cut="c_low"]').wait_for()
     check(top_label(page) != upper, f'미리보기 맨 위 컷이 바뀌지 않았습니다: {top_label(page)}')
     pick(right_click(page, 'V2', 'V2 트랙 메뉴'), '아래로 옮기기')
     focus_on(page, 'V1', 'V2를 내린 뒤')
     page.locator('.tl-lane[data-track="V1"] [data-cut="c_low"]').wait_for()
+    settle(page)
     check(top_label(page) == upper and cut_tracks(env, target) == {'c_low': 1, 'c_high': 2}, '아래로 옮기기가 원래대로 되돌리지 않았습니다')
 
     pick(right_click(page, 'V1', 'V1 트랙 메뉴'), '비디오 트랙 추가')
     heads_become(page, ['V3', 'V2', 'V1', 'music'], '비디오 트랙 추가')
     focus_on(page, 'V1', '트랙 추가 뒤')
+    settle(page)
     check(doc(env, target)['video_tracks'] == 3, f'트랙 수가 저장되지 않았습니다: {doc(env, target).get("video_tracks")}')
     open_editor(env, page, target)
     heads_become(page, ['V3', 'V2', 'V1', 'music'], '새로고침')
@@ -149,6 +152,7 @@ def audio(env, page, ctx):
     pick(found, '위로 옮기기')
     heads_become(page, ['V1', 'A1', 'music'], '위로 옮기기')
     focus_on(page, 'A1', '올린 뒤')
+    settle(page)
     check(doc(env, target)['audio']['order'] == ['A1', 'music'], f'순서가 저장되지 않았습니다: {doc(env, target)["audio"].get("order")}')
     open_editor(env, page, target)
     heads_become(page, ['V1', 'A1', 'music'], '새로고침')
@@ -187,6 +191,7 @@ def keys(env, page, ctx):
     page.keyboard.press('ArrowDown')
     page.keyboard.press('Enter')
     focus_on(page, 'V2', '키보드로 올린 뒤')
+    settle(page)
     check(cut_tracks(env, target) == {'c_low': 2, 'c_high': 1}, '키보드 실행이 저장되지 않았습니다')
 
     page.evaluate('() => { const all = [...document.querySelectorAll("button, a[href], input, [tabindex]:not([tabindex=\\"-1\\"])")].filter((el) => !el.disabled && el.getClientRects().length); all[all.findIndex((el) => el.closest(".tl")) - 1].focus(); }')
@@ -297,7 +302,7 @@ def failed(env, page, ctx):
     open_editor(env, page, target)
     page.route('**/batch', json_route(500, {'error': 'probe'}))
     pick(right_click(page, 'V1', 'V1 트랙 메뉴'), '비디오 트랙 추가')
-    page.locator('.toast', has_text='서버에 저장하지 못했어요').wait_for()
+    page.locator('.toast', has_text='저장하지 못해 되돌렸어요').wait_for()
     heads_become(page, ['V2', 'V1', 'music'], '저장 실패')
     focus_on(page, 'V1', '저장 실패 뒤')
     page.unroute('**/batch')

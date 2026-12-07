@@ -1,6 +1,6 @@
 import time
 
-from probe_editor import doc, open_editor, select_cut
+from probe_editor import doc, open_editor, select_cut, settle
 from probe_inspector import INSPECTOR_FIT_JS, OVERFLOW_JS, REJECTED
 from probe_media import label_scenes
 from probe_source import open_source
@@ -88,6 +88,7 @@ def scene_drop_sound(env, page, ctx):
     page.locator('.drawer .file-tile', has_text='voice_take01').locator('.thumb').click()
     page.get_by_role('button', name='넣기', exact=True).click()
     page.wait_for_function('() => document.querySelectorAll(".clip.cut").length === 2')
+    settle(page)
     cuts = doc(env, target)['cuts']
     check(all(cut.get('audio') == {'level_db': 0} for cut in cuts), f'넣기 단추로 넣은 컷에 원본 소리가 켜지지 않았습니다: {cuts}')
 
@@ -284,7 +285,7 @@ def error_17(env, page, ctx):
     target, switch, level = sound_row(env, page, ctx, '소리 저장 실패')
     page.route('**/api/projects/*/batch', json_route(500, {'error': 'probe'}))
     switch.click()
-    page.get_by_text('서버에 저장하지 못했어요').first.wait_for()
+    page.get_by_text('저장하지 못해 되돌렸어요').first.wait_for()
     check(switch.get_attribute('aria-checked') == 'true', '저장에 실패했는데 스위치가 꺼졌습니다')
     level.fill('-9')
     level.press('Enter')

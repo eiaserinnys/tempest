@@ -45,7 +45,7 @@ TOAST_IN_VIEW_JS = '''() => {
 
 
 def check_toast_in_view(page):
-    page.get_by_text('서버에 저장하지 못했어요').wait_for()
+    page.get_by_text('저장하지 못해 되돌렸어요').wait_for()
     box = page.evaluate(TOAST_IN_VIEW_JS)
     check(box['scrolled'] > 0, '아래로 스크롤하지 않은 채 저장이 실패했습니다(시험 전제 깨짐)')
     check(box['top'] >= box['head'] and box['bottom'] <= box['height'], f'스크롤한 뒤 저장 실패 알림이 화면 밖에 있습니다({box})')

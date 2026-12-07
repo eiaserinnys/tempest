@@ -1,26 +1,49 @@
+import type { OpContext } from '@tempest/edit-doc';
 import { api, ApiError } from '../api';
 import { personName } from '../people';
-import { batchId, readFailure, SLIP_LIMIT } from './batch';
+import { readFailure, SLIP_LIMIT } from './batch';
 import { describeChanges } from './changes';
 import { Emitter } from './emitter';
+import { applyToDoc, PendingEdits, type ChangeOptions } from './pending';
 import type { DocView, Edit, EditDoc, HistoryBatch, Notice, Outcome, Overwrite } from './types';
 
 export type EditorApi = Pick<typeof api, 'doc' | 'history' | 'batch' | 'undo' | 'redo' | 'setHold'>;
 export type PendingUndo = { batchId: string; overwrites: Overwrite[] };
+export type EditOptions = ChangeOptions<EditDoc>;
 export type EditorState = {
-  status: 'loading' | 'ready' | 'error'; version: number; doc: EditDoc | null; hold: boolean;
+  status: 'loading' | 'ready' | 'error'; version: number; confirmed: EditDoc | null; doc: EditDoc | null; hold: boolean;
   notice: Notice | null; pendingUndo: PendingUndo | null; saving: boolean; mine: string | null;
 };
 
 const OWN_BATCH_LIMIT = 50;
+const NO_CONTEXT: OpContext = { media: () => undefined, scene: () => undefined, music: () => undefined };
 
 export class EditorStore extends Emitter<EditorState> {
-  private tail: Promise<unknown> = Promise.resolve();
-  private queued = 0;
   private readonly ownBatches = new Set<string>();
+  private readonly pending = new PendingEdits<EditDoc>({
+    confirmed: () => ({ version: this.current.version, doc: this.current.confirmed! }),
+    reduce: (doc, ops) => applyToDoc(doc, ops, this.context),
+    send: async (id, ops) => {
+      this.remember(id);
+      try { return await this.client.batch(this.projectId, { base_version: this.current.version, batch_id: id, ops }); }
+      catch (error) { this.ownBatches.delete(id); throw error; }
+    },
+    reload: () => this.load(),
+    failed: (error, ops) => {
+      const failure = readFailure(error, ops);
+      this.set({ notice: failure.notice });
+      return failure.outcome;
+    },
+    changed: (listChanged) => this.set({ ...(listChanged && this.current.confirmed ? { doc: this.pending.view() } : {}), saving: this.pending.busy }),
+  });
 
-  constructor(readonly projectId: string, private readonly me: string, private readonly client: EditorApi = api) {
-    super({ status: 'loading', version: 0, doc: null, hold: false, notice: null, pendingUndo: null, saving: false, mine: null });
+  constructor(readonly projectId: string, private readonly me: string, private readonly client: EditorApi = api, private context: OpContext = NO_CONTEXT) {
+    super({ status: 'loading', version: 0, confirmed: null, doc: null, hold: false, notice: null, pendingUndo: null, saving: false, mine: null });
+  }
+
+  setContext(context: OpContext) {
+    this.context = context;
+    if (this.pending.size) this.set({ doc: this.pending.view() });
   }
 
   async load() {
@@ -35,18 +58,8 @@ export class EditorStore extends Emitter<EditorState> {
   private take(view: DocView, history: HistoryBatch[]) {
     if (view.version < this.current.version) return;
     const mine = history.find((batch) => batch.by === this.me && batch.undoable)?.batch_id ?? null;
-    this.set({ status: 'ready', version: view.version, doc: view.doc, hold: view.hold, mine });
-  }
-
-  private enqueue<T>(task: () => Promise<T>): Promise<T> {
-    this.queued += 1;
-    this.set({ saving: true });
-    const run = this.tail.then(task).finally(() => {
-      this.queued -= 1;
-      if (!this.queued) this.set({ saving: false });
-    });
-    this.tail = run.catch(() => undefined);
-    return run;
+    this.pending.confirm(view.version, new Set(history.map((batch) => batch.batch_id)));
+    this.set({ status: 'ready', version: view.version, confirmed: view.doc, doc: this.pending.view(view.doc), hold: view.hold, mine });
   }
 
   private remember(id: string) {
@@ -54,32 +67,18 @@ export class EditorStore extends Emitter<EditorState> {
     if (this.ownBatches.size > OWN_BATCH_LIMIT) this.ownBatches.delete(this.ownBatches.values().next().value!);
   }
 
-  apply(edit: Edit): Promise<Outcome> {
-    return this.enqueue(async () => {
-      const ops = typeof edit === 'function' ? edit(this.current.doc!) : edit;
-      if (!ops?.length) return 'ok';
-      const id = batchId();
-      this.remember(id);
-      try {
-        await this.client.batch(this.projectId, { base_version: this.current.version, batch_id: id, ops });
-        await this.load();
-        return 'ok';
-      } catch (error) {
-        this.ownBatches.delete(id);
-        const failure = readFailure(error, ops);
-        if (failure.outcome === 'conflict') await this.load();
-        this.set({ notice: failure.notice });
-        return failure.outcome;
-      }
-    });
+  apply(edit: Edit, options?: EditOptions): Promise<Outcome> {
+    return this.pending.apply(edit, options);
   }
 
+  release = () => this.pending.release();
+
   undo(target?: string, confirm = false): Promise<Outcome | 'confirm'> {
-    return this.enqueue(() => this.sendUndo(target, confirm));
+    return this.pending.barrier(() => this.sendUndo(target, confirm));
   }
 
   async undoMine() {
-    await this.enqueue(async () => { if (this.current.mine) await this.sendUndo(this.current.mine, false); });
+    await this.pending.barrier(async () => { if (this.current.mine) await this.sendUndo(this.current.mine, false); });
   }
 
   private async sendUndo(target: string | undefined, confirm: boolean): Promise<Outcome | 'confirm'> {
@@ -94,7 +93,7 @@ export class EditorStore extends Emitter<EditorState> {
   }
 
   redo(): Promise<Outcome> {
-    return this.enqueue(async () => {
+    return this.pending.barrier(async () => {
       try {
         this.remember((await this.client.redo(this.projectId)).batch_id);
         await this.load();
@@ -113,10 +112,10 @@ export class EditorStore extends Emitter<EditorState> {
 
   async remote(event: { version: number; batch_id: string; by: string }) {
     if (event.version <= this.current.version || this.ownBatches.has(event.batch_id)) return;
-    const before = this.current.doc;
+    const before = this.current.confirmed;
     await this.load();
     if (event.by === this.me) return;
-    const parts = before && this.current.doc ? describeChanges(before, this.current.doc) : [];
+    const parts = before && this.current.confirmed ? describeChanges(before, this.current.confirmed) : [];
     const what = parts.length ? `${parts.join(', ')}를 바꿨어요` : '고쳤어요';
     this.set({ notice: { kind: 'agent', text: `${personName(event.by)} 님이 ${what} · 판 ${event.version}`, batchId: event.batch_id, version: event.version } });
   }

@@ -362,7 +362,7 @@ def error_17(env, page, ctx):
     page.route('**/batch', json_route(500, {'error': 'Internal Server Error'}))
     box(page).fill('저장되지 않을 글')
     box(page).press('Enter')
-    page.locator('.toast', has_text='서버에 저장하지 못했어요').wait_for()
+    page.locator('.toast', has_text='저장하지 못해 되돌렸어요').wait_for()
     page.wait_for_function('() => document.querySelector(".cue-text").value === "첫 눈이 내리던 밤"')
     check(found(env, target, 't_KO0')['text'] == '첫 눈이 내리던 밤', '실패한 저장이 문서를 바꿨습니다')
     shot(page, ctx, 'caption-save-error')

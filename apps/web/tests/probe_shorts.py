@@ -267,7 +267,7 @@ def conflict(env, page, ctx):
 
 
 def failed(env, page, ctx):
-    refused(env, page, ctx, 500, {'error': 'boom'}, '서버에 저장하지 못했어요')
+    refused(env, page, ctx, 500, {'error': 'boom'}, '저장하지 못해 되돌렸어요')
 
 
 def loading(env, page, ctx):

@@ -15,7 +15,7 @@ LIBRARY_NAMES_JS = '''() => Object.fromEntries([...document.querySelectorAll('.s
 
 
 def team(env, ctx, first=GAON, second=NARAE):
-    target = env.dev.project(f'팀 올리기 {ctx["width"]} {time.time_ns()}', 'trailer', f'팀 올리기 시험 {ctx["width"]}')
+    target = env.dev.project(f'팀 올리기 {ctx["width"]} {time.time_ns()}', 'longform', f'팀 올리기 시험 {ctx["width"]}')
     return target, invite(env, target, first), invite(env, target, second)
 
 
@@ -171,7 +171,7 @@ def resize(env, page, ctx):
 def new_invite(env, page, ctx):
     page.set_default_timeout(15000)
     category = f'새 링크 시험 {ctx["width"]}'
-    target = env.dev.project(f'새 링크 {ctx["width"]} {time.time_ns()}', 'trailer', category)
+    target = env.dev.project(f'새 링크 {ctx["width"]} {time.time_ns()}', 'longform', category)
     page.goto(f'{env.dev.url}/p/{target["id"]}')
     section = page.get_by_role('region', name='팀원 올리기 링크')
     section.wait_for()
@@ -208,7 +208,7 @@ def new_invite(env, page, ctx):
 
 def same_name(env, page, ctx):
     page.set_default_timeout(15000)
-    target = env.dev.project(f'같은 이름 {ctx["width"]} {time.time_ns()}', 'trailer', f'같은 이름 시험 {ctx["width"]}')
+    target = env.dev.project(f'같은 이름 {ctx["width"]} {time.time_ns()}', 'longform', f'같은 이름 시험 {ctx["width"]}')
     first = invite(env, target, GAON, 7)
     a = f'가온_첫주_{time.time_ns()}.mp4'
     worker_sends(env, page, first, target, a)

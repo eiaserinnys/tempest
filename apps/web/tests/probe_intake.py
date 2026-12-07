@@ -52,7 +52,7 @@ def shoot_folder(server, extra=()):
 def upload_page(env, page, hold=True):
     if hold:
         page.route('**/blob/object?*', lambda route: None)
-    target = env.dev.project(f'폴더 올리기 {time.time_ns()}', 'trailer', '폴더 올리기')
+    target = env.dev.project(f'폴더 올리기 {time.time_ns()}', 'longform', '폴더 올리기')
     page.goto(f'{env.dev.url}/p/{target["id"]}')
     page.get_by_text(target['title']).first.wait_for()
     page.locator('.up-drop button:enabled', has_text='폴더 고르기').wait_for()
@@ -110,7 +110,7 @@ def check_note_follows_zone(page):
 
 def stalled_page(env, page):
     page.route('**/blob/object?*', lambda route: None)
-    target = env.dev.project(f'멈춘 폴더 {time.time_ns()}', 'trailer', '폴더 올리기')
+    target = env.dev.project(f'멈춘 폴더 {time.time_ns()}', 'longform', '폴더 올리기')
     for n in range(16):
         upload_bytes(env.dev, target['id'], f'earlier_take_{n:02d}.mp4', b'x' * 256)
     allowed, held = [], []
@@ -217,11 +217,11 @@ def unread(env, page, ctx):
 
 def library(env):
     if 'library' not in SEEDED:
-        used = env.dev.project('원본 내려받기 타임라인', 'trailer', '원본 내려받기')
+        used = env.dev.project('원본 내려받기 타임라인', 'longform', '원본 내려받기')
         media = [env.seed.media(used, name, 'no-scenes') for name in ['boss_rush.mp4', 'boss_rush.mp4', '보스 돌진 두 번째 판.mp4', 'unused_take.mp4']]
         cuts = [{'op': 'cut.add', 'args': {'id': f'c{i}', 'media': m['id'], 'src_in_t': {'num': 0, 'den': 1}, 'src_out_t': {'num': 1, 'den': 1}, 'seq_in': i * 60}} for i, m in enumerate(media[:3])]
         env.dev.call('POST', f'/api/projects/{used["id"]}/batch', {'base_version': 0, 'batch_id': 'intake-cuts', 'ops': cuts})
-        unused = env.dev.project('쓰인 원본 없는 타임라인', 'trailer', '원본 없음')
+        unused = env.dev.project('쓰인 원본 없는 타임라인', 'longform', '원본 없음')
         env.seed.media(unused, 'raw_only.mp4', 'no-scenes')
         SEEDED['library'] = {'used': used, 'unused': unused}
     return SEEDED['library']
@@ -294,7 +294,7 @@ def run(env, page, ctx):
 
 def slow_library(env):
     if 'slow' not in SEEDED:
-        used = env.dev.project('느린 원본 타임라인', 'trailer', '느린 내려받기')
+        used = env.dev.project('느린 원본 타임라인', 'longform', '느린 내려받기')
         originals = {name: os.urandom(64 * 1024) for name in SLOW_NAMES}
         media = [env.seed.media(used, name, 'no-scenes', data) for name, data in originals.items()]
         cuts = [{'op': 'cut.add', 'args': {'id': f'c{i}', 'media': m['id'], 'src_in_t': {'num': 0, 'den': 1}, 'src_out_t': {'num': 1, 'den': 1}, 'seq_in': i * 60}} for i, m in enumerate(media)]
@@ -400,14 +400,14 @@ def list_error(env, page, ctx):
 def posters(env):
     if 'posters' not in SEEDED:
         category = '대표 그림 확인'
-        cut = env.dev.project('대표 그림 컷 있는 타임라인', 'trailer', category)
+        cut = env.dev.project('대표 그림 컷 있는 타임라인', 'longform', category)
         media = env.seed.media(cut, 'opening.mp4', 'no-scenes')
         env.dev.call('POST', f'/api/projects/{cut["id"]}/batch', {'base_version': 0, 'batch_id': 'poster-cut', 'ops': [
             {'op': 'cut.add', 'args': {'id': 'c0', 'media': media['id'], 'src_in_t': {'num': 0, 'den': 1}, 'src_out_t': {'num': 1, 'den': 1}, 'seq_in': 0}}]})
-        vertical = env.dev.project('대표 그림 세로 숏츠', 'ssy_shorts', category)
+        vertical = env.dev.project('대표 그림 세로 숏츠', 'shorts50', category)
         upload_bytes(env.dev, vertical['id'], 'vertical.mp4', os.urandom(256))
         env.seed.worker.drain()
-        env.dev.project(f'대표 그림 없는 {LONG_TITLE}', 'trailer', category)
+        env.dev.project(f'대표 그림 없는 {LONG_TITLE}', 'longform', category)
         SEEDED['posters'] = True
 
 

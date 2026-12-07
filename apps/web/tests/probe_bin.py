@@ -20,7 +20,7 @@ DURATION = 12
 
 def data(env):
     if not hasattr(env, 'bin_data'):
-        origin = env.dev.project('격자 원본', 'trailer', CATEGORY)
+        origin = env.dev.project('격자 원본', 'longform', CATEGORY)
         media = [env.seed.media(origin, name) for name in NAMES]
         scenes = {item['id']: label_scenes(env.dev, item) for item in media}
         long = env.seed.media(origin, LONG_FILE)
@@ -29,14 +29,14 @@ def data(env):
     return env.bin_data
 
 
-def project(env, ctx, name, kind='trailer', files=3, cuts=1, extra=()):
+def project(env, ctx, name, kind='longform', files=3, cuts=1, extra=()):
     d = data(env)
     target = env.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', kind, CATEGORY)
     ids = [m['id'] for m in d['media'][:files]] + list(extra)
     if ids:
         env.dev.call('POST', f'/api/projects/{target["id"]}/library', {'media_ids': ids})
     first = d['scenes'][d['media'][0]['id']]
-    if kind == 'trailer':
+    if kind == 'longform':
         env.seed.timeline(target, first, cuts=cuts)
     elif cuts:
         Shorts(env).batch(target, [{'op': 'cut.add_from_scene', 'args': {'id': f'c_seed{i}', 'scene_id': first[i]['id']}} for i in range(cuts)])
@@ -215,7 +215,7 @@ def source_view(env, page, ctx):
     view_radio(page, '소스').click()
     check(scene_tiles(page).count() == 1 + len(SCENES), '「소스」로 돌아오면 고른 것이 남아 있어야 합니다')
 
-    short = project(env, ctx, '소스 보기 숏츠', kind='ssy_shorts', cuts=2)
+    short = project(env, ctx, '소스 보기 숏츠', kind='shorts50', cuts=2)
     open_shorts(env, page, short)
     frame = page.locator('.vstage').bounding_box()['width']
     tiles(page).nth(2).wait_for()

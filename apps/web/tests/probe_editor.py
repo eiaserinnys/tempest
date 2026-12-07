@@ -30,7 +30,7 @@ FIRST_TAB_JS = '''() => {
 
 def project(env, ctx, name, cuts=0, grid=True):
     lib = env.library()
-    target = env.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', 'trailer', '라이브러리 시험')
+    target = env.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', 'longform', '라이브러리 시험')
     env.dev.call('POST', f'/api/projects/{target["id"]}/library', {'media_ids': [lib['ready']['id']]})
     env.seed.timeline(target, lib['scenes'], cuts=cuts, grid=grid)
     return target
@@ -61,7 +61,7 @@ def empty(env, page, ctx):
 
 def music(env, page, ctx):
     lib = env.library()
-    target = env.dev.project(f'음악 고르기 {ctx["width"]} {time.time_ns() % 100000}', 'trailer', '라이브러리 시험')
+    target = env.dev.project(f'음악 고르기 {ctx["width"]} {time.time_ns() % 100000}', 'longform', '라이브러리 시험')
     env.seed.media(target, 'theme_b_rough_mix.wav', 'music', (env.seed.fixtures / 'theme.wav').read_bytes())
     open_editor(env, page, target)
     page.get_by_role('button', name='theme_b_rough_mix.wav').click()

@@ -27,7 +27,7 @@ RECORD_JS = '''() => {
 FAILED_CONSOLE = {'rule': 'console-error', 'selector': 'console', 'why': '작업 조회 실패 응답을 일부러 만든 상태'}
 
 
-def seeded(env, ctx, kind='trailer'):
+def seeded(env, ctx, kind='longform'):
     project = env.dev.project(f'씬 찾기 {ctx["width"]} {time.time_ns() % 100000}', kind, CATEGORY)
     name = f'{time.time_ns() % 100000}_{LONG_FILE}'
     return project, env.seed.media(project, name, 'detecting'), name
@@ -93,7 +93,7 @@ def source_screen(env, page, ctx):
 
 
 def editor_panel(env, page, ctx):
-    for kind, open_editor in (('trailer', bins.open_trailer), ('ssy_shorts', bins.open_shorts)):
+    for kind, open_editor in (('longform', bins.open_trailer), ('shorts50', bins.open_shorts)):
         project, media, name = seeded(env, ctx, kind)
         open_editor(env, page, project)
         bins.pick_file(page, name)
@@ -111,7 +111,7 @@ def editor_panel(env, page, ctx):
 def clip_pending(env, page, ctx):
     page.set_default_timeout(10000)
     mark = f'{ctx["width"]} {time.time_ns() % 100000}'
-    project = env.dev.project(f'클립 대기 {mark}', 'trailer', f'클립 대기 시험 {mark}')
+    project = env.dev.project(f'클립 대기 {mark}', 'longform', f'클립 대기 시험 {mark}')
     name = f'{time.time_ns() % 100000}_{LONG_FILE}'
     media = env.seed.media(project, name, 'clipping')
     address = f'{env.dev.url}/library?scope={project["category_id"]}'

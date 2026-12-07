@@ -226,7 +226,7 @@ def modes(env, page, ctx):
 
 
 def gap_only(env, page, ctx):
-    spare = env.dev.project('틈 시험', 'trailer', '원본 시험')
+    spare = env.dev.project('틈 시험', 'longform', '원본 시험')
     media = env.seed.media(spare, f'gap_{ctx["width"]}.mp4')
     middle = server_scenes(env, media)[1]
     version = env.dev.call('GET', f'/api/projects/{spare["id"]}/doc')['version']
@@ -292,7 +292,7 @@ def tab_15(env, page, ctx):
 
 
 def narrow_16(env, page, ctx):
-    spare = env.dev.project('좁은 폭 시험', 'trailer', '원본 시험')
+    spare = env.dev.project('좁은 폭 시험', 'longform', '원본 시험')
     media = env.seed.media(spare, LONG_FILE)
     from probe_media import label_scenes
     label_scenes(env.dev, media)

@@ -65,7 +65,7 @@ def open_project(env, page, target):
 def still_project(env):
     if hasattr(env, 'still_project'):
         return env.still_project
-    target = env.dev.project(f'그림 재생 검증 {time.time_ns()}', 'trailer', '재생 검증')
+    target = env.dev.project(f'그림 재생 검증 {time.time_ns()}', 'longform', '재생 검증')
     image = io.BytesIO()
     Image.new('RGB', (320, 180), (40, 90, 160)).save(image, format='PNG')
     next_image = io.BytesIO()
@@ -241,13 +241,13 @@ def pause(env, page, ctx, kind, how):
 def thumbnail(env, page, ctx, kind):
     target, _, _ = make_project(env, kind)
     open_project(env, page, target)
-    selector = '.cut-row img' if kind == 'ssy_shorts' else '.clip.cut img'
+    selector = '.cut-row img' if kind == 'shorts50' else '.clip.cut img'
     page.wait_for_function('(s) => { const i = document.querySelector(s); return i && i.complete && i.naturalWidth > 0; }', arg=selector, timeout=10000)
     page.screenshot(path=str(ctx['out'] / f'thumbnail-{kind}-{ctx["width"]}.png'))
 
 
 def slow(env, page, ctx):
-    target, media, fps = make_project(env, 'ssy_shorts')
+    target, media, fps = make_project(env, 'shorts50')
     url = env.dev.call('GET', f'/api/media/{media[1]["id"]}')['views']['proxy_url']
     held = hold_media(page, url)
     open_project(env, page, target)
@@ -277,7 +277,7 @@ def slow(env, page, ctx):
 
 
 def paused_seek(env, page, ctx):
-    target, media, _ = make_project(env, 'ssy_shorts')
+    target, media, _ = make_project(env, 'shorts50')
     url = env.dev.call('GET', f'/api/media/{media[1]["id"]}')['views']['proxy_url']
     held = hold_media(page, url)
     open_project(env, page, target)
@@ -293,7 +293,7 @@ def paused_seek(env, page, ctx):
 
 
 def deferred_video(env, page, ctx, playing):
-    target, media, fps = make_project(env, 'ssy_shorts')
+    target, media, fps = make_project(env, 'shorts50')
     url = env.dev.call('GET', f'/api/media/{media[1]["id"]}')['views']['proxy_url']
     key = parse_qs(urlsplit(url).query)['key'][0]
     page.add_init_script(DEFER_VIDEO_SRC)
@@ -319,7 +319,7 @@ def deferred_video(env, page, ctx, playing):
 
 
 def quick_seek(env, page, ctx):
-    target, media, _ = make_project(env, 'ssy_shorts')
+    target, media, _ = make_project(env, 'shorts50')
     url = env.dev.call('GET', f'/api/media/{media[1]["id"]}')['views']['proxy_url']
     held = hold_media(page, url)
     open_project(env, page, target)
@@ -336,7 +336,7 @@ def quick_seek(env, page, ctx):
 
 
 def paused_slip(env, page, ctx):
-    target = env.dev.project(f'한 프레임 슬립 {time.time_ns()}', 'trailer', '재생 검증')
+    target = env.dev.project(f'한 프레임 슬립 {time.time_ns()}', 'longform', '재생 검증')
     media = env.seed.media(target, '슬립.mp4', 'no-scenes')
     version = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['version']
     op = {'op': 'cut.add', 'args': {'id': 'c_slip', 'media': media['id'], 'src_in_t': {'num': 3, 'den': 100},
@@ -360,7 +360,7 @@ def paused_slip(env, page, ctx):
 def failure(env, page, ctx, permanent):
     if permanent:
         still_failure(env, page, ctx)
-    target, media, _ = make_project(env, 'ssy_shorts')
+    target, media, _ = make_project(env, 'shorts50')
     url = env.dev.call('GET', f'/api/media/{media[0]["id"]}')['views']['proxy_url']
     key = parse_qs(urlsplit(url).query)['key'][0]
     calls = []
@@ -400,7 +400,7 @@ def failure(env, page, ctx, permanent):
 
 
 def focus_and_tab(env, page, ctx, tab):
-    target, _, _ = make_project(env, 'ssy_shorts')
+    target, _, _ = make_project(env, 'shorts50')
     open_project(env, page, target)
     ready(page)
     button = page.get_by_role('button', name='재생')
@@ -413,7 +413,7 @@ def focus_and_tab(env, page, ctx, tab):
 
 
 def resize(env, page, ctx):
-    target, _, _ = make_project(env, 'ssy_shorts')
+    target, _, _ = make_project(env, 'shorts50')
     open_project(env, page, target)
     ready(page)
     page.set_viewport_size({'width': 360, 'height': 900})
@@ -433,7 +433,7 @@ def scenario(probe):
     probe.servers.extend([google, server])
     env = library.Env(server, google, Seed(server, google), probe.servers)
     probe.context_options(locale='ko-KR', reduced_motion='reduce', has_touch=True)
-    for kind in ('trailer', 'ssy_shorts'):
+    for kind in ('longform', 'shorts50'):
         probe.state(f'controls-audio-{kind}', lambda page, ctx, kind=kind: audio_tracks(env, page, ctx, kind), widths=[1440], themes=['dark'])
         probe.state(f'controls-drag-{kind}', lambda page, ctx, kind=kind: ruler_drag(env, page, ctx, kind), widths=[1440], themes=['dark'])
         probe.state(f'controls-fullscreen-{kind}', lambda page, ctx, kind=kind: fullscreen(env, page, ctx, kind), widths=[1440], themes=['dark'])
@@ -442,15 +442,15 @@ def scenario(probe):
         for fallback in (False, True):
             mode = 'fallback' if fallback else 'native'
             probe.state(f'fullscreen-layout-{width}-{mode}',
-                        lambda page, ctx, width=width, height=height, fallback=fallback: fullscreen_layout(env, page, ctx, 'ssy_shorts', fallback, width, height),
+                        lambda page, ctx, width=width, height=height, fallback=fallback: fullscreen_layout(env, page, ctx, 'shorts50', fallback, width, height),
                         widths=[width], themes=['dark'])
-    for kind in ('trailer', 'ssy_shorts'):
+    for kind in ('longform', 'shorts50'):
         for fallback in (False, True):
             mode = 'fallback' if fallback else 'native'
             probe.state(f'fullscreen-icon-{kind}-{mode}',
                         lambda page, ctx, kind=kind, fallback=fallback: fullscreen_layout(env, page, ctx, kind, fallback, 1440, 1000),
                         widths=[1440], themes=['dark'])
-    for kind in ('ssy_shorts', 'trailer'):
+    for kind in ('shorts50', 'longform'):
         for how, width in (('button', 1440), ('space', 1440), ('tap', 390)):
             probe.state(f'pause-{kind}-{how}', lambda page, ctx, kind=kind, how=how: pause(env, page, ctx, kind, how), widths=[width], themes=['dark'])
         probe.state(f'thumbnail-{kind}', lambda page, ctx, kind=kind: thumbnail(env, page, ctx, kind), widths=[1440], themes=['dark'])
@@ -471,5 +471,5 @@ def scenario(probe):
     probe.state('deferred-paused', lambda page, ctx: deferred_video(env, page, ctx, False), widths=[390], themes=['dark'])
     probe.state('focus-14', lambda page, ctx: focus_and_tab(env, page, ctx, False), widths=[1440], themes=['dark'])
     probe.state('tab-15', lambda page, ctx: focus_and_tab(env, page, ctx, True), widths=[1440], themes=['dark'])
-    probe.state('narrow-16', lambda page, ctx: thumbnail(env, page, ctx, 'ssy_shorts'), widths=[360], themes=['dark'])
+    probe.state('narrow-16', lambda page, ctx: thumbnail(env, page, ctx, 'shorts50'), widths=[360], themes=['dark'])
     probe.state('resize-18', lambda page, ctx: resize(env, page, ctx), widths=[1440], themes=['dark'])

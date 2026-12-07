@@ -36,7 +36,7 @@ def layers_project(env, variant):
         env.layer_projects = {}
     if variant in env.layer_projects:
         return env.layer_projects[variant]
-    target = env.dev.project(f'층 합성 {variant} {time.time_ns()}', 'trailer', '재생 검증')
+    target = env.dev.project(f'층 합성 {variant} {time.time_ns()}', 'longform', '재생 검증')
     media = [env.seed.media(target, f'{color}.mp4', 'no-scenes', proxy=solid(env, color)) for color in ('red', 'blue')]
     cut = lambda i, extra: {'op': 'cut.add', 'args': {'id': f'c{i}', 'media': media[i]['id'], 'src_in_t': {'num': 0, 'den': 1},
                             'src_out_t': {'num': 4, 'den': 1}, 'seq_in': 0, 'track': i + 1, **extra}}
@@ -113,7 +113,7 @@ def layers_dissolve(env, page, ctx):
 def short_cuts_project(env):
     if hasattr(env, 'short_cuts_project'):
         return env.short_cuts_project
-    target = env.dev.project(f'짧은 컷 이어 재생 {time.time_ns()}', 'trailer', '재생 검증')
+    target = env.dev.project(f'짧은 컷 이어 재생 {time.time_ns()}', 'longform', '재생 검증')
     media = [env.seed.media(target, f'짧은 컷 {i}.mp4', 'no-scenes') for i in range(3)]
     sequence = sequence_of(env, target)
     fps = sequence['fps']['num'] / sequence['fps']['den']

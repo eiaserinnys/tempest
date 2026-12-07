@@ -30,7 +30,7 @@ def check_rows(page, what):
     return rows
 
 
-def upload_page(server, page, kind='trailer'):
+def upload_page(server, page, kind='longform'):
     target = server.project(f'올리기 {time.time_ns()}', kind)
     page.goto(f'{server.url}/p/{target["id"]}')
     page.get_by_role('button', name='파일 고르기').wait_for()
@@ -109,7 +109,7 @@ def mismatch(server, page, ctx):
 
 
 def resume(server, page, ctx):
-    target = server.project(f'이어 올리기 {time.time_ns()}', 'eb_shorts')
+    target = server.project(f'이어 올리기 {time.time_ns()}', 'shorts')
     resumed, data = server.write_file('boss_rush_take03.mp4', 3 * MIB)
     stalled, _ = server.write_file('dragon_flyby_v2.mp4', 2 * MIB)
     allowed, held = [], []
@@ -148,7 +148,7 @@ def resume(server, page, ctx):
 
 def destination(server, page, ctx):
     category = f'올릴 곳 확인 {ctx["width"]}'
-    targets = [server.project(title, kind, category) for title, kind in [('파이널 데모', 'trailer'), ('12월 1일 홍보', 'promo_fhd'), ('서소영 숏츠 보스전', 'ssy_shorts'), (LONG_TITLE, 'trailer')]]
+    targets = [server.project(title, kind, category) for title, kind in [('파이널 데모', 'longform'), ('12월 1일 홍보', 'longform'), ('서소영 숏츠 보스전', 'shorts50'), (LONG_TITLE, 'longform')]]
     page.goto(f'{server.url}/p/{targets[0]["id"]}')
     seg = page.get_by_role('navigation', name='프로젝트')
     seg.wait_for()

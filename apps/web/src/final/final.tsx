@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { api, type RenderResult, type RenderView } from '../api';
 import type { Catalog } from '../catalog';
+import { kindView } from '../kinds';
 import { clock } from '../doc/time';
 import { formatBytes } from '../format';
 import { useAsync } from '../hooks';
@@ -104,9 +105,9 @@ export function FinalScreen({ projectId, catalog, onRetry }: Props) {
   const target = doc.state.status === 'ready' ? doc.state.value.doc.audio.target : null;
   const done = selected?.status === 'done' ? selected.job_id : null;
   const full = useAsync(() => (done ? api.renderResult(done) : Promise.resolve(null)), [done]);
-  const project = catalog.status === 'ready' ? catalog.projects.find((item) => item.id === projectId) : undefined;
+  const vertical = catalog.status === 'ready' && kindView(catalog.kinds, catalog.projects.find((item) => item.id === projectId)?.kind).vertical;
   const result = full.state.status === 'ready' && full.state.value ? full.state.value.result : selected?.result;
-  const ratio = result?.w && result.h ? result.w / result.h : project?.kind === 'eb_shorts' || project?.kind === 'ssy_shorts' ? 9 / 16 : 16 / 9;
+  const ratio = result?.w && result.h ? result.w / result.h : vertical ? 9 / 16 : 16 / 9;
   const playerStyle = { '--final-ratio': ratio } as CSSProperties;
 
   if (catalog.status === 'error') return <main className="final solo"><LoadError message="프로젝트 목록을 불러오지 못했어요" onRetry={onRetry} /></main>;

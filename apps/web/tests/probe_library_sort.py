@@ -24,7 +24,7 @@ BAR_JS = '''() => {
 
 def seed(env, names=SOURCES, labels=LABELS):
     category = f'정렬 시험 {time.time_ns()}'
-    project = env.dev.project('정렬 원본', 'trailer', category)
+    project = env.dev.project('정렬 원본', 'longform', category)
     for name, seconds in names:
         item = env.seed.media(project, name, seconds=seconds)
         scenes = env.dev.call('GET', f'/api/media/{item["id"]}/scenes')

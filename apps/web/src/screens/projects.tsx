@@ -1,16 +1,19 @@
 import { useCallback, useRef, useState } from 'react';
-import { api, type Category, type Me, type Project } from '../api';
+import { api, type Category, type Me, type Project, type ProjectKind } from '../api';
 import type { Catalog } from '../catalog';
 import { ChevronIcon, PencilIcon, PlusIcon, WarnIcon } from '../icons';
+import { kindView } from '../kinds';
 import { InlineEdit, useRestoringFocus } from './inline-edit';
+import { KindEditor } from './kind-editor';
 import { NewProjectPop, type Draft } from './new-project';
 import { ProjectCard } from './project-card';
-import { ProjectsBar, type KindFilter } from './projects-bar';
+import { KindEditButton, ProjectsBar } from './projects-bar';
 
 type Props = { me: Me; catalog: Catalog; onRetry: () => void; onChanged: () => Promise<void> };
 
 export function ProjectsScreen({ me, catalog, onRetry, onChanged }: Props) {
-  const [kind, setKind] = useState<KindFilter>('all');
+  const [picked, setKind] = useState('all');
+  const [editingKinds, setEditingKinds] = useState(false);
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -24,22 +27,26 @@ export function ProjectsScreen({ me, catalog, onRetry, onChanged }: Props) {
     opener.current?.focus();
   }, []);
   const needle = query.trim().toLowerCase();
+  const kinds = ready?.kinds ?? [];
+  const kind = kinds.some((item) => item.id === picked) ? picked : 'all';
   const found = (ready?.projects ?? []).filter((p) => !needle || p.title.toLowerCase().includes(needle));
   const visible = found.filter((p) => kind === 'all' || p.kind === kind);
   const filtering = kind !== 'all' || Boolean(needle);
   const categories = ready?.categories ?? [];
-  const openDraft = draft && categories.some((c) => c.id === draft.categoryId) ? draft : { title: '', categoryId: categories[0]?.id ?? '', kind: 'trailer' as const };
+  const kept = draft && categories.some((c) => c.id === draft.categoryId) ? draft : { title: '', categoryId: categories[0]?.id ?? '', kind: '' };
+  const openDraft = kinds.some((item) => item.id === kept.kind) ? kept : { ...kept, kind: kinds[0]?.id ?? '' };
 
   return (
     <main className="proj-page">
       <section className="panel proj">
-        <ProjectsBar kind={kind} onKind={setKind} count={ready ? found.length : null} query={query} onQuery={setQuery}>
+        <ProjectsBar kinds={ready?.kinds ?? null} kind={kind} onKind={setKind} count={ready ? found.length : null} query={query} onQuery={setQuery} failed={catalog.status === 'error'}
+          edit={canProject && <KindEditButton disabled={!ready} onClick={() => setEditingKinds(true)} />}>
           {canProject && (
             <div className="anchor">
               <button ref={opener} type="button" className="btn primary" disabled={!ready?.categories.length} aria-expanded={creating} onClick={() => setCreating((open) => !open)}>
                 <PlusIcon />새 프로젝트<ChevronIcon />
               </button>
-              {creating && ready && <NewProjectPop categories={ready.categories} projects={ready.projects} draft={openDraft} onDraft={setDraft} onCreated={onChanged} onClose={closePop} />}
+              {creating && ready && <NewProjectPop categories={ready.categories} projects={ready.projects} kinds={ready.kinds} draft={openDraft} onDraft={setDraft} onCreated={onChanged} onClose={closePop} />}
             </div>
           )}
         </ProjectsBar>
@@ -55,19 +62,20 @@ export function ProjectsScreen({ me, catalog, onRetry, onChanged }: Props) {
           {ready && ready.categories.map((category) => {
             const projects = visible.filter((p) => p.category_id === category.id);
             if (filtering && projects.length === 0) return null;
-            return <Group key={category.id} category={category} projects={projects} canCategory={canCategory} canProject={canProject} mediaCount={ready.mediaCount} onChanged={onChanged} />;
+            return <Group key={category.id} category={category} projects={projects} kinds={ready.kinds} canCategory={canCategory} canProject={canProject} mediaCount={ready.mediaCount} onChanged={onChanged} />;
           })}
           {ready && filtering && visible.length === 0 && <div className="empty"><span className="meta">맞는 프로젝트가 없어요</span></div>}
           {ready && ready.categories.length > 0 && canCategory && !filtering && <div className="pg-add"><NewCategory onChanged={onChanged} /></div>}
         </div>
+        {editingKinds && ready && <KindEditor kinds={ready.kinds} onSaved={onChanged} onClose={() => setEditingKinds(false)} />}
       </section>
     </main>
   );
 }
 
-type GroupProps = { category: Category; projects: Project[]; canCategory: boolean; canProject: boolean; mediaCount: Map<string, number>; onChanged: () => Promise<void> };
+type GroupProps = { category: Category; projects: Project[]; kinds: ProjectKind[]; canCategory: boolean; canProject: boolean; mediaCount: Map<string, number>; onChanged: () => Promise<void> };
 
-function Group({ category, projects, canCategory, canProject, mediaCount, onChanged }: GroupProps) {
+function Group({ category, projects, kinds, canCategory, canProject, mediaCount, onChanged }: GroupProps) {
   const [editing, setEditing] = useState(false);
   const rename = useRestoringFocus(editing);
   return (
@@ -79,7 +87,7 @@ function Group({ category, projects, canCategory, canProject, mediaCount, onChan
         <span className="n">{projects.length}</span>
         {canCategory && !editing && <button ref={rename} type="button" className="ibtn" aria-label="대분류 이름 바꾸기" title="이름 바꾸기" onClick={() => setEditing(true)}><PencilIcon /></button>}
       </div>
-      {projects.length > 0 && <div className="proj-grid">{projects.map((project) => <ProjectCard key={project.id} project={project} files={mediaCount.get(project.id) ?? 0} canEdit={canProject} onChanged={onChanged} />)}</div>}
+      {projects.length > 0 && <div className="proj-grid">{projects.map((project) => <ProjectCard key={project.id} project={project} kind={kindView(kinds, project.kind)} files={mediaCount.get(project.id) ?? 0} canEdit={canProject} onChanged={onChanged} />)}</div>}
     </section>
   );
 }

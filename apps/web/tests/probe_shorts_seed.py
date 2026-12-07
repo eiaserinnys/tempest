@@ -34,7 +34,7 @@ class Shorts:
         version = self.doc(target)['version']
         return server.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': version, 'batch_id': f'{tag}-{time.time_ns()}', 'ops': ops}, headers)
 
-    def project(self, ctx, name, kind='ssy_shorts', cuts=3, cues=True):
+    def project(self, ctx, name, kind='shorts50', cuts=3, cues=True):
         lib = self.env.library()
         target = self.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', kind, '서소영의 작업실')
         self.dev.call('POST', f'/api/projects/{target["id"]}/library', {'media_ids': [lib['ready']['id']]})

@@ -173,6 +173,7 @@ svg.i.lg { width: var(--icon-lg); height: var(--icon-lg); }
 .badge.err { background: var(--err-soft); color: var(--err); }
 .badge.on-scrim { background: var(--scrim); color: var(--text); }
 .badge .dot { width: 6px; height: 6px; border-radius: var(--r-pill); background: currentColor; }
+.kind-badge { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .kind-dot { width: 8px; height: 8px; border-radius: var(--r-pill); flex: none; }
 
 .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--r-pill); background: var(--surface-2); flex: none; max-width: 100%; }

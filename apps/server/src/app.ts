@@ -22,6 +22,7 @@ import { jobOperations, registerJobs } from './services/jobs.js';
 import { mediaOperations } from './services/media.js';
 import { mediaTrashOperations } from './services/media-trash.js';
 import { invalidRequest, registerOperations } from './services/operation.js';
+import { projectKindOperations } from './services/project-kinds.js';
 import { projectMediaOperations } from './services/project-media.js';
 import { prprojOperations } from './services/prproj.js';
 import { projectOperations } from './services/projects.js';
@@ -42,7 +43,7 @@ export function buildApp(env: NodeJS.ProcessEnv = process.env, options: AppOptio
   registerAuth(app, config, db, webIndex(root));
   if (store instanceof FsStore) store.register(app);
   const services: Services = { db, store, config, events: new Events(), now };
-  const operations = [...projectOperations, ...categoryLibraryOperations, ...projectMediaOperations, ...mediaOperations, ...mediaTrashOperations, ...jobOperations, ...sceneOperations, ...docOperations, ...editRateOperations, ...historyOperations, ...renderOperations, ...prprojOperations, ...textOperations, ...frameOperations];
+  const operations = [...projectOperations, ...projectKindOperations, ...categoryLibraryOperations, ...projectMediaOperations, ...mediaOperations, ...mediaTrashOperations, ...jobOperations, ...sceneOperations, ...docOperations, ...editRateOperations, ...historyOperations, ...renderOperations, ...prprojOperations, ...textOperations, ...frameOperations];
   registerOperations(app, services, operations); registerJobs(app, services); registerEvents(app, services); registerMcp(app, services, operations, version);
   app.addHook('preClose', async () => { services.events.closeAll(); });
   app.addHook('onClose', async () => { db.close(); });

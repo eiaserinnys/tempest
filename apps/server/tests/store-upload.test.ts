@@ -24,7 +24,7 @@ async function call(app: ReturnType<typeof buildApp>, method: 'GET' | 'POST' | '
 }
 async function project(app: ReturnType<typeof buildApp>, title: string) {
   const category = (await call(app, 'POST', '/api/categories', { name: title })).json();
-  const response = await call(app, 'POST', '/api/projects', { category_id: category.id, kind: 'trailer', title });
+  const response = await call(app, 'POST', '/api/projects', { category_id: category.id, kind: 'longform', title });
   expect(response.statusCode).toBe(201); return response.json();
 }
 async function init(app: ReturnType<typeof buildApp>, projectId: string, name: string, size: number, headers = agent) {
@@ -118,7 +118,7 @@ describe('storage and upload HTTP contract', () => {
     expect((await call(app, 'GET', `/api/media/${own.id}`, undefined, worker)).statusCode).toBe(200);
     expect((await call(app, 'GET', `/api/media/${otherB.id}`, undefined, worker)).statusCode).toBe(404);
     expect((await call(app, 'POST', `/api/media/${otherB.id}/url`, {}, worker)).statusCode).toBe(404);
-    expect((await call(app, 'POST', '/api/projects', { category_id: a.category_id, kind: 'trailer', title: 'no' }, worker)).statusCode).toBe(403);
+    expect((await call(app, 'POST', '/api/projects', { category_id: a.category_id, kind: 'longform', title: 'no' }, worker)).statusCode).toBe(403);
     expect((await call(app, 'POST', '/api/media/upload_init', { project_id: b.id, name: 'no', size: 1 }, worker)).statusCode).toBe(403);
     expect((await call(app, 'POST', `/api/media/${own.id}/move`, { project_id: b.id }, director)).statusCode).toBe(200);
     expect((await call(app, 'GET', `/api/media/${own.id}`, undefined, worker)).statusCode).toBe(200);

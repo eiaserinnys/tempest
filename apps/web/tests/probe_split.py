@@ -103,7 +103,7 @@ def shorts_split(env, page, ctx):
 
 
 def import_split(env, page, ctx):
-    target = env.dev.project('가져오기 크기', 'trailer', '라이브러리 시험')
+    target = env.dev.project('가져오기 크기', 'longform', '라이브러리 시험')
     prproj.open_import(env, page, target)
     exercise(page, '가져오기 요약 크기', '.imp-side', 'x', -1)
 

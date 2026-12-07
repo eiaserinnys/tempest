@@ -25,6 +25,8 @@
 .proj-bar { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--inset); min-width: 0; }
 .page-title { font-size: var(--type-page); white-space: nowrap; }
 .proj-bar .search { width: var(--search-w); flex: 0 1 auto; }
+.proj-bar .seg-box { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.proj-bar .kind-bone { --skel: var(--surface-3); --skel-hi: var(--surface-4); width: var(--sp-12); align-self: stretch; border-radius: var(--r-pill); }
 .anchor { position: relative; flex: none; }
 .new-project { right: 0; top: calc(100% + var(--sp-2)); width: min(var(--pop-w), calc(100vw - var(--sp-8))); }
 .new-project .menu-head { padding-left: 0; padding-right: 0; }

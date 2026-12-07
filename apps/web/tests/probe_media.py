@@ -189,8 +189,8 @@ class Seed:
         return item
 
     def library(self, category):
-        main = self.dev.project('파이널 데모', 'trailer', category)
-        other = self.dev.project('시즌 오프닝', 'trailer', category)
+        main = self.dev.project('파이널 데모', 'longform', category)
+        other = self.dev.project('시즌 오프닝', 'longform', category)
         ready = self.media(main, 'boss_rush_take03.mp4')
         scenes = label_scenes(self.dev, ready)
         self.media(other, 'field_night_run_05.mp4', 'processing')

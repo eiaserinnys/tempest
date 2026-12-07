@@ -77,7 +77,7 @@ COVERS_JS = '''() => {
 
 
 def short_project(env, ctx, name):
-    target = env.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', 'trailer', '타임라인 시험')
+    target = env.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', 'longform', '타임라인 시험')
     short = env.seed.media(target, 'short_source_take.mp4', 'no-scenes', proxy=short_proxy(env.dev.temp, 2))
     after = env.seed.media(target, 'next_take.mp4', 'no-scenes')
     ops = [{'op': 'cut.add', 'args': {'id': 'c_short', 'media': short['id'], 'src_in_t': {'num': 1, 'den': 1}, 'src_out_t': {'num': 3, 'den': 1}, 'seq_in': 0}},

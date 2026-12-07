@@ -1,3 +1,4 @@
+import json
 import time
 
 import re
@@ -10,6 +11,7 @@ FRAME = {'num': 1001, 'den': 60000}
 LAYOUT = ['.ed-main > .drawer-slot', '.ed-main > .pv', '.ed-main > .insp', '.ed-tl']
 KEEP_CLEAR = ['.stepper button', '.transport button', '.clip.cut']
 CONFLICT_TEXT = '다른 곳에서 먼저 고쳐서 새로 불러왔어요'
+EDGE_TEXT = '원본 끝을 넘어서 옮기지 않았어요'
 SLOW_SERVER_JS = '''(() => {
   const real = window.fetch.bind(window);
   window.fetch = async (input, init) => {
@@ -167,8 +169,24 @@ def slip(env, page, ctx):
     check(step.inner_text() == '+1f', '거절 뒤 화면의 슬립 값이 바뀌었습니다')
 
 
-def slow_editor(env, page, ctx, name):
+def slip_saved(env, target, frames):
+    view = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')
+    cut = view['doc']['cuts'][0]
+    env.dev.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': view['version'], 'batch_id': f'edge-{target["id"]}', 'ops': [
+        {'op': 'cut.slip', 'target_id': cut['id'], 'expected_rev': cut['rev'], 'args': {'delta_t': {'num': frames * FRAME['num'], 'den': FRAME['den']}}}]})
+
+
+def tail_frames(env, target):
+    probe = env.dev.call('GET', f'/api/media/{env.library()["ready"]["id"]}')['probe']
+    seconds = (json.loads(probe) if isinstance(probe, str) else probe)['duration']
+    out = doc(env, target)['cuts'][0]['src_out_t']
+    return int((seconds - out['num'] / out['den'] + 1e-9) * FRAME['den'] / FRAME['num'])
+
+
+def slow_editor(env, page, ctx, name, prepare=None):
     target = project(env, ctx, name, cuts=1)
+    if prepare:
+        prepare(target)
     if ctx['width'] >= 1024:
         page.set_viewport_size({'width': ctx['width'], 'height': 900})
     sent, conflicts = [], []
@@ -258,6 +276,53 @@ def slip_nudge(env, page, ctx):
     page.wait_for_function('() => document.querySelectorAll(".clip.cut").length === 0', timeout=10000)
     settle(page)
     check(not conflicts and doc(env, target)['cuts'] == [], f'슬립 직후 빼기가 충돌했습니다(409 {len(conflicts)}건)')
+
+
+def check_stopped_at_edge(env, page, ctx, target, conflicts, rejects, frames, start, what):
+    check_slipped(env, page, ctx, target, conflicts, frames, start, what)
+    shown = page.get_by_text(EDGE_TEXT).count()
+    check(shown == 1, f'{what}: 끝 안내가 {shown}건입니다(1건이어야 합니다)')
+    check(not rejects, f'{what}: 서버가 묶음을 거절했습니다(400 {len(rejects)}건)')
+    check_toast_clear(page, KEEP_CLEAR, what)
+
+
+def edge_editor(env, page, ctx, name, prepare):
+    target, start, sent, conflicts = slow_editor(env, page, ctx, name, prepare)
+    rejects = []
+    page.on('response', lambda response: rejects.append(response.url) if response.status == 400 else None)
+    return target, start, conflicts, rejects
+
+
+def slip_head_burst(env, page, ctx):
+    target, start, conflicts, rejects = edge_editor(env, page, ctx, '앞 끝 연타', lambda target: slip_saved(env, target, 3))
+    back = page.get_by_role('button', name='1프레임 앞으로 슬립')
+    for _ in range(5):
+        back.click()
+    check_stopped_at_edge(env, page, ctx, target, conflicts, rejects, 0, start, '+3f에서 -1f 5회 연타')
+    check(back.evaluate('el => el === document.activeElement'), '연타 뒤 초점이 슬립 단추를 떠났습니다')
+
+
+def slip_head_keys(env, page, ctx):
+    target, start, conflicts, rejects = edge_editor(env, page, ctx, '앞 끝 글쇠', lambda target: slip_saved(env, target, 6))
+    for _ in range(25):
+        page.keyboard.down('Comma')
+    page.keyboard.up('Comma')
+    check_stopped_at_edge(env, page, ctx, target, conflicts, rejects, 0, start, '+6f에서 , 글쇠 25회 반복')
+
+
+def slip_tail_burst(env, page, ctx):
+    room = []
+
+    def near_end(target):
+        room.append(tail_frames(env, target))
+        slip_saved(env, target, room[0] - 2)
+
+    target, start, conflicts, rejects = edge_editor(env, page, ctx, '뒤 끝 연타', near_end)
+    forward = page.get_by_role('button', name='1프레임 뒤로 슬립')
+    for _ in range(5):
+        forward.click()
+    check_stopped_at_edge(env, page, ctx, target, conflicts, rejects, room[0], start, '뒤 끝 2프레임 전에서 +1f 5회 연타')
+    check(tail_frames(env, target) == 0, f'원본 끝에 닿지 않았습니다: {tail_frames(env, target)}프레임 남음')
 
 
 def conflict(env, page, ctx):
@@ -362,6 +427,7 @@ def resize(env, page, ctx):
 STATES = [
     ('editor-empty', empty, ()), ('editor-music', music, ()), ('editor-drop', drop, ()), ('editor-slot-menu', slot_menu, ('menu',)),
     ('editor-slip', slip, ('rejected', 'toast')), ('editor-slip-burst', slip_burst, ()), ('editor-slip-keys', slip_keys, ()), ('editor-slip-nudge', slip_nudge, ()),
+    ('editor-slip-head-burst', slip_head_burst, ('toast',)), ('editor-slip-head-keys', slip_head_keys, ('toast',)), ('editor-slip-tail-burst', slip_tail_burst, ('toast',)),
     ('editor-conflict', conflict, ('conflict', 'toast')), ('editor-agent', agent, ('toast',)), ('editor-hold', hold, ()),
     ('editor-play', play, ()), ('editor-loading', loading, ()), ('editor-error', error, ('failed',)),
 ]

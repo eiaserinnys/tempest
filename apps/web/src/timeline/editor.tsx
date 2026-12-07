@@ -67,7 +67,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     const target = { track: now.track ?? 1, slot: null, seqIn };
     return [moveCut(now, target), ...leaveCell(latest, now, { ...target, end: seqIn + now.seq_out - now.seq_in })];
   })), (clip, seqIn) => store.apply(onClip(clip.id, (now) => moveClip(now, seqIn))));
-  const slips = useSlip(state.doc!.sequence.fps, async (edit) => { await nudge.flush(); return store.apply(edit); });
+  const slips = useSlip(state.doc!.sequence.fps, async (edit) => { await nudge.flush(); return store.apply(edit); }, store.slipLimited);
   const text = useTextEdits(nudge.view, async (edit) => { await slips.settle(); await nudge.flush(); return store.apply(edit); });
   const doc = text.view;
   const [zoom, setZoomState] = useState(loadZoom);
@@ -151,7 +151,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
       if (await apply(placed.ops, placed.id) === 'ok') anchor.current = placed.id;
     });
   };
-  const slipBy = (frames: number) => { if (item?.kind === 'cut' && canEdit) slips.push(item.id, frames); };
+  const slipBy = (frames: number) => { if (item?.kind === 'cut' && canEdit) slips.push(item.id, frames, durationOf(item.cut.media)); };
   const cellActions = useCellActions({
     geo, langs, apply, label: labelOf, room: roomOf, tellShort: () => bin.tell(SHORT_CUT), focusOn: setFocusId, focusNear: setRefocus,
     find: (seconds) => { setFit(seconds); search.current?.querySelector<HTMLInputElement>('input')?.focus(); },

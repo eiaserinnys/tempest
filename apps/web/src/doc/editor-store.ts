@@ -1,6 +1,6 @@
 import { api, ApiError } from '../api';
 import { personName } from '../people';
-import { batchId, readFailure } from './batch';
+import { batchId, readFailure, SLIP_LIMIT } from './batch';
 import { describeChanges } from './changes';
 import { Emitter } from './emitter';
 import type { DocView, Edit, EditDoc, HistoryBatch, Notice, Outcome, Overwrite } from './types';
@@ -109,6 +109,7 @@ export class EditorStore extends Emitter<EditorState> {
 
   cancelUndo = () => this.set({ pendingUndo: null });
   dismiss = () => this.set({ notice: null });
+  slipLimited = () => this.set({ notice: SLIP_LIMIT });
 
   async remote(event: { version: number; batch_id: string; by: string }) {
     if (event.version <= this.current.version || this.ownBatches.has(event.batch_id)) return;

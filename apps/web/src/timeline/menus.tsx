@@ -28,8 +28,10 @@ export function TimelineMenu({ label, anchor, at, entries, onClose }: { label: s
   useEffect(() => {
     menu.current?.querySelector<HTMLButtonElement>('[role=menuitem]')?.focus();
     const outside = (event: PointerEvent) => { if (!menu.current?.contains(event.target as Node)) close.current(); };
+    const resized = () => close.current();
     document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
+    window.addEventListener('resize', resized);
+    return () => { document.removeEventListener('pointerdown', outside); window.removeEventListener('resize', resized); };
   }, []);
   const keys = (event: KeyboardEvent) => {
     const items = [...menu.current!.querySelectorAll<HTMLButtonElement>('[role=menuitem]')];

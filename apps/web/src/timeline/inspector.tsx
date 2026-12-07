@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { clock, lengthLabel, sec, subT, toFrames } from '../doc/time';
-import type { Cut, Op, Outcome, Rational, Scene, Slate } from '../doc/types';
-import { BackIcon, LockIcon, NextIcon, TrashIcon, VideoIcon } from '../icons';
+import type { Cell, Cut, Op, Outcome, Rational, Scene, Slate } from '../doc/types';
+import { BackIcon, LockIcon, MergeIcon, NextIcon, TrashIcon, VideoIcon } from '../icons';
 import { Kbd } from '../ui/controls';
 import { fpsValue, slotLabel } from './layout';
 import { setDissolve, setMotion, setOpacity, setSpeed } from './ops';
@@ -109,6 +109,39 @@ export function SlateInspector({ slate, fps, lengthFrames, langs, canEdit, onTex
       <div className="stack">
         {langs.map((lang) => <TextField key={lang} lang={lang} value={slate.text[lang] ?? ''} disabled={!canEdit} onSave={(value) => onText({ ...slate.text, [lang]: value })} />)}
       </div>
+    </aside>
+  );
+}
+
+type CellProps = {
+  cell: Cell; fps: Rational; canEdit: boolean; limit: (edge: 'in' | 'out', frame: number) => number;
+  onResize: (next: { seq_in?: number; seq_out?: number }) => Promise<Outcome>; onSplit: (parts: 2 | 3 | 4) => void; onMerge: (() => void) | null; onRemove: () => void;
+};
+
+export function CellInspector({ cell, fps, canEdit, limit, onResize, onSplit, onMerge, onRemove }: CellProps) {
+  const rate = fpsValue(fps);
+  const seconds = (count: number) => tidy(count / rate);
+  const frames = (text: number) => Math.round(text * rate);
+  const length = cell.seq_out - cell.seq_in;
+  return (
+    <aside className="panel insp" aria-label="고른 칸">
+      <div className="insp-head">
+        <h2 className="panel-title ell">빈 칸</h2>
+        {canEdit && <button type="button" className="ibtn" aria-label="칸 지우기" title="지우기" onClick={onRemove}><TrashIcon /></button>}
+      </div>
+      <dl className="facts">
+        <dt>트랙</dt><dd>V{cell.track}</dd>
+        <dt>시작</dt><dd><NumField label="시작" value={cell.seq_in} show={seconds} parse={(t) => limit('in', frames(t))} unit="초" step={1} disabled={!canEdit} onCommit={(value) => onResize({ seq_in: value })} /></dd>
+        <dt>끝</dt><dd><NumField label="끝" value={cell.seq_out} show={seconds} parse={(t) => limit('out', frames(t))} unit="초" step={1} disabled={!canEdit} onCommit={(value) => onResize({ seq_out: value })} /></dd>
+        <dt>길이</dt><dd><NumField label="길이" value={length} show={seconds} parse={(t) => limit('out', cell.seq_in + frames(t)) - cell.seq_in} unit="초" step={1} disabled={!canEdit} onCommit={(value) => onResize({ seq_out: cell.seq_in + value })} /></dd>
+        {canEdit && <>
+          <dt>나누기</dt>
+          <dd className="row">
+            {([2, 3, 4] as const).map((parts) => <button key={parts} type="button" className="btn sm" aria-label={`${parts}칸으로 나누기`} aria-disabled={length < parts} onClick={() => { if (length >= parts) onSplit(parts); }}>{parts}칸</button>)}
+          </dd>
+        </>}
+      </dl>
+      {canEdit && onMerge && <div className="row"><button type="button" className="btn" onClick={onMerge}><MergeIcon />옆 칸과 합치기</button></div>}
     </aside>
   );
 }

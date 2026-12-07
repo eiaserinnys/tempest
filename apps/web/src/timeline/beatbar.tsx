@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import type { Media } from '../api';
 import type { BeatGrid } from '../doc/types';
-import { FitIcon, MinusIcon, MusicIcon, PencilIcon, PlusIcon, RetryIcon } from '../icons';
+import { FitIcon, GridIcon, MinusIcon, MusicIcon, PencilIcon, PlusIcon, RetryIcon } from '../icons';
 import { InlineEdit } from '../screens/inline-edit';
 import { ZOOM_MAX } from './layout';
 import type { ZoomControls } from './zoom';
 
 type Props = {
   grid: BeatGrid | null; music: Media[]; analyzing: boolean; canEdit: boolean; hasMusicClip: boolean;
-  onPickMusic: (media: Media) => void; onReanalyze: () => void; onGrid: (args: Record<string, number>) => void; zoom: ZoomControls;
+  onPickMusic: (media: Media) => void; onReanalyze: () => void; onGrid: (args: Record<string, number>) => void; onFillBeat: () => void; zoom: ZoomControls;
 };
 
 function ZoomButtons({ zoom }: { zoom: ZoomControls }) {
@@ -31,7 +31,7 @@ function Field({ label, value, unit, edit, canEdit, onSave }: { label: string; v
   );
 }
 
-export function BeatBar({ grid, music, analyzing, canEdit, hasMusicClip, onPickMusic, onReanalyze, onGrid, zoom }: Props) {
+export function BeatBar({ grid, music, analyzing, canEdit, hasMusicClip, onPickMusic, onReanalyze, onGrid, onFillBeat, zoom }: Props) {
   if (!grid) {
     return (
       <div className="beatbar none">
@@ -51,6 +51,7 @@ export function BeatBar({ grid, music, analyzing, canEdit, hasMusicClip, onPickM
       <Field label="첫 박" value={String(grid.offset_frame)} unit="f" edit="첫 박" canEdit={canEdit} onSave={(offset) => onGrid({ offset_frame: Math.round(offset) })} />
       <Field label="굵은 선" value={String(grid.bars)} unit="비트마다" edit="굵은 선 간격" canEdit={canEdit} onSave={(bars) => onGrid({ bars: Math.round(bars) })} />
       {grid.source && canEdit && <button type="button" className="btn" disabled={analyzing} onClick={onReanalyze}><RetryIcon />{analyzing ? '분석 중' : '다시 분석'}</button>}
+      {canEdit && <button type="button" className="btn" onClick={onFillBeat}><GridIcon />비트 칸 채우기</button>}
       <ZoomButtons zoom={zoom} />
     </div>
   );

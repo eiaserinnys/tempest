@@ -3,7 +3,7 @@ import type { EditDoc } from '../doc/types';
 import { trackRows } from './track-rows';
 
 const doc = (tracks: number[], audio: Record<string, { kind: string; level_db: number }>, clipTracks: string[]) =>
-  ({ cuts: tracks.map((track) => ({ track })), audio: { tracks: audio, clips: clipTracks.map((track) => ({ track })) } }) as unknown as EditDoc;
+  ({ cuts: tracks.map((track) => ({ track })), cells: [], audio: { tracks: audio, clips: clipTracks.map((track) => ({ track })) } }) as unknown as EditDoc;
 
 describe('trackRows', () => {
   it('lists every video track from the highest number down, then audio tracks by name', () => {

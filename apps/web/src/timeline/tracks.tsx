@@ -1,11 +1,12 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type Ref } from 'react';
 import { Splitter } from '../ui/splitter';
 import { lengthLabel } from '../doc/time';
-import type { AudioClip, Cut, Slot } from '../doc/types';
+import type { AudioClip, Cell, Cut, Slot } from '../doc/types';
 import { MusicIcon, PlusIcon, TextIcon, VideoIcon } from '../icons';
 import { dragOf, type DragItem } from './drag';
-import { changes, dragTarget, GRAB_PX, type DragTarget } from './drag-target';
-import { clampZoom, fpsValue, trackKind, type Bar, type Geometry, type Item } from './layout';
+import { changes, dragTarget, GRAB_PX, resizeTarget, type DragTarget } from './drag-target';
+import { clampZoom, fpsValue, trackKind, type Bar, type CellBox, type Geometry, type Item } from './layout';
+import type { MenuAt } from './menus';
 import { rulerMarks } from './ruler';
 import { trackRows } from './track-rows';
 import { WHEEL_ZOOM } from './zoom';
@@ -14,12 +15,15 @@ type Ghost = Pick<DragTarget, 'track' | 'seqIn' | 'end' | 'fresh' | 'block' | 's
 export type TimelineHandle = { zoomTo: (zoom: number) => void; fit: () => void };
 type ZoomAnchor = { frame: number; view: number };
 const RULER_CHUNK_PX = 256;
+const FREE_LANE = -1;
 type Gesture = { kind: 'move' | 'in' | 'out'; item: Item; x0: number; y0: number; dx: number; moved: boolean; frame: number; over: number | 'new'; shift: boolean } | null;
+type Resize = { cell: Cell; edge: 'in' | 'out'; x0: number; dx: number };
+export type TrackMenuRequest = { anchor: HTMLElement; at?: MenuAt } & ({ cellId: string } | { track: number; frame: number });
 export type TrackActions = {
-  onSelect: (id: string | null) => void; onSeek: (frame: number) => void; onDrop: (item: DragItem, bar: Bar | null) => void;
+  onSelect: (id: string | null) => void; onSeek: (frame: number) => void; onDrop: (item: DragItem, spot: Bar | Cell | null) => void;
   onScrubStart: () => void; onScrubEnd: () => void;
-  onMove: (cut: Cut, target: { track: number; slot: Slot | null; seqIn: number }) => void; onShort: () => void; onTrim: (cut: Cut, edge: 'in' | 'out', target: { slot: Slot | null; delta: number }) => void;
-  onSlotMenu: (bar: Bar, anchor: HTMLElement) => void;
+  onMove: (cut: Cut, target: DragTarget) => void; onShort: () => void; onTrim: (cut: Cut, edge: 'in' | 'out', target: { slot: Slot | null; delta: number }) => void;
+  onSlotMenu: (bar: Bar, anchor: HTMLElement) => void; onMenu: (request: TrackMenuRequest) => void; onResize: (cell: Cell, next: { seqIn: number; seqOut: number }) => void;
 };
 type Props = TrackActions & { geo: Geometry; frame: number; selected: string | null; playing: boolean; thumb: (cut: Cut) => string | null; label: (cut: Cut) => string; mediaName: (id: string) => string; clips: AudioClip[]; canEdit: boolean; room: (cut: Cut) => number | null; handle: Ref<TimelineHandle>; onZoom: (zoom: number) => void; onView: (width: number) => void };
 
@@ -28,7 +32,8 @@ export function Tracks(props: Props) {
   const scroll = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const [gesture, setGesture] = useState<Gesture>(null);
-  const [hover, setHover] = useState<number | null>(null);
+  const [resizing, setResizing] = useState<Resize | null>(null);
+  const [hover, setHover] = useState<number | string | null>(null);
   const grid = geo.grid;
   const [scrolled, setScrolled] = useState(0);
   const chunk = (left: number) => setScrolled(Math.floor(left / RULER_CHUNK_PX) * RULER_CHUNK_PX);
@@ -125,7 +130,24 @@ export function Tracks(props: Props) {
     event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId);
     setGesture({ kind, item, x0: event.clientX, y0: event.clientY, dx: 0, moved: kind !== 'move', frame: frameOf(event.clientX), over: item.track, shift: event.shiftKey });
   };
+  const resizeTo = (resize: Resize) => {
+    const cell = geo.doc.cells.find((other) => other.id === resize.cell.id);
+    if (!cell) return null;
+    const bound = geo.doc.cuts.find((cut) => cut.cell_id === cell.id);
+    const from = resize.edge === 'in' ? cell.seq_in : cell.seq_out;
+    return resizeTarget({ geo, cell, edge: resize.edge, frame: from + Math.round(resize.dx / geo.pxPerFrame()), playhead: frame, room: bound ? props.room(bound) : null });
+  };
+  const downCell = (cell: Cell, edge: 'in' | 'out') => (event: PointerEvent<HTMLElement>) => {
+    if (event.button !== 0) return;
+    event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId);
+    setResizing({ cell, edge, x0: event.clientX, dx: 0 });
+  };
+  const downEdge = (edge: 'in' | 'out', item: Extract<Item, { kind: 'cut' }>) => {
+    const cell = geo.doc.cells.find((other) => other.id === item.cut.cell_id);
+    return cell ? downCell(cell, edge) : down(edge, item);
+  };
   const move = (event: PointerEvent) => {
+    if (resizing) { setResizing({ ...resizing, dx: event.clientX - resizing.x0 }); return; }
     if (!gesture) return;
     const dy = event.clientY - gesture.y0;
     const far = Math.abs(event.clientX - gesture.x0) > GRAB_PX || Math.abs(dy) > GRAB_PX;
@@ -133,6 +155,12 @@ export function Tracks(props: Props) {
     setGesture({ ...gesture, frame: frameOf(event.clientX), dx: event.clientX - gesture.x0, moved, shift: event.shiftKey, over: gesture.kind === 'move' && Math.abs(dy) > GRAB_PX ? rowAt(event.clientY) : gesture.item.track });
   };
   const up = () => {
+    if (resizing) {
+      setResizing(null);
+      const next = resizeTo(resizing);
+      if (next && (next.seqIn !== resizing.cell.seq_in || next.seqOut !== resizing.cell.seq_out)) props.onResize(resizing.cell, next);
+      return;
+    }
     const g = gesture; setGesture(null);
     if (!g) return;
     if (!g.moved) { props.onSelect(g.item.id); return; }
@@ -146,27 +174,44 @@ export function Tracks(props: Props) {
     const target = trimTarget(g);
     if (target) props.onTrim(g.item.cut, g.kind, { slot: target.slot, delta: target.delta });
   };
-  const dragging = gesture !== null;
+  const drop = () => { setGesture(null); setResizing(null); };
+  const dragging = gesture !== null || resizing !== null;
   useEffect(() => {
     if (!dragging) return;
-    const cancel = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopImmediatePropagation(); setGesture(null); } };
+    const cancel = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopImmediatePropagation(); drop(); } };
     window.addEventListener('keydown', cancel, true);
     return () => window.removeEventListener('keydown', cancel, true);
   }, [dragging]);
-  const ghost: Ghost | null = !gesture?.moved ? null
+  const resizeGhost = (resize: Resize): Ghost | null => {
+    const target = resizeTo(resize);
+    return target ? { track: resize.cell.track, seqIn: target.seqIn, end: target.seqOut, fresh: false, block: null, snapFrame: target.snapFrame } : null;
+  };
+  const ghost: Ghost | null = resizing ? resizeGhost(resizing) : !gesture?.moved ? null
     : gesture.kind === 'move' ? moveTarget(gesture)
     : (() => { const target = trimTarget(gesture); return target ? { track: gesture.item.track, seqIn: target.seqIn, end: target.end, fresh: false, block: null, snapFrame: null } : null; })();
-  const lane: ({ kind: 'slot'; start: number; bar: Bar } | { kind: 'item'; start: number; item: Item })[] = [
-    ...(grid ? geo.bars.filter((bar) => bar.empty).map((bar) => ({ kind: 'slot' as const, start: bar.start, bar })) : []),
-    ...geo.items.map((item) => ({ kind: 'item' as const, start: item.start, item })),
-  ].sort((a, b) => a.start - b.start);
 
   const accepts = (event: DragEvent) => dragOf(event) !== null;
-  const dropOn = (bar: Bar | null) => (event: DragEvent) => {
+  const dropOn = (spot: Bar | Cell | null) => (event: DragEvent) => {
     const item = dragOf(event);
     if (!item) return;
     event.preventDefault(); event.stopPropagation(); setHover(null);
-    props.onDrop(item, bar);
+    props.onDrop(item, spot);
+  };
+  const openMenu = (track: number, source: HTMLElement, point: { x: number; y: number } | null) => {
+    if (!canEdit) return;
+    const box = source.closest<HTMLElement>('[data-cell]');
+    const clip = source.closest<HTMLElement>('.clip');
+    const lane = source.closest<HTMLElement>('.tl-lane')!;
+    const cellId = box?.dataset.cell ?? geo.doc.cuts.find((cut) => cut.id === clip?.dataset.cut)?.cell_id;
+    const at = point ? { left: point.x, top: point.y, bottom: point.y } : undefined;
+    if (cellId) {
+      props.onMenu({ cellId, at, anchor: !box ? clip!.querySelector<HTMLElement>('.clip-body')! : point ? box.querySelector<HTMLElement>('.cell-body')! : source });
+    } else if (!point) {
+      const row = lane.getBoundingClientRect();
+      props.onMenu({ track, frame, anchor: source, at: { left: canvas.current!.getBoundingClientRect().left + geo.x(frame), top: row.top, bottom: row.bottom } });
+    } else if (!clip) {
+      props.onMenu({ track, frame: frameOf(point.x), anchor: lane, at });
+    }
   };
 
   const renderSlot = (bar: Bar) => (
@@ -178,6 +223,21 @@ export function Tracks(props: Props) {
       <button type="button" className="ibtn sm" data-start={bar.start} aria-label={`비트 ${bar.slot.from_marker + 1}–${bar.slot.to_marker + 1} 빈 칸`} aria-haspopup="menu" onClick={(e) => props.onSlotMenu(bar, e.currentTarget)}><PlusIcon /></button>
     </div>
   );
+  const renderCell = (box: CellBox) => {
+    const left = geo.x(box.start);
+    const on = selected === box.id;
+    const name = `V${box.track} 빈 칸 ${lengthLabel((box.end - box.start) / fpsValue(geo.fps))}`;
+    return (
+      <div
+        key={box.id} className={`slot-empty cell-box${on ? ' on' : ''}${hover === box.id ? ' over' : ''}`} style={{ left, width: geo.x(box.end) - left }} data-cell={box.id}
+        onDragOver={(e) => { if (box.empty && accepts(e)) { e.preventDefault(); e.stopPropagation(); setHover(box.id); } }} onDragLeave={() => setHover(null)} onDrop={box.empty ? dropOn(box.cell) : undefined}
+      >
+        <button type="button" className="cell-body" data-start={box.start} aria-pressed={on} aria-label={name} onClick={() => props.onSelect(box.id)} />
+        {canEdit && <button type="button" className="ibtn sm" aria-label={`${name} 메뉴`} aria-haspopup="menu" onClick={(e) => { props.onSelect(box.id); props.onMenu({ cellId: box.id, anchor: e.currentTarget }); }}><PlusIcon /></button>}
+        {on && canEdit && <><span className="edge in" aria-hidden="true" onPointerDown={downCell(box.cell, 'in')} /><span className="edge out" aria-hidden="true" onPointerDown={downCell(box.cell, 'out')} /></>}
+      </div>
+    );
+  };
   const renderItem = (item: Item) => {
     const left = geo.x(item.start); const width = Math.max(4, geo.x(item.end) - left);
     const lifted = gesture?.moved && gesture.item.id === item.id;
@@ -195,7 +255,7 @@ export function Tracks(props: Props) {
         <button type="button" className="clip-body" data-start={item.start} aria-pressed={selected === item.id} aria-label={`${label(item.cut)} ${lengthLabel((item.end - item.start) / fpsValue(geo.fps))}`} onPointerDown={down('move', item)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); props.onSelect(item.id); } }}>
           <span className="clip-t ell">{label(item.cut)}</span><span className="clip-d">{lengthLabel((item.end - item.start) / fpsValue(geo.fps))}</span>
         </button>
-        {selected === item.id && <><span className="edge in" aria-hidden="true" onPointerDown={down('in', item)} /><span className="edge out" aria-hidden="true" onPointerDown={down('out', item)} /></>}
+        {selected === item.id && canEdit && <><span className="edge in" aria-hidden="true" onPointerDown={downEdge('in', item)} /><span className="edge out" aria-hidden="true" onPointerDown={downEdge('out', item)} /></>}
       </div>
     );
   };
@@ -203,6 +263,26 @@ export function Tracks(props: Props) {
   const ghostBox = (box: Ghost) => <i className={box.block ? 'clip-ghost blocked' : 'clip-ghost'} style={{ left: geo.x(box.seqIn), width: geo.x(box.end) - geo.x(box.seqIn) }} />;
   const newTrackBand = !!gesture?.moved && gesture.kind === 'move' && gesture.item.kind === 'cut';
   const ghostOn = (track: number) => ghost && !ghost.fresh && ghost.track === track ? ghostBox(ghost) : null;
+  const videoLane = (track: number) => {
+    const entries = [
+      ...(grid && track === 1 ? geo.bars.filter((bar) => bar.empty).map((bar) => ({ start: bar.start, node: renderSlot(bar) })) : []),
+      ...geo.cellsOn(track).filter((box) => !box.bound).map((box) => ({ start: box.start, node: renderCell(box) })),
+      ...geo.lane(track).map((item) => ({ start: item.start, node: renderItem(item) })),
+    ].sort((a, b) => a.start - b.start);
+    const open = !grid && track === 1;
+    return (
+      <div
+        key={`v:${track}`} data-track={`V${track}`} role="group" aria-label={`V${track} 트랙`} tabIndex={canEdit ? (entries.length ? -1 : 0) : undefined}
+        className={track !== 1 ? 'tl-lane' : !open ? 'tl-lane v1' : `tl-lane v1 free${hover === FREE_LANE ? ' over' : ''}`}
+        onDragOver={open ? (e) => { if (accepts(e)) { e.preventDefault(); setHover(FREE_LANE); } } : undefined} onDragLeave={() => setHover(null)} onDrop={open ? dropOn(null) : undefined}
+        onContextMenu={(e) => { e.preventDefault(); openMenu(track, e.target as HTMLElement, { x: e.clientX, y: e.clientY }); }}
+        onKeyDown={(e) => { if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return; e.preventDefault(); openMenu(track, e.target as HTMLElement, null); }}
+      >
+        {entries.map((entry) => entry.node)}
+        {ghostOn(track)}
+      </div>
+    );
+  };
 
   return (
     <section ref={scroll} className="tl" aria-label="타임라인" onScroll={(e) => chunk(e.currentTarget.scrollLeft)}>
@@ -217,7 +297,7 @@ export function Tracks(props: Props) {
           ))}
         </div>
         <Splitter screen="editor" name="tracks" label="편집 트랙 머리 크기" target=".tl-heads" neighbor=".tl-canvas" variable="--tl-head-w" edge="end" min={64} neighborMin={300} />
-        <div ref={canvas} className="tl-canvas" style={{ width: geo.width() }} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setGesture(null)}>
+        <div ref={canvas} className="tl-canvas" style={{ width: geo.width() }} onPointerMove={move} onPointerUp={up} onPointerCancel={drop}>
           <div className="tl-ruler"
             onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); props.onScrubStart(); props.onSeek(Math.min(geo.docEnd(), frameOf(e.clientX))); }}
             onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) { e.stopPropagation(); props.onSeek(Math.min(geo.docEnd(), frameOf(e.clientX))); } }}
@@ -238,15 +318,7 @@ export function Tracks(props: Props) {
                 </div>
               );
             }
-            if (row.track !== 1) {
-              return <div key={`v:${row.track}`} className="tl-lane" data-track={row.label}>{geo.lane(row.track).map(renderItem)}{ghostOn(row.track)}</div>;
-            }
-            return (
-              <div key="v:1" data-track="V1" className={grid ? 'tl-lane v1' : `tl-lane v1 free${hover === -1 ? ' over' : ''}`} onDragOver={(e) => { if (!grid && accepts(e)) { e.preventDefault(); setHover(-1); } }} onDragLeave={() => setHover(null)} onDrop={grid ? undefined : dropOn(null)}>
-                {lane.map((entry) => (entry.kind === 'slot' ? renderSlot(entry.bar) : renderItem(entry.item)))}
-                {ghostOn(1)}
-              </div>
-            );
+            return videoLane(row.track);
           })}
           <i className="tl-playhead" style={{ left: geo.x(frame) }} />
           {ghost?.snapFrame != null && <i className="tl-snap-line" style={{ left: geo.x(ghost.snapFrame) }} />}

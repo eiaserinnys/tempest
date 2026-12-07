@@ -1,42 +1,48 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Overwrite } from '../doc/types';
-import { SearchIcon, TextIcon } from '../icons';
 import { personName } from '../people';
 
 const GAP = 4;
 
-export function SlotMenu({ anchor, onFind, onSlate, onClose }: { anchor: HTMLElement; onFind: () => void; onSlate: () => void; onClose: () => void }) {
+export type MenuAt = { left: number; top: number; bottom: number };
+export type MenuEntry = { label: string; icon: ReactNode; disabled?: boolean; onPick: () => void };
+
+export function TimelineMenu({ label, anchor, at, entries, onClose }: { label: string; anchor: HTMLElement; at?: MenuAt; entries: MenuEntry[]; onClose: () => void }) {
   const menu = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
   useLayoutEffect(() => {
     const node = menu.current!;
     const wrap = (node.offsetParent ?? document.body).getBoundingClientRect();
     const frame = anchor.closest('.ed-tl')!.getBoundingClientRect();
-    const at = anchor.getBoundingClientRect();
+    const box = at ?? anchor.getBoundingClientRect();
     const floor = Math.min(frame.bottom, window.innerHeight) - GAP;
-    const below = at.bottom + GAP;
-    const top = below + node.offsetHeight <= floor ? below : at.top - GAP - node.offsetHeight;
-    const clampedTop = Math.max(frame.top + GAP, Math.min(top, floor - node.offsetHeight));
-    const left = Math.max(frame.left + GAP, Math.min(at.left, frame.right - GAP - node.offsetWidth));
+    const below = box.bottom + GAP;
+    const top = below + node.offsetHeight <= floor ? below : box.top - GAP - node.offsetHeight;
+    const roof = Math.max(GAP, Math.min(frame.top + GAP, floor - node.offsetHeight));
+    const clampedTop = Math.max(roof, Math.min(top, floor - node.offsetHeight));
+    const left = Math.max(frame.left + GAP, Math.min(box.left, frame.right - GAP - node.offsetWidth));
     setPlace({ left: left - wrap.left, top: clampedTop - wrap.top });
-  }, [anchor]);
+  }, [anchor, at]);
   useEffect(() => {
     menu.current?.querySelector<HTMLButtonElement>('[role=menuitem]')?.focus();
-    const outside = (event: PointerEvent) => { if (!menu.current?.contains(event.target as Node)) onClose(); };
+    const outside = (event: PointerEvent) => { if (!menu.current?.contains(event.target as Node)) close.current(); };
     document.addEventListener('pointerdown', outside);
     return () => document.removeEventListener('pointerdown', outside);
-  }, [onClose]);
+  }, []);
   const keys = (event: KeyboardEvent) => {
     const items = [...menu.current!.querySelectorAll<HTMLButtonElement>('[role=menuitem]')];
-    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const index = items.indexOf(document.activeElement as HTMLButtonElement);
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); }
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); items[(at + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus(); }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); items[(index + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus(); }
     if (event.key === 'Tab') { event.preventDefault(); onClose(); }
   };
   return (
-    <div ref={menu} className="pop slot-menu" role="menu" aria-label="빈 칸" style={{ left: place?.left ?? 0, top: place?.top ?? 0 }} onKeyDown={keys}>
-      <button type="button" role="menuitem" className="menu-item" onClick={onFind}><SearchIcon />이 칸에 맞는 씬 찾기</button>
-      <button type="button" role="menuitem" className="menu-item" onClick={onSlate}><TextIcon />슬레이트 넣기</button>
+    <div ref={menu} className="pop slot-menu" role="menu" aria-label={label} style={{ left: place?.left ?? 0, top: place?.top ?? 0 }} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()}>
+      {entries.map((entry) => (
+        <button key={entry.label} type="button" role="menuitem" className="menu-item" aria-disabled={entry.disabled || undefined} onClick={() => { if (!entry.disabled) entry.onPick(); }}>{entry.icon}{entry.label}</button>
+      ))}
     </div>
   );
 }

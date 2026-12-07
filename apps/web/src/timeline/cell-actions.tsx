@@ -1,0 +1,91 @@
+import { useRef, useState } from 'react';
+import type { Cell, Cut, Op, Outcome } from '../doc/types';
+import { MergeIcon, PlusIcon, SearchIcon, SplitIcon, TextIcon, TrashIcon } from '../icons';
+import { Modal } from '../ui/modal';
+import { cellBounds, mergePlan, neighborCell, type MergePlan } from './cells';
+import { fpsValue, type Bar, type CellBox, type Geometry } from './layout';
+import { TimelineMenu, type MenuEntry } from './menus';
+import { addCell, addSlate, fillBeat, mergeCells, removeCell, resizeCell, splitCell } from './ops';
+import type { TrackMenuRequest } from './tracks';
+
+type Menu = { key: number } & (TrackMenuRequest | { bar: Bar; anchor: HTMLElement; at?: undefined });
+
+type Options = {
+  geo: Geometry; langs: string[]; apply: (ops: Op[], select?: string | null) => Promise<Outcome>;
+  room: (cut: Cut) => number | null; tellShort: () => void;
+  focusOn: (id: string) => void; focusNear: (at: { start: number; track: number }) => void; find: (seconds: number) => void;
+};
+
+export function useCellActions({ geo, langs, apply, room, tellShort, focusOn, focusNear, find }: Options) {
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [merging, setMerging] = useState<MergePlan | null>(null);
+  const opened = useRef(0);
+
+  const create = async (track: number, frame: number) => {
+    const bounds = cellBounds(geo.doc, track, frame);
+    if (!bounds) return;
+    const { id, ops } = addCell(track, bounds);
+    if (await apply(ops, id) === 'ok') focusOn(id);
+  };
+  const split = async (box: CellBox, parts: 2 | 3 | 4) => { if (await apply([splitCell(box.cell, parts)]) === 'ok') focusOn(box.bound ?? box.id); };
+  const commitMerge = async (plan: MergePlan) => {
+    const survivor = plan.kept?.id ?? plan.cells[0].id;
+    if (await apply([mergeCells(plan.cells, plan.dropped > 0)], survivor) === 'ok') focusOn(survivor);
+  };
+  const merge = (box: CellBox) => {
+    const other = neighborCell(geo, box);
+    if (!other) return;
+    const plan = mergePlan(geo, box, other);
+    const available = plan.kept ? room(plan.kept) : null;
+    if (available !== null && available < plan.length - 1e-6) tellShort();
+    else if (plan.dropped) setMerging(plan);
+    else void commitMerge(plan);
+  };
+  const remove = async (box: CellBox) => {
+    if (await apply([removeCell(box.cell)], box.bound ? undefined : null) !== 'ok') return;
+    if (box.bound) focusOn(box.bound); else focusNear({ start: box.start, track: box.track });
+  };
+  const resize = (cell: Cell, next: { seq_in?: number; seq_out?: number }) => apply([resizeCell(cell, next)]);
+  const fill = () => void apply([fillBeat(geo.fillEnd())]);
+
+  const openMenu = (request: TrackMenuRequest) => setMenu({ ...request, key: opened.current += 1 });
+  const openBar = (bar: Bar, anchor: HTMLElement) => setMenu({ bar, anchor, key: opened.current += 1 });
+  const close = () => { menu?.anchor.focus(); setMenu(null); };
+  const run = (action: () => void) => () => { close(); action(); };
+  const findEntry = (frames: number): MenuEntry => ({ label: '이 칸에 맞는 씬 찾기', icon: <SearchIcon />, onPick: () => { setMenu(null); find(frames / fpsValue(geo.fps)); } });
+
+  const content = (): { label: string; entries: MenuEntry[] } | null => {
+    if (!menu) return null;
+    if ('bar' in menu) {
+      return { label: '빈 칸', entries: [
+        findEntry(menu.bar.end - menu.bar.start),
+        { label: '슬레이트 넣기', icon: <TextIcon />, onPick: () => { const { id, ops } = addSlate(menu.bar.slot, langs); setMenu(null); void apply(ops, id); } },
+      ] };
+    }
+    if ('cellId' in menu) {
+      const box = geo.cells.find((other) => other.id === menu.cellId);
+      if (!box) return null;
+      return { label: '칸', entries: [
+        ...(box.empty && !box.bound ? [findEntry(box.end - box.start)] : []),
+        ...([2, 3, 4] as const).map((parts) => ({ label: `${parts}칸으로 나누기`, icon: <SplitIcon />, disabled: box.end - box.start < parts, onPick: run(() => void split(box, parts)) })),
+        ...(neighborCell(geo, box) ? [{ label: '옆 칸과 합치기', icon: <MergeIcon />, onPick: run(() => merge(box)) }] : []),
+        { label: '칸 지우기', icon: <TrashIcon />, onPick: run(() => void remove(box)) },
+      ] };
+    }
+    return { label: '빈 공간', entries: [{ label: '칸 만들기', icon: <PlusIcon />, disabled: !cellBounds(geo.doc, menu.track, menu.frame), onPick: run(() => void create(menu.track, menu.frame)) }] };
+  };
+  const shown = content();
+
+  const menuNode = menu && shown && <TimelineMenu key={menu.key} label={shown.label} anchor={menu.anchor} at={menu.at} entries={shown.entries} onClose={close} />;
+  const modalNode = merging && (
+    <Modal label="칸 합치기" onClose={() => setMerging(null)}>
+      <h2 className="modal-head">칸 합치기</h2>
+      <p>첫 항목만 남고 {merging.dropped}개가 빠져요</p>
+      <div className="modal-foot">
+        <button type="button" className="btn" onClick={() => setMerging(null)}>취소</button>
+        <button type="button" className="btn primary" onClick={() => { setMerging(null); void commitMerge(merging); }}>합치기</button>
+      </div>
+    </Modal>
+  );
+  return { menuNode, modalNode, openMenu, openBar, split, merge, remove, resize, fill };
+}

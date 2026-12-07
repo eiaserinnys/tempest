@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Cut, EditDoc } from '../doc/types';
-import { dragTarget, type DragSpec } from './drag-target';
+import type { Cell, Cut, EditDoc } from '../doc/types';
+import { dragTarget, resizeTarget, type DragSpec } from './drag-target';
 import { Geometry } from './layout';
 
 const t = (num: number, den = 1) => ({ num, den });
@@ -8,9 +8,10 @@ const t = (num: number, den = 1) => ({ num, den });
 function cut(id: string, seqIn: number, seqOut: number, rest: Partial<Cut> = {}): Cut {
   return { id, rev: 0, media: 'm1', scene: null, src_in_t: t(0), src_out_t: t(seqOut - seqIn, 25), seq_in: seqIn, seq_out: seqOut, speed: 1, track: 1, origin: 'new', slot: null, layout: null, motion: { scale: 1, pos: [0.5, 0.5] }, opacity: 1, dissolve_in: 0, dissolve_out: 0, ...rest };
 }
-function doc(cuts: Cut[], grid = false): EditDoc {
+const cell = (id: string, track: number, seqIn: number, seqOut: number): Cell => ({ id, rev: 0, track, seq_in: seqIn, seq_out: seqOut, origin: 'manual' });
+function doc(cuts: Cut[], grid = false, cells: Cell[] = []): EditDoc {
   return {
-    schema: 'edit/3', sequence: { w: 1920, h: 1080, fps: t(25), out_fps: t(25), length: 0 }, markers: { beat_grid: grid ? { bpm: 120, offset_frame: 0, bars: 4, source: null } : null, list: [] }, cuts, slates: [], text_slots: {}, texts: {},
+    schema: 'edit/3', sequence: { w: 1920, h: 1080, fps: t(25), out_fps: t(25), length: 0 }, markers: { beat_grid: grid ? { bpm: 120, offset_frame: 0, bars: 4, source: null } : null, list: [] }, cuts, cells, slates: [], text_slots: {}, texts: {},
     audio: { tracks: {}, clips: [], mutes: [], target: { lufs: -14, tp: -1.5 } }, outputs: [], project: { id: 'p1', category: 'c', kind: 'trailer', title: '시험', version: 1, hold: false },
   };
 }
@@ -104,5 +105,41 @@ describe('끌기 표: Shift', () => {
     const base = doc([cut('x', 20, 70, { track: 2 })], true);
     const second = new Geometry(base).bars[1];
     expect(dragTarget(spec(base, 'x', { over: 1, shift: true, frame: second.start + 5, dx: 300 }))).toMatchObject({ track: 1, seqIn: 20, end: 70, slot: null, block: null });
+  });
+});
+
+describe('끌기 표: 빈 칸', () => {
+  const base = doc([cut('a', 0, 50), cut('b', 300, 350, { track: 3 })], false, [cell('k2', 2, 100, 140), cell('k3', 3, 100, 140), cell('full', 3, 300, 350)]);
+
+  it('어느 영상 트랙이든 포인터가 빈 칸 위면 그 칸에 맞춘다', () => {
+    expect(dragTarget(spec(base, 'a', { over: 2, frame: 120, dx: 120 * FREE_PX }))).toMatchObject({ track: 2, cellId: 'k2', seqIn: 100, end: 140, slot: null, block: null });
+    expect(dragTarget(spec(base, 'a', { over: 3, frame: 139, dx: 139 * FREE_PX }))).toMatchObject({ track: 3, cellId: 'k3', seqIn: 100, end: 140, block: null });
+  });
+
+  it('원본이 칸보다 짧으면 막는다', () => {
+    expect(dragTarget(spec(base, 'a', { over: 2, frame: 120, room: 39 }))).toMatchObject({ cellId: 'k2', block: 'short' });
+  });
+
+  it('칸이 없는 빈 곳은 자유 놓기이고 다른 칸을 덮으면 막는다', () => {
+    expect(dragTarget(spec(base, 'a', { over: 2, frame: 200, dx: 200 * FREE_PX }))).toMatchObject({ track: 2, cellId: null, seqIn: 200, end: 250, block: null });
+    expect(dragTarget(spec(base, 'a', { over: 2, frame: 90, dx: 70 * FREE_PX }))).toMatchObject({ cellId: null, block: 'overlap' });
+  });
+});
+
+describe('칸 가장자리 끌기: 스냅 뒤 이웃 경계에서 멈춘다', () => {
+  const base = doc([cut('a', 100, 150), cut('far', 78, 90, { track: 2 })], false, [cell('k', 1, 20, 60)]);
+  const resize = (edge: 'in' | 'out', frame: number, room: number | null = null) => resizeTarget({ geo: new Geometry(base), cell: base.cells![0], edge, frame, playhead: 5000, room });
+
+  it('다른 트랙 컷의 시작에 붙고 붙은 선을 알린다', () => {
+    expect(resize('out', 76)).toEqual({ seqIn: 20, seqOut: 78, snapFrame: 78 });
+  });
+
+  it('이웃 컷 너머로 끌어도 이웃 컷의 시작에서 멈춘다', () => {
+    expect(resize('out', 130)).toEqual({ seqIn: 20, seqOut: 100, snapFrame: null });
+  });
+
+  it('왼쪽 끝은 0 앞으로 가지 않고 원본이 담는 길이를 넘지 않는다', () => {
+    expect(resize('in', -30)).toMatchObject({ seqIn: 0, seqOut: 60 });
+    expect(resize('out', 95, 55)).toMatchObject({ seqIn: 20, seqOut: 75 });
   });
 });

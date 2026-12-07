@@ -12,7 +12,7 @@ function doc(cuts: Cut[], opts: { grid?: boolean; markers?: number[]; audio?: [n
   return {
     schema: 'edit/3', sequence: { w: 1920, h: 1080, fps: t(25), out_fps: t(25), length: 0 },
     markers: { beat_grid: opts.grid ? { bpm: 120, offset_frame: 0, bars: 4, source: null } : null, list: (opts.markers ?? []).map((frame, i) => ({ id: `k${i}`, frame, label: '' })) as never },
-    cuts, slates: [], text_slots: {}, texts: {},
+    cuts, cells: [], slates: [], text_slots: {}, texts: {},
     audio: { tracks: {}, clips: (opts.audio ?? []).map(([a, b], i) => ({ id: `au${i}`, track: 'music', media: 'm2', seq_in: a, seq_out: b })) as never, mutes: [], target: { lufs: -14, tp: -1.5 } },
     outputs: [], project: { id: 'p1', category: 'c', kind: 'trailer', title: '시험', version: 1, hold: false },
   };

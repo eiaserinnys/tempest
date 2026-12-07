@@ -2,7 +2,7 @@ import type { EditDoc } from './types';
 
 type Keyed = { id: string; rev: number };
 const COLLECTIONS: [string, (doc: EditDoc) => Keyed[]][] = [
-  ['컷', (doc) => doc.cuts], ['슬레이트', (doc) => doc.slates], ['음악 클립', (doc) => doc.audio.clips], ['마커', (doc) => doc.markers.list],
+  ['컷', (doc) => doc.cuts], ['칸', (doc) => doc.cells], ['슬레이트', (doc) => doc.slates], ['음악 클립', (doc) => doc.audio.clips], ['마커', (doc) => doc.markers.list],
 ];
 
 function countChanged(before: Keyed[], after: Keyed[]) {

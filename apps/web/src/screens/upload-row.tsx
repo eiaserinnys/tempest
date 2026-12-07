@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Media } from '../api';
 import { progressLabel, progressPercent, type JobProgress } from '../library/jobs';
 import { extension, formatBytes, formatLeft, formatRate } from '../format';
@@ -30,12 +31,12 @@ function FileCell({ name, size, by }: { name: string; size: number; by?: string 
   );
 }
 
-function Done() {
+function Done({ menu }: { menu?: ReactNode }) {
   return (
     <>
       <div className="prog"><div className="bar"><i className="ok" style={{ width: '100%' }} /></div></div>
       <div className="up-rate"><span className="badge ok"><CheckIcon />올림</span></div>
-      <div className="acts" />
+      <div className="acts">{menu}</div>
     </>
   );
 }
@@ -44,11 +45,11 @@ const SETTLED: Partial<Record<Media['status'], { label: string; tone: 'warn' | '
   transcoding: { label: '처리 중', tone: 'warn' }, ready: { label: '준비됨', tone: 'ok' }, failed: { label: '처리 실패', tone: 'err' },
 };
 
-export function MediaRow({ media, job, note, onReprocess, showUploader }: { showUploader?: boolean; media: Media; job: JobProgress | undefined; note: string | null; onReprocess: (() => void) | null }) {
+export function MediaRow({ media, job, note, onReprocess, showUploader, menu }: { showUploader?: boolean; media: Media; job: JobProgress | undefined; note: string | null; onReprocess: (() => void) | null; menu: ReactNode }) {
   const settled = SETTLED[media.status];
-  if (!settled) return <div className="up-row"><FileCell name={media.name} size={media.size} by={showUploader ? media.uploaded_by : undefined} /><Done /></div>;
+  if (!settled) return <div className="up-row" data-media={media.id}><FileCell name={media.name} size={media.size} by={showUploader ? media.uploaded_by : undefined} /><Done menu={menu} /></div>;
   return (
-    <div className="up-row">
+    <div className="up-row" data-media={media.id}>
       <FileCell name={media.name} size={media.size} by={showUploader ? media.uploaded_by : undefined} />
       <div className="prog">
         {settled.tone === 'ok' && <div className="bar"><i className="ok" style={{ width: '100%' }} /></div>}
@@ -56,12 +57,12 @@ export function MediaRow({ media, job, note, onReprocess, showUploader }: { show
         {note && <div className="meta">{note}</div>}
       </div>
       <div className="up-rate"><span className={`badge ${settled.tone}`}>{settled.tone === 'ok' ? <CheckIcon /> : <span className="dot" />}{settled.label}</span></div>
-      <div className="acts">{media.status === 'failed' && onReprocess && <button type="button" className="ibtn" aria-label="다시 처리" title="다시 처리" onClick={onReprocess}><RetryIcon /></button>}</div>
+      <div className="acts">{media.status === 'failed' && onReprocess && <button type="button" className="ibtn" aria-label="다시 처리" title="다시 처리" onClick={onReprocess}><RetryIcon /></button>}{menu}</div>
     </div>
   );
 }
 
-export function UploadRow({ item, actions }: { item: UploadView; actions: Actions }) {
+export function UploadRow({ item, actions, menu }: { item: UploadView; actions: Actions; menu: ReactNode }) {
   const percent = item.size ? Math.floor((item.sentBytes / item.size) * 100) : 0;
   const skipped = item.size ? (item.skippedBytes / item.size) * 100 : 0;
   const parts = item.partCount > 0 ? `조각 ${item.doneParts} / ${item.partCount}` : null;
@@ -71,7 +72,7 @@ export function UploadRow({ item, actions }: { item: UploadView; actions: Action
   const remove = icon(item.state === 'stalled' ? '지우기' : '취소', () => actions.remove(item.key), CloseIcon);
   const held = item.state === 'paused' || item.state === 'stalled';
 
-  if (item.state === 'done') return <div className="up-row"><FileCell name={item.name} size={item.size} /><Done /></div>;
+  if (item.state === 'done') return <div className="up-row" data-media={item.mediaId ?? undefined}><FileCell name={item.name} size={item.size} /><Done menu={menu} /></div>;
   return (
     <div className={held ? 'up-row paused' : 'up-row'}>
       <FileCell name={item.name} size={item.size} />

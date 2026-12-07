@@ -32,11 +32,17 @@ export const cutLayout = z.object({ preset: layoutPresetName, bg: layoutBg, pane
 export type CutLayout = z.infer<typeof cutLayout>;
 export const motion = z.object({ scale: z.number().positive(), pos: point });
 
+export const cell = z.object({
+  id: z.string(), rev: z.number().int(), track: z.number().int().min(1), seq_in: z.number().int(), seq_out: z.number().int(),
+  origin: z.enum(['manual', 'beat']).default('manual'),
+});
+export type Cell = z.infer<typeof cell>;
+
 export const cut = z.object({
   id: z.string(), rev: z.number().int(), media: z.string(), scene: z.string().nullable(),
   src_in_t: rational, src_out_t: rational, seq_in: z.number().int(), seq_out: z.number().int(), speed: z.number().positive(),
   track: z.number().int().min(1).default(1),
-  origin: z.string(), slot: slot.nullable(), layout: cutLayout.nullable().default(null),
+  origin: z.string(), slot: slot.nullable(), cell_id: z.string().nullable().default(null), layout: cutLayout.nullable().default(null),
   motion, opacity: unit,
   dissolve_in: z.number().int().min(0), dissolve_out: z.number().int().min(0),
 });
@@ -92,6 +98,7 @@ export const editDoc = z.object({
   sequence,
   markers: z.object({ beat_grid: beatGrid.nullable(), list: z.array(marker) }),
   cuts: z.array(cut),
+  cells: z.array(cell).default([]),
   slates: z.array(slate),
   wrap_style: z.number().int().min(0).max(3).optional(),
   kerning: z.boolean().optional(),

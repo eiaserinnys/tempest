@@ -219,9 +219,9 @@ export function Tracks(props: Props) {
         <Splitter screen="editor" name="tracks" label="편집 트랙 머리 크기" target=".tl-heads" neighbor=".tl-canvas" variable="--tl-head-w" edge="end" min={64} neighborMin={300} />
         <div ref={canvas} className="tl-canvas" style={{ width: geo.width() }} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setGesture(null)}>
           <div className="tl-ruler"
-            onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); props.onScrubStart(); props.onSeek(Math.min(geo.end(), frameOf(e.clientX))); }}
-            onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) { e.stopPropagation(); props.onSeek(Math.min(geo.end(), frameOf(e.clientX))); } }}
-            onPointerUp={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) { e.stopPropagation(); props.onSeek(Math.min(geo.end(), frameOf(e.clientX))); props.onScrubEnd(); } }}
+            onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); props.onScrubStart(); props.onSeek(Math.min(geo.docEnd(), frameOf(e.clientX))); }}
+            onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) { e.stopPropagation(); props.onSeek(Math.min(geo.docEnd(), frameOf(e.clientX))); } }}
+            onPointerUp={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) { e.stopPropagation(); props.onSeek(Math.min(geo.docEnd(), frameOf(e.clientX))); props.onScrubEnd(); } }}
             onPointerCancel={(e) => { e.stopPropagation(); props.onScrubEnd(); }}>
             {marks.map((mark) => (
               <span key={mark.key} className={mark.major ? 'tick major' : 'tick'} style={{ left: mark.x }}>{mark.label && <span className={mark.end ? 'tick-n end' : 'tick-n'}>{mark.label}</span>}</span>

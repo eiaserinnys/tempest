@@ -36,6 +36,7 @@ export const MergeIcon = (p: Props) => <Icon {...p}><path d="M4 12h6M14 12h6" />
 export const UndoIcon = (p: Props) => <Icon {...p}><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></Icon>;
 export const RedoIcon = (p: Props) => <Icon {...p}><path d="m15 14 5-5-5-5" /><path d="M20 9H10a6 6 0 0 0 0 12h3" /></Icon>;
 export const MusicIcon = (p: Props) => <Icon {...p}><path d="M9 18V6l11-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="17.5" cy="16" r="2.5" /></Icon>;
+export const MoreIcon = (p: Props) => <Icon {...p}><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></Icon>;
 export const TrashIcon = (p: Props) => <Icon {...p}><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" /></Icon>;
 export const TextIcon = (p: Props) => <Icon {...p}><path d="M5 6h14M12 6v13" /></Icon>;
 export const LockIcon = (p: Props) => <Icon {...p}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></Icon>;

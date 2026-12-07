@@ -92,7 +92,7 @@ export const mediaOperations = [
     tool: { name: 'media_list', description: '보이는 미디어 목록을 돌려준다. project_id로 좁힐 수 있다.' },
     route: { method: 'GET', url: '/api/media' }, roles: readers.roles, input: z.object({ project_id: z.string().optional() }),
     run: ({ db }, principal, input) => {
-      const all = db.prepare('SELECT * FROM media').all() as Media[];
+      const all = db.prepare('SELECT * FROM media WHERE trashed_at IS NULL').all() as Media[];
       return ok(all.filter((media) => (!input.project_id || media.project_id === input.project_id) && canSeeMedia(db, principal, media)));
     },
   }),

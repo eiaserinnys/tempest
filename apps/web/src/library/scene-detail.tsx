@@ -6,7 +6,7 @@ import { CloseIcon, PauseGlyph, PencilIcon, PlayGlyph, PlusIcon, VideoIcon } fro
 import { followLink, sourcePath } from '../router';
 import { InlineEdit, useRestoringFocus } from '../screens/inline-edit';
 import { Person, SoundButton } from '../ui/controls';
-import { sceneClip, type Use } from './data';
+import { sceneClip, sceneThumb, type Use } from './data';
 import { SceneTile } from './scene-tile';
 
 type Props = {
@@ -14,7 +14,7 @@ type Props = {
   onPick: (scene: Scene) => void; ensureThumbs: (mediaId: string) => void; onEdit: (scene: Scene, args: Record<string, unknown>) => Promise<void>;
 };
 
-export function ClipPlayer({ url, length, fps, action }: { url: string | null; length: number; fps: number | null; action?: ReactNode }) {
+export function ClipPlayer({ url, poster, length, fps, action }: { url: string | null; poster?: string | null; length: number; fps: number | null; action?: ReactNode }) {
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
@@ -24,8 +24,8 @@ export function ClipPlayer({ url, length, fps, action }: { url: string | null; l
   return (
     <div className="clip-player">
       <div className="clip-stage">
-        {url ? <video ref={video} src={url} muted={muted} playsInline preload="auto" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)} />
-          : <span className="thumb-blank"><VideoIcon large /></span>}
+        {url ? <video ref={video} src={url} poster={poster ?? undefined} muted={muted} playsInline preload="auto" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)} />
+          : poster ? <img src={poster} alt="" /> : <span className="thumb-blank"><VideoIcon large /></span>}
         {url && <SoundButton muted={muted} onChange={setMuted} />}
       </div>
       <div className="clip-bar">
@@ -48,7 +48,7 @@ export function SceneDetail({ scene, media, views, uses, neighbors, canEdit, pic
   const fps = fpsOf(probeOf(media?.probe ?? null), proxyOf(media?.proxy ?? null));
   return (
     <aside className="panel lib-detail" aria-label="씬">
-      <ClipPlayer url={sceneClip(views, scene)} length={length} fps={fps ? fps.num / fps.den : null} />
+      <ClipPlayer url={sceneClip(views, scene)} poster={sceneThumb(views, scene)} length={length} fps={fps ? fps.num / fps.den : null} />
       <div className="detail-title">
         {editing === 'label'
           ? <InlineEdit label="씬 라벨" initial={scene.label ?? ''} onSave={(label) => onEdit(scene, { label })} onDone={() => setEditing(null)} />

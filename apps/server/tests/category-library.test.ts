@@ -4,7 +4,7 @@ import { batch, call, claim, complete, director, finish, probeResult, project, p
 afterEach(teardown);
 type Library = {
   media: { id: string }[]; scenes: { id: string; media: string; thumb_url: string | null; clip_url: string | null }[];
-  uses: Record<string, { projectId: string; title: string; from: number; to: number }[]>; jobs: Record<string, { kind: string; progress: number; status: string }>;
+  uses: Record<string, { projectId: string; title: string; from: number; to: number }[]>; jobs: Record<string, { kind: string; progress: number; status: string }>; detecting: string[];
 };
 const signedKey = (key: string) => `key=${encodeURIComponent(key)}`;
 
@@ -50,7 +50,7 @@ const libraryOf = async (app: App, categoryId: string, headers?: Record<string, 
 };
 
 describe('category library', () => {
-  it('returns media, signed scene urls, uses and active jobs in one response without signing the second strips', async () => {
+  it('returns media, signed scene urls, uses and active jobs in one response, signing one strip frame per unclipped scene', async () => {
     const app = setup(); const { main, other, first, second, clipped } = await stage(app);
     const { body, text } = await libraryOf(app, main.category_id);
     expect(body.media.map((m) => m.id)).toEqual([first.id, second.id]);
@@ -59,8 +59,10 @@ describe('category library', () => {
     const ready = body.scenes.find((s) => s.id === clipped)!;
     expect(ready.thumb_url).toContain(signedKey(`scene/${clipped}.jpg`));
     expect(ready.clip_url).toContain(signedKey(`scene/${clipped}.mp4`));
-    expect(body.scenes.filter((s) => s.id !== clipped).map((s) => [s.thumb_url, s.clip_url])).toEqual([[null, null], [null, null], [null, null]]);
-    expect(text).not.toContain('key=thumb%2F');
+    const unclipped = body.scenes.filter((s) => s.id !== clipped);
+    expect(unclipped.map((s) => s.clip_url)).toEqual([null, null, null]);
+    expect(unclipped.map((s) => s.thumb_url).every((url) => url?.includes('key=thumb%2F'))).toBe(true);
+    expect(text.split('key=thumb%2F')).toHaveLength(unclipped.length + 1);
     expect(body.uses).toEqual({ [clipped]: [{ projectId: other.id, title: '예고', from: 1, to: 5 }] });
     expect(body.jobs).toEqual({ [first.id]: { kind: 'scene_clip', progress: 0.4, status: 'running' }, [second.id]: { kind: 'scene_clip', progress: 0, status: 'queued' } });
   });
@@ -73,7 +75,7 @@ describe('category library', () => {
     expect(Object.keys(invited.jobs)).toEqual([second.id]);
     expect(invited.uses[clipped].map((use) => use.projectId)).toEqual([other.id]);
     expect((await libraryOf(app, main.category_id, await worker(app, main.id))).body.uses).toEqual({});
-    expect((await libraryOf(app, main.category_id, await worker(app, outside.id))).body).toEqual({ media: [], scenes: [], uses: {}, jobs: {} });
+    expect((await libraryOf(app, main.category_id, await worker(app, outside.id))).body).toEqual({ media: [], scenes: [], uses: {}, jobs: {}, detecting: [] });
   });
 
   it('signs the one second strip of a single visible media on demand', async () => {

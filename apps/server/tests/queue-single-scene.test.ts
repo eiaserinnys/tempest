@@ -79,3 +79,46 @@ describe('a video without cuts', () => {
     expect(await claim(app, ['scene_clip'])).toBeNull();
   });
 });
+
+type Shown = { thumb_url: string | null; clip_url: string | null };
+const signedKey = (key: string) => `key=${encodeURIComponent(key)}`;
+const libraryOf = async (app: App, categoryId: string) => (await call(app, 'GET', `/api/categories/${categoryId}/library`)).json() as { scenes: Shown[]; detecting: string[]; jobs: Record<string, { kind: string }> };
+
+async function uploaded(app: App) {
+  const p = await project(app, 'A'); const video = await upload(app, p.id, 'v.mp4', Buffer.from('v'));
+  await finish(app, video.id, 'probe', probeResult(video.id));
+  await finish(app, video.id, 'thumbs', { prefix: `thumb/${video.id}/`, count: 10, interval: 1 });
+  return { categoryId: p.category_id as string, id: video.id as string };
+}
+
+describe('scenes whose clips are not made yet', () => {
+  it('show the strip frame at their middle until the clip arrives', async () => {
+    const app = setup(); const { categoryId, id } = await uploaded(app);
+    await finish(app, id, 'proxy', proxyResult(id));
+    await finish(app, id, 'scene_detect', { scenes: [{ in_frame: 0, out_frame: 600 }] });
+    const shown = async () => [(await libraryOf(app, categoryId)).scenes[0], (await call(app, 'GET', `/api/media/${id}`)).json().views.scenes[0] as Shown];
+    for (const scene of await shown()) {
+      expect(scene?.thumb_url).toContain(signedKey(`thumb/${id}/000005.jpg`));
+      expect(scene?.clip_url).toBeNull();
+    }
+    const clip = await claim(app, ['scene_clip']);
+    await complete(app, clip, { key: `scene/${clip.args.scene_id}.mp4`, thumb_key: `scene/${clip.args.scene_id}.jpg`, frames: 600 });
+    for (const scene of await shown()) {
+      expect(scene.thumb_url).toContain(signedKey(`scene/${clip.args.scene_id}.jpg`));
+      expect(scene.clip_url).toContain(signedKey(`scene/${clip.args.scene_id}.mp4`));
+    }
+  });
+
+  it('are announced as being detected while scene detection waits or runs behind another job', async () => {
+    const app = setup(); const { categoryId, id } = await uploaded(app);
+    const proxy = await claim(app, ['proxy']);
+    const during = await libraryOf(app, categoryId);
+    expect(during.jobs[id].kind).toBe('proxy');
+    expect(during.detecting).toEqual([id]);
+    await complete(app, proxy, proxyResult(id));
+    const detect = await claim(app, ['scene_detect']);
+    expect((await libraryOf(app, categoryId)).detecting).toEqual([id]);
+    await complete(app, detect, { scenes: [] });
+    expect((await libraryOf(app, categoryId)).detecting).toEqual([]);
+  });
+});

@@ -76,7 +76,7 @@ function Source({ me, media, detecting, catalog, onReload }: { me: Me; media: Me
   const onEvent = useCallback((event: ProjectEvent) => {
     if (event.type !== 'job' || event.job.media_id !== media.id) return;
     if (event.job.kind === 'scene_detect' && event.job.status !== 'running' && event.job.status !== 'queued') void store.load().then(() => setDetect(null));
-    if (event.job.kind === 'scene_clip' && event.job.status === 'done') { window.clearTimeout(reload.current); reload.current = window.setTimeout(onReload, 300); }
+    if ((event.job.kind === 'scene_detect' || event.job.kind === 'scene_clip') && event.job.status === 'done') { window.clearTimeout(reload.current); reload.current = window.setTimeout(onReload, 300); }
   }, [media.id, store, onReload]);
   useProjectEvents([media.project_id], onEvent);
 

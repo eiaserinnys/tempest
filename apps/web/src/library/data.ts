@@ -85,6 +85,9 @@ export function useLibraryData(categoryId: string | null) {
 }
 
 export const sceneLength = (scene: Scene) => sec(scene.out_t) - sec(scene.in_t);
+export function sceneThumb(views: Map<string, MediaViews>, scene: Scene) {
+  return views.get(scene.media)?.scenes.find((s) => s.id === scene.id)?.thumb_url ?? null;
+}
 export function sceneClip(views: Map<string, MediaViews>, scene: Scene) {
   return views.get(scene.media)?.scenes.find((s) => s.id === scene.id)?.clip_url ?? null;
 }

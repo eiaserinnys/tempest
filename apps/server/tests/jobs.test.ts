@@ -73,6 +73,28 @@ describe('job queue', () => {
     expect(clip.args).toMatchObject({ scene_id: scenes[0].id, in_frame: 0, out_frame: 120, height: 360, bitrate: '1M' });
   });
 
+  it('stores result keys that carry a job token and refuses a put-url for another scene or media', async () => {
+    const app = setup(); const p = await project(app, 'A'); const video = await upload(app, p.id, 'v.mp4', Buffer.alloc(10, 1));
+    const putUrl = async (job: { id: string }, key: string) => (await call(app, 'POST', `/api/jobs/${job.id}/put-url`, { worker_id: 'w1', key }, runner)).statusCode;
+    const run = async (kind: string, keys: (job: { id: string }) => string[], foreign: string[], result: (keys: string[]) => object) => {
+      const job = await claim(app, [kind]); const own = keys(job);
+      for (const key of own) expect(await putUrl(job, key)).toBe(200);
+      for (const key of foreign) expect(await putUrl(job, key)).toBe(400);
+      expect((await complete(app, job, result(own))).statusCode).toBe(200);
+      return own;
+    };
+    const [pts] = await run('probe', (job) => [`pts/${video.id}.${job.id}.json`], ['pts/other.t.json', `pts/${video.id}-other.json`], ([key]) => ({ ...probeResult(video.id), pts_key: key }));
+    const [strip] = await run('thumbs', (job) => [`thumb/${video.id}/${job.id}/000000.jpg`], ['thumb/other/t/000000.jpg'], ([key]) => ({ prefix: key.slice(0, key.lastIndexOf('/') + 1), count: 1, interval: 1 }));
+    const [proxy] = await run('proxy', (job) => [`proxy/${video.id}.${job.id}.mp4`], ['proxy/other.t.mp4', `proxy/${video.id}-other.mp4`], ([key]) => ({ ...proxyResult(video.id), key }));
+    await complete(app, await claim(app, ['scene_detect']), { scenes: [{ in_frame: 0, out_frame: 300 }, { in_frame: 300, out_frame: 600 }] });
+    const [first, second] = (await call(app, 'GET', `/api/media/${video.id}/scenes`)).json() as { id: string }[];
+    const [clip, still] = await run('scene_clip', (job) => [`scene/${first.id}.${job.id}.mp4`, `scene/${first.id}.${job.id}.jpg`], [`scene/${second.id}.t.mp4`], ([key, thumb_key]) => ({ key, thumb_key, frames: 300 }));
+    const media = await mediaOf(app, video.id);
+    expect([media.pts_table_key, JSON.parse(media.proxy).key, media.thumbs_prefix]).toEqual([pts, proxy, strip.slice(0, strip.lastIndexOf('/') + 1)]);
+    const scenes = (await call(app, 'GET', `/api/media/${video.id}/scenes`)).json();
+    expect([scenes[0].clip_key, scenes[0].thumb_key]).toEqual([clip, still]);
+  });
+
   it('accepts a still image probe without duration and settles the image ready', async () => {
     const app = setup(); const p = await project(app, 'A'); const image = await upload(app, p.id, 'still.png', Buffer.alloc(10, 1));
     const probe = await claim(app, ['probe']); expect(probe.media_id).toBe(image.id);

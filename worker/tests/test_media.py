@@ -179,7 +179,25 @@ def test_one_frame_scene_at_proxy_end_gets_a_clip_and_thumbnail(server, run_work
     result = finish(server, run_worker)
     assert result['frames'] == 1
     assert server.blobs[result['thumb_key']][:2] == b'\xff\xd8'
-    assert result['key'] == 'scene/s_end.mp4' and server.blobs[result['key']]
+    assert result['key'] == 'scene/s_end.job-1.mp4' and server.blobs[result['key']]
+
+
+def test_remaking_a_scene_clip_or_proxy_writes_new_keys(server, run_worker, numbered):
+    url = server.add_blob('source.mp4', numbered())
+    run_worker()
+
+    def make(job_id, kind, inputs, args):
+        server.calls.clear()
+        server.job(kind, inputs, args, job_id=job_id)
+        action, payload = server.wait()
+        assert action == 'complete', payload
+        return payload['result']
+
+    clip = {'scene_id': 's_1', 'in_frame': 0, 'out_frame': 30, 'height': 72}
+    first, second = [make(job, 'scene_clip', {'proxy': url}, clip) for job in ('job-1', 'job-2')]
+    assert first['key'] != second['key'] and first['thumb_key'] != second['thumb_key']
+    first, second = [make(job, 'proxy', {'source': url}, {'height': 72}) for job in ('job-3', 'job-4')]
+    assert first['key'] != second['key']
 
 
 def test_scene_detect_single_mode_returns_the_whole_source_and_unknown_modes_fail(server, tmp_path):

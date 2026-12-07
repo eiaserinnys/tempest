@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import type { EditDoc } from '@tempest/contracts';
 import { writeAss } from '@tempest/edit-doc';
@@ -48,7 +49,7 @@ export const renderOperations = [
       const media = Object.fromEntries(rows.map(({ row }) => [row!.id, { name: row!.name, kind: row!.kind, probe: row!.probe ? JSON.parse(row!.probe) : null }]));
       const fonts = projectFonts(db, project.id).map((font) => ({ id: font.id, name: font.name }));
       const jobs = transaction(db, () => outputs.map((output) => {
-        const { name, lang, w, h, preset } = output!; const key = `render/${project.id}/${name}__v${version}.mp4`;
+        const { name, lang, w, h, preset } = output!; const key = `render/${project.id}/${randomUUID()}/${name}__v${version}.mp4`;
         const jobId = enqueue(db, now(), 'render', null, null, { projectId: project.id, args: { output: { name, lang, w, h, preset }, version, key, doc, media, fonts, ass: writeAss(doc, lang) } });
         db.prepare('INSERT INTO renders (job_id, project_id, output, version, key, result, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?)').run(jobId, project.id, name, version, key, now());
         return { id: jobId, output: name, version };

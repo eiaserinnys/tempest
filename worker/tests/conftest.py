@@ -86,8 +86,8 @@ class FakeServer:
         self.blobs[key] = data if isinstance(data, bytes) else Path(data).read_bytes()
         return self.url + '/blob/' + key
 
-    def job(self, kind, inputs, args=None):
-        self.jobs.append({'id': 'job-1', 'kind': kind, 'media_id': 'media-1',
+    def job(self, kind, inputs, args=None, job_id='job-1'):
+        self.jobs.append({'id': job_id, 'kind': kind, 'media_id': 'media-1',
                           'project_id': 'project-1', 'args': args or {}, 'inputs': inputs})
 
     def wait(self, actions=('complete', 'fail'), timeout=50):

@@ -258,8 +258,9 @@ span.bfield { padding-right: var(--sp-1); }
 .tl-lane { position: relative; height: var(--lane-h); border-bottom: var(--line-w) solid var(--line); }
 .tl-lane.v1.free.over { background: var(--accent-soft); }
 .tl-lane.a, .tl-head.a { height: var(--ctl-h-lg); }
-.slot-empty { position: absolute; top: var(--sp-1); bottom: var(--sp-1); border: 1.5px dashed var(--line-strong); border-radius: var(--r-12); display: grid; place-items: center; overflow: hidden; }
+.slot-empty { position: absolute; top: var(--sp-1); bottom: var(--sp-1); border: 1.5px dashed var(--line-strong); border-radius: var(--r-12); display: grid; place-items: center; justify-content: center; overflow: hidden; container-type: inline-size; }
 .slot-empty.over { border-color: var(--accent); background: var(--accent-soft); }
+@container (max-width: 9px) { .slot-empty svg { visibility: hidden; } }
 .clip { position: absolute; top: var(--sp-1); bottom: var(--sp-1); border-radius: var(--r-12); overflow: hidden; background: var(--surface-4); border: 2px solid transparent; padding: 0; color: var(--text); }
 .clip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.55; pointer-events: none; }
 .clip.on { border-color: var(--accent); }

@@ -27,7 +27,19 @@ VIEW_JS = '''() => {
     blank: right - end, scrolls: tl.scrollWidth - tl.clientWidth, spill: Math.max(0, ...content) - end,
   };
 }'''
-SCROLL_JS = '(part) => new Promise((done) => { const tl = document.querySelector(".tl"); tl.scrollLeft = (tl.scrollWidth - tl.clientWidth) * part; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 30))); })'
+SLOT_JS = '''() => {
+  const tl = document.querySelector(".tl"); const right = tl.getBoundingClientRect().left + tl.clientWidth;
+  return [...document.querySelectorAll(".slot-empty")].filter((n) => n.getBoundingClientRect().left < right).map((n) => {
+    const box = n.getBoundingClientRect(); const border = parseFloat(getComputedStyle(n).borderLeftWidth);
+    const path = n.querySelector("svg path"); const glyph = path.getBoundingClientRect();
+    return {
+      width: box.width, shown: getComputedStyle(path).visibility === "visible" && glyph.width > 0,
+      off: (glyph.left + glyph.width / 2) - (box.left + box.width / 2),
+      cut: Math.max(0, box.left + border - glyph.left) + Math.max(0, glyph.right - (box.right - border)),
+    };
+  });
+}'''
+SCROLL_JS ='(part) => new Promise((done) => { const tl = document.querySelector(".tl"); tl.scrollLeft = (tl.scrollWidth - tl.clientWidth) * part; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 30))); })'
 SCROLL_PARTS = (0, 0.13, 0.37, 0.5, 0.81, 1)
 ACTIVE_LABEL_JS = '() => document.activeElement.getAttribute("aria-label")'
 
@@ -369,7 +381,21 @@ def resize_18(env, page, ctx):
     check(page.evaluate(STORED_JS) == zoomed and page.locator(ZOOM_IN).is_visible(), '창을 되돌리자 배율이나 단추가 달라집니다')
 
 
+def slot_plus(env, page, ctx):
+    fresh_open(env, page, build(env, ctx, '빈 칸 기호', True, [('c_a', 1, 1, 60), ('c_b', 0, 2, 120 * 60)]))
+    page.locator('.tl').scroll_into_view_if_needed()
+    page.locator(ZOOM_FIT).click()
+    page.wait_for_timeout(250)
+    cells = page.evaluate(SLOT_JS)
+    shot(page, ctx, 'fit')
+    check(cells, '전체 맞춤 화면에 빈 칸이 없습니다')
+    bad = [cell for cell in cells if not cell['shown'] or abs(cell['off']) > 1 or cell['cut'] > 0.5]
+    check(not bad, f'빈 칸 {len(cells)}개 중 {len(bad)}개의 + 기호가 가운데에서 벗어나거나 잘립니다: {bad[:3]}')
+
+
+NARROW_CLIP = ({'rule': 'contrast', 'selector': '.clip-body > span', 'why': '전체 맞춤에서 글자 자리보다 좁아진 컷의 잘린 글자'},)
 STATES = [
+    ('zoom-slot-plus', slot_plus, [1440, 1100], NARROW_CLIP),
     ('zoom', zoom, [1440, 1100, 360], ()), ('zoom-limits', limits, [1440], ()), ('zoom-grid-modes', no_grid_and_grid, [1440], ()),
     ('drag-snap-cross', snap_cross, [1440], ()), ('drag-snap-beat', snap_beat, [1440], ()),
     ('zoom-focus-14', focus_14, [1440], ()), ('zoom-tab-esc-15', tab_esc_15, [1440], ()), ('zoom-narrow-16', narrow_16, [360], ()),

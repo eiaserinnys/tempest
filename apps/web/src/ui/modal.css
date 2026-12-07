@@ -9,4 +9,5 @@
 
 @media (max-width: 720px) {
   .modal .set-row { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
+  .modal .banner { flex-wrap: nowrap; }
 }

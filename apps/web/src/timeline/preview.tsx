@@ -24,7 +24,8 @@ type CutItem = Extract<Item, { kind: 'cut' }>;
 type Layer = { item: Item; still: boolean; index: number | null };
 type Display = { slate: Extract<Item, { kind: 'slate' }> | null; depth: number; cuts: boolean; empty: boolean };
 
-const VIDEOS = [0, 1, 2, 3, 4, 5];
+const VIDEOS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+const AHEAD_VIDEOS = 6;
 const STILLS = [0, 1, 2];
 const LOOKAHEAD_SECONDS = 10;
 const DRIFT_SECONDS = 0.15;
@@ -135,18 +136,22 @@ export function Preview(props: Props) {
       return source && url ? [{ item: item.id, media: item.cut.media, time: source.still ? 0 : targetTime(item, at, source), shown: now, still: Boolean(source.still), url, cut: item }] : [];
     });
     const current = new Map<string, number>();
-    const moving = wanted.filter((want) => !want.still);
-    assignSlots(moving, slots.current, shownVideos.current, (want, index) => {
+    const spans = new Map(p.items.map((item) => [item.id, item]));
+    const placedAt = (slot: { item: string; media: string; time: number } | null) => slot && {
+      item: slot.item, media: slot.media, time: slot.time, start: spans.get(slot.item)?.start ?? -Infinity, end: spans.get(slot.item)?.end ?? -Infinity,
+    };
+    const moving = wanted.filter((want) => !want.still).slice(0, AHEAD_VIDEOS);
+    assignSlots(moving, slots.current.map(placedAt), shownVideos.current, (want, index) => {
       const video = videos.current[index];
       return playing || keepPausedFrame || Boolean(video && arrived(video, want.time, toleranceOf(want.media)));
-    }).forEach((index, order) => {
+    }, frame).forEach((index, order) => {
       if (index === null) return;
       const want = moving[order];
       load(index, want.cut, want.time, want.url, playing);
       if (want.shown) current.set(want.item, index);
     });
     const pictures = wanted.filter((want) => want.still);
-    assignSlots(pictures, stillSlots.current.map((slot) => slot && { item: slot.item, media: slot.media, time: 0 }), shownStills.current, () => true).forEach((index, order) => {
+    assignSlots(pictures, stillSlots.current.map((slot) => placedAt(slot && { item: slot.item, media: slot.media, time: 0 })), shownStills.current, () => true, frame).forEach((index, order) => {
       if (index === null) return;
       const want = pictures[order];
       const slot = stillSlots.current[index];

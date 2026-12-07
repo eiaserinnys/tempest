@@ -23,7 +23,9 @@ function PopMenu({ anchor, at, pressedTop, avoid, framed, label, className, with
     const wrap = (node.offsetParent ?? document.body).getBoundingClientRect();
     const frame = within === 'timeline' ? anchor.closest('.ed-tl')!.getBoundingClientRect() : { top: 0, left: 0, right: document.documentElement.clientWidth, bottom: window.innerHeight };
     const box = at ?? (avoid ?? anchor).getBoundingClientRect();
-    const start = at?.left ?? anchor.getBoundingClientRect().left;
+    const own = anchor.getBoundingClientRect();
+    const overflows = own.left + node.offsetWidth > frame.right - GAP;
+    const start = at?.left ?? (overflows ? own.right - node.offsetWidth : own.left);
     const floor = Math.min(frame.bottom, window.innerHeight) - GAP;
     const below = box.bottom + GAP;
     const top = below + node.offsetHeight <= floor ? below : box.top - GAP - node.offsetHeight;

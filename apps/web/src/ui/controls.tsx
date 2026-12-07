@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { CheckIcon, CloseIcon, VolumeIcon, VolumeOffIcon, WarnIcon } from '../icons';
+import { BackIcon, CheckIcon, CloseIcon, NextIcon, VolumeIcon, VolumeOffIcon, WarnIcon } from '../icons';
 import type { Notice } from '../doc/types';
 import { personName, usePeople } from '../people';
 
@@ -54,4 +54,14 @@ export function NoticeBar({ notice, onClose, children }: { notice: Shown | null;
 
 export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="kbd">{children}</kbd>;
+}
+
+export function Stepper({ value, less, more, onStep, disabled }: { value: ReactNode; less: string; more: string; onStep: (step: number) => void; disabled?: boolean }) {
+  return (
+    <span className="stepper">
+      <button type="button" className="ibtn sm" aria-label={less} title={less} disabled={disabled} onClick={(e) => onStep(e.shiftKey ? -10 : -1)}><BackIcon /></button>
+      <span className="step-v" aria-live="polite">{value}</span>
+      <button type="button" className="ibtn sm" aria-label={more} title={more} disabled={disabled} onClick={(e) => onStep(e.shiftKey ? 10 : 1)}><NextIcon /></button>
+    </span>
+  );
 }

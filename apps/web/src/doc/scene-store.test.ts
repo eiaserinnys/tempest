@@ -90,6 +90,21 @@ describe('씬 편집 되돌리기와 다시 실행', () => {
   });
 });
 
+describe('씬 나누기 중복 요청', () => {
+  it('저장이 끝나기 전에 같은 자리에서 다시 나누라고 해도 한 번만 보낸다', async () => {
+    const { api, calls } = recording();
+    let scenes = [scene('s1', 1, 0, 4)];
+    const send = api.batch;
+    api.scenes = async () => scenes;
+    api.batch = async (project, body) => { scenes = [scene('s1', 2, 0, 1), scene('s9', 1, 1, 4)]; return send(project, body); };
+    const store = new SceneStore('m1', 'p1', api);
+    await store.load();
+    const outcomes = await Promise.all([store.split('s1', t(1)), store.split('s1', t(1))]);
+    expect(outcomes).toEqual(['ok', 'rejected']);
+    expect(calls).toHaveLength(1);
+  });
+});
+
 describe('경계가 바뀐 뒤의 썸네일', () => {
   const views = { proxy_url: null, pts_url: null, thumbs: [{ t: 1, url: 'strip-1' }, { t: 5, url: 'strip-5' }], scenes: [{ id: 's1', clip_url: null, thumb_url: 'old-s1' }, { id: 's2', clip_url: null, thumb_url: 'thumb-s2' }] };
   const detail = { kind: 'video', url: null, views } as unknown as MediaDetail;

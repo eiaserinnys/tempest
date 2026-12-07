@@ -15,6 +15,18 @@ EDGES_JS = '''() => {
            right: [rect('.bbar > .btn:last-child').right, rect('.bstrip-scroll').right, rect('.src-top .anchor > .btn').right] };
 }'''
 ADAPTIVE = '장면 전환으로 다시 나누기'
+EARLIER = '경계 1프레임 앞으로 (Shift 10프레임)'
+LATER = '경계 1프레임 뒤로 (Shift 10프레임)'
+BOXES_JS = '''() => {
+  const rect = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+  return { button: rect('.src-top .anchor > .btn'), menu: rect('[role=menu]'), panel: rect('.panel.src-frame') };
+}'''
+BAR_JS = '''() => {
+  const bar = document.querySelector('.bbar').getBoundingClientRect();
+  return [...document.querySelectorAll('.bbar > *')].map((el) => {
+    const r = el.getBoundingClientRect(); return [Math.round(r.left - bar.left), Math.round(r.top - bar.top)];
+  });
+}'''
 
 
 def fresh(env, page, ctx, name):
@@ -96,14 +108,14 @@ def nudge(env, page, ctx):
     value = page.locator('.bbar .step-v')
     check(value.inner_text() == '0:02.00', f'활성 경계 시각이 보이지 않습니다: {value.inner_text()}')
     check(abs(video_frame(page) - 50) <= 0.5, '경계를 누르면 그 프레임을 보여 주지 않습니다')
-    later = button(page, '경계 1프레임 뒤로')
-    check(later.locator('.meta').bounding_box()['height'] < later.bounding_box()['height'], '「+1f」 글자가 두 줄로 꺾입니다')
+    later = button(page, LATER)
+    check(later.get_attribute('title') == LATER and value.get_attribute('aria-live') == 'polite', '스테퍼의 툴팁이나 값 알림이 빠졌습니다')
     later.click()
     valuenow(page, 1, 51)
     check(later.evaluate(FOCUSED), '미세 이동 뒤 초점이 누른 단추에 없습니다')
     later.click(modifiers=['Shift'])
     valuenow(page, 1, 61)
-    button(page, '경계 1프레임 앞으로').click()
+    button(page, EARLIER).click()
     valuenow(page, 1, 60)
     settled(page)
     check(frame_of(server_scenes(env, media)[0]['out_t']) == 60, '미세 이동이 저장되지 않았습니다')
@@ -259,12 +271,12 @@ def tab_15(env, page, ctx):
     print(f'가장자리 좌표(px): {edges}')
     check(max(edges['left']) - min(edges['left']) <= 1 and max(edges['right']) - min(edges['right']) <= 1, f'경계 도구 줄의 가장자리 선이 어긋납니다: {edges}')
     boundary(page, 1).click()
-    button(page, '경계 1프레임 앞으로').focus()
+    button(page, EARLIER).focus()
     names = []
     for _ in range(6):
         page.keyboard.press('Tab')
         names.append(page.evaluate('() => (document.activeElement.getAttribute("aria-label") || document.activeElement.textContent).trim()'))
-    check(names == ['경계 1프레임 뒤로', '되돌리기', '다시 실행', '클릭 나누기', '여기서 나누기S', '앞 씬과 합치기M'], f'Tab 순서가 읽는 순서와 다릅니다: {names}')
+    check(names == [LATER, '되돌리기', '다시 실행', '클릭 나누기', '여기서 나누기S', '앞 씬과 합치기M'], f'Tab 순서가 읽는 순서와 다릅니다: {names}')
     toggle = button(page, '클릭 나누기')
     toggle.click()
     opener = button(page, '씬 다시 찾기')
@@ -286,7 +298,7 @@ def narrow_16(env, page, ctx):
     open_source(env, page, media)
     boundary(page, 1).click()
     check(page.evaluate(NO_OVERFLOW_JS), '좁은 폭에서 가로 스크롤이 생깁니다')
-    for name in ['되돌리기', '다시 실행', '클릭 나누기', '경계 1프레임 앞으로', '경계 1프레임 뒤로', '씬 다시 찾기']:
+    for name in ['되돌리기', '다시 실행', '클릭 나누기', EARLIER, LATER, '씬 다시 찾기']:
         button(page, name).scroll_into_view_if_needed()
         check_inside_window(page, button(page, name), name)
     button(page, '씬 다시 찾기').click()
@@ -334,7 +346,79 @@ def resize_18(env, page, ctx):
     check(toggle.get_attribute('aria-pressed') == 'true' and page.evaluate(NO_OVERFLOW_JS), '넓게 되돌리자 배치나 상태가 깨집니다')
 
 
+def menu_place(env, page, ctx):
+    fresh(env, page, ctx, 'place')
+    button(page, '씬 다시 찾기').click()
+    page.get_by_role('menu', name=MENU).wait_for()
+    boxes = page.evaluate(BOXES_JS)
+    menu, opener, panel = boxes['menu'], boxes['button'], boxes['panel']
+    page.screenshot(path=str(ctx['out'] / f'cut-menu-place-{ctx["width"]}.png'))
+    if ctx['width'] == 360:
+        check(abs(menu['left'] - opener['left']) <= 1, f'좁은 폭에서 메뉴가 단추 왼쪽 끝에 맞지 않습니다: {boxes}')
+        check_inside_window(page, page.get_by_role('menu', name=MENU), '좁은 폭 재분할 메뉴 자리')
+        return
+    check(abs(menu['right'] - opener['right']) <= 1, f'메뉴 오른쪽 끝이 단추 오른쪽 끝에 맞지 않습니다: {boxes}')
+    check(menu['left'] >= panel['left'] and menu['right'] <= panel['right'] and menu['bottom'] <= panel['bottom'], f'메뉴가 원본 패널 밖으로 나갑니다: {boxes}')
+
+
+def bar_still(env, page, ctx):
+    fresh(env, page, ctx, 'still')
+    seen = {'경계 안 고름': page.evaluate(BAR_JS)}
+    page.locator('.bbar').screenshot(path=str(ctx['out'] / f'cut-bar-idle-{ctx["width"]}.png'))
+    boundary(page, 1).click()
+    page.wait_for_function('() => document.querySelector(".bbar .step-v").textContent !== "–"')
+    seen['경계 고름'] = page.evaluate(BAR_JS)
+    page.locator('.bbar').screenshot(path=str(ctx['out'] / f'cut-bar-boundary-{ctx["width"]}.png'))
+    button(page, '클릭 나누기').click()
+    seen['클릭 나누기'] = page.evaluate(BAR_JS)
+    held = []
+    page.route('**/batch', lambda route: held.append(route))
+    boundary(page, 1).focus()
+    with page.expect_request('**/batch'):
+        page.keyboard.press('ArrowRight')
+    page.locator('.bsaving:not(.idle)').wait_for()
+    seen['저장 중'] = page.evaluate(BAR_JS)
+    page.locator('.bbar').screenshot(path=str(ctx['out'] / f'cut-bar-saving-{ctx["width"]}.png'))
+    held[0].continue_()
+    page.unroute('**/batch')
+    settled(page)
+    moved = {name: places for name, places in seen.items() if places != seen['경계 안 고름']}
+    check(not moved, f'도구 줄 자리가 상태에 따라 바뀝니다: 기준 {seen["경계 안 고름"]} / 달라진 상태 {moved}')
+
+
+def double_split(env, page, ctx):
+    refused = []
+    page.on('response', lambda response: refused.append(response.status) if response.status >= 400 else None)
+    media, _ = fresh(env, page, ctx, 'double')
+
+    def inside_third():
+        page.locator('.srow .sthumb').nth(2).click()
+        page.locator('.src-title').click()
+        for _ in range(5):
+            page.keyboard.press('ArrowRight')
+
+    def split_once(count):
+        rows(page, count)
+        settled(page)
+        page.wait_for_timeout(500)
+        check(len(server_scenes(env, media)) == count and page.locator('.srow').count() == count, f'두 번 눌러 씬이 두 번 나뉩니다: {len(server_scenes(env, media))}')
+        check(not refused and page.locator('.toast').count() == 0, f'두 번 누르자 오류가 납니다: {refused} {page.locator(".toast").all_inner_texts()}')
+
+    inside_third()
+    page.get_by_role('button', name='여기서 나누기').dblclick()
+    split_once(6)
+    page.locator('.srow .sthumb').nth(4).click()
+    page.locator('.src-title').click()
+    for _ in range(5):
+        page.keyboard.press('ArrowRight')
+    page.keyboard.press('s')
+    page.keyboard.press('s')
+    split_once(7)
+
+
 STATES = [
+    ('source-menu-place', menu_place, [1440, 1100, 360], ('menu',)), ('source-bar-still', bar_still, [1440, 1100, 360], ()),
+    ('source-double-split', double_split, [1440], ()),
     ('source-click-split', click_split, [1440, 360], ()), ('source-nudge', nudge, [1440, 360], ()), ('source-delete-undo', delete_undo, [1440, 360], ()),
     ('source-modes', modes, [1440, 360], ('conflict', 'menu')), ('source-gap-ask', gap_only, [1440], ('conflict',)),
     ('source-focus-14', focus_14, [1440], ('conflict',)), ('source-tab-15', tab_15, [1440], ()), ('source-narrow-16', narrow_16, [360], ('conflict',)),

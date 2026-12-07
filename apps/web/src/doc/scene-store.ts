@@ -15,6 +15,8 @@ const UNDO_OVERLAP: Notice = { kind: 'conflict', text: '다른 곳에서 먼저 
 const REDO_OVERLAP: Notice = { kind: 'conflict', text: '다른 곳에서 먼저 고쳐서 다시 실행하지 않았어요' };
 const GONE = [404, 409, 410];
 
+const cutsInside = (scene: Scene, at: Rational) => sec(scene.in_t) + 1e-6 < sec(at) && sec(at) < sec(scene.out_t) - 1e-6;
+
 function nextRedo(batches: HistoryBatch[]) {
   for (const batch of batches) {
     if (batch.kind === 'apply') return null;
@@ -134,13 +136,13 @@ export class SceneStore extends Emitter<SceneState> {
   split(id: string, at: Rational) {
     return this.write(() => {
       const scene = this.find(id);
-      return scene ? [this.edit(scene, 'scene.split', { at_t: at })] : null;
+      return scene && cutsInside(scene, at) ? [this.edit(scene, 'scene.split', { at_t: at })] : null;
     });
   }
 
   splitAt(at: Rational) {
     return this.write(() => {
-      const scene = this.current.scenes.find((s) => sec(s.in_t) + 1e-6 < sec(at) && sec(at) < sec(s.out_t) - 1e-6);
+      const scene = this.current.scenes.find((candidate) => cutsInside(candidate, at));
       return scene ? [this.edit(scene, 'scene.split', { at_t: at })] : null;
     });
   }

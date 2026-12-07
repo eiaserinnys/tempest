@@ -145,8 +145,8 @@
 .send { text-align: right; white-space: nowrap; }
 .bbar { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
 .bbar .btn .kbd { margin-left: var(--sp-1); }
-.bbar .stepper .ibtn { padding: 0; white-space: nowrap; }
-.bbar .stepper .step-v { font-variant-numeric: tabular-nums; }
+.bbar > .meta, .bbar .step-v { font-variant-numeric: tabular-nums; }
+.bbar .step-v { flex: none; width: 8ch; }
 .bsaving.idle { visibility: hidden; }
 .bstrip-scroll { overflow-x: auto; flex: none; padding-bottom: var(--sp-1); }
 .bstrip { position: relative; height: var(--split-strip, 88px); border-radius: var(--r-12); overflow: hidden; background: var(--surface-2); cursor: pointer; }

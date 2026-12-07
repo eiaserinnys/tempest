@@ -8,7 +8,7 @@ import { TimelineMenu, type MenuEntry } from './menus';
 import { addCell, addSlate, fillBeat, mergeCells, removeCell, resizeCell, splitCell } from './ops';
 import type { TrackMenuRequest } from './tracks';
 
-type Menu = { key: number } & (TrackMenuRequest | { bar: Bar; anchor: HTMLElement; at?: undefined });
+type Menu = { key: number } & (TrackMenuRequest | { bar: Bar; anchor: HTMLElement; at?: undefined; pressedTop?: undefined });
 
 type Options = {
   geo: Geometry; langs: string[]; apply: (ops: Op[], select?: string | null) => Promise<Outcome>;
@@ -78,7 +78,7 @@ export function useCellActions({ geo, langs, apply, label, room, tellShort, focu
   const itemName = (item: Item) => (item.kind === 'cut' ? label(item.cut) : '슬레이트');
 
   const row = menu && !('bar' in menu) && !menu.at ? menu.anchor.closest<HTMLElement>('.tl-lane') ?? undefined : undefined;
-  const menuNode = menu && shown && <TimelineMenu key={menu.key} label={shown.label} anchor={menu.anchor} at={menu.at} avoid={row} framed={'bar' in menu} entries={shown.entries} onClose={close} />;
+  const menuNode = menu && shown && <TimelineMenu key={menu.key} label={shown.label} anchor={menu.anchor} at={menu.at} pressedTop={menu.pressedTop} avoid={row} framed={'bar' in menu} entries={shown.entries} onClose={close} />;
   const modalNode = merging && (
     <Modal label="칸 합치기" onClose={() => setMerging(null)}>
       <h2 className="modal-head">칸 합치기</h2>

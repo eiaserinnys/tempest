@@ -19,7 +19,7 @@ const RULER_CHUNK_PX = 256;
 const FREE_LANE = -1;
 type Gesture = { kind: 'move' | 'in' | 'out'; item: Item; x0: number; y0: number; dx: number; moved: boolean; frame: number; over: number | 'new'; shift: boolean } | null;
 type Resize = { cell: Cell; edge: 'in' | 'out'; x0: number; dx: number };
-export type TrackMenuRequest = { anchor: HTMLElement; at?: MenuAt } & ({ cellId: string } | { track: number; frame: number });
+export type TrackMenuRequest = { anchor: HTMLElement; at?: MenuAt; pressedTop?: number } & ({ cellId: string } | { track: number; frame: number });
 export type TrackActions = {
   onSelect: (id: string | null) => void; onSeek: (frame: number) => void; onDrop: (item: DragItem, spot: Bar | Cell | null) => void;
   onScrubStart: () => void; onScrubEnd: () => void;
@@ -235,7 +235,7 @@ export function Tracks(props: Props) {
         onDragOver={(e) => { if (box.empty && accepts(e)) { e.preventDefault(); e.stopPropagation(); setHover(box.id); } }} onDragLeave={() => setHover(null)} onDrop={box.empty ? dropOn(box.cell) : undefined}
       >
         <button type="button" className="cell-body" data-start={box.start} aria-pressed={on} aria-label={name} onClick={() => props.onSelect(box.id)} />
-        {canEdit && <button type="button" className="ibtn sm" aria-label={`${name} 메뉴`} aria-haspopup="menu" onClick={(e) => { props.onSelect(box.id); props.onMenu({ cellId: box.id, anchor: e.currentTarget }); }}><PlusIcon /></button>}
+        {canEdit && <button type="button" className="ibtn sm" aria-label={`${name} 메뉴`} aria-haspopup="menu" onClick={(e) => { props.onSelect(box.id); props.onMenu({ cellId: box.id, anchor: e.currentTarget, pressedTop: e.currentTarget.getBoundingClientRect().top }); }}><PlusIcon /></button>}
         {on && canEdit && <><span className="edge in" aria-hidden="true" onPointerDown={downCell(box.cell, 'in')} /><span className="edge out" aria-hidden="true" onPointerDown={downCell(box.cell, 'out')} /></>}
       </div>
     );

@@ -7,14 +7,15 @@ const GAP = 4;
 export type MenuAt = { left: number; top: number; bottom: number };
 export type MenuEntry = { label: string; icon: ReactNode; disabled?: boolean; onPick: () => void };
 
-type MenuProps = { label: string; anchor: HTMLElement; at?: MenuAt; avoid?: HTMLElement; framed?: boolean; entries: MenuEntry[]; onClose: () => void };
+type MenuProps = { label: string; anchor: HTMLElement; at?: MenuAt; pressedTop?: number; avoid?: HTMLElement; framed?: boolean; entries: MenuEntry[]; onClose: () => void };
 
-export function TimelineMenu({ label, anchor, at, avoid, framed, entries, onClose }: MenuProps) {
+export function TimelineMenu({ label, anchor, at, pressedTop, avoid, framed, entries, onClose }: MenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
   const close = useRef(onClose);
   close.current = onClose;
   useLayoutEffect(() => {
+    if (pressedTop !== undefined) window.scrollBy(0, anchor.getBoundingClientRect().top - pressedTop);
     const node = menu.current!;
     const wrap = (node.offsetParent ?? document.body).getBoundingClientRect();
     const frame = anchor.closest('.ed-tl')!.getBoundingClientRect();
@@ -27,7 +28,7 @@ export function TimelineMenu({ label, anchor, at, avoid, framed, entries, onClos
     const clampedTop = Math.max(roof, Math.min(top, floor - node.offsetHeight));
     const left = Math.max(frame.left + GAP, Math.min(start, frame.right - GAP - node.offsetWidth));
     setPlace({ left: left - wrap.left, top: clampedTop - wrap.top });
-  }, [anchor, at, avoid, framed]);
+  }, [anchor, at, pressedTop, avoid, framed]);
   useEffect(() => {
     menu.current?.querySelector<HTMLButtonElement>('[role=menuitem]')?.focus();
     const outside = (event: PointerEvent) => { if (!menu.current?.contains(event.target as Node)) close.current(); };

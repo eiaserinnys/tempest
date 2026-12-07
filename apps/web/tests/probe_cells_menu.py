@@ -1,3 +1,5 @@
+from functools import partial
+
 from probe_cells import FOCUS_JS, INSIDE_JS, OVERFLOW_JS, STACKED, box_of, build, menu_item, pick_cell
 from probe_drag import shot, version
 from probe_editor import doc, open_editor
@@ -136,6 +138,45 @@ def menu_keep(env, page, ctx):
         menu.wait_for(state='detached')
 
 
+def lane_gap(menu, lane):
+    return max(menu['top'] - lane['bottom'], lane['top'] - menu['bottom'])
+
+
+def menu_hold(env, page, ctx, cell_id, track, picked=None):
+    target = stage(env, page, ctx)
+    if picked:
+        page.locator(f'[data-cut="{picked}"] .clip-body').click()
+        page.get_by_role('complementary', name='고른 컷').wait_for()
+    plus = plus_of(page, cell_id)
+    top = rect(plus)['top']
+    x, y = middle(plus)
+    before = version(env, target), doc(env, target)['cells']
+    page.mouse.click(x, y)
+    menu = opened(page, '칸')
+    box = box_of(page, cell_id)
+    at = rect(menu)
+    gap = lane_gap(at, rect(page.locator(f'.tl-lane[data-track="V{track}"]')))
+    problems = [text for ok, text in (
+        (abs(rect(plus)['top'] - top) <= 1, f'+ 단추가 {rect(plus)["top"] - top:.0f}px 밀립니다'),
+        (plus.evaluate(INSIDE_JS) and box.evaluate(INSIDE_JS), f'+ 단추나 칸이 창 밖입니다: 칸 {rect(box)}'),
+        (not overlaps(at, rect(plus)) and not overlaps(at, rect(box)), f'메뉴가 + 단추나 칸을 덮습니다: 메뉴 {at}'),
+        (abs(gap - 4) <= 1, f'메뉴와 트랙 줄 사이가 {gap:.0f}px 입니다'),
+    ) if not ok]
+    shot(page, ctx, 'open')
+    page.mouse.click(x, y)
+    page.wait_for_timeout(800)
+    after = version(env, target), doc(env, target)['cells']
+    if after != before:
+        problems.append(f'같은 자리를 다시 누르자 문서가 바뀝니다: 판 {before[0]} -> {after[0]}')
+    shot(page, ctx, 'again')
+    check(not problems, f'{cell_id}: ' + ' / '.join(problems))
+    menu = opened(page, '칸')
+    heading = page.get_by_role('complementary', name='고른 칸').get_by_role('heading').text_content()
+    check(heading == f'V{track} 빈 칸', f'속성창 제목이 다릅니다: {heading}')
+    dismiss(page, menu)
+    check(plus.evaluate(FOCUSED_JS), f'{cell_id}: Esc 뒤 초점이 + 단추로 돌아오지 않습니다')
+
+
 def merge_dialog(page, cut_id):
     page.locator(f'[data-cut="{cut_id}"] .clip-body').click(button='right')
     menu_item(page, '칸', '옆 칸과 합치기').click()
@@ -206,6 +247,9 @@ STATES = [
     ('cell-menu-right', menu_right, ALL, STACKED),
     ('cell-menu-reclick', menu_reclick, ALL, STACKED),
     ('cell-menu-keys', menu_keys, ALL, STACKED),
+    ('cell-menu-hold-v1', partial(menu_hold, cell_id='k_v1', track=1), ALL, STACKED),
+    ('cell-menu-hold-v2', partial(menu_hold, cell_id='k_v2', track=2), ALL, STACKED),
+    ('cell-menu-hold-cut', partial(menu_hold, cell_id='k_v1', track=1, picked='c_a'), ALL, STACKED),
     ('cell-menu-keep', menu_keep, ALL, STACKED),
     ('cell-merge-names', merge_names, [1440, 360], ()),
     ('cell-merge-long', merge_long, [1440, 360], ()),

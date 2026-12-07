@@ -1,6 +1,6 @@
 import type { LibraryItem } from '../api';
 import { addT, frameT, fromSec, probeOf, rat, sec, subT } from '../doc/time';
-import type { AudioClip, Cut, CutAudio, Op, Rational, Scene, Slot } from '../doc/types';
+import type { AudioClip, Cell, Cut, CutAudio, EditDoc, Op, Rational, Scene, Slot } from '../doc/types';
 import { fpsValue, type Bar, type Geometry } from './layout';
 
 export const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
@@ -22,11 +22,18 @@ export function choicePiece(file: LibraryItem, scenes: Scene[], picked: string |
 export const pieceFrames = (piece: Piece, fps: Rational, duration: number | null) =>
   Math.round((Math.min(sec(piece.out_t), duration ?? Infinity) - sec(piece.in_t)) * (fps.num / fps.den));
 
-export function dropPiece(geo: Geometry, piece: Piece, bar: Bar | null): Placement {
+export function dropPiece(geo: Geometry, piece: Piece, spot: Bar | Cell | null, duration: number | null = null): Placement {
   const id = newId('c');
-  const place = bar ? { slot: bar.slot } : { seq_in: geo.end() };
-  if (piece.scene) return { id, ops: [{ op: 'cut.add_from_scene', args: { id, scene_id: piece.scene, ...place } }] };
-  if (bar && sec(piece.out_t) - sec(piece.in_t) < (bar.end - bar.start) / fpsValue(geo.fps) - 1e-9) return SHORT;
+  const cell = spot && 'seq_in' in spot ? spot : null;
+  const bar = spot && 'slot' in spot ? spot : null;
+  const place = cell ? { cell_id: cell.id } : bar ? { slot: bar.slot } : { seq_in: geo.end() };
+  const frames = cell ? cell.seq_out - cell.seq_in : bar ? bar.end - bar.start : 0;
+  const covers = (seconds: number) => seconds >= frames / fpsValue(geo.fps) - 1e-9;
+  if (piece.scene) {
+    if (cell && duration !== null && !covers(duration - sec(piece.in_t))) return SHORT;
+    return { id, ops: [{ op: 'cut.add_from_scene', args: { id, scene_id: piece.scene, ...place } }] };
+  }
+  if (spot && !covers(sec(piece.out_t) - sec(piece.in_t))) return SHORT;
   return { id, ops: [{ op: 'cut.add', args: { id, media: piece.media, src_in_t: piece.in_t, src_out_t: piece.out_t, ...place } }] };
 }
 
@@ -41,9 +48,12 @@ function addAt(geo: Geometry, piece: Piece, start: number, track: number, push: 
 }
 
 export function insertPiece(geo: Geometry, anchor: Cut | null, piece: Piece, duration: number | null): Placement {
-  if (anchor && !geo.grid) return addAt(geo, piece, anchor.seq_out, anchor.track ?? 1, true, duration);
-  const bar = anchor ? geo.bars.find((b) => b.empty && b.start >= anchor.seq_out) : geo.firstEmpty();
-  return dropPiece(geo, piece, bar ?? null);
+  const from = anchor?.seq_out ?? 0;
+  const lane = geo.grid ? 1 : anchor?.track ?? 1;
+  if (anchor && !geo.grid && geo.cellsOn(lane).every((box) => box.end <= from)) return addAt(geo, piece, from, lane, true, duration);
+  const bar = anchor ? geo.bars.find((b) => b.empty && b.start >= from) : geo.firstEmpty();
+  const box = geo.cellsOn(lane).find((c) => c.empty && !c.bound && c.start >= from);
+  return dropPiece(geo, piece, box && (!bar || box.start < bar.start) ? box.cell : bar ?? null, duration);
 }
 
 export const SOURCE_SOUND: CutAudio = { level_db: 0 };
@@ -64,9 +74,26 @@ export function dropAt(geo: Geometry, frame: number, piece: Piece, duration: num
   return addAt(geo, piece, start, 1, push, duration);
 }
 
-export function moveCut(cut: Cut, target: { track: number; slot: Slot | null; seqIn: number }): Op {
-  return edit('cut.move', cut, { ...(target.track !== (cut.track ?? 1) ? { track: target.track } : {}), ...(target.slot ? { slot: target.slot } : { seq_in: target.seqIn }) });
+export function moveCut(cut: Cut, target: { track: number; slot: Slot | null; seqIn: number; cellId?: string | null }): Op {
+  const place = target.cellId ? { cell_id: target.cellId } : target.slot ? { slot: target.slot } : { seq_in: target.seqIn };
+  return edit('cut.move', cut, { ...(target.track !== (cut.track ?? 1) ? { track: target.track } : {}), ...place });
 }
+
+export function leaveCell(doc: EditDoc, cut: Cut, target: { track: number; seqIn: number; end: number }): Op[] {
+  const own = doc.cells.find((cell) => cell.id === cut.cell_id);
+  if (!own || own.track !== target.track || target.end <= own.seq_in || target.seqIn >= own.seq_out) return [];
+  return target.seqIn === own.seq_in && target.end === own.seq_out ? [] : [edit('cell.remove', own)];
+}
+
+export const addCell = (track: number, bounds: { seq_in: number; seq_out: number }): { id: string; ops: Op[] } => {
+  const id = newId('cl');
+  return { id, ops: [{ op: 'cell.add', args: { id, track, ...bounds } }] };
+};
+export const resizeCell = (cell: Cell, next: { seq_in?: number; seq_out?: number }): Op => edit('cell.resize', cell, next);
+export const splitCell = (cell: Cell, parts: 2 | 3 | 4): Op => edit('cell.split', cell, { parts });
+export const removeCell = (cell: Cell): Op => edit('cell.remove', cell);
+export const mergeCells = (cells: Cell[], drop: boolean): Op => ({ op: 'cell.merge', args: { cell_ids: cells.map((cell) => cell.id), ...(drop ? { drop_items: true } : {}) } });
+export const fillBeat = (toFrame: number): Op => ({ op: 'cell.fill_beat', args: { track: 1, from_frame: 0, to_frame: toFrame } });
 
 export function trimSlot(cut: Cut, slot: Slot, frames: (beat: number) => number, fps: Rational): Op {
   const shift = frames(slot.from_marker) - frames(cut.slot!.from_marker);

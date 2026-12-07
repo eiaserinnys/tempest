@@ -345,6 +345,7 @@ def busy_edges(env, page, ctx):
     button = page.locator('.lib-bar button[aria-haspopup="dialog"]')
     upload = page.locator('.lib-bar').get_by_role('link', name='올리기')
     page.wait_for_function('() => !document.querySelector(".lib-bar button[aria-haspopup=dialog]").disabled')
+    page.evaluate('() => document.fonts.ready.then(() => true)')
     edges = lambda: [edge for box in (button.bounding_box(), upload.bounding_box()) for edge in (box['x'], box['x'] + box['width'])]
     same = lambda a, b: all(abs(x - y) <= 1 for x, y in zip(a, b))
     idle = edges()

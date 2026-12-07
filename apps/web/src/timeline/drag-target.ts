@@ -1,16 +1,18 @@
-import type { AudioClip, Cut, Slot } from '../doc/types';
+import type { AudioClip, Cell, Cut, Slot } from '../doc/types';
+import { clampCell } from './cells';
 import { trackKind, type Geometry } from './layout';
 
 export const GRAB_PX = 6;
 
 export type DragSpec = { geo: Geometry; cut: Cut; dx: number; frame: number; over: number | 'new'; shift: boolean; playhead: number; room: number | null };
-export type DragTarget = { track: number; seqIn: number; end: number; slot: Slot | null; fresh: boolean; block: 'overlap' | 'short' | null; snapFrame: number | null };
+export type DragTarget = { track: number; seqIn: number; end: number; slot: Slot | null; cellId: string | null; fresh: boolean; block: 'overlap' | 'short' | null; snapFrame: number | null };
 
-export function snapTargets(geo: Geometry, exceptId: string, playhead: number) {
+export function snapTargets(geo: Geometry, exceptId: string, playhead: number, exceptCell?: string | null) {
   const frames = new Set<number>([playhead]);
   if (geo.grid) for (let beat = 0; beat <= geo.beats; beat++) frames.add(geo.beatFrame(beat));
   for (const marker of geo.doc.markers.list) frames.add(marker.frame);
   for (const item of geo.all) if (item.id !== exceptId) { frames.add(item.start); frames.add(item.end); }
+  for (const box of geo.cells) if (box.id !== exceptCell) { frames.add(box.start); frames.add(box.end); }
   for (const clip of geo.doc.audio.clips) if (clip.id !== exceptId) { frames.add(clip.seq_in); frames.add(clip.seq_out); }
   return [...frames].sort((a, b) => a - b);
 }
@@ -36,24 +38,42 @@ export function slideTarget(geo: Geometry, clip: AudioClip, dx: number, playhead
 export function dragTarget({ geo, cut, dx, frame, over, shift, playhead, room }: DragSpec): DragTarget {
   const length = cut.seq_out - cut.seq_in;
   const fresh = over === 'new';
-  const track = fresh ? Math.max(1, ...geo.all.map((item) => item.track)) + 1 : over;
+  const track = fresh ? Math.max(1, ...geo.all.map((item) => item.track), ...geo.cells.map((box) => box.track)) + 1 : over;
+  const short = (frames: number) => room !== null && room < frames - 1e-6;
+  const at = (seqIn: number, end: number, rest: Partial<DragTarget>): DragTarget => ({ track, seqIn, end, slot: null, cellId: null, fresh, block: null, snapFrame: null, ...rest });
   if (shift) {
     const slot = track === (cut.track ?? 1) ? cut.slot : null;
-    return { track, seqIn: cut.seq_in, end: cut.seq_out, slot, fresh, block: geo.free(cut.seq_in, cut.seq_out, cut.id, track) ? null : 'overlap', snapFrame: null };
+    return at(cut.seq_in, cut.seq_out, { slot, block: geo.free(cut.seq_in, cut.seq_out, cut.id, track) ? null : 'overlap' });
   }
+  const box = fresh ? undefined : geo.cellsOn(track).find((c) => c.start <= frame && frame < c.end && geo.vacant(c.start, c.end, track, cut.id));
+  if (box) return at(box.start, box.end, { cellId: box.id, block: short(box.end - box.start) ? 'short' : null });
   const bar = !fresh && trackKind(geo.grid, track) === 'beat' ? geo.bars.find((b) => b.start <= frame && frame < b.end) ?? geo.bars.at(-1) : undefined;
   if (bar) {
-    const taken = !geo.free(bar.start, bar.end, cut.id, track);
-    const short = room !== null && room < bar.end - bar.start - 1e-6;
-    return { track, seqIn: bar.start, end: bar.end, slot: bar.slot, fresh, block: taken ? 'overlap' : short ? 'short' : null, snapFrame: null };
+    const open = geo.free(bar.start, bar.end, cut.id, track);
+    const onItem = geo.lane(track).some((item) => item.id !== cut.id && item.start <= frame && frame < item.end);
+    if (open || onItem) return at(bar.start, bar.end, { slot: bar.slot, block: !open ? 'overlap' : short(bar.end - bar.start) ? 'short' : null });
   }
-  const free = Math.max(0, cut.seq_in + Math.round(dx / geo.pxPerFrame()));
-  const { start: seqIn, at } = snapSpan(free, length, snapTargets(geo, cut.id, playhead), GRAB_PX / geo.pxPerFrame());
-  const snappedIn = Math.max(0, seqIn);
-  return { track, seqIn: snappedIn, end: snappedIn + length, slot: null, fresh, block: geo.free(snappedIn, snappedIn + length, cut.id, track) ? null : 'overlap', snapFrame: at };
+  const wanted = Math.max(0, cut.seq_in + Math.round(dx / geo.pxPerFrame()));
+  const snapped = snapSpan(wanted, length, snapTargets(geo, cut.id, playhead, cut.cell_id), GRAB_PX / geo.pxPerFrame());
+  const seqIn = Math.max(0, snapped.start);
+  return at(seqIn, seqIn + length, { block: geo.free(seqIn, seqIn + length, cut.id, track) ? null : 'overlap', snapFrame: snapped.at });
 }
 
 export function changes(cut: Cut, target: DragTarget) {
+  if (target.cellId) return target.cellId !== cut.cell_id;
   const same = cut.slot ? target.slot !== null && target.slot.from_marker === cut.slot.from_marker && target.slot.to_marker === cut.slot.to_marker : target.slot === null;
   return target.track !== (cut.track ?? 1) || target.seqIn !== cut.seq_in || !same;
+}
+
+export type ResizeSpec = { geo: Geometry; cell: Cell; edge: 'in' | 'out'; frame: number; playhead: number; room: number | null };
+
+export function resizeTarget({ geo, cell, edge, frame, playhead, room }: ResizeSpec) {
+  const bound = geo.cells.find((box) => box.id === cell.id)?.bound;
+  const snapped = snapSpan(frame, 0, snapTargets(geo, bound ?? '', playhead, cell.id), GRAB_PX / geo.pxPerFrame());
+  let next = clampCell(geo.doc, cell.id, edge, snapped.start);
+  if (room !== null) {
+    const longest = Math.max(1, Math.floor(room + 1e-6));
+    next = edge === 'in' ? Math.max(next, cell.seq_out - longest) : Math.min(next, cell.seq_in + longest);
+  }
+  return { seqIn: edge === 'in' ? next : cell.seq_in, seqOut: edge === 'out' ? next : cell.seq_out, snapFrame: next === snapped.at ? next : null };
 }

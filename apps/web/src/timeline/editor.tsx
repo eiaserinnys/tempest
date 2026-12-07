@@ -4,7 +4,7 @@ import { api, type Me, type Media } from '../api';
 import type { Catalog } from '../catalog';
 import { EditorStore } from '../doc/editor-store';
 import { fpsOf, gridFrame, hasSound, probeOf, proxyOf, sec, timecode } from '../doc/time';
-import type { Cut, MediaViews } from '../doc/types';
+import type { Cell, Cut, MediaViews } from '../doc/types';
 import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
 import { CheckIcon, PauseGlyph, PlayGlyph, RedoIcon, SkipBackIcon, SkipNextIcon, UndoIcon, UploadIcon } from '../icons';
 import { KINDS } from '../kinds';
@@ -18,13 +18,15 @@ import { CaptionInspector, useCaptionMode } from './caption-mode';
 import { SHORT_CUT, SHORT_FILE, useBin } from './bin';
 import { cutThumb, useEditorData } from './data';
 import { FileDrawer, fileScenes } from './drawer';
-import { CutInspector, EmptyInspector, SlateInspector } from './inspector';
+import { useCellActions } from './cell-actions';
+import { clampCell, neighborCell } from './cells';
+import { CellInspector, CutInspector, EmptyInspector, SlateInspector } from './inspector';
 import { pieceOfDrag } from './drag';
 import { clampFrame, frameKey, useNudge } from './keys';
 import { clampZoom, fpsValue, Geometry, type Bar } from './layout';
-import { SlotMenu, SoundMenu, UndoConfirm } from './menus';
+import { SoundMenu, UndoConfirm } from './menus';
 import { langsOf, type Cue } from '../shorts/local-ops';
-import { addClip, addSlate, choicePiece, dropPiece, insertPiece, moveClip, moveCut, removeClip, removeItem, SHORT, slip, songFrames, trimFree, trimSlot, updateClip, updateSlate, withSound, type Piece } from './ops';
+import { addClip, choicePiece, dropPiece, insertPiece, leaveCell, moveClip, moveCut, removeClip, removeItem, SHORT, slip, songFrames, trimFree, trimSlot, updateClip, updateSlate, withSound, type Piece } from './ops';
 import { Preview, type PreviewControls, type Source } from './preview';
 import { SourceMonitor, sourceKey, ViewSeg, type SourceMonitorHandle } from './source-monitor';
 import { SourcePanel } from './source-panel';
@@ -61,7 +63,10 @@ export function EditorScreen({ me, projectId, catalog, onRetry }: Props) {
 
 function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categoryId: string }) {
   const state = useStore(store);
-  const nudge = useNudge(state.doc!, () => store.state.doc!, (cut, seqIn) => store.apply([moveCut(cut, { track: cut.track ?? 1, slot: null, seqIn })]), (clip, seqIn) => store.apply([moveClip(clip, seqIn)]));
+  const nudge = useNudge(state.doc!, () => store.state.doc!, (cut, seqIn) => {
+    const target = { track: cut.track ?? 1, slot: null, seqIn };
+    return store.apply([moveCut(cut, target), ...leaveCell(store.state.doc!, cut, { ...target, end: seqIn + cut.seq_out - cut.seq_in })]);
+  }, (clip, seqIn) => store.apply([moveClip(clip, seqIn)]));
   const text = useTextEdits(nudge.view, () => store.state.doc!, async (ops) => { await nudge.flush(); return store.apply(ops); });
   const doc = text.view;
   const [zoom, setZoomState] = useState(loadZoom);
@@ -79,10 +84,9 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const [playing, setPlaying] = useState(false);
   const preview = useRef<PreviewControls>(null);
   const [fit, setFit] = useState<number | null>(null);
-  const [menu, setMenu] = useState<{ bar: Bar; anchor: HTMLElement } | null>(null);
   const [refocus, setRefocus] = useState<{ start: number; track: number | string } | null>(null);
   const [soundMenu, setSoundMenu] = useState<{ anchor: HTMLElement; track: string | null } | null>(null);
-  const [moved, setMoved] = useState<string | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState<string | null>(null);
   const search = useRef<HTMLDivElement>(null);
   const canEdit = me.role !== 'worker';
@@ -111,6 +115,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const musicClip = [...(musicClips.length ? musicClips : doc.audio.clips)].sort((a, b) => (b.seq_out - b.seq_in) - (a.seq_out - a.seq_in))[0] ?? null;
   const resumeScrub = useRef(false);
   const item = geo.all.find((i) => i.id === selected) ?? null;
+  const cellBox = item ? null : geo.cells.find((box) => box.id === selected && !box.bound) ?? null;
   const sound = item ? null : doc.audio.clips.find((clip) => clip.id === selected) ?? null;
   const anchor = useRef(selected);
   anchor.current = selected;
@@ -128,23 +133,30 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const durationOf = (media: string) => probeOf(details.get(media)?.probe ?? null)?.duration ?? null;
   const soundOf = (media: string) => hasSound(files?.find((f) => f.id === media) ?? details.get(media));
   const roomOf = (cut: Cut) => { const duration = durationOf(cut.media); return duration === null ? null : (duration - sec(cut.src_in_t)) * fpsValue(fps) / cut.speed; };
-  const move = async (cut: Cut, target: Parameters<typeof moveCut>[1]) => { if (await apply([moveCut(cut, target)]) === 'ok') setMoved(cut.id); };
-  const place = (piece: Piece, bar: Bar | null) => {
-    const placed = withSound(dropPiece(geo, piece, bar), soundOf(piece.media));
-    if (placed === SHORT) bin.tell(SHORT_FILE); else void apply(placed.ops, placed.id);
+  const move = async (cut: Cut, target: Parameters<typeof moveCut>[1] & { end: number }) => { if (await apply([moveCut(cut, target), ...leaveCell(doc, cut, target)]) === 'ok') setFocusId(cut.id); };
+  const tellShort = (piece: Piece) => bin.tell(piece.scene ? SHORT_CUT : SHORT_FILE);
+  const place = (piece: Piece, spot: Bar | Cell | null) => {
+    const placed = withSound(dropPiece(geo, piece, spot, durationOf(piece.media)), soundOf(piece.media));
+    if (placed === SHORT) tellShort(piece); else void apply(placed.ops, placed.id);
   };
   const insert = (piece: Piece) => {
     placing.current = placing.current.then(async () => {
       const now = new Geometry(store.state.doc!);
       const at = now.all.find((i) => i.id === anchor.current);
-      const placed = withSound(insertPiece(now, at?.kind === 'cut' ? at.cut : null, piece, durationOf(piece.media)), soundOf(piece.media));
-      if (placed === SHORT) { bin.tell(SHORT_FILE); return; }
+      const chosen = now.cells.find((box) => box.id === anchor.current && box.empty && !box.bound);
+      const placed = withSound(chosen ? dropPiece(now, piece, chosen.cell, durationOf(piece.media)) : insertPiece(now, at?.kind === 'cut' ? at.cut : null, piece, durationOf(piece.media)), soundOf(piece.media));
+      if (placed === SHORT) { tellShort(piece); return; }
       if (await apply(placed.ops, placed.id) === 'ok') anchor.current = placed.id;
     });
   };
   const slipBy = (frames: number) => { if (item?.kind === 'cut' && canEdit) void apply([slip(item.cut, frames, fps)]); };
+  const cellActions = useCellActions({
+    geo, langs, apply, label: labelOf, room: roomOf, tellShort: () => bin.tell(SHORT_CUT), focusOn: setFocusId, focusNear: setRefocus,
+    find: (seconds) => { setFit(seconds); search.current?.querySelector<HTMLInputElement>('input')?.focus(); },
+  });
   const remove = async () => {
     if (!canEdit) return;
+    if (cellBox) { await cellActions.remove(cellBox); return; }
     if (sound) { if (await apply([removeClip(sound)], null) === 'ok') setRefocus({ start: sound.seq_in, track: sound.track }); return; }
     if (!item) return;
     if (await apply([removeItem(item.kind, item.kind === 'cut' ? item.cut : item.slate)], null) === 'ok') setRefocus({ start: item.start, track: item.track });
@@ -164,11 +176,11 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     setRefocus(null);
   }, [refocus, geo]);
   useEffect(() => {
-    if (moved === null) return;
-    document.querySelector<HTMLElement>(`[data-cut="${moved}"] .clip-body, [data-clip="${moved}"]`)?.focus();
-    setMoved(null);
-  }, [moved, geo]);
-  const slide = async (clip: Parameters<typeof moveClip>[0], seqIn: number) => { if (await apply([moveClip(clip, seqIn)]) === 'ok') setMoved(clip.id); };
+    if (focusId === null) return;
+    document.querySelector<HTMLElement>(`[data-cut="${focusId}"] .clip-body, [data-cell="${focusId}"] .cell-body, [data-clip="${focusId}"]`)?.focus();
+    setFocusId(null);
+  }, [focusId, geo]);
+  const slide = async (clip: Parameters<typeof moveClip>[0], seqIn: number) => { if (await apply([moveClip(clip, seqIn)]) === 'ok') setFocusId(clip.id); };
   const setGrid = (args: Record<string, unknown>) => void apply([{ op: 'marker.set_beat_grid', args }]);
 
   const analyze = async (target: Media | string) => {
@@ -260,7 +272,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
       return;
     }
     if (event.code === 'Comma' || event.code === 'Period') { event.preventDefault(); slipBy((event.code === 'Comma' ? -1 : 1) * (event.shiftKey ? 10 : 1)); return; }
-    if ((event.key === 'Delete' || event.key === 'Backspace') && (item || sound)) { event.preventDefault(); void remove(); return; }
+    if ((event.key === 'Delete' || event.key === 'Backspace') && (item || cellBox || sound)) { event.preventDefault(); void remove(); return; }
     if ((event.key === 'Delete' || event.key === 'Backspace') && captions.cue && canEdit) { event.preventDefault(); captions.remove(); return; }
     if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen'))) { event.preventDefault(); togglePlayback(); return; }
     if (event.key !== 'Escape') return;
@@ -350,39 +362,39 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
           fileUsed={(bin.fileUsed.get(bin.picked.id) ?? 0) > 0} fit={fit} canEdit={canEdit} onPick={bin.source.pickScene} onPut={insert} onRemove={() => void bin.remove()} />}
         {!inSource && item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} sound={soundOf(item.cut.media)} canEdit={canEdit} onSlip={slipBy} onEdit={(op) => apply([op])} onRemove={() => void remove()} />}
         {!inSource && item?.kind === 'slate' && <SlateInspector slate={item.slate} fps={fps} lengthFrames={item.end - item.start} langs={langs} canEdit={canEdit} onText={(t) => void apply([updateSlate(item.slate, t)])} onRemove={() => void remove()} />}
+        {!inSource && cellBox && <CellInspector key={cellBox.id} cell={cellBox.cell} fps={fps} canEdit={canEdit} limit={(edge, at) => clampCell(doc, cellBox.id, edge, at)} onResize={(next) => cellActions.resize(cellBox.cell, next)}
+          onSplit={(parts) => void cellActions.split(cellBox, parts)} onMerge={neighborCell(geo, cellBox) ? () => cellActions.merge(cellBox) : null} onRemove={() => void remove()} />}
         {!inSource && sound && <AudioInspector key={sound.id} clip={sound} name={nameOf(sound.media)} fps={fps} duration={durationOf(sound.media)} canEdit={canEdit} onEdit={(op) => apply([op])} onRemove={() => void remove()} />}
-        {!inSource && !item && !sound && !captions.open && <EmptyInspector />}
+        {!inSource && !item && !cellBox && !sound && !captions.open && <EmptyInspector />}
         {captions.open && <CaptionInspector mode={captions} doc={doc} projectId={doc.project.id} version={state.version} lang={captionLang} langs={captionLangs} onLang={setPickedLang}
           onSelect={(cue) => pickCue(captionLang, cue, true)} edit={text.edit} reload={() => store.load()} canEdit={canEdit} frame={frame} />}
       </div>
       <Splitter screen="editor" name="bottom" label="편집 타임라인 높이" target=".ed-tl" neighbor=".ed-main" variable="--split-timeline" axis="y" edge="start" min={160} neighborMin={360} />
       <section className="panel ed-tl">
         <BeatBar grid={doc.markers.beat_grid} music={music} analyzing={analyzing !== null} canEdit={canEdit} hasMusicClip={Boolean(musicClip)} captions={captions}
-          onPickMusic={(m) => void pickMusic(m)} onSwapMusic={musicClips.length ? (anchor) => openSounds(null, anchor) : null} onReanalyze={() => { if (musicClip) void analyze(musicClip.media); }} onGrid={setGrid}
+          onPickMusic={(m) => void pickMusic(m)} onSwapMusic={musicClips.length ? (anchor) => openSounds(null, anchor) : null} onReanalyze={() => { if (musicClip) void analyze(musicClip.media); }} onGrid={setGrid} onFillBeat={cellActions.fill}
           zoom={{ value: geo.zoom, min: geo.minZoom, zoomIn: () => timeline.current?.zoomTo(geo.zoom * ZOOM_STEP), zoomOut: () => timeline.current?.zoomTo(geo.zoom / ZOOM_STEP), fit: () => timeline.current?.fit() }} />
         {geo.all.length === 0 && <p className="meta tl-empty">{geo.grid ? '씬을 빈 칸에 끌어 놓으세요' : '씬을 여기에 끌어 놓으세요'}</p>}
         <div className="tl-wrap">
           <Tracks geo={geo} frame={frame} selected={selected} nudged={nudge.moving} selectedCue={captions.picked?.id ?? null} onCue={(cueLang, cue) => pickCue(cueLang, cue, false)} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips} canEdit={canEdit} room={roomOf} handle={timeline} onZoom={setZoom} onView={setView}
-            onSelect={(id) => { void nudge.flush(); showTimeline(); setSelected(id); const picked = geo.all.find((i) => i.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { showTimeline(); setFrame(f); }}
+            onSelect={(id) => { void nudge.flush(); showTimeline(); setSelected(id); const picked = geo.all.find((i) => i.id === id) ?? geo.cells.find((box) => box.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { showTimeline(); setFrame(f); }}
             onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
-            onDrop={(item, bar) => { const piece = pieceOfDrag(item, sceneById, files); if (piece && canEdit) place(piece, bar); }}
+            onDrop={(item, spot) => { const piece = pieceOfDrag(item, sceneById, files); if (piece && canEdit) place(piece, spot); }}
             onMove={(cut, target) => void move(cut, target)} onShort={() => bin.tell(SHORT_CUT)}
             onTrim={(cut, edge, target) => {
               if (target.slot && cut.slot) void apply([trimSlot(cut, target.slot, (b) => gridFrame(geo.grid!, b, fps), fps)]);
               else if (target.delta) void apply(trimFree(cut, edge, target.delta, fps));
             }}
-            onSlotMenu={(bar, anchor) => setMenu({ bar, anchor })} onSlide={(clip, seqIn) => void slide(clip, seqIn)} onAddSound={openSounds} />
-          {menu && (
-            <SlotMenu anchor={menu.anchor} onClose={() => { const anchor = menu.anchor; setMenu(null); anchor.focus(); }}
-              onFind={() => { setFit((menu.bar.end - menu.bar.start) / fpsValue(fps)); setMenu(null); search.current?.querySelector<HTMLInputElement>('input')?.focus(); }}
-              onSlate={() => { const { id, ops } = addSlate(menu.bar.slot, langs); setMenu(null); void apply(ops, id); }} />
-          )}
+            onSlotMenu={cellActions.openBar} onMenu={cellActions.openMenu} onSlide={(clip, seqIn) => void slide(clip, seqIn)} onAddSound={openSounds}
+            onResize={(cell, next) => void cellActions.resize(cell, { ...(next.seqIn !== cell.seq_in ? { seq_in: next.seqIn } : {}), ...(next.seqOut !== cell.seq_out ? { seq_out: next.seqOut } : {}) })} />
+          {cellActions.menuNode}
           {soundMenu && (
             <SoundMenu anchor={soundMenu.anchor} label={soundMenu.track === null ? '음악 바꾸기' : '소리 더하기'} files={music} current={soundMenu.track === null ? musicClip?.media ?? null : null}
               uploadPath={projectPath(doc.project.id)} onPick={(file) => void pickSound(file)} onClose={closeSounds} />
           )}
         </div>
       </section>
+      {cellActions.modalNode}
     </main>
   );
 }

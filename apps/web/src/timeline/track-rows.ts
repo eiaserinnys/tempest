@@ -6,8 +6,8 @@ export type TrackRow =
   | { kind: 'text'; track: string; label: string; cues: Cue[] }
   | { kind: 'audio'; track: string; label: string };
 
-export function trackRows(doc: Pick<EditDoc, 'cuts' | 'audio'> & Partial<Pick<EditDoc, 'texts'>>): TrackRow[] {
-  const top = Math.max(1, ...doc.cuts.map((cut) => cut.track ?? 1));
+export function trackRows(doc: Pick<EditDoc, 'cuts' | 'cells' | 'audio'> & Partial<Pick<EditDoc, 'texts'>>): TrackRow[] {
+  const top = Math.max(1, ...doc.cuts.map((cut) => cut.track ?? 1), ...doc.cells.map((cell) => cell.track));
   const video: TrackRow[] = Array.from({ length: top }, (_, i) => ({ kind: 'video', track: top - i, label: `V${top - i}` }));
   const texts = Object.entries((doc.texts ?? {}) as Record<string, Cue[]>).filter(([, cues]) => cues.length).sort(([a], [b]) => byLang(a, b));
   const text: TrackRow[] = texts.map(([lang, cues]) => ({ kind: 'text', track: lang, label: lang, cues }));

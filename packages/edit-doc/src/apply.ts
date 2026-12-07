@@ -1,10 +1,11 @@
 import { docOpArgs, isSceneOp, type Conflict, type DocOpName, type EditDoc, type Op } from '@tempest/contracts';
 import { commit } from './commit.js';
 import { OpError, type Handler, type OpContext } from './context.js';
+import { cellHandlers } from './ops-cell.js';
 import { cutHandlers } from './ops-cut.js';
 import { miscHandlers } from './ops-misc.js';
 
-const handlers = { ...cutHandlers, ...miscHandlers } as Record<DocOpName, Handler<unknown>>;
+const handlers = { ...cutHandlers, ...cellHandlers, ...miscHandlers } as Record<DocOpName, Handler<unknown>>;
 export type Applied = { op_index: number; op: string; target_id: string | null; changed_length?: string[] };
 
 export function applyOps(doc: EditDoc, ops: Op[], ctx: OpContext) {
@@ -28,6 +29,7 @@ export function applyOps(doc: EditDoc, ops: Op[], ctx: OpContext) {
 function entity(doc: EditDoc, op: Op): { rev?: number } | undefined {
   const family = op.op.split('.')[0]; const id = op.target_id;
   if (family === 'cut') return doc.cuts.find((cut) => cut.id === id);
+  if (family === 'cell') return doc.cells.find((cell) => cell.id === id);
   if (family === 'slate') return doc.slates.find((slate) => slate.id === id);
   if (family === 'text') return Object.values(doc.texts).flat().find((cue) => cue.id === id);
   if (family === 'marker') return doc.markers.list.find((marker) => marker.id === id);
@@ -36,7 +38,7 @@ function entity(doc: EditDoc, op: Op): { rev?: number } | undefined {
   return undefined;
 }
 
-const creatingOps = new Set(['cut.add', 'cut.add_from_scene', 'cut.insert_after', 'slate.add', 'text.add', 'marker.add', 'audio.add_clip', 'output.upsert']);
+const creatingOps = new Set(['cut.add', 'cut.add_from_scene', 'cut.insert_after', 'cell.add', 'slate.add', 'text.add', 'marker.add', 'audio.add_clip', 'output.upsert']);
 const entityKey = (op: Op, id: unknown) => `${op.op.split('.')[0]}:${String(id)}`;
 function createdKey(op: Op) {
   const args = (op.args ?? {}) as { id?: unknown; name?: unknown };

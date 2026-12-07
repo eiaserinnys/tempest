@@ -15,17 +15,17 @@ export const docOpArgs = {
   'marker.add': z.object({ id, frame, label: z.string().optional() }),
   'marker.remove': none,
   'cut.add': z.object({
-    id, media: id, src_in_t: rational, src_out_t: rational, seq_in: frame.optional(), slot: slot.optional(), speed: z.number().positive().optional(), scene: id.optional(), origin: z.string().optional(),
+    id, media: id, src_in_t: rational, src_out_t: rational, seq_in: frame.optional(), slot: slot.optional(), cell_id: id.optional(), speed: z.number().positive().optional(), scene: id.optional(), origin: z.string().optional(),
     track: z.number().int().min(1).optional(), layout: cutLayout.nullable().optional(), motion: motion.optional(), opacity: z.number().min(0).max(1).optional(),
     dissolve_in: z.number().int().min(0).optional(), dissolve_out: z.number().int().min(0).optional(),
   }),
-  'cut.add_from_scene': z.object({ id, scene_id: id, seq_in: frame.optional(), slot: slot.optional(), handles_t: rational.optional() }),
+  'cut.add_from_scene': z.object({ id, scene_id: id, seq_in: frame.optional(), slot: slot.optional(), cell_id: id.optional(), handles_t: rational.optional() }),
   'cut.slip': z.object({ delta_t: rational }),
   'cut.insert_after': z.object({ id, media: id, src_in_t: rational, src_out_t: rational, speed: z.number().positive().optional(), scene: id.optional() }),
   'cut.remove': none,
-  'cut.move': z.object({ seq_in: frame.optional(), track: z.number().int().min(1).optional(), slot: slot.optional() })
-    .refine((v) => v.seq_in !== undefined || v.track !== undefined || v.slot !== undefined, 'seq_in, track or slot is required')
-    .refine((v) => v.seq_in === undefined || v.slot === undefined, 'seq_in and slot are exclusive'),
+  'cut.move': z.object({ seq_in: frame.optional(), track: z.number().int().min(1).optional(), slot: slot.optional(), cell_id: id.optional() })
+    .refine((v) => v.seq_in !== undefined || v.track !== undefined || v.slot !== undefined || v.cell_id !== undefined, 'seq_in, track, slot or cell_id is required')
+    .refine((v) => [v.seq_in, v.slot, v.cell_id].filter((item) => item !== undefined).length <= 1, 'seq_in, slot and cell_id are exclusive'),
   'cut.trim': z.object({ src_in_t: rational.optional(), src_out_t: rational.optional(), slot: slot.optional() }),
   'cut.replace_media': z.object({ media: id, src_in_t: rational.optional(), src_out_t: rational.optional() }),
   'cut.set_layout': z.object({ layout: cutLayout.nullable() }),
@@ -34,6 +34,12 @@ export const docOpArgs = {
   'cut.set_speed': z.object({ speed: z.number().positive() }),
   'cut.set_dissolve': z.object({ dissolve_in: z.number().int().min(0).optional(), dissolve_out: z.number().int().min(0).optional() }),
   'cut.ripple': z.object({ from_frame: frame, delta: frame }),
+  'cell.add': z.object({ id, track: z.number().int().min(1), seq_in: frame, seq_out: frame, origin: z.enum(['manual', 'beat']).optional() }),
+  'cell.resize': z.object({ seq_in: frame.optional(), seq_out: frame.optional() }),
+  'cell.remove': none,
+  'cell.split': z.object({ parts: z.union([z.literal(2), z.literal(3), z.literal(4)]) }),
+  'cell.merge': z.object({ cell_ids: z.array(id).min(2), drop_items: z.boolean().optional() }),
+  'cell.fill_beat': z.object({ track: z.number().int().min(1).default(1), from_frame: frame, to_frame: frame }),
   'slate.add': z.object({ id, bg: z.string(), slot, text: z.record(z.string(), z.string()), preset: z.string().optional() }),
   'slate.update': z.object({ bg: z.string().optional(), slot: slot.optional(), text: z.record(z.string(), z.string()).optional(), preset: z.string().optional() }),
   'slate.remove': none,

@@ -1,17 +1,12 @@
-import type { Cut, CutLayout, DocOpArgs, DocOpName, EditDoc, Rational } from '@tempest/contracts';
+import type { Cut, CutLayout, DocOpArgs, DocOpName, EditDoc } from '@tempest/contracts';
+import { bindCutToCell, unbindIfOffCell } from './cells.js';
 import { need, OpError, unique, type Handler, type OpContext } from './context.js';
 import { place } from './grid.js';
-import { add, compare, rat, seconds, sub } from './time.js';
+import { checkRange } from './range.js';
+import { add, compare, rat, sub, seconds } from './time.js';
 
 const zero = rat(0, 1);
 const findCut = (doc: EditDoc, id: string | undefined) => need(doc.cuts.find((cut) => cut.id === id), `cut not found: ${id}`);
-
-function checkRange(ctx: OpContext, media: string, inT: Rational, outT: Rational) {
-  const source = need(ctx.media(media), `media not found: ${media}`);
-  if (compare(outT, inT) <= 0) throw new OpError('src_out_t must follow src_in_t');
-  if (compare(inT, zero) < 0) throw new OpError('source range starts before the source');
-  if (source.duration != null && seconds(outT) > source.duration + 1e-9) throw new OpError('source range ends after the source');
-}
 
 function checkLayoutMedia(ctx: OpContext, layout: CutLayout | null) {
   if (!layout) return;
@@ -24,15 +19,19 @@ function newCut(doc: EditDoc, args: NewCut, ctx: OpContext) {
   const end = doc.cuts.reduce((max, cut) => Math.max(max, cut.seq_out), 0);
   const cut: Cut = {
     id: args.id, rev: 0, media: args.media, scene: args.scene ?? null, src_in_t: args.src_in_t, src_out_t: args.src_out_t,
-    seq_in: args.seq_in ?? end, seq_out: 0, speed: args.speed ?? 1, track: args.track ?? 1, origin: args.origin ?? 'new', slot: args.slot ?? null, layout: args.layout ?? null,
+    seq_in: args.seq_in ?? end, seq_out: 0, speed: args.speed ?? 1, track: args.track ?? 1, origin: args.origin ?? 'new', slot: args.slot ?? null, cell_id: null, layout: args.layout ?? null,
     motion: args.motion ?? { scale: 1, pos: [0.5, 0.5] }, opacity: args.opacity ?? 1, dissolve_in: args.dissolve_in ?? 0, dissolve_out: args.dissolve_out ?? 0,
   };
   if (cut.seq_in < 0) throw new OpError('seq_in must not be negative');
-  place(doc, cut); checkRange(ctx, cut.media, cut.src_in_t, cut.src_out_t); checkLayoutMedia(ctx, cut.layout);
+  if (args.cell_id !== undefined) {
+    if (args.seq_in !== undefined || args.slot !== undefined) throw new OpError('cell_id is exclusive with seq_in and slot');
+    bindCutToCell(doc, cut, args.cell_id, ctx, args.track);
+  } else { place(doc, cut); checkRange(ctx, cut.media, cut.src_in_t, cut.src_out_t); }
+  checkLayoutMedia(ctx, cut.layout);
   return cut;
 }
 
-function reposition(doc: EditDoc, cut: Cut, ctx: OpContext) { place(doc, cut); checkRange(ctx, cut.media, cut.src_in_t, cut.src_out_t); }
+function reposition(doc: EditDoc, cut: Cut, ctx: OpContext) { place(doc, cut); checkRange(ctx, cut.media, cut.src_in_t, cut.src_out_t); unbindIfOffCell(doc, cut); }
 
 export const cutHandlers: { [N in Extract<DocOpName, `cut.${string}`>]: Handler<DocOpArgs<N>> } = {
   'cut.add': (doc, args, _t, ctx) => { doc.cuts.push(newCut(doc, args, ctx)); return { id: args.id }; },
@@ -42,7 +41,7 @@ export const cutHandlers: { [N in Extract<DocOpName, `cut.${string}`>]: Handler<
     let inT = sub(scene.in_t, handles); let outT = add(scene.out_t, handles);
     if (compare(inT, zero) < 0) inT = zero;
     if (duration != null && seconds(outT) > duration) outT = rat(Math.round(duration * 1_000_000), 1_000_000);
-    doc.cuts.push(newCut(doc, { id: args.id, media: scene.media, scene: args.scene_id, src_in_t: inT, src_out_t: outT, seq_in: args.seq_in, slot: args.slot }, ctx));
+    doc.cuts.push(newCut(doc, { id: args.id, media: scene.media, scene: args.scene_id, src_in_t: inT, src_out_t: outT, seq_in: args.seq_in, slot: args.slot, cell_id: args.cell_id }, ctx));
     return { id: args.id };
   },
   'cut.slip': (doc, args, target, ctx) => {
@@ -51,19 +50,23 @@ export const cutHandlers: { [N in Extract<DocOpName, `cut.${string}`>]: Handler<
   },
   'cut.insert_after': (doc, args, target, ctx) => {
     const anchor = findCut(doc, target); const cut = newCut(doc, { ...args, seq_in: anchor.seq_out }, ctx); const length = cut.seq_out - cut.seq_in;
-    for (const other of doc.cuts) if (other.seq_in >= anchor.seq_out) { other.seq_in += length; other.seq_out += length; other.slot = null; }
+    for (const other of doc.cuts) if (other.seq_in >= anchor.seq_out) { other.seq_in += length; other.seq_out += length; other.slot = null; unbindIfOffCell(doc, other); }
     doc.cuts.splice(doc.cuts.indexOf(anchor) + 1, 0, cut);
     return { id: args.id };
   },
   'cut.remove': (doc, _args, target) => { doc.cuts.splice(doc.cuts.indexOf(findCut(doc, target)), 1); },
   'cut.move': (doc, args, target, ctx) => {
     const cut = findCut(doc, target);
+    if (args.cell_id !== undefined) {
+      bindCutToCell(doc, cut, args.cell_id, ctx, args.track); return;
+    }
     if (args.track !== undefined) cut.track = args.track;
     if (args.slot) { cut.slot = args.slot; reposition(doc, cut, ctx); }
     else if (args.seq_in !== undefined) {
       if (args.seq_in < 0) throw new OpError('seq_in must not be negative');
       cut.seq_out = args.seq_in + cut.seq_out - cut.seq_in; cut.seq_in = args.seq_in; cut.slot = null;
     }
+    unbindIfOffCell(doc, cut);
   },
   'cut.trim': (doc, args, target, ctx) => {
     const cut = findCut(doc, target); cut.slot = args.slot ?? null;
@@ -83,6 +86,6 @@ export const cutHandlers: { [N in Extract<DocOpName, `cut.${string}`>]: Handler<
   'cut.ripple': (doc, args) => {
     const moved = doc.cuts.filter((cut) => cut.seq_in >= args.from_frame);
     if (moved.some((cut) => cut.seq_in + args.delta < 0)) throw new OpError('ripple would move a cut before frame 0');
-    for (const cut of moved) { cut.seq_in += args.delta; cut.seq_out += args.delta; cut.slot = null; }
+    for (const cut of moved) { cut.seq_in += args.delta; cut.seq_out += args.delta; cut.slot = null; unbindIfOffCell(doc, cut); }
   },
 };

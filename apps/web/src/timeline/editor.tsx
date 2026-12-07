@@ -3,7 +3,7 @@ import { Splitter } from '../ui/splitter';
 import { api, type Me, type Media } from '../api';
 import type { Catalog } from '../catalog';
 import { EditorStore } from '../doc/editor-store';
-import { fpsOf, gridFrame, probeOf, proxyOf, timecode } from '../doc/time';
+import { fpsOf, gridFrame, probeOf, proxyOf, sec, timecode } from '../doc/time';
 import type { Cut, MediaViews } from '../doc/types';
 import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
 import { CheckIcon, PauseGlyph, PlayGlyph, RedoIcon, SkipBackIcon, SkipNextIcon, UndoIcon, UploadIcon } from '../icons';
@@ -13,11 +13,12 @@ import { LoadError } from '../screens/projects';
 import { useRadioGroup } from '../screens/radio';
 import { NoticeBar } from '../ui/controls';
 import { BeatBar } from './beatbar';
-import { SHORT_FILE, useBin } from './bin';
+import { SHORT_CUT, SHORT_FILE, useBin } from './bin';
 import { cutThumb, useEditorData } from './data';
 import { FileDrawer, fileScenes } from './drawer';
 import { CutInspector, EmptyInspector, SlateInspector } from './inspector';
 import { pieceOfDrag } from './drag';
+import { clampFrame, frameKey, useCutNudge } from './keys';
 import { fpsValue, Geometry, type Bar } from './layout';
 import { SlotMenu, UndoConfirm } from './menus';
 import { langsOf } from '../shorts/local-ops';
@@ -56,7 +57,8 @@ export function EditorScreen({ me, projectId, catalog, onRetry }: Props) {
 
 function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categoryId: string }) {
   const state = useStore(store);
-  const doc = state.doc!;
+  const nudge = useCutNudge(state.doc!, () => store.state.doc!, (cut, seqIn) => store.apply([moveCut(cut, { track: cut.track ?? 1, slot: null, seqIn })]));
+  const doc = nudge.view;
   const geo = useMemo(() => new Geometry(doc), [doc]);
   const { media, files, scenes, failed, details, reloadLists, reloadLibrary, refreshDetail } = useEditorData(doc.project.id, doc);
   const bin = useBin({ projectId: doc.project.id, files, cuts: doc.cuts, reloadLibrary });
@@ -70,6 +72,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const [fit, setFit] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ bar: Bar; anchor: HTMLElement } | null>(null);
   const [refocus, setRefocus] = useState<{ start: number; track: number } | null>(null);
+  const [moved, setMoved] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState<string | null>(null);
   const search = useRef<HTMLDivElement>(null);
   const canEdit = me.role !== 'worker';
@@ -100,11 +103,16 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const placing = useRef<Promise<unknown>>(Promise.resolve());
 
   const apply = useCallback(async (ops: Parameters<EditorStore['apply']>[0], select?: string | null) => {
+    await nudge.flush();
     const outcome = await store.apply(ops);
     if (outcome === 'ok' && select !== undefined) setSelected(select);
     return outcome;
-  }, [store]);
+  }, [store, nudge.flush]);
+  const undo = async () => { await nudge.flush(); await store.undoMine(); };
+  const redo = async () => { await nudge.flush(); await store.redo(); };
   const durationOf = (media: string) => probeOf(details.get(media)?.probe ?? null)?.duration ?? null;
+  const roomOf = (cut: Cut) => { const duration = durationOf(cut.media); return duration === null ? null : (duration - sec(cut.src_in_t)) * fpsValue(fps) / cut.speed; };
+  const move = async (cut: Cut, target: Parameters<typeof moveCut>[1]) => { if (await apply([moveCut(cut, target)]) === 'ok') setMoved(cut.id); };
   const place = (piece: Piece, bar: Bar | null) => {
     const placed = dropPiece(geo, piece, bar);
     if (placed === SHORT) bin.tell(SHORT_FILE); else void apply(placed.ops, placed.id);
@@ -133,6 +141,11 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     }
     setRefocus(null);
   }, [refocus, geo]);
+  useEffect(() => {
+    if (moved === null) return;
+    document.querySelector<HTMLElement>(`[data-cut="${moved}"] .clip-body`)?.focus();
+    setMoved(null);
+  }, [moved, geo]);
   const setGrid = (args: Record<string, unknown>) => void apply([{ op: 'marker.set_beat_grid', args }]);
 
   const analyze = async (target: Media | string) => {
@@ -144,6 +157,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     } catch { setAnalyzing(null); }
   };
   const pickMusic = async (m: Media) => {
+    await nudge.flush();
     const duration = probeOf(m.probe)?.duration ?? 0;
     if (await store.apply([{ op: 'audio.add_clip', args: { id: newId('a'), track: 'music', media: m.id, seq_in: 0, seq_out: Math.max(1, Math.round(duration * fpsValue(fps))) } }]) === 'ok') await analyze(m);
   };
@@ -181,8 +195,15 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     const target = event.target as HTMLElement;
     if (target.closest('input, textarea, [role=menu], [role=alertdialog]')) return;
     const mod = event.metaKey || event.ctrlKey;
-    if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); void (event.shiftKey ? store.redo() : store.undoMine()); return; }
-    if (mod && event.key.toLowerCase() === 'y') { event.preventDefault(); void store.redo(); return; }
+    if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); void (event.shiftKey ? redo() : undo()); return; }
+    if (mod && event.key.toLowerCase() === 'y') { event.preventDefault(); void redo(); return; }
+    const step = inSource ? null : frameKey(event);
+    if (step) {
+      event.preventDefault();
+      if (step.kind === 'playhead') { setPlaying(false); setFrame((current) => clampFrame(current + step.delta, geo.docEnd())); }
+      else if (canEdit && item?.kind === 'cut') nudge.push(item.id, step.delta);
+      return;
+    }
     if (mod || event.altKey) return;
     if (inSource) {
       if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen'))) { event.preventDefault(); monitor.current?.toggle(); return; }
@@ -211,7 +232,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
   const jump = (dir: 1 | -1) => {
     const starts = geo.all.map((i) => i.start);
     const next = dir > 0 ? starts.find((s) => s > frame) : [...starts].reverse().find((s) => s < frame);
-    setPlaying(false); setFrame(next ?? (dir > 0 ? geo.end() : 0));
+    setPlaying(false); setFrame(next ?? (dir > 0 ? geo.docEnd() : 0));
   };
   const beat = geo.grid ? geo.beatAt(frame) + 1 : null;
 
@@ -231,8 +252,8 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
             </span>
           </span>
         )}
-        {canEdit && <button type="button" className="ibtn" aria-label="되돌리기" title="되돌리기 (Ctrl+Z)" disabled={!state.mine} onClick={() => void store.undoMine()}><UndoIcon /></button>}
-        {canEdit && <button type="button" className="ibtn" aria-label="다시 하기" title="다시 하기 (Ctrl+Shift+Z)" onClick={() => void store.redo()}><RedoIcon /></button>}
+        {canEdit && <button type="button" className="ibtn" aria-label="되돌리기" title="되돌리기 (Ctrl+Z)" disabled={!state.mine} onClick={() => void undo()}><UndoIcon /></button>}
+        {canEdit && <button type="button" className="ibtn" aria-label="다시 하기" title="다시 하기 (Ctrl+Shift+Z)" onClick={() => void redo()}><RedoIcon /></button>}
         <a className="btn" href={projectPath(doc.project.id)} onClick={followLink}><UploadIcon />올리기</a>
         {state.pendingUndo && <UndoConfirm overwrites={state.pendingUndo.overwrites} onConfirm={() => void store.undo(state.pendingUndo!.batchId, true)} onCancel={store.cancelUndo} />}
       </div>
@@ -261,7 +282,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
             <span ref={setClockSlot} className="src-clock" hidden={!inSource} />
           </div>
           <div className="pv-hold" hidden={inSource}>
-          <Preview ref={preview} items={geo.all} sequence={doc.sequence} frame={frame} playing={playing} fps={fps} sources={sources} lang={previewLang} end={Math.max(geo.end(), 1)}
+          <Preview ref={preview} items={geo.all} sequence={doc.sequence} frame={frame} playing={playing} fps={fps} sources={sources} lang={previewLang} end={Math.max(geo.docEnd(), 1)}
             audio={doc.audio} details={details}
             refreshDetail={refreshDetail} onFrame={setFrame} onStop={() => setPlaying(false)}>
             <TextLayer doc={doc} lang={previewLang} frame={frame} media={media} />
@@ -270,7 +291,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
             <span />
             <div className="playback-buttons">
             <button type="button" className="ibtn solid" aria-label="앞 컷" title="앞 컷" onClick={() => jump(-1)}><SkipBackIcon /></button>
-            <button type="button" className="ibtn solid big" aria-label={playing ? '멈춤' : '재생'} title={playing ? '멈춤' : '재생'} disabled={geo.all.length === 0} onClick={() => { if (!playing && frame >= geo.end()) setFrame(0); togglePlayback(); }}>{playing ? <PauseGlyph /> : <PlayGlyph />}</button>
+            <button type="button" className="ibtn solid big" aria-label={playing ? '멈춤' : '재생'} title={playing ? '멈춤' : '재생'} disabled={geo.docEnd() === 0} onClick={() => { if (!playing && frame >= geo.docEnd()) setFrame(0); togglePlayback(); }}>{playing ? <PauseGlyph /> : <PlayGlyph />}</button>
             <button type="button" className="ibtn solid" aria-label="다음 컷" title="다음 컷" onClick={() => jump(1)}><SkipNextIcon /></button>
             </div>
             <span className="meta ell">{geo.itemAt(frame)?.kind === 'cut' ? labelOf((geo.itemAt(frame) as { cut: Cut }).cut) : geo.itemAt(frame)?.kind === 'slate' ? '슬레이트' : ''}</span>
@@ -292,11 +313,11 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
           onPickMusic={(m) => void pickMusic(m)} onReanalyze={() => { if (musicClip) void analyze(musicClip.media); }} onGrid={setGrid} />
         {geo.all.length === 0 && <p className="meta tl-empty">{geo.grid ? '씬을 빈 칸에 끌어 놓으세요' : '씬을 여기에 끌어 놓으세요'}</p>}
         <div className="tl-wrap">
-          <Tracks geo={geo} frame={frame} selected={selected} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips}
-            onSelect={(id) => { showTimeline(); setSelected(id); const picked = geo.all.find((i) => i.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { showTimeline(); setFrame(f); }}
+          <Tracks geo={geo} frame={frame} selected={selected} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips} canEdit={canEdit} room={roomOf}
+            onSelect={(id) => { void nudge.flush(); showTimeline(); setSelected(id); const picked = geo.all.find((i) => i.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { showTimeline(); setFrame(f); }}
             onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
             onDrop={(item, bar) => { const piece = pieceOfDrag(item, sceneById, files); if (piece && canEdit) place(piece, bar); }}
-            onMove={(cut, target) => void apply([moveCut(cut, target)])}
+            onMove={(cut, target) => void move(cut, target)} onShort={() => bin.tell(SHORT_CUT)}
             onTrim={(cut, edge, target) => {
               if (target.slot && cut.slot) void apply([trimSlot(cut, target.slot, (b) => gridFrame(geo.grid!, b, fps), fps)]);
               else if (target.delta) void apply(trimFree(cut, edge, target.delta, fps));

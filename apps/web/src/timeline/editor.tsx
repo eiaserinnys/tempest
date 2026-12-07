@@ -51,9 +51,19 @@ export function EditorSkeleton() {
   );
 }
 
+const openedStores = new Map<string, EditorStore>();
+function editorStore(projectId: string, actor: string) {
+  const key = JSON.stringify([projectId, actor]);
+  const held = openedStores.get(key);
+  if (held?.state.doc) return held;
+  const store = new EditorStore(projectId, actor);
+  openedStores.set(key, store);
+  return store;
+}
+
 export function EditorScreen({ me, projectId, catalog, onRetry }: Props) {
   const actor = me.email ?? me.actor ?? '';
-  const store = useMemo(() => new EditorStore(projectId, actor), [projectId, actor]);
+  const store = useMemo(() => editorStore(projectId, actor), [projectId, actor]);
   const state = useStore(store);
   useEffect(() => { void store.load(); }, [store]);
   const ready = catalog.status === 'ready' ? catalog : null;
@@ -70,7 +80,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
   const doc = state.doc!;
   const [nudged, setNudged] = useState<string | null>(null);
   useEffect(() => { if (!state.saving) setNudged(null); }, [state.saving]);
-  useEffect(() => store.release, [store]);
+  useEffect(() => () => { store.release(); store.cancelUndo(); store.dismiss(); }, [store]);
   const editText = useCallback((ops: Op[]) => void store.apply((base) => ops.map((op) => ({ ...op, expected_rev: revOf(base, op) }))), [store]);
   const [zoom, setZoomState] = useState(loadZoom);
   const [view, setView] = useState(0);

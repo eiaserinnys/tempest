@@ -8,6 +8,7 @@ import { followLink, sourcePath } from '../router';
 import { Person } from '../ui/controls';
 import { startDrag, type DragItem } from './drag';
 import { sceneFits } from './drawer';
+import { ensureStrip } from './media-cache';
 import { choicePiece, scenePiece, type Piece } from './ops';
 
 type Props = {
@@ -43,13 +44,13 @@ export function SourcePanel(p: Props) {
         <a className="btn ghost sm" href={sourcePath(p.file.id)} onClick={followLink}>원본에서 보기</a>
       </div>
       <div ref={grid} className="src-grid">
-        <SceneTile scene={whole} views={p.views} poster={p.file.poster_url} selected={p.picked === null} onPick={click(wholePiece, null)} onKeyDown={key(wholePiece)}
+        <SceneTile scene={whole} views={p.views} ensureThumbs={ensureStrip} poster={p.file.poster_url} selected={p.picked === null} onPick={click(wholePiece, null)} onKeyDown={key(wholePiece)}
           onDragStart={drag(wholePiece, { kind: 'media', id: p.file.id })} onDragEnd={() => p.onDrag?.(null)} />
         {p.scenes.map((scene) => {
           const beat = p.used.get(scene.id);
           const piece = scenePiece(scene);
           return (
-            <SceneTile key={scene.id} scene={scene} views={p.views} selected={scene.id === p.picked} current={scene.id === p.current} dim={!sceneFits(scene, p.fit)}
+            <SceneTile key={scene.id} scene={scene} views={p.views} ensureThumbs={ensureStrip} selected={scene.id === p.picked} current={scene.id === p.current} dim={!sceneFits(scene, p.fit)}
               used={beat !== undefined ? (beat > 0 ? `비트 ${beat}` : '씀') : null} onPick={click(piece, scene.id)} onKeyDown={key(piece)}
               onDragStart={drag(piece, { kind: 'scene', id: scene.id })} onDragEnd={() => p.onDrag?.(null)} />
           );

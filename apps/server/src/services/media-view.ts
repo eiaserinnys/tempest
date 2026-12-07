@@ -25,7 +25,7 @@ export async function thumbStrip(store: ObjectStore, media: Pick<ViewableMedia, 
   }));
 }
 
-export async function mediaViews(db: Database, store: ObjectStore, media: ViewableMedia) {
+export async function mediaViews(db: Database, store: ObjectStore, media: ViewableMedia, { strip = true } = {}) {
   const proxy = media.proxy ? JSON.parse(media.proxy) as { key: string } : null;
   const scenes = (db.prepare('SELECT id, in_sec, len_sec, clip_key, thumb_key FROM scenes WHERE media_id = ? ORDER BY in_sec').all(media.id) as Pick<SceneRow, 'id' | 'in_sec' | 'len_sec' | 'clip_key' | 'thumb_key'>[])
     .map((scene) => ({ ...scene, thumb: scene.thumb_key ?? fallbackThumbKey(media.thumbs, scene.in_sec + scene.len_sec / 2) }))
@@ -33,7 +33,7 @@ export async function mediaViews(db: Database, store: ObjectStore, media: Viewab
   return {
     proxy_url: await signedUrl(store, proxy?.key ?? null),
     pts_url: await signedUrl(store, media.pts_table_key),
-    thumbs: await thumbStrip(store, media),
+    thumbs: strip ? await thumbStrip(store, media) : [],
     scenes: await Promise.all(scenes.map(async (scene) => ({ id: scene.id, clip_url: await signedUrl(store, scene.clip_key), thumb_url: await signedUrl(store, scene.thumb) }))),
   };
 }

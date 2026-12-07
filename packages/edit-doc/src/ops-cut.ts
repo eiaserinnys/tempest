@@ -20,7 +20,7 @@ function newCut(doc: EditDoc, args: NewCut, ctx: OpContext) {
   const cut: Cut = {
     id: args.id, rev: 0, media: args.media, scene: args.scene ?? null, src_in_t: args.src_in_t, src_out_t: args.src_out_t,
     seq_in: args.seq_in ?? end, seq_out: 0, speed: args.speed ?? 1, track: args.track ?? 1, origin: args.origin ?? 'new', slot: args.slot ?? null, cell_id: null, layout: args.layout ?? null,
-    motion: args.motion ?? { scale: 1, pos: [0.5, 0.5] }, opacity: args.opacity ?? 1, dissolve_in: args.dissolve_in ?? 0, dissolve_out: args.dissolve_out ?? 0,
+    motion: args.motion ?? { scale: 1, pos: [0.5, 0.5] }, opacity: args.opacity ?? 1, dissolve_in: args.dissolve_in ?? 0, dissolve_out: args.dissolve_out ?? 0, audio: args.audio ?? null,
   };
   if (cut.seq_in < 0) throw new OpError('seq_in must not be negative');
   if (args.cell_id !== undefined) {
@@ -41,7 +41,7 @@ export const cutHandlers: { [N in Extract<DocOpName, `cut.${string}`>]: Handler<
     let inT = sub(scene.in_t, handles); let outT = add(scene.out_t, handles);
     if (compare(inT, zero) < 0) inT = zero;
     if (duration != null && seconds(outT) > duration) outT = rat(Math.round(duration * 1_000_000), 1_000_000);
-    doc.cuts.push(newCut(doc, { id: args.id, media: scene.media, scene: args.scene_id, src_in_t: inT, src_out_t: outT, seq_in: args.seq_in, slot: args.slot, cell_id: args.cell_id }, ctx));
+    doc.cuts.push(newCut(doc, { id: args.id, media: scene.media, scene: args.scene_id, src_in_t: inT, src_out_t: outT, seq_in: args.seq_in, slot: args.slot, cell_id: args.cell_id, audio: args.audio }, ctx));
     return { id: args.id };
   },
   'cut.slip': (doc, args, target, ctx) => {
@@ -80,6 +80,7 @@ export const cutHandlers: { [N in Extract<DocOpName, `cut.${string}`>]: Handler<
   'cut.set_motion': (doc, args, target) => { const cut = findCut(doc, target); cut.motion = { scale: args.scale ?? cut.motion.scale, pos: args.pos ?? cut.motion.pos }; },
   'cut.set_opacity': (doc, args, target) => { findCut(doc, target).opacity = args.opacity; },
   'cut.set_speed': (doc, args, target, ctx) => { const cut = findCut(doc, target); cut.speed = args.speed; reposition(doc, cut, ctx); },
+  'cut.set_audio': (doc, args, target) => { findCut(doc, target).audio = args.audio; },
   'cut.set_dissolve': (doc, args, target) => {
     const cut = findCut(doc, target); cut.dissolve_in = args.dissolve_in ?? cut.dissolve_in; cut.dissolve_out = args.dissolve_out ?? cut.dissolve_out;
   },

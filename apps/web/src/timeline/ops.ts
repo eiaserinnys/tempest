@@ -1,6 +1,6 @@
 import type { LibraryItem } from '../api';
 import { addT, frameT, fromSec, probeOf, rat, sec, subT } from '../doc/time';
-import type { Cut, Op, Rational, Scene, Slot } from '../doc/types';
+import type { Cut, CutAudio, Op, Rational, Scene, Slot } from '../doc/types';
 import { fpsValue, type Bar, type Geometry } from './layout';
 
 export const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
@@ -46,6 +46,13 @@ export function insertPiece(geo: Geometry, anchor: Cut | null, piece: Piece, dur
   return dropPiece(geo, piece, bar ?? null);
 }
 
+export const SOURCE_SOUND: CutAudio = { level_db: 0 };
+
+export function withSound(placed: Placement, sound: boolean): Placement {
+  if (placed === SHORT || !sound) return placed;
+  return { id: placed.id, ops: placed.ops.map((op) => (op.args?.id === placed.id ? { ...op, args: { ...op.args, audio: SOURCE_SOUND } } : op)) };
+}
+
 export function dropPlan(geo: Geometry, frame: number, length: number): { start: number; push: boolean } {
   const hit = geo.lane(1).find((item) => item.start < frame && frame < item.end);
   const start = hit ? (frame - hit.start < hit.end - frame ? hit.start : hit.end) : frame;
@@ -81,6 +88,7 @@ export const setDissolve = (cut: Cut, args: { dissolve_in: number } | { dissolve
 export const setOpacity = (cut: Cut, opacity: number): Op => edit('cut.set_opacity', cut, { opacity });
 export const setMotion = (cut: Cut, args: { scale: number } | { pos: [number, number] }): Op => edit('cut.set_motion', cut, args);
 export const setSpeed = (cut: Cut, speed: number): Op => edit('cut.set_speed', cut, { speed });
+export const setAudio = (cut: Cut, audio: CutAudio | null): Op => edit('cut.set_audio', cut, { audio });
 export const removeItem = (kind: 'cut' | 'slate', target: { id: string; rev: number }): Op => edit(kind === 'cut' ? 'cut.remove' : 'slate.remove', target);
 export const addSlate = (slot: Slot, langs: string[]): { id: string; ops: Op[] } => {
   const id = newId('sl');

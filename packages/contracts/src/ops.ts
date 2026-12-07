@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { cutLayout, fps, hexColor, motion, outputPreset, rational, slot, textCue, textSlot } from './doc.js';
+import { cutAudio, cutLayout, fps, hexColor, motion, outputPreset, rational, slot, textCue, textSlot } from './doc.js';
 
 const id = z.string().min(1);
 const frame = z.number().int();
@@ -17,9 +17,9 @@ export const docOpArgs = {
   'cut.add': z.object({
     id, media: id, src_in_t: rational, src_out_t: rational, seq_in: frame.optional(), slot: slot.optional(), cell_id: id.optional(), speed: z.number().positive().optional(), scene: id.optional(), origin: z.string().optional(),
     track: z.number().int().min(1).optional(), layout: cutLayout.nullable().optional(), motion: motion.optional(), opacity: z.number().min(0).max(1).optional(),
-    dissolve_in: z.number().int().min(0).optional(), dissolve_out: z.number().int().min(0).optional(),
+    dissolve_in: z.number().int().min(0).optional(), dissolve_out: z.number().int().min(0).optional(), audio: cutAudio.nullable().optional(),
   }),
-  'cut.add_from_scene': z.object({ id, scene_id: id, seq_in: frame.optional(), slot: slot.optional(), cell_id: id.optional(), handles_t: rational.optional() }),
+  'cut.add_from_scene': z.object({ id, scene_id: id, seq_in: frame.optional(), slot: slot.optional(), cell_id: id.optional(), handles_t: rational.optional(), audio: cutAudio.nullable().optional() }),
   'cut.slip': z.object({ delta_t: rational }),
   'cut.insert_after': z.object({ id, media: id, src_in_t: rational, src_out_t: rational, speed: z.number().positive().optional(), scene: id.optional() }),
   'cut.remove': none,
@@ -32,6 +32,7 @@ export const docOpArgs = {
   'cut.set_motion': z.object({ scale: z.number().positive().optional(), pos: z.tuple([z.number(), z.number()]).optional() }),
   'cut.set_opacity': z.object({ opacity: z.number().min(0).max(1) }),
   'cut.set_speed': z.object({ speed: z.number().positive() }),
+  'cut.set_audio': z.object({ audio: cutAudio.nullable() }),
   'cut.set_dissolve': z.object({ dissolve_in: z.number().int().min(0).optional(), dissolve_out: z.number().int().min(0).optional() }),
   'cut.ripple': z.object({ from_frame: frame, delta: frame }),
   'cell.add': z.object({ id, track: z.number().int().min(1), seq_in: frame, seq_out: frame, origin: z.enum(['manual', 'beat']).optional() }),

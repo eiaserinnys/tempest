@@ -1,13 +1,27 @@
 import { useEffect, useRef } from 'react';
-import { sec } from '../doc/time';
-import type { AudioClip, EditDoc, MediaDetail, Rational } from '../doc/types';
+import { hasSound, sec } from '../doc/time';
+import type { AudioClip, Cut, EditDoc, MediaDetail, Rational } from '../doc/types';
 import { fpsValue } from './layout';
 
 type Audio = EditDoc['audio'];
 type Slot = { element: HTMLAudioElement; clip: AudioClip | null; url: string | null; gain: GainNode | null };
-type Props = { audio: Audio; details: Map<string, MediaDetail>; fps: Rational; refreshDetail: (id: string) => Promise<MediaDetail | null> };
+type Lane = { key: string; clips: AudioClip[]; level: number; mutes: Audio['mutes'] };
+type Props = { audio: Audio; cuts: Cut[]; details: Map<string, MediaDetail>; fps: Rational; refreshDetail: (id: string) => Promise<MediaDetail | null> };
 
 const urlOf = (detail: MediaDetail | undefined | null) => detail?.kind === 'video' ? detail.views.proxy_url : detail?.url ?? null;
+
+const laneOf = (key: string) => key.slice(0, key.lastIndexOf(':'));
+
+function lanesOf({ audio, cuts, details }: Props): Lane[] {
+  const tracks = [...new Set(audio.clips.map((clip) => clip.track))].map((track) => ({
+    key: `track:${track}`, clips: audio.clips.filter((clip) => clip.track === track), level: audio.tracks[track]?.level_db ?? 0, mutes: audio.mutes.filter((mute) => mute.track === track),
+  }));
+  const sources = cuts.flatMap((cut): AudioClip[] => cut.audio && hasSound(details.get(cut.media)) ? [{
+    id: `cut:${cut.id}`, rev: cut.rev, track: 'cuts', media: cut.media, seq_in: cut.seq_in, seq_out: cut.seq_out, src_in_t: cut.src_in_t,
+    level_db: cut.audio.level_db, fade_in: 0, fade_out: 0, atempo: cut.speed,
+  }] : []);
+  return [...tracks, { key: 'cuts', clips: sources, level: 0, mutes: [] }].filter((lane) => lane.clips.length);
+}
 
 function poolSize(clips: AudioClip[]) {
   const edges = clips.flatMap((clip) => [{ frame: clip.seq_in, change: 1 }, { frame: clip.seq_out, change: -1 }]);
@@ -25,7 +39,7 @@ export function usePreviewAudio(props: Props) {
   const attempted = useRef(new Set<string>());
   const failed = useRef(new Set<string>());
   const refreshing = useRef(new Set<string>());
-  const tracks = [...new Set(props.audio.clips.map((clip) => clip.track))];
+  const lanes = lanesOf(props);
 
   const connect = (slot: Slot, ctx: AudioContext) => {
     if (slot.gain) return;
@@ -59,12 +73,12 @@ export function usePreviewAudio(props: Props) {
   };
   const sync = (frame: number, playing: boolean) => {
     const p = latest.current;
-    for (const track of new Set(p.audio.clips.map((clip) => clip.track))) {
-      const clips = p.audio.clips.filter((clip) => clip.track === track && !clip.muted && !failed.current.has(clip.id)).sort((a, b) => a.seq_in - b.seq_in);
+    for (const lane of lanesOf(p)) {
+      const clips = lane.clips.filter((clip) => !clip.muted && !failed.current.has(clip.id)).sort((a, b) => a.seq_in - b.seq_in);
       const current = clips.filter((clip) => clip.seq_in <= frame && frame < clip.seq_out);
       const next = clips.find((clip) => clip.seq_in > frame);
       const wanted = next ? [...current, next] : current;
-      const pool = [...slots.current.entries()].filter(([key]) => key.startsWith(`${track}:`)).map(([, slot]) => slot);
+      const pool = [...slots.current.entries()].filter(([key]) => laneOf(key) === lane.key).map(([, slot]) => slot);
       for (const slot of pool) if (slot.clip && !wanted.some((clip) => clip.id === slot.clip!.id)) { slot.element.pause(); slot.clip = null; }
       for (const clip of wanted) {
         const slot = pool.find((item) => item.clip?.id === clip.id) ?? pool.find((item) => !item.clip);
@@ -75,10 +89,10 @@ export function usePreviewAudio(props: Props) {
           if (url) { slot.element.src = url; slot.element.load(); slot.element.currentTime = Math.max(0, sec(clip.src_in_t)); }
         } else slot.clip = clip;
         const active = playing && current.some((item) => item.id === clip.id) && Boolean(url) && !refreshing.current.has(clip.id);
-        const muted = p.audio.mutes.some((mute) => mute.track === track && mute.from <= frame && frame < mute.to);
+        const muted = lane.mutes.some((mute) => mute.from <= frame && frame < mute.to);
         const fadeIn = clip.fade_in ? Math.min(1, (frame - clip.seq_in) / clip.fade_in) : 1;
         const fadeOut = clip.fade_out ? Math.min(1, (clip.seq_out - frame) / clip.fade_out) : 1;
-        const level = (p.audio.tracks[track]?.level_db ?? 0) + (clip.level_db ?? 0);
+        const level = lane.level + (clip.level_db ?? 0);
         if (slot.gain) slot.gain.gain.value = muted ? 0 : Math.pow(10, level / 20) * Math.max(0, fadeIn) * Math.max(0, fadeOut);
         if (!active) { slot.element.pause(); continue; }
         slot.element.playbackRate = clip.atempo;
@@ -89,8 +103,8 @@ export function usePreviewAudio(props: Props) {
     }
   };
   useEffect(() => () => { pause(); void context.current?.close(); }, []);
-  const elements = tracks.flatMap((track) => Array.from({ length: poolSize(props.audio.clips.filter((clip) => clip.track === track)) }, (_, index) => {
-    const key = `${track}:${index}`;
+  const elements = lanes.flatMap((lane) => Array.from({ length: poolSize(lane.clips) }, (_, index) => {
+    const key = `${lane.key}:${index}`;
     if (!refs.current.has(key)) refs.current.set(key, (element) => {
       if (!element) { const slot = slots.current.get(key); slot?.element.pause(); slot?.gain?.disconnect(); slots.current.delete(key); return; }
       slots.current.set(key, { element, clip: null, url: null, gain: null });

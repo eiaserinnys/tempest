@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Cell, Cut, EditDoc } from '../doc/types';
-import { dragTarget, resizeTarget, type DragSpec } from './drag-target';
+import { dragTarget, resizeTarget, trimTarget, type DragSpec, type TrimSpec } from './drag-target';
 import { Geometry } from './layout';
 
 const t = (num: number, den = 1) => ({ num, den });
@@ -141,5 +141,44 @@ describe('칸 가장자리 끌기: 스냅 뒤 이웃 경계에서 멈춘다', ()
   it('왼쪽 끝은 0 앞으로 가지 않고 원본이 담는 길이를 넘지 않는다', () => {
     expect(resize('in', -30)).toMatchObject({ seqIn: 0, seqOut: 60 });
     expect(resize('out', 95, 55)).toMatchObject({ seqIn: 20, seqOut: 75 });
+  });
+});
+
+describe('양끝 트림', () => {
+  const base = doc([cut('a', 100, 150, { src_in_t: t(4) }), cut('b', 200, 250, { track: 2 })]);
+  const trim = (edge: 'in' | 'out', frame: number, rest: Partial<TrimSpec> = {}, from: EditDoc = base, id = 'a') =>
+    trimTarget({ geo: new Geometry(from), cut: from.cuts.find((c) => c.id === id)!, edge, frame, playhead: 5000, room: null, ...rest });
+
+  it('6px 안에서 다른 컷 경계에 붙고 스냅 프레임을 알린다', () => {
+    expect(trim('out', 198)).toMatchObject({ seqIn: 100, end: 200, delta: 50, snapFrame: 200 });
+  });
+
+  it('6px 안에서 재생 위치에 붙는다', () => {
+    expect(trim('in', 118, { playhead: 120 })).toMatchObject({ seqIn: 120, end: 150, delta: 20, snapFrame: 120 });
+  });
+
+  it('박자 격자가 있으면 자유 컷의 끝도 박자에 붙는다', () => {
+    const beat = doc([cut('a', 0, 40, { track: 2 })], true);
+    expect(trim('out', 52, {}, beat)).toMatchObject({ end: 50, snapFrame: 50 });
+  });
+
+  it('붙을 곳이 6px 밖이면 끈 자리 그대로이고 스냅 프레임이 없다', () => {
+    expect(trim('out', 180)).toMatchObject({ end: 180, snapFrame: null });
+  });
+
+  it('길이는 1프레임 아래로, 원본 여유 밖으로 나가지 않는다', () => {
+    expect(trim('in', 400)).toMatchObject({ seqIn: 149, end: 150 });
+    expect(trim('out', 0)).toMatchObject({ seqIn: 100, end: 101 });
+    expect(trim('out', 180, { room: 60 })).toMatchObject({ end: 160, snapFrame: null });
+    expect(trim('in', 0, {}, doc([cut('a', 100, 150, { src_in_t: t(1) })]))).toMatchObject({ seqIn: 75, delta: -25 });
+  });
+
+  it('같은 트랙의 컷과 겹치면 대상이 없다', () => {
+    expect(trim('out', 180, {}, doc([cut('a', 100, 150), cut('b', 160, 200)]))).toBeNull();
+  });
+
+  it('박자 칸 컷은 박자에 맞추고 그 박자 프레임을 알린다', () => {
+    const slotted = doc([cut('a', 0, 50, { slot: { from_marker: 0, to_marker: 4 } })], true);
+    expect(trim('out', 62, {}, slotted)).toMatchObject({ slot: { from_marker: 0, to_marker: 5 }, end: 63, snapFrame: 63 });
   });
 });

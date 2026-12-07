@@ -41,6 +41,12 @@ export function NumField({ label, value, show, parse, unit, step, signed, disabl
   );
 }
 
+export function slipLabel(srcIn: Rational, scene: Pick<Scene, 'in_t'> | undefined, fps: Rational) {
+  if (!scene) return `${toFrames(srcIn, fps)}f`;
+  const offset = toFrames(subT(srcIn, scene.in_t), fps);
+  return `${offset > 0 ? '+' : ''}${offset}f`;
+}
+
 export function CutInspector({ cut, scene, mediaName, thumb, fps, sound, canEdit, onSlip, onEdit, onRemove }: CutProps) {
   const rate = fpsValue(fps);
   const frames = cut.seq_out - cut.seq_in;
@@ -49,7 +55,6 @@ export function CutInspector({ cut, scene, mediaName, thumb, fps, sound, canEdit
   const ratio = (text: number) => clamp(Math.round(text * 100) / 100, 0, 1);
   const moveTo = (axis: 0 | 1, value: number) => (now: Cut) => { const pos: [number, number] = [...now.motion.pos]; pos[axis] = value; return setMotion(now, { pos }); };
   const length = (cut.seq_out - cut.seq_in) / fpsValue(fps);
-  const offset = scene ? toFrames(subT(cut.src_in_t, scene.in_t), fps) : null;
   const switching = useRef(false);
   const switchSound = (on: boolean) => {
     if (switching.current) return;
@@ -75,7 +80,7 @@ export function CutInspector({ cut, scene, mediaName, thumb, fps, sound, canEdit
         <dd className="row">
           <span className="stepper">
             <button type="button" className="ibtn sm" aria-label="1프레임 앞으로 슬립" title="1프레임 앞, Shift 10프레임" disabled={!canEdit} onClick={(e) => onSlip(e.shiftKey ? -10 : -1)}><BackIcon /></button>
-            <span className="step-v" aria-live="polite">{offset === null ? '–' : `${offset > 0 ? '+' : ''}${offset}f`}</span>
+            <span className="step-v" aria-live="polite">{slipLabel(cut.src_in_t, scene, fps)}</span>
             <button type="button" className="ibtn sm" aria-label="1프레임 뒤로 슬립" title="1프레임 뒤, Shift 10프레임" disabled={!canEdit} onClick={(e) => onSlip(e.shiftKey ? 10 : 1)}><NextIcon /></button>
           </span>
           <span className="meta keys"><Kbd>,</Kbd><Kbd>.</Kbd></span>

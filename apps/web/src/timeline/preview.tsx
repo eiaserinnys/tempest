@@ -5,6 +5,7 @@ import { WarnIcon } from '../icons';
 import { fpsValue, layerAlpha, layerEdges, layersAhead, layersAt, type Item } from './layout';
 import { usePreviewAudio } from './preview-audio';
 import { FullscreenButton } from './preview-fullscreen';
+import { arrived, loadStep, needsBuffering, videoReady, within } from './preview-seek';
 import { assignSlots } from './preview-slots';
 
 export type Source = { url: string | null; fps: Rational | null; still: string | null };
@@ -29,7 +30,6 @@ const LOOKAHEAD_SECONDS = 10;
 const DRIFT_SECONDS = 0.15;
 
 const sourceTime = (cut: Cut, frame: number, fps: Rational) => sec(cut.src_in_t) + ((frame - cut.seq_in) / fpsValue(fps)) * cut.speed;
-const within = (video: HTMLVideoElement, time: number) => Math.min(time, Number.isFinite(video.duration) ? video.duration : time);
 
 export function Preview(props: Props) {
   const latest = useRef(props);
@@ -95,16 +95,18 @@ export function Preview(props: Props) {
     const video = videos.current[index];
     if (!video) return;
     const old = slots.current[index];
+    const tolerance = toleranceOf(item.cut.media);
     if (shownVideos.current.has(index) && old?.item === item.id) {
-      if (playing && Math.abs(video.currentTime - within(video, time)) > DRIFT_SECONDS) video.currentTime = time;
+      if (playing && !arrived(video, time, tolerance, DRIFT_SECONDS)) video.currentTime = within(video, time);
     } else {
-      const tolerance = toleranceOf(item.cut.media);
-      const sameSource = old?.media === item.cut.media && old.url === url;
-      if (!old || old.item !== item.id || old.media !== item.cut.media || Math.abs(old.time - time) > tolerance || Math.abs(video.currentTime - within(video, time)) > tolerance) {
+      const want = { item: item.id, media: item.cut.media, time, url };
+      const step = loadStep(old, want, video, tolerance, playing && !video.paused ? DRIFT_SECONDS : tolerance);
+      if (step !== 'keep') {
+        const sameSource = old?.media === want.media && old.url === url;
         video.pause();
-        slots.current[index] = { item: item.id, media: item.cut.media, time, url, loadingStarted: sameSource && old.loadingStarted };
+        slots.current[index] = { ...want, loadingStarted: step === 'again' && sameSource && old.loadingStarted };
         if (!sameSource) video.src = url;
-        if (Math.abs(video.currentTime - time) > tolerance) video.currentTime = time;
+        if (Math.abs(video.currentTime - within(video, time)) > tolerance) video.currentTime = within(video, time);
       }
     }
     video.playbackRate = item.cut.speed;
@@ -134,9 +136,10 @@ export function Preview(props: Props) {
     });
     const current = new Map<string, number>();
     const moving = wanted.filter((want) => !want.still);
-    assignSlots(moving, slots.current, shownVideos.current, (want, index) =>
-      playing || keepPausedFrame || Math.abs((videos.current[index]?.currentTime ?? -10) - want.time) <= toleranceOf(want.media),
-    ).forEach((index, order) => {
+    assignSlots(moving, slots.current, shownVideos.current, (want, index) => {
+      const video = videos.current[index];
+      return playing || keepPausedFrame || Boolean(video && arrived(video, want.time, toleranceOf(want.media)));
+    }).forEach((index, order) => {
       if (index === null) return;
       const want = moving[order];
       load(index, want.cut, want.time, want.url, playing);
@@ -201,7 +204,7 @@ export function Preview(props: Props) {
       slot.loadingStarted = false;
       video.src = url;
       video.load();
-      if (slot.time) video.currentTime = slot.time;
+      if (slot.time) video.currentTime = within(video, slot.time);
     };
     const held = () => (still ? stillSlots : slots).current;
     if (attempts.current.has(media)) {
@@ -232,7 +235,7 @@ export function Preview(props: Props) {
     if (index === null || refreshing.current.has(item.cut.media)) return false;
     if (still) return Boolean(stillSlots.current[index]?.ready);
     const video = videos.current[index];
-    return Boolean(video && !video.seeking && (video.ended || video.readyState >= (playing ? 3 : 2)));
+    return Boolean(video && videoReady(video, playing, toleranceOf(item.cut.media)));
   };
   const sync = (frame: number, playing: boolean, now: number) => {
     const p = latest.current;
@@ -260,7 +263,7 @@ export function Preview(props: Props) {
         if (still || index === null || item.kind !== 'cut') continue;
         const video = videos.current[index];
         const slot = slots.current[index];
-        if (!video || !slot || video.readyState >= 2 || shownVideos.current.has(index) || refreshing.current.has(item.cut.media)) continue;
+        if (!video || !slot || !needsBuffering(video, playing, shownVideos.current.has(index)) || refreshing.current.has(item.cut.media)) continue;
         loading.add(video);
         if (!slot.loadingStarted) {
           slot.loadingStarted = true;

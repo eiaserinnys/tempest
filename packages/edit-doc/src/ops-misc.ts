@@ -1,8 +1,10 @@
-import { textCue, textSlot, type DocOpArgs, type DocOpName, type EditDoc } from '@tempest/contracts';
-import { defined, need, OpError, unique, type Handler } from './context.js';
+import { textCue, textSlot, type DocOpArgs, type DocOpName, type EditDoc, type Rational } from '@tempest/contracts';
+import { defined, need, OpError, unique, type Handler, type OpContext } from './context.js';
 import { reflowSlots } from './grid.js';
+import { seconds } from './time.js';
 import { PRPROJ_AUDIO_PREFIX, PRPROJ_CUE_PREFIX, PRPROJ_SLOT_PREFIX } from './titles.js';
 
+type AudioClip = EditDoc['audio']['clips'][number];
 type Name = Exclude<DocOpName, `cut.${string}` | `cell.${string}`>;
 const findSlate = (doc: EditDoc, id: string | undefined) => need(doc.slates.find((slate) => slate.id === id), `slate not found: ${id}`);
 const findClip = (doc: EditDoc, id: string | undefined) => need(doc.audio.clips.find((clip) => clip.id === id), `audio clip not found: ${id}`);
@@ -11,6 +13,14 @@ function findText(doc: EditDoc, id: string | undefined) {
   throw new OpError(`text not found: ${id}`);
 }
 function checkSpan(seqIn: number, seqOut: number) { if (seqIn < 0 || seqOut <= seqIn) throw new OpError('seq_out must follow seq_in'); }
+function checkClipSource(before: AudioClip, after: AudioClip, fps: Rational, ctx: OpContext) {
+  const source = need(ctx.media(after.media), `media not found: ${after.media}`);
+  if (after.src_in_t.num < 0) throw new OpError('source range starts before the source');
+  const frame = fps.den / fps.num;
+  const end = (clip: AudioClip) => seconds(clip.src_in_t) + (clip.seq_out - clip.seq_in) * frame * clip.atempo;
+  const further = after.media !== before.media || end(after) > end(before) + 1e-9;
+  if (further && source.duration != null && end(after) > source.duration + frame) throw new OpError('source range ends after the source');
+}
 
 export const miscHandlers: { [N in Name]: Handler<DocOpArgs<N>> } = {
   'project.set_sequence': (doc, args) => { Object.assign(doc.sequence, defined(args)); },
@@ -79,6 +89,12 @@ export const miscHandlers: { [N in Name]: Handler<DocOpArgs<N>> } = {
     doc.audio.clips.push({ id: args.id, rev: 0, track: args.track, media: args.media, seq_in: args.seq_in, seq_out: args.seq_out, src_in_t: args.src_in_t ?? { num: 0, den: 1 }, level_db: args.level_db ?? null, fade_in: args.fade_in ?? 0, fade_out: args.fade_out ?? 0, atempo: args.atempo ?? 1, ...defined({ muted: args.muted }) });
     return { id: args.id };
   },
+  'audio.update_clip': (doc, args, target, ctx) => {
+    const clip = findClip(doc, target); const before = { ...clip };
+    Object.assign(clip, defined(args)); checkSpan(clip.seq_in, clip.seq_out); checkClipSource(before, clip, doc.sequence.fps, ctx);
+    doc.audio.tracks[clip.track] ??= { kind: 'music', level_db: 0 };
+  },
+  'audio.remove_clip': (doc, _args, target) => { doc.audio.clips.splice(doc.audio.clips.indexOf(findClip(doc, target)), 1); },
   'audio.set_level': (doc, args, target) => {
     if (target !== undefined) { findClip(doc, target).level_db = args.level_db; return; }
     need(doc.audio.tracks[args.track ?? ''], `audio track not found: ${args.track}`).level_db = args.level_db;

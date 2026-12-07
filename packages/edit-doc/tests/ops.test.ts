@@ -55,6 +55,8 @@ const every: Op[] = [
   { op: 'audio.set_fade', target_id: 'a1', args: { fade_in: 12 } },
   { op: 'audio.mute_range', args: { track: 'A1', from: 10, to: 20 } },
   { op: 'audio.set_narration', target_id: 'a1', args: { atempo: 1.1 } },
+  { op: 'audio.update_clip', target_id: 'a1', args: { level_db: -7 } },
+  { op: 'audio.remove_clip', target_id: 'a1', args: {} },
   { op: 'audio.set_target', args: { lufs: -16 } },
   { op: 'output.upsert', args: { name: 'new', lang: 'KO', w: 1280, h: 720, preset: 'review' } },
   { op: 'output.remove', target_id: 'o1', args: {} },

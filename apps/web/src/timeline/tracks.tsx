@@ -5,7 +5,7 @@ import type { AudioClip, Cell, Cut, Slot } from '../doc/types';
 import { packRows, type Cue } from '../shorts/local-ops';
 import { MusicIcon, PlusIcon, TextIcon, VideoIcon } from '../icons';
 import { dragOf, type DragItem } from './drag';
-import { changes, dragTarget, GRAB_PX, resizeTarget, type DragTarget } from './drag-target';
+import { changes, dragTarget, GRAB_PX, resizeTarget, slideTarget, type DragTarget } from './drag-target';
 import { clampZoom, fpsValue, trackKind, type Bar, type CellBox, type Geometry, type Item } from './layout';
 import type { MenuAt } from './menus';
 import { rulerMarks } from './ruler';
@@ -19,21 +19,24 @@ const RULER_CHUNK_PX = 256;
 const FREE_LANE = -1;
 type Gesture = { kind: 'move' | 'in' | 'out'; item: Item; x0: number; y0: number; dx: number; moved: boolean; frame: number; over: number | 'new'; shift: boolean } | null;
 type Resize = { cell: Cell; edge: 'in' | 'out'; x0: number; dx: number };
+type Slide = { clip: AudioClip; x0: number; dx: number; moved: boolean } | null;
 export type TrackMenuRequest = { anchor: HTMLElement; at?: MenuAt; pressedTop?: number } & ({ cellId: string } | { track: number; frame: number });
 export type TrackActions = {
   onSelect: (id: string | null) => void; onSeek: (frame: number) => void; onDrop: (item: DragItem, spot: Bar | Cell | null) => void;
   onScrubStart: () => void; onScrubEnd: () => void;
   onMove: (cut: Cut, target: DragTarget) => void; onShort: () => void; onTrim: (cut: Cut, edge: 'in' | 'out', target: { slot: Slot | null; delta: number }) => void;
   onSlotMenu: (bar: Bar, anchor: HTMLElement) => void; onMenu: (request: TrackMenuRequest) => void; onResize: (cell: Cell, next: { seqIn: number; seqOut: number }) => void; onCue: (lang: string, cue: Cue) => void;
+  onSlide: (clip: AudioClip, seqIn: number) => void; onAddSound: (track: string, anchor: HTMLElement) => void;
 };
-type Props = TrackActions & { geo: Geometry; frame: number; selected: string | null; selectedCue: string | null; playing: boolean; thumb: (cut: Cut) => string | null; label: (cut: Cut) => string; mediaName: (id: string) => string; clips: AudioClip[]; canEdit: boolean; room: (cut: Cut) => number | null; handle: Ref<TimelineHandle>; onZoom: (zoom: number) => void; onView: (width: number) => void };
+type Props = TrackActions & { geo: Geometry; frame: number; selected: string | null; nudged: string | null; selectedCue: string | null; playing: boolean; thumb: (cut: Cut) => string | null; label: (cut: Cut) => string; mediaName: (id: string) => string; clips: AudioClip[]; canEdit: boolean; room: (cut: Cut) => number | null; handle: Ref<TimelineHandle>; onZoom: (zoom: number) => void; onView: (width: number) => void };
 
 export function Tracks(props: Props) {
-  const { geo, frame, selected, selectedCue, playing, thumb, label, mediaName, clips, canEdit } = props;
+  const { geo, frame, selected, nudged, selectedCue, playing, thumb, label, mediaName, clips, canEdit } = props;
   const scroll = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const [gesture, setGesture] = useState<Gesture>(null);
   const [resizing, setResizing] = useState<Resize | null>(null);
+  const [slide, setSlide] = useState<Slide>(null);
   const [hover, setHover] = useState<number | string | null>(null);
   const grid = geo.grid;
   const [scrolled, setScrolled] = useState(0);
@@ -102,6 +105,12 @@ export function Tracks(props: Props) {
     const visible = node.clientWidth - canvas.current!.offsetLeft;
     if (x < node.scrollLeft || x > node.scrollLeft + visible - 40) node.scrollLeft = Math.max(0, x - 80);
   }, [frame, playing, geo]);
+  useLayoutEffect(() => {
+    const node = scroll.current; const clip = clips.find((other) => other.id === nudged); if (!node || !clip) return;
+    const from = geo.x(clip.seq_in); const to = geo.x(clip.seq_out);
+    const view = node.clientWidth - canvas.current!.offsetLeft; const keep = Math.min(to - from, view / 2);
+    node.scrollLeft = Math.min(Math.max(node.scrollLeft, from + keep - view), to - keep);
+  }, [nudged, geo]);
 
   const trimTarget = (g: NonNullable<Gesture>) => {
     const item = g.item; if (item.kind !== 'cut') return null;
@@ -148,22 +157,37 @@ export function Tracks(props: Props) {
     const cell = geo.doc.cells.find((other) => other.id === item.cut.cell_id);
     return cell ? downCell(cell, edge) : down(edge, item);
   };
+  const grab = (clip: AudioClip) => (event: PointerEvent<HTMLElement>) => {
+    if (event.button !== 0) return;
+    event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId);
+    setSlide({ clip, x0: event.clientX, dx: 0, moved: false });
+  };
+  const drop = () => { setGesture(null); setResizing(null); setSlide(null); };
   const move = (event: PointerEvent) => {
     if (resizing) { setResizing({ ...resizing, dx: event.clientX - resizing.x0 }); return; }
+    if (slide) {
+      const dx = event.clientX - slide.x0;
+      setSlide({ ...slide, dx, moved: slide.moved || (canEdit && Math.abs(dx) > GRAB_PX) });
+    }
     if (!gesture) return;
     const dy = event.clientY - gesture.y0;
     const far = Math.abs(event.clientX - gesture.x0) > GRAB_PX || Math.abs(dy) > GRAB_PX;
     const moved = gesture.moved || (canEdit && far);
     setGesture({ ...gesture, frame: frameOf(event.clientX), dx: event.clientX - gesture.x0, moved, shift: event.shiftKey, over: gesture.kind === 'move' && Math.abs(dy) > GRAB_PX ? rowAt(event.clientY) : gesture.item.track });
   };
+  const slideTo = (s: NonNullable<Slide>) => slideTarget(geo, s.clip, s.dx, frame);
   const up = () => {
-    if (resizing) {
-      setResizing(null);
-      const next = resizeTo(resizing);
-      if (next && (next.seqIn !== resizing.cell.seq_in || next.seqOut !== resizing.cell.seq_out)) props.onResize(resizing.cell, next);
+    const g = gesture; const s = slide; const r = resizing; drop();
+    if (r) {
+      const next = resizeTo(r);
+      if (next && (next.seqIn !== r.cell.seq_in || next.seqOut !== r.cell.seq_out)) props.onResize(r.cell, next);
       return;
     }
-    const g = gesture; setGesture(null);
+    if (s) {
+      if (!s.moved) props.onSelect(s.clip.id);
+      else if (slideTo(s).seqIn !== s.clip.seq_in) props.onSlide(s.clip, slideTo(s).seqIn);
+      return;
+    }
     if (!g) return;
     if (!g.moved) { props.onSelect(g.item.id); return; }
     if (g.item.kind !== 'cut') return;
@@ -176,8 +200,7 @@ export function Tracks(props: Props) {
     const target = trimTarget(g);
     if (target) props.onTrim(g.item.cut, g.kind, { slot: target.slot, delta: target.delta });
   };
-  const drop = () => { setGesture(null); setResizing(null); };
-  const dragging = gesture !== null || resizing !== null;
+  const dragging = gesture !== null || resizing !== null || slide !== null;
   useEffect(() => {
     if (!dragging) return;
     const cancel = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopImmediatePropagation(); drop(); } };
@@ -191,6 +214,8 @@ export function Tracks(props: Props) {
   const ghost: Ghost | null = resizing ? resizeGhost(resizing) : !gesture?.moved ? null
     : gesture.kind === 'move' ? moveTarget(gesture)
     : (() => { const target = trimTarget(gesture); return target ? { track: gesture.item.track, seqIn: target.seqIn, end: target.end, fresh: false, block: null, snapFrame: null } : null; })();
+  const sliding = slide?.moved ? { track: slide.clip.track, ...slideTo(slide) } : null;
+  const snapFrame = ghost?.snapFrame ?? sliding?.snapFrame ?? null;
 
   const accepts = (event: DragEvent) => dragOf(event) !== null;
   const dropOn = (spot: Bar | Cell | null) => (event: DragEvent) => {
@@ -273,7 +298,18 @@ export function Tracks(props: Props) {
   };
   const textClass = (name: string, lang: string) => `${name} t${packed.get(lang)!.split ? ' split' : ''}`;
 
-  const ghostBox = (box: Ghost) => <i className={box.block ? 'clip-ghost blocked' : 'clip-ghost'} style={{ left: geo.x(box.seqIn), width: geo.x(box.end) - geo.x(box.seqIn) }} />;
+  const ghostBox = (box: Pick<Ghost, 'seqIn' | 'end'> & { block?: Ghost['block'] }) => <i className={box.block ? 'clip-ghost blocked' : 'clip-ghost'} style={{ left: geo.x(box.seqIn), width: geo.x(box.end) - geo.x(box.seqIn) }} />;
+  const renderSound = (clip: AudioClip) => {
+    const name = mediaName(clip.media);
+    return (
+      <button key={clip.id} type="button" className={`clip aud${selected === clip.id ? ' on' : ''}${slide?.moved && slide.clip.id === clip.id ? ' lifted' : ''}`}
+        style={{ left: geo.x(clip.seq_in), width: Math.max(4, geo.x(clip.seq_out) - geo.x(clip.seq_in)) }} data-clip={clip.id} data-start={clip.seq_in}
+        aria-pressed={selected === clip.id} aria-label={`${name} ${lengthLabel((clip.seq_out - clip.seq_in) / fpsValue(geo.fps))}`} title={name} onPointerDown={grab(clip)}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); props.onSelect(clip.id); } }}>
+        <span className="ell">{name}</span>
+      </button>
+    );
+  };
   const newTrackBand = !!gesture?.moved && gesture.kind === 'move' && gesture.item.kind === 'cut';
   const ghostOn = (track: number) => ghost && !ghost.fresh && ghost.track === track ? ghostBox(ghost) : null;
   const videoLane = (track: number) => {
@@ -307,9 +343,10 @@ export function Tracks(props: Props) {
               <TextIcon /><span>자막 {row.label}</span>
             </span>
           ) : (
-            <span key={`${row.kind}:${row.track}`} className={row.kind === 'video' ? 'tl-head' : 'tl-head a'} data-track={row.kind === 'video' ? row.label : row.track} data-kind={row.kind === 'video' ? trackKind(grid, row.track) : undefined}>
+            <span key={`${row.kind}:${row.track}`} className={row.kind === 'video' ? 'tl-head' : canEdit ? 'tl-head a adds' : 'tl-head a'} data-track={row.kind === 'video' ? row.label : row.track} data-kind={row.kind === 'video' ? trackKind(grid, row.track) : undefined}>
               {row.kind === 'video' ? <VideoIcon /> : <MusicIcon />}<span className="ell">{row.label}</span>
               {row.kind === 'video' && trackKind(grid, row.track) === 'beat' && <span className="head-kind meta">비트</span>}
+              {row.kind === 'audio' && canEdit && <button type="button" className="ibtn sm tl-add" aria-label={`${row.label} 줄에 소리 더하기`} title="소리 더하기" aria-haspopup="menu" onClick={(e) => props.onAddSound(row.track, e.currentTarget)}><PlusIcon /></button>}
             </span>
           )))}
         </div>
@@ -332,16 +369,15 @@ export function Tracks(props: Props) {
             if (row.kind === 'audio') {
               return (
                 <div key={`a:${row.track}`} className="tl-lane a" data-track={row.track}>
-                  {clips.filter((clip) => clip.track === row.track).map((clip) => (
-                    <span key={clip.id} className="clip aud" style={{ left: geo.x(clip.seq_in), width: Math.max(4, geo.x(clip.seq_out) - geo.x(clip.seq_in)) }}><span className="ell">{mediaName(clip.media)}</span></span>
-                  ))}
+                  {clips.filter((clip) => clip.track === row.track).sort((a, b) => a.seq_in - b.seq_in).map(renderSound)}
+                  {sliding && sliding.track === row.track && ghostBox(sliding)}
                 </div>
               );
             }
             return videoLane(row.track);
           })}
           <i className="tl-playhead" style={{ left: geo.x(frame) }} />
-          {ghost?.snapFrame != null && <i className="tl-snap-line" style={{ left: geo.x(ghost.snapFrame) }} />}
+          {snapFrame != null && <i className="tl-snap-line" style={{ left: geo.x(snapFrame) }} />}
         </div>
       </div>
     </section>

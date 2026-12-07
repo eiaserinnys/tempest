@@ -13,7 +13,7 @@ const tidy = (value: number) => String(Math.round(value * 100) / 100);
 
 type NumProps = { label: string; value: number; show: (value: number) => string; parse: (text: number) => number; unit?: string; step: number; signed?: boolean; disabled: boolean; onCommit: (value: number) => Promise<Outcome> };
 
-function NumField({ label, value, show, parse, unit, step, signed, disabled, onCommit }: NumProps) {
+export function NumField({ label, value, show, parse, unit, step, signed, disabled, onCommit }: NumProps) {
   const [draft, setDraft] = useState(show(value));
   useEffect(() => setDraft(show(value)), [value]);
   const sending = useRef<number | null>(null);
@@ -22,7 +22,7 @@ function NumField({ label, value, show, parse, unit, step, signed, disabled, onC
     if (Number.isFinite(typed())) setDraft(show(parse(Number(show(parse(typed()) + direction * step)))));
   };
   const commit = () => {
-    const next = Number.isFinite(typed()) ? parse(typed()) : value;
+    const next = Number.isFinite(typed()) && draft !== show(value) ? parse(typed()) : value;
     if (next === value) { setDraft(show(value)); return; }
     if (next === sending.current) return;
     sending.current = next;

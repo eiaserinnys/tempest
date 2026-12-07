@@ -56,6 +56,7 @@ class Worker:
         self.plans = {}
         self.proxies = {}
         self.lengths = {}
+        self.tempos = {}
 
     def call(self, path, body):
         return self.server.call('POST', path, body, headers={'authorization': 'Bearer probe-worker'})
@@ -99,7 +100,7 @@ class Worker:
             length = self.lengths.get(media)
             self.complete(job, {**PROBE, 'duration': 30} if plan == 'music' else {**PROBE, 'duration': length, 'frames': round(length * FPS)} if length else probed)
         elif kind == 'music_analyze':
-            self.complete(job, {'bpm': 107, 'offset': 0.2, 'beats': [], 'bars': [], 'beats_per_bar': 4})
+            self.complete(job, {'bpm': self.tempos.get(media, 107), 'offset': 0.2, 'beats': [], 'bars': [], 'beats_per_bar': 4})
         elif kind == 'thumbs':
             for t in range(12):
                 self.put(job, f'thumb/{media}/{t:06d}.jpg', f / f'thumb_{t + 1:06d}.jpg')
@@ -149,9 +150,11 @@ class Seed:
         self.fixtures = build_fixtures(dev.temp)
         self.worker = Worker(google, self.fixtures)
 
-    def media(self, project, name, plan='ready', data=None, proxy=None, seconds=None):
+    def media(self, project, name, plan='ready', data=None, proxy=None, seconds=None, bpm=None):
         item = upload(self.dev, project['id'], name, data or f'{name}-{project["id"]}'.encode() * 64)
         self.worker.plans[item['id']] = plan
+        if bpm:
+            self.worker.tempos[item['id']] = bpm
         if seconds:
             self.worker.lengths[item['id']] = seconds
             proxy = short_proxy(self.dev.temp, seconds)

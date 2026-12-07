@@ -55,6 +55,11 @@ export const docOpArgs = {
     id, track: id, media: id, seq_in: frame, seq_out: frame, src_in_t: rational.optional(), atempo: z.number().positive().optional(),
     level_db: z.number().nullable().optional(), fade_in: z.number().int().min(0).optional(), fade_out: z.number().int().min(0).optional(), muted: z.boolean().optional(),
   }),
+  'audio.update_clip': z.object({
+    seq_in: frame.optional(), seq_out: frame.optional(), src_in_t: rational.optional(), fade_in: z.number().int().min(0).optional(), fade_out: z.number().int().min(0).optional(),
+    level_db: z.number().nullable().optional(), media: id.optional(), track: id.optional(),
+  }),
+  'audio.remove_clip': none,
   'audio.set_level': z.object({ track: id.optional(), level_db: z.number() }),
   'audio.set_fade': z.object({ fade_in: z.number().int().min(0).optional(), fade_out: z.number().int().min(0).optional() }),
   'audio.mute_range': z.object({ track: id, from: frame, to: frame }),

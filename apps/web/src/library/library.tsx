@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, type RefObject } from 'react';
 import { Splitter } from '../ui/splitter';
 import { api, type Me, type Media } from '../api';
 import type { Catalog } from '../catalog';
@@ -6,22 +6,22 @@ import { sec } from '../doc/time';
 import type { Scene } from '../doc/types';
 import { useAsync } from '../hooks';
 import { GridIcon, RetryIcon, RowsIcon, SearchIcon, UploadIcon } from '../icons';
-import { followLink, libraryPath, navigate, projectPath, useSearch } from '../router';
+import { followLink, libraryPath, navigate, parseRoute, projectPath, useSearch } from '../router';
 import { LoadError } from '../screens/projects';
 import { useRadioGroup } from '../screens/radio';
 import { personName, usePeople } from '../people';
 import { NoticeBar } from '../ui/controls';
 import { DownloadUsed } from './download-used';
-import { LENGTHS, matchScene, useLibraryData, useProjectLibrary, type LengthBand, type SceneFilter } from './data';
+import { LENGTHS, matchScene, useLibraryData, useProjectLibrary, type SceneFilter } from './data';
 import { LibraryFilters, SortControl } from './filters';
-import { DEFAULT_SORT_DIR, librarySources, sortScenes, sortSources, uploadedWithin, type LibraryOrder, type UploadedWithin } from './model';
+import { librarySources, sortScenes, sortSources, uploadedWithin } from './model';
 import { PickBar, PickToggle } from './pick';
 import { SceneDetail } from './scene-detail';
 import { SceneGrid, type Condition } from './scene-grid';
 import { TileSkeleton } from './scene-tile';
 import { SourceRows } from './source-rows';
+import { readViewState, resolveLibraryRouteState, saveViewState, viewStateByCategory, type LibraryView, type LibraryViewState } from './state';
 
-type View = 'sources' | 'scenes';
 const VIEWS = ['sources', 'scenes'] as const;
 type Props = { me: Me; catalog: Catalog; onRetry: () => void };
 const SCOPE_KEY = 'tempest:library:scope';
@@ -30,6 +30,34 @@ function readScope() {
 }
 function saveScope(id: string) {
   try { localStorage.setItem(SCOPE_KEY, id); } catch { return; }
+}
+
+function useScrollMemory(root: RefObject<HTMLElement | null>, category: string | null, ready: boolean) {
+  const shown = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!category || !ready || shown.current === category) return;
+    const returning = shown.current === null;
+    shown.current = category;
+    const list = root.current!.querySelector('.lib-scroll')!;
+    if (!returning) { list.scrollTop = 0; return; }
+    const { scrollTop, sideScrollTop, windowScrollY } = readViewState(category);
+    list.scrollTop = scrollTop;
+    root.current!.querySelector('.lib-side')!.scrollTop = sideScrollTop;
+    if (!windowScrollY) return;
+    const restoreWindow = () => { if (parseRoute(location.pathname).name === 'library') window.scrollTo(0, windowScrollY); };
+    restoreWindow();
+    requestAnimationFrame(restoreWindow);
+  }, [root, category, ready]);
+  useEffect(() => {
+    const record = () => {
+      const list = root.current?.querySelector('.lib-scroll');
+      const side = root.current?.querySelector('.lib-side');
+      if (!list || !side || !category || shown.current !== category || parseRoute(location.pathname).name !== 'library') return;
+      saveViewState(category, { scrollTop: list.scrollTop, sideScrollTop: side.scrollTop, windowScrollY: window.scrollY });
+    };
+    window.addEventListener('scroll', record, { capture: true, passive: true });
+    return () => window.removeEventListener('scroll', record, { capture: true });
+  }, [root, category]);
 }
 
 export function LibrarySkeleton() {
@@ -50,33 +78,33 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
   const ready = catalog.status === 'ready' ? catalog : null;
   const remembered = useMemo(readScope, [search.toString()]);
   const category = search.get('scope') ?? ready?.categories.find((c) => c.id === remembered)?.id ?? ready?.categories.find((c) => ready.projects.some((p) => p.category_id === c.id))?.id ?? ready?.categories[0]?.id ?? null;
-  const view: View = search.get('view') === 'scenes' ? 'scenes' : 'sources';
+  const route = resolveLibraryRouteState(search, category ? viewStateByCategory.get(category) : undefined);
+  const view = route.view;
   const projects = useMemo(() => ready?.projects.filter((p) => p.category_id === category) ?? [], [ready, category]);
   const { data, jobs, retry, editScene, reprocess, dismiss, ensureThumbs } = useLibraryData(category);
-  const [unchecked, setUnchecked] = useState<Set<string>>(new Set());
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const [length, setLength] = useState<LengthBand>('all');
-  const [tags, setTags] = useState<string[]>([]);
-  const [text, setText] = useState('');
-  const [processing, setProcessing] = useState(true);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [within, setWithin] = useState<UploadedWithin>('all');
-  const [order, setOrder] = useState<LibraryOrder>({ sort: 'latest', dir: DEFAULT_SORT_DIR.latest });
-  const [unpickedOnly, setUnpickedOnly] = useState(false);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const { unchecked, hidden, length, tags, text, processing, selectedId, within, order, unpickedOnly } = readViewState(category);
+  const keep = (patch: Partial<LibraryViewState>) => { if (!category) return; saveViewState(category, patch); redraw(); };
+  const select = (scene: Scene) => keep({ selectedId: scene.id });
   usePeople();
   const canPick = me.role !== 'worker';
-  const target = canPick ? projects.find((p) => p.id === search.get('to')) : undefined;
+  const target = canPick ? projects.find((p) => p.id === route.to) : undefined;
   const library = useProjectLibrary(target?.id ?? null);
   const hidingPicked = Boolean(target) && library.status === 'ready' && unpickedOnly;
+  const root = useRef<HTMLElement>(null);
   const main = useRef<HTMLElement>(null);
   const pressed = useRef<{ id: string; at: number } | null>(null);
-  useEffect(() => { setUnchecked(new Set()); setSelectedId(null); }, [category]);
+  useScrollMemory(root, category, Boolean(ready) && data.status === 'ready');
 
-  const go = (next: { view?: View; to?: string }) => {
+  const go = (next: { view?: LibraryView; to?: string }) => {
     const { view: shownView, to } = { view, to: target?.id, ...next };
+    if (category) saveViewState(category, { view: shownView, to: to || null });
     navigate(libraryPath({ ...(category ? { scope: category } : {}), ...(shownView === 'scenes' ? { view: shownView } : {}), ...(to ? { to } : {}) }), true);
   };
   const viewRadio = useRadioGroup(VIEWS, view, (next) => go({ view: next }));
+  useEffect(() => { if (category) saveViewState(category, { view, to: route.to }); }, [category, view, route.to]);
+  const addressBehind = (view === 'scenes' && search.get('view') !== 'scenes') || Boolean(target && search.get('to') !== target.id);
+  useEffect(() => { if (addressBehind) go({}); }, [addressBehind]);
 
   const checked = new Set(projects.filter((p) => !unchecked.has(p.id)).map((p) => p.id));
   const now = Date.now();
@@ -112,9 +140,9 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
   const tagCounts = new Map<string, number>();
   for (const s of data.scenes) if (filter.media.has(s.media)) for (const tag of s.tags) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
   const conditions: Condition[] = [
-    ...(needle ? [{ key: 'text', label: `찾기: ${needle}`, clear: () => setText('') }] : []),
-    ...tags.map((tag) => ({ key: `tag:${tag}`, label: tag, clear: () => setTags(tags.filter((t) => t !== tag)) })),
-    ...(length !== 'all' ? [{ key: 'len', label: band.label, clear: () => setLength('all') }] : []),
+    ...(needle ? [{ key: 'text', label: `찾기: ${needle}`, clear: () => keep({ text: '' }) }] : []),
+    ...tags.map((tag) => ({ key: `tag:${tag}`, label: tag, clear: () => keep({ tags: tags.filter((t) => t !== tag) }) })),
+    ...(length !== 'all' ? [{ key: 'len', label: band.label, clear: () => keep({ length: 'all' }) }] : []),
   ];
   const single = checked.size === 1 ? [...checked][0] : null;
   const narrowed = filtering || within !== 'all' || hidingPicked;
@@ -133,35 +161,35 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
   if (!ready || !category) return ready ? <main className="lib solo"><section className="panel lib-main"><div className="empty"><span className="t">대분류가 없어요</span></div></section></main> : <LibrarySkeleton />;
 
   return (
-    <main className="lib">
+    <main ref={root} className="lib">
       <LibraryFilters
         categories={ready.categories} allProjects={ready.projects} category={category}
-        onCategory={(id) => { saveScope(id); navigate(libraryPath({ scope: id, ...(view === 'scenes' ? { view } : {}) }), true); }}
+        onCategory={(id) => { saveScope(id); navigate(libraryPath({ scope: id, ...(view === 'scenes' && !viewStateByCategory.has(id) ? { view } : {}) }), true); }}
         projects={projects} checked={checked} projectCounts={countBy((m) => m.project_id, inScope)}
-        onProject={(id, on) => setUnchecked((old) => { const next = new Set(old); if (on) next.delete(id); else next.add(id); return next; })}
+        onProject={(id, on) => { const next = new Set(unchecked); if (on) next.delete(id); else next.add(id); keep({ unchecked: next }); }}
         uploaders={uploaders.map((group) => [group.bys[0], group.count])} hidden={new Set(uploaders.filter((group) => group.bys.every((by) => hidden.has(by))).map((group) => group.bys[0]))}
-        onUploader={(rep, on) => setHidden((old) => {
-          const next = new Set(old);
+        onUploader={(rep, on) => {
+          const next = new Set(hidden);
           for (const by of uploaders.find((group) => group.bys[0] === rep)?.bys ?? [rep]) { if (on) next.delete(by); else next.add(by); }
-          return next;
-        })}
-        within={within} onWithin={setWithin}
-        unpickedOnly={target && library.status !== 'error' ? unpickedOnly : null} onUnpickedOnly={setUnpickedOnly}
-        length={length} onLength={setLength} tags={[...tagCounts].sort((a, b) => b[1] - a[1])} picked={tags}
-        onTag={(tag) => setTags(tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag])} processing={processing} onProcessing={setProcessing}
+          keep({ hidden: next });
+        }}
+        within={within} onWithin={(next) => keep({ within: next })}
+        unpickedOnly={target && library.status !== 'error' ? unpickedOnly : null} onUnpickedOnly={(on) => keep({ unpickedOnly: on })}
+        length={length} onLength={(band) => keep({ length: band })} tags={[...tagCounts].sort((a, b) => b[1] - a[1])} picked={tags}
+        onTag={(tag) => keep({ tags: tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag] })} processing={processing} onProcessing={(on) => keep({ processing: on })}
       />
       <Splitter screen="library" name="left" label="라이브러리 거르기 크기" target=".lib-side" neighbor=".lib-main" variable="--split-left" edge="end" min={220} neighborMin={360} />
       <section ref={main} className="panel lib-main" aria-label="라이브러리">
         <div className="lib-bar">
           <label className="input search">
             <SearchIcon />
-            <input type="search" aria-label="라벨, 태그, 파일 찾기" placeholder="라벨, 태그, 파일" value={text} onChange={(e) => setText(e.target.value)} />
+            <input type="search" aria-label="라벨, 태그, 파일 찾기" placeholder="라벨, 태그, 파일" value={text} onChange={(e) => keep({ text: e.target.value })} />
           </label>
           <div className="seg" role="radiogroup" aria-label="보기">
             <button type="button" className={view === 'sources' ? 'on' : undefined} {...viewRadio('sources')}><RowsIcon />소스별<span className="n">{data.status === 'ready' && rows.length}</span></button>
             <button type="button" className={view === 'scenes' ? 'on' : undefined} {...viewRadio('scenes')}><GridIcon />씬 격자<span className="n">{data.status === 'ready' && (view === 'scenes' ? gridScenes.length : shownScenes.length)}</span></button>
           </div>
-          <SortControl order={order} onOrder={setOrder} />
+          <SortControl order={order} onOrder={(next) => keep({ order: next })} />
           {single && (
             <div className="row g3 lib-actions">
               <DownloadUsed key={single} projectId={single} />
@@ -177,12 +205,12 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
           {data.status === 'loading' && <div className="src-rows"><div className="src-row"><div className="src-head"><span className="skeleton line short" /></div><div className="src-strip">{[0, 1, 2, 3].map((n) => <TileSkeleton key={n} />)}</div></div></div>}
           {data.status === 'error' && <LoadError message="소스와 씬을 불러오지 못했어요" onRetry={retry} />}
           {data.status === 'ready' && rows.length === 0 && view === 'sources' && <div className="empty"><span className="t">{narrowed ? '맞는 소스가 없어요' : '아직 올린 소스가 없어요'}</span>{single && !narrowed && <a className="btn" href={projectPath(single)} onClick={followLink}><UploadIcon />올리기</a>}</div>}
-          {data.status === 'ready' && view === 'sources' && <SourceRows ensureThumbs={ensureThumbs} action={toggleFor} onActionPress={(m) => { pressed.current = { id: m.id, at: rows.findIndex((r) => r.id === m.id) }; }} sources={rows} scenes={byMedia} views={data.views} jobs={jobs} detecting={data.detecting} uses={data.uses} selected={selectedId} onPick={(s) => setSelectedId(s.id)} onReprocess={me.role === 'worker' ? null : (m) => void reprocess(m.id)} />}
-          {data.status === 'ready' && view === 'scenes' && <SceneGrid ensureThumbs={ensureThumbs} scenes={gridScenes} media={mediaById} views={data.views} uses={data.uses} selected={selectedId} onPick={(s) => setSelectedId(s.id)} conditions={conditions} onClearAll={() => { setText(''); setTags([]); setLength('all'); }} />}
+          {data.status === 'ready' && view === 'sources' && <SourceRows ensureThumbs={ensureThumbs} action={toggleFor} onActionPress={(m) => { pressed.current = { id: m.id, at: rows.findIndex((r) => r.id === m.id) }; }} sources={rows} scenes={byMedia} views={data.views} jobs={jobs} detecting={data.detecting} uses={data.uses} selected={selectedId} onPick={select} onReprocess={me.role === 'worker' ? null : (m) => void reprocess(m.id)} />}
+          {data.status === 'ready' && view === 'scenes' && <SceneGrid ensureThumbs={ensureThumbs} scenes={gridScenes} media={mediaById} views={data.views} uses={data.uses} selected={selectedId} onPick={select} conditions={conditions} onClearAll={() => keep({ text: '', tags: [], length: 'all' })} />}
         </div>
       </section>
       <Splitter screen="library" name="right" label="라이브러리 상세 크기" target=".lib-detail" neighbor=".lib-main" variable="--split-right" edge="start" min={300} neighborMin={360} />
-      <SceneDetail ensureThumbs={ensureThumbs} scene={selected} media={selected ? mediaById.get(selected.media) : undefined} views={data.views} uses={selected ? data.uses.get(selected.id) ?? [] : []} neighbors={neighbors} canEdit={canPick} pick={target && selected ? <PickToggle library={library} mediaId={selected.media} addLabel="이 소스 담기" /> : null} onPick={(s) => setSelectedId(s.id)} onEdit={editScene} />
+      <SceneDetail ensureThumbs={ensureThumbs} scene={selected} media={selected ? mediaById.get(selected.media) : undefined} views={data.views} uses={selected ? data.uses.get(selected.id) ?? [] : []} neighbors={neighbors} canEdit={canPick} pick={target && selected ? <PickToggle library={library} mediaId={selected.media} addLabel="이 소스 담기" /> : null} onPick={select} onEdit={editScene} />
     </main>
   );
 }

@@ -169,11 +169,21 @@ def slip(env, page, ctx):
     check(step.inner_text() == '+1f', '거절 뒤 화면의 슬립 값이 바뀌었습니다')
 
 
-def slip_saved(env, target, frames):
+def edit_saved_cut(env, target, op, args):
     view = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')
     cut = view['doc']['cuts'][0]
-    env.dev.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': view['version'], 'batch_id': f'edge-{target["id"]}', 'ops': [
-        {'op': 'cut.slip', 'target_id': cut['id'], 'expected_rev': cut['rev'], 'args': {'delta_t': {'num': frames * FRAME['num'], 'den': FRAME['den']}}}]})
+    env.dev.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': view['version'], 'batch_id': f'{op}-{target["id"]}', 'ops': [
+        {'op': op, 'target_id': cut['id'], 'expected_rev': cut['rev'], 'args': args}]})
+
+
+def slip_saved(env, target, frames):
+    edit_saved_cut(env, target, 'cut.slip', {'delta_t': {'num': frames * FRAME['num'], 'den': FRAME['den']}})
+
+
+def shoot_and_remove_cut(env, page, ctx, target):
+    page.screenshot(path=str(ctx['out'] / f'{ctx["name"]}-{ctx["width"]}-edge.png'))
+    edit_saved_cut(env, target, 'cut.remove', {})
+    page.wait_for_function('() => document.querySelectorAll(".clip.cut").length === 0', timeout=10000)
 
 
 def tail_frames(env, target):
@@ -300,6 +310,7 @@ def slip_head_burst(env, page, ctx):
         back.click()
     check_stopped_at_edge(env, page, ctx, target, conflicts, rejects, 0, start, '+3f에서 -1f 5회 연타')
     check(back.evaluate('el => el === document.activeElement'), '연타 뒤 초점이 슬립 단추를 떠났습니다')
+    shoot_and_remove_cut(env, page, ctx, target)
 
 
 def slip_head_keys(env, page, ctx):
@@ -308,6 +319,7 @@ def slip_head_keys(env, page, ctx):
         page.keyboard.down('Comma')
     page.keyboard.up('Comma')
     check_stopped_at_edge(env, page, ctx, target, conflicts, rejects, 0, start, '+6f에서 , 글쇠 25회 반복')
+    shoot_and_remove_cut(env, page, ctx, target)
 
 
 def slip_tail_burst(env, page, ctx):
@@ -323,6 +335,7 @@ def slip_tail_burst(env, page, ctx):
         forward.click()
     check_stopped_at_edge(env, page, ctx, target, conflicts, rejects, room[0], start, '뒤 끝 2프레임 전에서 +1f 5회 연타')
     check(tail_frames(env, target) == 0, f'원본 끝에 닿지 않았습니다: {tail_frames(env, target)}프레임 남음')
+    shoot_and_remove_cut(env, page, ctx, target)
 
 
 def conflict(env, page, ctx):

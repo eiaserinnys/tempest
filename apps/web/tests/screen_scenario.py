@@ -21,6 +21,7 @@ import probe_inspector as inspector  # noqa: E402
 import probe_invite as invite  # noqa: E402
 import probe_keys as keys  # noqa: E402
 import probe_library as library  # noqa: E402
+import probe_library_return as library_return  # noqa: E402
 import probe_library_sort as library_sort  # noqa: E402
 import probe_pick as pick  # noqa: E402
 import probe_people as people  # noqa: E402
@@ -59,6 +60,7 @@ ALLOW = {
     'list': ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '펼친 시퀀스 목록이 아래 대응표를 덮는 것은 의도한 겹침'},
              {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '펼친 목록의 그림자가 덮은 아래 대응표 글자'}, SCOPE_FADE),
 }
+SHORT_PLAYER = {'rule': 'clipped-text', 'selector': '.clip-player', 'why': '대상 밖 기존 결함: 높이 640 창의 상세 칸에서 재생 막대가 눌려 잘림'}
 BOXES_JS = '''(sels) => sels.map(s => { const r = document.querySelector(s).getBoundingClientRect(); return {top: r.top, bottom: r.bottom, height: r.height}; })'''
 EDGES_JS = '''() => {
   const rect = (sel) => document.querySelector(sel).getBoundingClientRect();
@@ -394,6 +396,8 @@ def scenario(probe):
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES, allow=tuple(item for tag in tags for item in pick_allow[tag]))
     for name, fn, tags in library_sort.STATES:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
+    for name, fn, widths, tags in library_return.STATES:
+        probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=(SHORT_PLAYER, *(item for tag in tags for item in ALLOW[tag])))
     probe.state('download-busy-edges', with_env(intake.busy_edges), widths=[1440, 1025, 360], themes=THEMES)
     for name, fn in split.STATES:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)

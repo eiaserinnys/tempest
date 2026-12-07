@@ -15,17 +15,21 @@ export function sceneView(row: SceneRow) {
   return { id: row.id, media: row.media_id, rev: row.rev, in_t: inT(row), out_t: outT(row), label: row.label, tags: JSON.parse(row.tags) as string[], by: row.by, clip_key: row.clip_key, thumb_key: row.thumb_key, detected_by: row.detected_by };
 }
 
-function proxyFps(db: Database, mediaId: string) {
+export function sourceTiming(db: Database, mediaId: string) {
   const media = db.prepare('SELECT proxy, probe FROM media WHERE id = ?').get(mediaId) as { proxy: string | null; probe: string | null } | undefined;
-  const proxy = media?.proxy ? JSON.parse(media.proxy) : null; const probe = media?.probe ? JSON.parse(media.probe) : null;
-  const num = proxy?.fps_num ?? probe?.fps_num; const den = proxy?.fps_den ?? probe?.fps_den;
-  return num && den ? { num, den } : undefined;
+  const source = JSON.parse(media?.proxy ?? media?.probe ?? '{}') as { fps_num?: number | null; fps_den?: number | null; frames?: number | null; duration?: number | null };
+  const { fps_num: num, fps_den: den } = source;
+  return num && den ? { fps: { num, den }, frames: source.frames ?? Math.round((source.duration ?? 0) * num / den) } : undefined;
 }
+export const frameRange = (fps: Rational, inFrame: number, outFrame: number) => ({ in_t: { num: inFrame * fps.den, den: fps.num }, out_t: { num: outFrame * fps.den, den: fps.num } });
 export function enqueueSceneClip(db: Database, now: number, row: SceneRow, priority = 5) {
-  const fps = proxyFps(db, row.media_id); const after = latestJob(db, row.media_id, 'scene_detect') ?? latestJob(db, row.media_id, 'proxy');
-  if (!fps || !after) return;
-  const source = { mode: 'cfr' as const, fps };
-  enqueue(db, now, 'scene_clip', row.media_id, after.id, { priority, args: { scene_id: row.id, in_frame: selectFrame(source, inT(row)), out_frame: selectFrame(source, outT(row)) } });
+  const timing = sourceTiming(db, row.media_id); const after = latestJob(db, row.media_id, 'proxy');
+  if (!timing || !after) return;
+  const source = { mode: 'cfr' as const, fps: timing.fps };
+  enqueue(db, now, 'scene_clip', row.media_id, after.id, { priority, args: { scene_id: row.id, scene_rev: row.rev, in_frame: selectFrame(source, inT(row)), out_frame: selectFrame(source, outT(row)) } });
+}
+function carryPendingClip(db: Database, sceneId: string, from: number, to: number) {
+  db.prepare("UPDATE jobs SET args = json_set(args, '$.scene_rev', ?) WHERE kind = 'scene_clip' AND status IN ('queued', 'running') AND json_extract(args, '$.scene_id') = ? AND json_extract(args, '$.scene_rev') = ?").run(to, sceneId, from);
 }
 
 export function writeScene(db: Database, row: SceneRow) {
@@ -38,6 +42,7 @@ export function newScene(mediaId: string, id: string, fields: Fields, by: string
   return { id, media_id: mediaId, in_num: fields.in_t.num, in_den: fields.in_t.den, out_num: fields.out_t.num, out_den: fields.out_t.den, in_sec: 0, len_sec: 0, label: fields.label, tags: JSON.stringify(fields.tags), by, clip_key: null, thumb_key: null, detected_by: detectedBy, rev: 1 };
 }
 const sameBounds = (a: SceneRow, b: SceneRow) => compare(inT(a), inT(b)) === 0 && compare(outT(a), outT(b)) === 0;
+const unclipped = (row: SceneRow): SceneRow => ({ ...row, clip_key: null, thumb_key: null });
 function checkBounds(fields: { in_t: Rational; out_t: Rational }) {
   if (fields.in_t.num < 0 || compare(fields.out_t, fields.in_t) <= 0) throw new OpError('scene out_t must follow in_t');
 }
@@ -63,7 +68,11 @@ export function applySceneOps(db: Database, now: number, ops: { op: Op; index: n
   const inverse: SceneInverse = {}; const clips = new Set<string>();
   const remember = (id: string) => { if (!(id in inverse)) inverse[id] = findScene(db, id) ?? null; };
   const target = (id: string | undefined) => { const row = id ? findScene(db, id) : undefined; if (!row) throw new OpError(`scene not found: ${id}`); remember(row.id); return row; };
-  const save = (row: SceneRow) => { writeScene(db, { ...row, by, rev: row.rev + 1 }); };
+  const save = (before: SceneRow, next: SceneRow) => {
+    const moved = !sameBounds(before, next); const rev = before.rev + 1;
+    writeScene(db, { ...(moved ? unclipped(next) : next), by, rev });
+    if (moved) clips.add(before.id); else carryPendingClip(db, before.id, before.rev, rev);
+  };
   for (const { op, index } of ops) {
     const name = op.op as SceneOpName; const parsed = sceneOpArgs[name].safeParse(op.args ?? {});
     try {
@@ -80,21 +89,20 @@ export function applySceneOps(db: Database, now: number, ops: { op: Op; index: n
         if (args.in_t) { next.in_num = args.in_t.num; next.in_den = args.in_t.den; }
         if (args.out_t) { next.out_num = args.out_t.num; next.out_den = args.out_t.den; }
         if (args.label !== undefined) next.label = args.label; if (args.tags) next.tags = JSON.stringify(args.tags);
-        checkBounds({ in_t: inT(next), out_t: outT(next) }); save(next);
-        if (!sameBounds(row, next)) clips.add(row.id);
+        checkBounds({ in_t: inT(next), out_t: outT(next) }); save(row, next);
       } else if (name === 'scene.split') {
         const row = target(op.target_id); const at = args.at_t as Rational;
         if (compare(at, inT(row)) <= 0 || compare(at, outT(row)) >= 0) throw new OpError('split point must be inside the scene');
         const id = `s_${randomUUID()}`; remember(id);
-        save({ ...row, out_num: at.num, out_den: at.den });
+        save(row, { ...row, out_num: at.num, out_den: at.den });
         writeScene(db, newScene(row.media_id, id, { in_t: at, out_t: outT(row), label: row.label, tags: JSON.parse(row.tags) }, by, row.detected_by));
-        clips.add(row.id); clips.add(id);
+        clips.add(id);
       } else if (name === 'scene.merge') {
         const row = target(op.target_id); const other = target(args.other_id as string);
         if (other.id === row.id || other.media_id !== row.media_id) throw new OpError('merge needs another scene of the same media');
         const first = compare(inT(row), inT(other)) <= 0 ? row : other; const last = compare(outT(row), outT(other)) >= 0 ? row : other;
-        save({ ...row, in_num: first.in_num, in_den: first.in_den, out_num: last.out_num, out_den: last.out_den });
-        db.prepare('DELETE FROM scenes WHERE id = ?').run(other.id); clips.delete(other.id); clips.add(row.id);
+        save(row, { ...row, in_num: first.in_num, in_den: first.in_den, out_num: last.out_num, out_den: last.out_den });
+        db.prepare('DELETE FROM scenes WHERE id = ?').run(other.id); clips.delete(other.id);
       } else {
         const row = target(op.target_id); db.prepare('DELETE FROM scenes WHERE id = ?').run(row.id); clips.delete(row.id);
       }
@@ -112,9 +120,14 @@ export function restoreScenes(db: Database, now: number, inverse: SceneInverse) 
   for (const [id, before] of Object.entries(inverse)) {
     const current = findScene(db, id) ?? null; redo[id] = current;
     if (!before) { if (current) db.prepare('DELETE FROM scenes WHERE id = ?').run(id); continue; }
-    const restored = { ...before, rev: Math.max(current?.rev ?? 0, before.rev) + 1 };
-    writeScene(db, restored);
-    if (!current || !sameBounds(current, restored)) enqueueSceneClip(db, now, restored);
+    const rev = Math.max(current?.rev ?? 0, before.rev) + 1;
+    if (current && sameBounds(current, before)) {
+      writeScene(db, { ...before, clip_key: current.clip_key, thumb_key: current.thumb_key, rev });
+      carryPendingClip(db, id, current.rev, rev);
+    } else {
+      const restored = unclipped({ ...before, rev });
+      writeScene(db, restored); enqueueSceneClip(db, now, restored);
+    }
   }
   return redo;
 }

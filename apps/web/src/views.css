@@ -127,7 +127,7 @@
 .src-facts { white-space: nowrap; }
 .src-body { position: relative; flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--split-right, minmax(400px, 30%)); gap: var(--sp-5); }
 .src-left { min-height: 0; min-width: 0; }
-.proxy-stage { position: relative; flex: 1 1 auto; min-height: 200px; border-radius: var(--r-16); overflow: hidden; background: var(--bg); display: grid; }
+.proxy-stage { isolation: isolate; position: relative; flex: 1 1 auto; min-height: 200px; border-radius: var(--r-16); overflow: hidden; background: var(--bg); display: grid; }
 .proxy-stage video { width: 100%; height: 100%; object-fit: contain; position: absolute; inset: 0; }
 .stage-badge { position: absolute; left: var(--sp-3); top: var(--sp-3); z-index: 1; }
 .stage-sound { position: absolute; left: var(--sp-2); bottom: var(--sp-2); z-index: 10; }
@@ -145,6 +145,9 @@
 .send { text-align: right; white-space: nowrap; }
 .bbar { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
 .bbar .btn .kbd { margin-left: var(--sp-1); }
+.bbar > .meta, .bbar .step-v { font-variant-numeric: tabular-nums; }
+.bbar .step-v { flex: none; width: 8ch; }
+.bsaving.idle { visibility: hidden; }
 .bstrip-scroll { overflow-x: auto; flex: none; padding-bottom: var(--sp-1); }
 .bstrip { position: relative; height: var(--split-strip, 88px); border-radius: var(--r-12); overflow: hidden; background: var(--surface-2); cursor: pointer; }
 .bstrip.skeleton { width: 100%; }
@@ -157,7 +160,9 @@
 .blabel:empty { display: none; }
 .bhandle { position: absolute; top: 0; bottom: 0; width: 12px; margin-left: -6px; cursor: ew-resize; z-index: 2; }
 .bhandle::after { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: var(--text-2); }
-.bhandle:hover::after, .bhandle.drag::after, .bhandle:focus-visible::after { background: var(--accent); }
+.bhandle:hover::after, .bhandle.drag::after, .bhandle.on::after, .bhandle:focus-visible::after { background: var(--accent); }
+.bstrip.splitting { cursor: crosshair; }
+.bguide { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--accent); pointer-events: none; z-index: 3; }
 .bplayhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); pointer-events: none; z-index: 3; }
 
 /* S4 타임라인 */

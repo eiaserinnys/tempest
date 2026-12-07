@@ -7,7 +7,7 @@ import { PlusIcon, TrashIcon, UploadIcon } from '../icons';
 import { useRadioGroup } from '../screens/radio';
 import { fpsValue } from '../timeline/layout';
 import { newId } from '../timeline/ops';
-import { Stepper } from './inspector';
+import { Stepper } from '../ui/controls';
 import { CAPTION_SLOT, cuesOf, isTitle, slotsOf, TITLE_SLOT, type Cue } from './local-ops';
 
 const FADE_SECONDS = 0.24;

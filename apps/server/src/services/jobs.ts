@@ -2,6 +2,7 @@ import { claimRequest, completeRequest, failRequest, heartbeatRequest, jobResult
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { HttpError, readers, transaction, writers, type Services } from './context.js';
+import { lastJobRowid, notifyNewJobs } from './docs.js';
 import { applyJobResult } from './job-results.js';
 import { ok, operation } from './operation.js';
 import { claimNext, createChain, enqueue, failChain, findJob, jobView, latestJob, notifyJob, ownedJob, requeueStale, settleMedia, type JobRow } from './jobs-queue.js';
@@ -66,12 +67,13 @@ export function registerJobs(app: FastifyInstance, services: Services) {
     if (!job) return reply.code(409).send({ error: 'Job is not held by this worker' });
     const result = jobResults[job.kind].safeParse(body.result);
     if (!result.success) return reply.code(400).send({ error: 'Invalid result', details: result.error.issues });
+    const since = lastJobRowid(services);
     transaction(db, () => {
       applyJobResult(db, now(), job, result.data);
       db.prepare("UPDATE jobs SET status = 'done', progress = 1, result = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(result.data), now(), job.id);
       settleMedia(db, job.media_id);
     });
-    notifyJob(services, job.id); return { ok: true };
+    notifyJob(services, job.id); notifyNewJobs(services, since); return { ok: true };
   });
   app.post<{ Params: { job_id: string } }>('/api/jobs/:job_id/fail', { config: runner }, async (request, reply) => {
     const body = failRequest.parse(request.body);

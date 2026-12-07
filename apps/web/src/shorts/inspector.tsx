@@ -1,24 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Media } from '../api';
 import type { Cut, EditDoc, Op } from '../doc/types';
-import { BackIcon, MusicIcon, NextIcon } from '../icons';
+import { MusicIcon } from '../icons';
 import { useRadioGroup } from '../screens/radio';
+import { Stepper } from '../ui/controls';
 import { LAYOUT_LABEL, LAYOUTS, layoutFor, layoutOf, type LayoutName } from './layouts';
 import { trackKind } from './summary';
 
 export type InspectorTab = 'layout' | 'captions' | 'music';
 const TABS: InspectorTab[] = ['layout', 'captions', 'music'];
 const TAB_LABEL: Record<InspectorTab, string> = { layout: '배치', captions: '자막', music: '음악' };
-
-export function Stepper({ value, less, more, onStep, disabled }: { value: ReactNode; less: string; more: string; onStep: (step: number) => void; disabled?: boolean }) {
-  return (
-    <span className="stepper">
-      <button type="button" className="ibtn sm" aria-label={less} title={less} disabled={disabled} onClick={(e) => onStep(e.shiftKey ? -10 : -1)}><BackIcon /></button>
-      <span className="step-v" aria-live="polite">{value}</span>
-      <button type="button" className="ibtn sm" aria-label={more} title={more} disabled={disabled} onClick={(e) => onStep(e.shiftKey ? 10 : 1)}><NextIcon /></button>
-    </span>
-  );
-}
 
 function LayoutIcon({ name, doc, cut }: { name: LayoutName; doc: EditDoc; cut: Cut }) {
   const { w, h } = doc.sequence;

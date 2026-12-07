@@ -11,7 +11,7 @@ type Props = {
 export const nearestThumb = (strip: MediaViews['thumbs'], at: number) => (strip.length === 0 ? null : strip.reduce((best, item) => (Math.abs(item.t - at) < Math.abs(best.t - at) ? item : best), strip[0]));
 
 export const sceneOrStripThumb = (views: MediaViews | undefined, scene: Scene) =>
-  views?.scenes.find((s) => s.id === scene.id)?.thumb_url ?? nearestThumb(views?.thumbs ?? [], (sec(scene.in_t) + sec(scene.out_t)) / 2)?.url ?? null;
+  (scene.thumb_key === null ? null : views?.scenes.find((s) => s.id === scene.id)?.thumb_url) ?? nearestThumb(views?.thumbs ?? [], (sec(scene.in_t) + sec(scene.out_t)) / 2)?.url ?? null;
 
 export function SceneTile({ scene, views, selected, used, size = 'sm', poster, dim, current, caption, ensureThumbs, onPick, onDragStart, onDragEnd, onKeyDown }: Props) {
   const [scrub, setScrub] = useState<number | null>(null);

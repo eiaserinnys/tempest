@@ -254,6 +254,7 @@
       "force",
       "media_id",
       "min_scene_len",
+      "mode",
       "same_picture"
     ]
   },

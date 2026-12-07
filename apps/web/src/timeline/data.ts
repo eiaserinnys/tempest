@@ -7,9 +7,11 @@ import type { Cut, EditDoc, MediaDetail, Scene } from '../doc/types';
 export function cutThumb(cut: Cut, detail: MediaDetail | undefined, scenes: Scene[]) {
   if (!detail) return null;
   const views = detail.views;
-  const direct = views.scenes.find((scene) => scene.id === cut.scene)?.thumb_url;
-  if (direct) return direct;
   const time = sec(cut.src_in_t);
+  const own = scenes.find((scene) => scene.id === cut.scene);
+  const movedAway = own !== undefined && (time < sec(own.in_t) || time >= sec(own.out_t));
+  const direct = movedAway ? null : views.scenes.find((scene) => scene.id === cut.scene)?.thumb_url;
+  if (direct) return direct;
   const containing = scenes.find((scene) => scene.media === cut.media && sec(scene.in_t) <= time && time < sec(scene.out_t));
   const sceneThumb = views.scenes.find((scene) => scene.id === containing?.id)?.thumb_url;
   if (sceneThumb) return sceneThumb;

@@ -212,7 +212,7 @@ function Editor({ me, store, categoryId }: { me: Me; store: EditorStore; categor
     }
     if (mod || event.altKey) return;
     if (inSource) {
-      if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen'))) { event.preventDefault(); monitor.current?.toggle(); return; }
+      if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen, .stage-sound'))) { event.preventDefault(); monitor.current?.toggle(); return; }
       const file = bin.picked;
       if (file) {
         const fileScenesList = fileScenes(scenes, file.id);

@@ -166,7 +166,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
       else if (canEdit && selectedCut) nudge.push(selectedCut, step.delta);
       return;
     }
-    if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen'))) { event.preventDefault(); if (inSource) monitor.current?.toggle(); else togglePlayback(); return; }
+    if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen, .stage-sound'))) { event.preventDefault(); if (inSource) monitor.current?.toggle(); else togglePlayback(); return; }
     if (inSource && bin.picked) {
       const file = bin.picked;
       const list = fileScenes(scenes, file.id);

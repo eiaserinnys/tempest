@@ -174,6 +174,35 @@ def focus_14(env, page, ctx):
     check(level.evaluate(FOCUSED_JS), 'Enter로 저장한 뒤 초점이 음량 칸을 떠났습니다')
 
 
+def space_toggles_playback(page, video, what):
+    muted, paused = video.evaluate('v => [v.muted, v.paused]')
+    page.keyboard.press('Space')
+    page.wait_for_timeout(400)
+    after = video.evaluate('v => [v.muted, v.paused]')
+    check(after == [muted, not paused], f'{what}: Space가 재생만 바꾸지 않았습니다 [muted, paused] {[muted, paused]} -> {after}')
+
+
+def click_then_space(page, video, what):
+    for pressed, shown in (('소리 켜기', '소리 끄기'), ('소리 끄기', '소리 켜기')):
+        page.get_by_role('button', name=pressed).click()
+        check(page.get_by_role('button', name=shown).evaluate(FOCUSED_JS), f'{what}: 누른 뒤 초점이 소리 단추를 떠났습니다')
+        space_toggles_playback(page, video, what)
+
+
+def space_source_15(env, page, ctx):
+    open_source(env, page, sounding(env)[0])
+    click_then_space(page, page.locator('.proxy-stage video'), '원본 화면')
+
+
+def space_monitor_15(env, page, ctx):
+    target = voiced_cut(env, ctx, '소리 원본 창')
+    open_editor(env, page, target)
+    page.locator('.drawer .file-tile', has_text='voice_take01').locator('.thumb').click()
+    page.wait_for_function('() => { const v = document.querySelector(".pv .proxy-stage video"); return v && v.readyState >= 2 && !v.paused; }', timeout=10000)
+    click_then_space(page, page.locator('.pv .proxy-stage video'), '편집기 원본 창')
+    check(len(doc(env, target)['cuts']) == 1, '편집기 원본 창: 소리 단추와 Space가 컷을 넣었습니다')
+
+
 def tab_15(env, page, ctx):
     target, switch, level = sound_row(env, page, ctx, '소리 Tab')
     page.get_by_label('배속', exact=True).focus()
@@ -188,9 +217,12 @@ def tab_15(env, page, ctx):
     saved(env, page, target, None, 'Space로 끄기')
     check(page.locator('.transport .ibtn.big').get_attribute('aria-label') == '재생', '스위치의 Space가 재생을 시작했습니다')
     open_source(env, page, sounding(env)[0])
+    video = page.locator('.proxy-stage video')
     page.get_by_role('button', name='소리 켜기').focus()
-    page.keyboard.press('Space')
-    check(page.locator('.proxy-stage video').evaluate('v => !v.muted && v.paused'), '소리 단추의 Space가 소리만 켜지 않았습니다')
+    page.keyboard.press('Enter')
+    check(video.evaluate('v => !v.muted && v.paused'), '소리 단추의 Enter가 소리만 켜지 않았습니다')
+    check(page.get_by_role('button', name='소리 끄기').evaluate(FOCUSED_JS), 'Enter로 소리를 켠 뒤 초점이 단추를 떠났습니다')
+    space_toggles_playback(page, video, '소리 단추에 Tab 초점을 둔 원본 화면')
 
 
 def narrow_16(env, page, ctx):
@@ -238,4 +270,5 @@ STATES = [
     ('player-sound', player_sound, [1440], ()),
     ('sound-focus-14', focus_14, [1440], ()), ('sound-tab-15', tab_15, [1440], ()), ('sound-narrow-16', narrow_16, [1440, 360], ()),
     ('sound-error-17', error_17, [1440], SAVE_FAILED), ('sound-resize-18', resize_18, [1440], ()),
+    ('sound-space-source-15', space_source_15, [1440], ()), ('sound-space-monitor-15', space_monitor_15, [1440], ()),
 ]

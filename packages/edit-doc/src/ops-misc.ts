@@ -3,7 +3,7 @@ import { defined, need, OpError, unique, type Handler } from './context.js';
 import { reflowSlots } from './grid.js';
 import { PRPROJ_AUDIO_PREFIX, PRPROJ_CUE_PREFIX, PRPROJ_SLOT_PREFIX } from './titles.js';
 
-type Name = Exclude<DocOpName, `cut.${string}`>;
+type Name = Exclude<DocOpName, `cut.${string}` | `cell.${string}`>;
 const findSlate = (doc: EditDoc, id: string | undefined) => need(doc.slates.find((slate) => slate.id === id), `slate not found: ${id}`);
 const findClip = (doc: EditDoc, id: string | undefined) => need(doc.audio.clips.find((clip) => clip.id === id), `audio clip not found: ${id}`);
 function findText(doc: EditDoc, id: string | undefined) {

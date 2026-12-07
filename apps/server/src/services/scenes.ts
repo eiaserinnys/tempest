@@ -27,7 +27,8 @@ export const sceneOperations = [
     tool: { name: 'scene_list', description: '미디어 하나의 씬 목록을 시작 순서로 돌려준다.' },
     route: { method: 'GET', url: '/api/media/:media_id/scenes' }, roles: readers.roles, input: z.object({ media_id: id }),
     run: ({ db }, principal, input) => {
-      if (!visibleMedia(db, principal, input.media_id)) throw notFound();
+      const media = visibleMedia<{ id: string; project_id: string; uploaded_by: string; trashed_at: string | null }>(db, principal, input.media_id);
+      if (!media || media.trashed_at) throw notFound();
       return ok((db.prepare('SELECT * FROM scenes WHERE media_id = ? ORDER BY in_sec').all(input.media_id) as SceneRow[]).map(sceneView));
     },
   }),
@@ -35,7 +36,7 @@ export const sceneOperations = [
     tool: { name: 'scene_search', description: '대분류, 프로젝트, 프로젝트 라이브러리, 태그(쉼표 구분), 글, 길이(초), 소스, 올린 사람으로 씬을 찾는다.' },
     route: { method: 'GET', url: '/api/scenes' }, roles: readers.roles, input: searchQuery,
     run: ({ db }, principal, q) => {
-      const where: string[] = []; const params: (string | number)[] = [];
+      const where: string[] = ['m.trashed_at IS NULL']; const params: (string | number)[] = [];
       const add = (clause: string, ...values: (string | number)[]) => { where.push(clause); params.push(...values); };
       if (q.category) add('p.category_id = ?', q.category);
       if (q.project) add('m.project_id = ?', q.project);

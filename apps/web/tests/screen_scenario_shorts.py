@@ -11,6 +11,7 @@ import probe_bin_review as bin_review  # noqa: E402
 import probe_drawer as drawer  # noqa: E402
 import probe_file_insert as file_insert  # noqa: E402
 import probe_insert as insert  # noqa: E402
+import probe_keys as keys  # noqa: E402
 import probe_library as library  # noqa: E402
 import probe_project_settings as project_settings  # noqa: E402
 import probe_shorts as shorts  # noqa: E402
@@ -357,6 +358,8 @@ def scenario(probe):
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     probe.state('shorts-resize', with_env(shorts.resize), widths=[1440], themes=THEMES)
     probe.state('header-edge', with_env(header_edge), widths=[1024], themes=THEMES)
+    for name, fn, widths, allow in keys.SHORTS_STATES:
+        probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=allow)
     for name, fn, widths, _, tags in insert.STATES + drawer.STATES:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     for name, fn, widths, tags in bin_probe.STATES + bin_review.STATES + file_insert.STATES:

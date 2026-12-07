@@ -1,4 +1,4 @@
-import { gridFrame } from '../doc/time';
+import { docEnd, gridFrame } from '../doc/time';
 import type { BeatGrid, Cut, EditDoc, Rational, Slate, Slot } from '../doc/types';
 
 export const PX_PER_BEAT = 28;
@@ -8,6 +8,7 @@ export type Item = { kind: 'cut'; id: string; cut: Cut; start: number; end: numb
 export type Bar = { index: number; slot: Slot; start: number; end: number; empty: boolean };
 
 export function fpsValue(fps: Rational) { return fps.num / fps.den; }
+export const trackKind = (grid: BeatGrid | null, track: number): 'beat' | 'free' => (grid && track === 1 ? 'beat' : 'free');
 
 function topmost(items: Item[]): Item[] {
   const edges = [...new Set(items.flatMap((item) => [item.start, item.end]))].sort((a, b) => a - b);
@@ -108,6 +109,7 @@ export class Geometry {
   itemAt(frame: number) { return this.shown.find((item) => item.start <= frame && frame < item.end) ?? null; }
   firstEmpty() { return this.bars.find((bar) => bar.empty) ?? null; }
   end() { return Math.max(0, ...this.all.map((item) => item.end)); }
+  docEnd() { return docEnd(this.doc); }
 }
 
 export function slotLabel(slot: Slot | null) { return slot ? `비트 ${slot.from_marker + 1}–${slot.to_marker + 1}` : null; }

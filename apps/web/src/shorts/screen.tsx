@@ -12,8 +12,9 @@ import { SHORT_FILE, useBin } from '../timeline/bin';
 import { cutThumb, useEditorData } from '../timeline/data';
 import { pieceOfDrag, type DragItem } from '../timeline/drag';
 import { fileScenes } from '../timeline/drawer';
+import { clampFrame, frameKey, useCutNudge } from '../timeline/keys';
 import { Geometry } from '../timeline/layout';
-import { choicePiece, dropAt, insertPiece, pieceFrames, SHORT, type Piece, type Placement } from '../timeline/ops';
+import { choicePiece, dropAt, insertPiece, moveCut, pieceFrames, SHORT, type Piece, type Placement } from '../timeline/ops';
 import type { PreviewControls, Source } from '../timeline/preview';
 import { SourceMonitor, sourceKey, ViewSeg, type SourceMonitorHandle } from '../timeline/source-monitor';
 import { SourcePanel } from '../timeline/source-panel';
@@ -58,7 +59,8 @@ export function ShortsScreen({ me, projectId, catalog }: Props) {
 
 function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categoryId: string }) {
   const state = useStore(store);
-  const doc = state.doc!;
+  const nudge = useCutNudge(state.doc!, () => store.state.doc!, (cut, seqIn) => store.edit([moveCut(cut, { track: cut.track ?? 1, slot: null, seqIn })]));
+  const doc = nudge.view;
   const geo = useMemo(() => new Geometry(doc), [doc]);
   const { media, files, scenes, failed, details, reloadLists, reloadLibrary, refreshDetail } = useEditorData(doc.project.id, doc);
   const bin = useBin({ projectId: doc.project.id, files, cuts: doc.cuts, reloadLibrary });
@@ -95,9 +97,10 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
   const resumeScrub = useRef(false);
   const marks = { changedOnly: changedOnly && Boolean(state.agent), added: state.agent?.added ?? new Set<string>(), fixed: state.agent?.fixed ?? new Set<string>() };
   const mark = (key: string) => markClass(key, marks);
-  const edit = useCallback((ops: Parameters<ShortsStore['edit']>[0]) => { if (canEdit) store.edit(ops); }, [store, canEdit]);
+  const edit = useCallback((ops: Parameters<ShortsStore['edit']>[0]) => { if (canEdit) { void nudge.flush(); store.edit(ops); } }, [store, canEdit, nudge.flush]);
+  const settledThen = async (act: () => Promise<unknown>) => { await nudge.flush(); await store.settled(); await act(); };
 
-  const pickCut = (picked: Cut) => { bin.source.toTimeline(); setSelectedCut(picked.id); setPlaying(false); setFrame(picked.seq_in); if (tab === 'captions') setTab('layout'); };
+  const pickCut = (picked: Cut) => { void nudge.flush(); bin.source.toTimeline(); setSelectedCut(picked.id); setPlaying(false); setFrame(picked.seq_in); if (tab === 'captions') setTab('layout'); };
   const pickCue = (cueLang: string, cue: Pick<Cue, 'id' | 'seq_in'>, focus: boolean) => { bin.source.toTimeline(); setLang(cueLang); setSelectedCue({ id: cue.id, focus }); setTab('captions'); setPlaying(false); setFrame(cue.seq_in); };
   const durationOf = (media: string) => probeOf(details.get(media)?.probe ?? null)?.duration ?? null;
   const put = (build: (now: Geometry) => Placement) => {
@@ -127,7 +130,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
   const jump = (dir: 1 | -1) => {
     const starts = geo.items.map((i) => i.start);
     const next = dir > 0 ? starts.find((s) => s > frame) : [...starts].reverse().find((s) => s < frame);
-    setPlaying(false); setFrame(next ?? (dir > 0 ? geo.end() : 0));
+    setPlaying(false); setFrame(next ?? (dir > 0 ? geo.docEnd() : 0));
   };
 
   const settle = useRef<{ timer?: number; media: Set<string> }>({ media: new Set() });
@@ -154,7 +157,14 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
     const target = event.target as HTMLElement;
     if (target.closest('input, textarea, dialog, [role=alertdialog]')) return;
     const mod = event.metaKey || event.ctrlKey;
-    if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); void (event.shiftKey ? store.redo() : store.undoMine()); return; }
+    if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); void settledThen(() => (event.shiftKey ? store.redo() : store.undoMine())); return; }
+    const step = inSource ? null : frameKey(event);
+    if (step) {
+      event.preventDefault();
+      if (step.kind === 'playhead') { setPlaying(false); setFrame((current) => clampFrame(current + step.delta, geo.docEnd())); }
+      else if (canEdit && selectedCut) nudge.push(selectedCut, step.delta);
+      return;
+    }
     if (event.key === ' ' && (!target.closest('button, a') || target.closest('.preview-fullscreen'))) { event.preventDefault(); if (inSource) monitor.current?.toggle(); else togglePlayback(); return; }
     if (inSource && bin.picked) {
       const file = bin.picked;
@@ -186,7 +196,7 @@ function Shorts({ me, store, categoryId }: { me: Me; store: ShortsStore; categor
           sourceView={inSource && pickedFile ? (clockSlot) => <SourceMonitor handle={monitor} clockSlot={clockSlot} file={pickedFile} detail={details.get(pickedFile.id)} scenes={fileScenes(scenes, pickedFile.id)} picked={bin.source.pick!.scene} onPick={bin.source.pickScene} refreshDetail={refreshDetail} onScene={bin.setCurrent} /> : null}
           doc={doc} geo={geo} frame={frame} playing={playing} sources={sources} refreshDetail={refreshDetail} lang={lang} langs={langs} onLang={setLang} mask={mask} onMask={setMask} label={label}
           details={details}
-          onFrame={setFrame} onStop={() => setPlaying(false)} onPlay={() => { if (!playing && frame >= geo.end()) setFrame(0); togglePlayback(); }} onJump={jump}
+          onFrame={setFrame} onStop={() => setPlaying(false)} onPlay={() => { if (!playing && frame >= geo.docEnd()) setFrame(0); togglePlayback(); }} onJump={jump}
           onPos={(target, pos) => edit([{ op: 'cut.set_motion', target_id: target.id, args: { pos } }])} canEdit={canEdit} />
         <Splitter screen="shorts" name="right" label="숏츠 속성 크기" target=".short-insp" neighbor=".mon" variable="--split-right" edge="start" min={300} neighborMin={440} />
         {inSource && bin.picked ? (

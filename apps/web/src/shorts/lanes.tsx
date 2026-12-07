@@ -15,11 +15,6 @@ type Props = {
   onScrubStart: () => void; onScrubEnd: () => void; dragLength: number | null; onDrop: (item: DragItem, frame: number) => void;
 };
 
-export function lengthOf(doc: EditDoc, geo: Geometry) {
-  const cues = Object.values(cuesOf(doc)).flat();
-  return Math.max(geo.end(), ...cues.map((cue) => cue.seq_out), ...doc.audio.clips.map((clip) => clip.seq_out), 0);
-}
-
 type LaneProps = { head: string; icon: ReactNode; split?: boolean; over?: boolean; drop?: HTMLAttributes<HTMLDivElement>; children: ReactNode };
 
 function Lane({ head, icon, split, over, drop, children }: LaneProps) {
@@ -39,7 +34,7 @@ function packRows(cues: Cue[]) {
 export function Lanes(p: Props) {
   const fps = fpsValue(p.doc.sequence.fps);
   const outFps = fpsValue(p.doc.sequence.out_fps);
-  const length = lengthOf(p.doc, p.geo);
+  const length = p.geo.docEnd();
   const total = Math.max(length, Math.round(fps * 10));
   const at = (frame: number) => `${(frame / total) * 100}%`;
   const span = (from: number, to: number) => ({ left: at(from), width: at(to - from) });

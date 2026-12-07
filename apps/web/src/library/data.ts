@@ -4,11 +4,19 @@ import { batchId, readFailure } from '../doc/batch';
 import { sec } from '../doc/time';
 import type { MediaViews, Notice, Scene } from '../doc/types';
 import { useJobProgress } from './jobs';
+import { categoryLibraryCache, projectLibraryCache, thumbStripCache } from './state';
 export type { Use };
 export type LibraryData = {
   status: 'loading' | 'error' | 'ready'; media: Media[]; scenes: CategoryLibrary['scenes'];
   uses: Map<string, Use[]>; detecting: ReadonlySet<string>; activeJobs: CategoryLibrary['jobs']; notice: Notice | null;
 };
+
+const loaded = (found: CategoryLibrary) => ({ status: 'ready' as const, media: found.media, scenes: found.scenes, uses: new Map(Object.entries(found.uses)), detecting: new Set(found.detecting), activeJobs: found.jobs });
+
+function startingData(categoryId: string | null): LibraryData & { categoryId: string | null } {
+  const cached = categoryId ? categoryLibraryCache.get(categoryId) : undefined;
+  return { categoryId, notice: null, ...(cached ? loaded(cached) : { status: 'loading', media: [], scenes: [], uses: new Map(), detecting: new Set(), activeJobs: {} }) };
+}
 
 function viewsOf(scenes: CategoryLibrary['scenes'], strips: ReadonlyMap<string, MediaViews['thumbs']>) {
   const views = new Map<string, MediaViews>();
@@ -21,21 +29,23 @@ function viewsOf(scenes: CategoryLibrary['scenes'], strips: ReadonlyMap<string, 
 }
 
 function useThumbStrips() {
-  const [strips, setStrips] = useState<ReadonlyMap<string, MediaViews['thumbs']>>(new Map());
-  const asked = useRef(new Set<string>());
+  const [strips, setStrips] = useState<ReadonlyMap<string, MediaViews['thumbs']>>(() => new Map(thumbStripCache));
+  const asked = useRef(new Set(thumbStripCache.keys()));
   const ensureThumbs = useCallback((mediaId: string) => {
     if (asked.current.has(mediaId)) return;
     asked.current.add(mediaId);
     void api.mediaThumbs(mediaId).then(({ thumbs }) => {
-      if (thumbs.length === 0) asked.current.delete(mediaId);
-      else setStrips((old) => new Map(old).set(mediaId, thumbs));
+      if (thumbs.length === 0) { asked.current.delete(mediaId); return; }
+      thumbStripCache.set(mediaId, thumbs);
+      setStrips((old) => new Map(old).set(mediaId, thumbs));
     }, () => { asked.current.delete(mediaId); });
   }, []);
   return { strips, ensureThumbs };
 }
 
 export function useLibraryData(categoryId: string | null) {
-  const [data, setData] = useState<LibraryData>({ status: 'loading', media: [], scenes: [], uses: new Map(), detecting: new Set(), activeJobs: {}, notice: null });
+  const [data, setData] = useState(() => startingData(categoryId));
+  if (data.categoryId !== categoryId) setData(startingData(categoryId));
   const generation = useRef(0);
   const load = useCallback(async () => {
     if (!categoryId) return;
@@ -43,13 +53,14 @@ export function useLibraryData(categoryId: string | null) {
     try {
       const found = await api.categoryLibrary(categoryId);
       if (mine !== generation.current) return;
-      setData((old) => ({ ...old, status: 'ready', media: found.media, scenes: found.scenes, uses: new Map(Object.entries(found.uses)), detecting: new Set(found.detecting), activeJobs: found.jobs }));
+      categoryLibraryCache.set(categoryId, found);
+      setData((old) => ({ ...old, ...loaded(found) }));
     } catch {
       if (mine === generation.current) setData((old) => (old.status === 'ready' ? old : { ...old, status: 'error' }));
     }
   }, [categoryId]);
 
-  useEffect(() => { setData((old) => ({ ...old, status: 'loading' })); void load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
 
   const jobs = useJobProgress(data.media, () => void load(), data.activeJobs);
   const { strips, ensureThumbs } = useThumbStrips();
@@ -81,7 +92,13 @@ export function useLibraryData(categoryId: string | null) {
     void load();
   }, [load]);
 
-  return { data: { ...data, views }, ensureThumbs, jobs, retry: () => { setData((old) => ({ ...old, status: 'loading' })); void load(); }, editScene, reprocess, dismiss: () => setData((old) => ({ ...old, notice: null })) };
+  const retry = () => {
+    if (categoryId) categoryLibraryCache.delete(categoryId);
+    setData(startingData(categoryId));
+    void load();
+  };
+
+  return { data: { ...data, views }, ensureThumbs, jobs, retry, editScene, reprocess, dismiss: () => setData((old) => ({ ...old, notice: null })) };
 }
 
 export const sceneLength = (scene: Scene) => sec(scene.out_t) - sec(scene.in_t);
@@ -110,8 +127,13 @@ export function matchScene(scene: Scene, filter: SceneFilter, mediaName: string)
 export const USED_REASON = '타임라인에서 쓰는 소스라 뺄 수 없어요';
 type Held = { projectId: string | null; status: 'loading' | 'error' | 'ready'; used: Map<string, boolean> };
 
+function cachedHeld(projectId: string | null): Held | null {
+  const used = projectId ? projectLibraryCache.get(projectId) : undefined;
+  return used ? { projectId, status: 'ready', used } : null;
+}
+
 export function useProjectLibrary(projectId: string | null) {
-  const [held, setHeld] = useState<Held>({ projectId: null, status: 'loading', used: new Map() });
+  const [held, setHeld] = useState<Held>(() => cachedHeld(projectId) ?? { projectId: null, status: 'loading', used: new Map() });
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const [notice, setNotice] = useState<Notice | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -122,7 +144,9 @@ export function useProjectLibrary(projectId: string | null) {
     try {
       const items = await api.library(projectId);
       if (mine !== generation.current) return;
-      setHeld({ projectId, status: 'ready', used: new Map(items.map((item) => [item.id, item.used])) });
+      const used = new Map(items.map((item) => [item.id, item.used]));
+      projectLibraryCache.set(projectId, used);
+      setHeld({ projectId, status: 'ready', used });
       setLoadFailed(false);
     } catch {
       if (mine !== generation.current) return;
@@ -145,7 +169,7 @@ export function useProjectLibrary(projectId: string | null) {
     setPending((old) => new Set([...old].filter((id) => !mediaIds.includes(id))));
   };
 
-  const current = held.projectId === projectId ? held : null;
+  const current = held.projectId === projectId ? held : cachedHeld(projectId);
   return {
     status: current?.status ?? 'loading', used: current?.used ?? new Map<string, boolean>(), pending, loadFailed,
     notice: loadFailed ? { kind: 'failed', text: '담은 소스를 불러오지 못했어요' } as Notice : notice,

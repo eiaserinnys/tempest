@@ -30,7 +30,7 @@ class Env:
             for name in SCOPE_NAMES:
                 ids[name] = server.call('POST', '/api/categories', {'name': name})['id']
                 for index in range(SCOPE_PROJECTS.get(name, 0)):
-                    server.call('POST', '/api/projects', {'category_id': ids[name], 'kind': 'trailer', 'title': f'{name} 프로젝트 {index + 1}'})
+                    server.call('POST', '/api/projects', {'category_id': ids[name], 'kind': 'longform', 'title': f'{name} 프로젝트 {index + 1}'})
             self.scoped = (server, ids)
         return self.scoped
 
@@ -42,7 +42,7 @@ class Env:
 
     def fresh_source(self, name):
         if not hasattr(self, 'spare'):
-            self.spare = self.dev.project('원본 시험', 'trailer', '원본 시험')
+            self.spare = self.dev.project('원본 시험', 'longform', '원본 시험')
         media = self.seed.media(self.spare, f'{name}_{time.time_ns()}.mp4')
         from probe_media import label_scenes
         return media, label_scenes(self.dev, media)
@@ -117,7 +117,7 @@ def grid_none(env, page, ctx):
 
 
 def empty(env, page, ctx):
-    lonely = env.dev.project(f'빈 라이브러리 {ctx["width"]}', 'trailer', f'빈 대분류 {ctx["width"]}')
+    lonely = env.dev.project(f'빈 라이브러리 {ctx["width"]}', 'longform', f'빈 대분류 {ctx["width"]}')
     page.goto(f'{env.dev.url}/library?scope={lonely["category_id"]}')
     page.get_by_text('아직 올린 소스가 없어요').wait_for()
     check(page.get_by_role('link', name='올리기').count() >= 1, '빈 라이브러리에 올리기 길이 없습니다')

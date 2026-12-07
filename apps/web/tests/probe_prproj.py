@@ -101,8 +101,8 @@ def png_bytes():
 
 def library(env, width):
     category = f'프리미어 시험 {width} {time.time_ns() % 1000000}'
-    target = env.dev.project(f'데모 트레일러 {width}', 'trailer', category)
-    footage = env.dev.project(f'데모 촬영본 {width}', 'trailer', category)
+    target = env.dev.project(f'데모 트레일러 {width}', 'longform', category)
+    footage = env.dev.project(f'데모 촬영본 {width}', 'longform', category)
     seed = env.seed
     media = {
         'shot_a': seed.media(footage, 'shot_a.mp4'),
@@ -322,7 +322,7 @@ def resize(env, page, ctx):
 def media_retry(env, page, ctx):
     width = ctx['width']
     category = f'다시 처리 시험 {width} {time.time_ns() % 1000000}'
-    project = env.dev.project(f'다시 처리 {width}', 'trailer', category)
+    project = env.dev.project(f'다시 처리 {width}', 'longform', category)
     broken = env.seed.media(project, f'broken_take_{width}.mp4', 'failed')
     page.goto(f'{env.dev.url}/library?scope={project["category_id"]}')
     region = page.get_by_role('region', name=broken['name'])

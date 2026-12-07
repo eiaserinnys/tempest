@@ -41,7 +41,7 @@ def project(env, key, langs, style=STYLE, still=False, extra={}):
         env.text_projects = {}
     if key in env.text_projects:
         return env.text_projects[key]
-    target = env.dev.project(f'글자 미리보기 {key} {time.time_ns()}', 'trailer', '글자 검증')
+    target = env.dev.project(f'글자 미리보기 {key} {time.time_ns()}', 'qhd', '글자 검증')
     font = env.seed.media(target, 'Gaegu-Bold.ttf', data=FONT.read_bytes())
     video = env.seed.media(target, '배경.png', data=dark_still()) if still else env.seed.media(target, '배경.mp4', 'no-scenes')
     ops = [{'op': 'cut.add', 'args': {'id': f'c_{key}', 'media': video['id'], 'src_in_t': {'num': 0, 'den': 1},

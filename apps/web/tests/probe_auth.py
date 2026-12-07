@@ -2,7 +2,7 @@ from probe_support import check
 
 
 def invite_ended(env, page, ctx):
-    target = env.dev.project(f'초대 {ctx["width"]}', 'trailer', '초대 시험')
+    target = env.dev.project(f'초대 {ctx["width"]}', 'longform', '초대 시험')
     invite = env.dev.call('POST', '/api/invites', {'name': f'작업자 {ctx["width"]}', 'project_ids': [target['id']]})
     token = invite['url'].rsplit('/u/', 1)[1]
     page.goto(f'{env.google.url}/u/{token}')

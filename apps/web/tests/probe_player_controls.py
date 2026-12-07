@@ -41,7 +41,7 @@ def ruler_drag(env, page, ctx, kind):
     target, _ = controls_project(env, kind)
     open_project(env, page, target)
     ready(page)
-    ruler = page.locator('.tl-ruler' if kind == 'trailer' else '.stl .lane.ruler')
+    ruler = page.locator('.tl-ruler' if kind == 'longform' else '.stl .lane.ruler')
     box = ruler.bounding_box()
     y = box['y'] + box['height'] / 2
     page.mouse.move(box['x'] + 10, y)
@@ -66,7 +66,7 @@ def fullscreen(env, page, ctx, kind):
 
 
 def centered(env, page, ctx):
-    target, _ = controls_project(env, 'trailer')
+    target, _ = controls_project(env, 'longform')
     open_project(env, page, target)
     ready(page)
     delta = page.evaluate('''() => { const s = document.querySelector('.pv-stage').getBoundingClientRect();
@@ -84,7 +84,7 @@ def fullscreen_layout(env, page, ctx, kind, fallback, width, height):
     ready(page)
     button = page.locator('.preview-fullscreen')
     button.scroll_into_view_if_needed()
-    before = page.locator('.vstage').bounding_box() if kind == 'ssy_shorts' else None
+    before = page.locator('.vstage').bounding_box() if kind == 'shorts50' else None
     enter_path = button.locator('path').first.get_attribute('d')
     button.click()
     if fallback:
@@ -92,7 +92,7 @@ def fullscreen_layout(env, page, ctx, kind, fallback, width, height):
     else:
         page.wait_for_function('() => !!document.fullscreenElement')
     page.wait_for_timeout(200)
-    if kind == 'ssy_shorts':
+    if kind == 'shorts50':
         stage = page.locator('.vstage').bounding_box()
         wrap = page.locator('.vstage-wrap').bounding_box()
         transport = page.locator('.mon .transport').bounding_box()

@@ -1,10 +1,12 @@
-import type { Batch, BatchResult, DocView, HistoryBatch, MediaDetail, MediaViews, Scene, SceneQuery, UndoResult } from './doc/types';
+import type { Batch, BatchResult, DocView, HistoryBatch, MediaDetail, MediaViews, Rational, Scene, SceneQuery, UndoResult } from './doc/types';
 
 export type Role = 'director' | 'agent' | 'worker';
 export type Me = { role: Role; email?: string; actor?: string };
 export type Category = { id: string; name: string };
-export type ProjectKind = 'trailer' | 'promo_fhd' | 'eb_shorts' | 'ssy_shorts';
-export type Project = { id: string; category_id: string; kind: ProjectKind; title: string; status: 'open' | 'closed'; hold?: number; poster_url?: string | null };
+export type KindSequence = { w: number; h: number; fps: Rational; out_fps: Rational };
+export type ProjectKindDraft = { id?: string; name: string; sequence: KindSequence };
+export type ProjectKind = Required<ProjectKindDraft> & { projects: number };
+export type Project = { id: string; category_id: string; kind: string; title: string; status: 'open' | 'closed'; sequence: KindSequence; hold?: number; poster_url?: string | null };
 export type UsedMedia = { id: string; name: string; download_name: string; size: number; kind: string; url: string };
 export type MediaStatus = 'uploading' | 'uploaded' | 'transcoding' | 'ready' | 'failed' | 'trashed';
 export type Invite = { id: string; name: string; project_ids: string[]; expires_at: number; url: string; ended: boolean };
@@ -76,8 +78,10 @@ export const api = {
   categoryLibrary: (categoryId: string) => request<CategoryLibrary>('GET', `/api/categories/${id(categoryId)}/library`),
   createCategory: (name: string) => request<Category>('POST', '/api/categories', { name }),
   renameCategory: (categoryId: string, name: string) => request<Category>('PATCH', `/api/categories/${id(categoryId)}`, { name }),
+  projectKinds: () => request<ProjectKind[]>('GET', '/api/project-kinds'),
+  saveProjectKinds: (kinds: ProjectKindDraft[]) => request<ProjectKind[]>('PUT', '/api/project-kinds', { kinds }),
   projects: () => request<Project[]>('GET', '/api/projects'),
-  createProject: (body: { category_id: string; kind: ProjectKind; title: string }) => request<Project>('POST', '/api/projects', body),
+  createProject: (body: { category_id: string; kind: string; title: string }) => request<Project>('POST', '/api/projects', body),
   renameProject: (projectId: string, title: string) => request<Project>('PATCH', `/api/projects/${id(projectId)}`, { title }),
   invites: () => request<Invite[]>('GET', '/api/invites'),
   createInvite: (body: { name: string; project_ids: string[]; expires_days: number }) => request<Omit<Invite, 'ended'>>('POST', '/api/invites', body),

@@ -23,7 +23,7 @@ LEFTS_JS = '() => [...document.querySelectorAll(".short-tl .clip.v")].map((c) =>
 
 def library(env):
     if not hasattr(env, 'insert_library'):
-        origin = env.dev.project('넣기 원본', 'trailer', CATEGORY)
+        origin = env.dev.project('넣기 원본', 'longform', CATEGORY)
         scenes = []
         for name in SOURCES:
             media = env.seed.media(origin, name)
@@ -44,7 +44,7 @@ def ordered(env, target):
     return sorted(doc(env, target)['cuts'], key=lambda c: c['seq_in'])
 
 
-def project(env, ctx, name, cuts=3, cues=0, kind='ssy_shorts'):
+def project(env, ctx, name, cuts=3, cues=0, kind='shorts50'):
     lib = library(env)
     target = env.dev.project(f'{name} {ctx["width"]} {time.time_ns() % 100000}', kind, CATEGORY)
     add_library(env, target)
@@ -149,7 +149,7 @@ def height(env, page, ctx):
 def other_frames(env, page, ctx):
     lib = library(env)
     page.set_viewport_size({'width': ctx['width'], 'height': HEIGHTS[ctx['width']]})
-    target = env.dev.project(f'칸 높이 편집 {ctx["width"]} {time.time_ns() % 100000}', 'trailer', CATEGORY)
+    target = env.dev.project(f'칸 높이 편집 {ctx["width"]} {time.time_ns() % 100000}', 'longform', CATEGORY)
     add_library(env, target)
     env.seed.timeline(target, lib['scenes'], cuts=3)
     editor.open_editor(env, page, target)
@@ -332,7 +332,7 @@ def editor_flow(env, page, ctx):
     lib = library(env)
     page.set_viewport_size({'width': ctx['width'], 'height': HEIGHTS[ctx['width']]})
     page.set_default_timeout(10000)
-    target = env.dev.project(f'씬 찾기 넣기 {ctx["width"]} {time.time_ns() % 100000}', 'trailer', CATEGORY)
+    target = env.dev.project(f'씬 찾기 넣기 {ctx["width"]} {time.time_ns() % 100000}', 'longform', CATEGORY)
     add_library(env, target)
     env.seed.timeline(target, lib['scenes'][5:], cuts=2)
     Shorts(env).batch(target, [{'op': 'cut.add_from_scene', 'args': {'id': 'c_four', 'scene_id': lib['scenes'][8]['id'], 'slot': {'from_marker': 12, 'to_marker': 16}}}])
@@ -354,7 +354,7 @@ def editor_flow(env, page, ctx):
     cuts = ordered(env, target)
     check(cuts[-1]['seq_in'] >= end and cuts[-1].get('slot') == {'from_marker': 16, 'to_marker': 20}, f'내용 끝 뒤 다음 칸(17–21)에 칸으로 묶이지 않았습니다: {cuts[-1]}')
     no_overlap(cuts, '편집기 격자')
-    free = env.dev.project(f'격자 없는 넣기 {ctx["width"]} {time.time_ns() % 100000}', 'trailer', CATEGORY)
+    free = env.dev.project(f'격자 없는 넣기 {ctx["width"]} {time.time_ns() % 100000}', 'longform', CATEGORY)
     add_library(env, free)
     Shorts(env).batch(free, [{'op': 'cut.add_from_scene', 'args': {'id': f'c_free{i}', 'scene_id': lib['scenes'][5 + i]['id']}} for i in range(3)])
     editor.open_editor(env, page, free)

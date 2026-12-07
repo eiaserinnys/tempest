@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { batch, call, claim, complete, finish, probeResult, project, proxyResult, runner, setup, teardown, upload } from './helpers.js';
+import { batch, call, claim, complete, finish, probeResult, project, proxyResult, runner, setup, shorts50Project, teardown, upload } from './helpers.js';
 
 afterEach(teardown);
 const t = (num: number, den = 1) => ({ num, den });
@@ -7,7 +7,7 @@ const renderResult = (key: string) => ({ key, duration: 4, frames: 100, w: 1080,
 
 describe('render jobs', () => {
   it('creates one render job per output from the current document and keeps the result', async () => {
-    const app = setup(); const p = await project(app, 'Shorts', 'ssy_shorts');
+    const app = setup(); const p = await shorts50Project(app, 'Shorts');
     const video = await upload(app, p.id, 'voice.mp4', Buffer.from('video'));
     const audio = await upload(app, p.id, 'bgm.wav', Buffer.from('audio-bytes'));
     const edit = await batch(app, p.id, [
@@ -63,7 +63,7 @@ describe('render jobs', () => {
 });
 
 it('렌더 작업에 글자와 슬레이트 ASS를 싣는다', async () => {
-  const app = setup(); const p = await project(app, '합성', 'ssy_shorts');
+  const app = setup(); const p = await shorts50Project(app, '합성');
   const edit = await batch(app, p.id, [
     { op: 'marker.set_beat_grid', args: { bpm: 150, offset_frame: 0, bars: 4 } },
     { op: 'slate.add', args: { id: 's', bg: '#334455', slot: { from_marker: 0, to_marker: 1 }, text: { KO: '가짜 슬레이트' } } },
@@ -78,7 +78,7 @@ it('렌더 작업에 글자와 슬레이트 ASS를 싣는다', async () => {
 });
 
 it('글꼴을 올리면 이름과 계측값을 남기고 그 프로젝트 렌더 입력에 싣는다', async () => {
-  const app = setup(); const p = await project(app, '글꼴', 'ssy_shorts'); const other = await project(app, '다른', 'ssy_shorts');
+  const app = setup(); const p = await shorts50Project(app, '글꼴'); const other = await shorts50Project(app, '다른');
   const font = await upload(app, p.id, 'Brand.ttf', Buffer.from('font-bytes'));
   expect(font).toMatchObject({ kind: 'font', status: 'transcoding' });
   expect((await call(app, 'GET', `/api/media/${font.id}/jobs`)).json().map((j: { kind: string }) => j.kind)).toEqual(['font_probe']);

@@ -167,9 +167,14 @@ def filters(env, page, ctx):
     radio(page, '정렬', '최신순').click()
     check(row_names(page) == NEWEST_FIRST, f'최신순으로 돌아오지 않습니다: {row_names(page)}')
     page.get_by_role('radiogroup', name='보기').get_by_role('radio', name='씬 격자').click()
-    check(page.get_by_role('radiogroup', name='정렬').count() == 0, '씬 격자에 정렬 칸이 남아 있습니다')
+    check(page.get_by_role('radiogroup', name='정렬').count() == 1, '씬 격자에 정렬 칸이 없습니다')
     tiles = page.locator('.scene-grid .scene-tile')
     until(page, lambda: tiles.count() == 15, f'씬 격자 타일이 15개가 아닙니다: {tiles.count()}')
+    sources = page.locator('.scene-grid .tile-src > .ell:last-child')
+    for name, order in [('이름순', BY_NAME), ('최신순', NEWEST_FIRST)]:
+        radio(page, '정렬', name).click()
+        expected = [item for item in order for _ in range(5)]
+        until(page, lambda: sources.all_inner_texts() == expected, f'씬 격자 {name}이 소스 순서를 따르지 않습니다: {sources.all_inner_texts()}')
     unpicked_switch(page).click()
     until(page, lambda: tiles.count() == 10, f'「안 담은 것만」이 씬 격자에 미치지 않습니다: {tiles.count()}')
     unpicked_switch(page).click()

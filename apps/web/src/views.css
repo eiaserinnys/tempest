@@ -84,6 +84,8 @@
 .lib-main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .lib-bar { position: relative; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); border-bottom: var(--line-w) solid var(--line); flex-wrap: wrap; }
 .lib-bar .search { width: var(--search-w); flex: 0 1 auto; }
+.lib-bar .seg .n { min-width: 3ch; text-align: center; font-variant-numeric: tabular-nums; }
+.lib-sort { display: flex; align-items: center; gap: var(--sp-1); flex: none; max-width: 100%; }
 .lib-actions { margin-left: auto; }
 .lib-pick { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: var(--sp-3); min-width: 0; }
 .pick-target { flex: 1 1 var(--detail-w); }

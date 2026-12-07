@@ -5,6 +5,7 @@ import type { Catalog } from '../catalog';
 import { readFailure } from '../doc/batch';
 import { FileIcon, InfoIcon, RetryIcon, UploadIcon, WarnIcon } from '../icons';
 import { kindView } from '../kinds';
+import { rateLabel } from '../screens/rates';
 import { editorPath, followLink, navigate } from '../router';
 import { LoadError } from '../screens/projects';
 import { useRadioGroup } from '../screens/radio';
@@ -103,7 +104,7 @@ export function PrprojScreen({ me, projectId, catalog, onRetry, uploader, items 
       <input ref={sourceInput} type="file" hidden onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
       <div className="ed-bar">
         <h1 className="ed-title ell">{project.title}</h1>
-        <span className="badge kind-badge"><span className="kind-dot" style={{ background: kind?.color }} />{kind?.label}{kind?.frame && <><span className="sep" aria-hidden="true" />{kind.frame}</>}</span>
+        <span className="badge kind-badge"><span className="kind-dot" style={{ background: kind?.color }} />{kind?.label}<span className="sep" aria-hidden="true" />{project.sequence.w}×{project.sequence.h}<span className="sep" aria-hidden="true" />{rateLabel(project.sequence.out_fps)}</span>
         <span className="sp" />
         {uploadButton}
         <NoticeBar notice={data.notice} onClose={() => data.setNotice(null)} />

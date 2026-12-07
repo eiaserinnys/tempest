@@ -39,7 +39,7 @@ export function ProjectsScreen({ me, catalog, onRetry, onChanged }: Props) {
   return (
     <main className="proj-page">
       <section className="panel proj">
-        <ProjectsBar kinds={ready?.kinds ?? null} kind={kind} onKind={setKind} count={ready ? found.length : null} query={query} onQuery={setQuery}
+        <ProjectsBar kinds={ready?.kinds ?? null} kind={kind} onKind={setKind} count={ready ? found.length : null} query={query} onQuery={setQuery} failed={catalog.status === 'error'}
           edit={canProject && <KindEditButton disabled={!ready} onClick={() => setEditingKinds(true)} />}>
           {canProject && (
             <div className="anchor">

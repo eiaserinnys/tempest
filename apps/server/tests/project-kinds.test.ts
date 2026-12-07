@@ -14,6 +14,23 @@ const kindsOf = async (app: App) => (await call(app, 'GET', '/api/project-kinds'
 const put = (app: App, kinds: Kind[]) => call(app, 'PUT', '/api/project-kinds', { kinds: kinds.map(({ projects: _projects, ...kind }) => kind) }, director);
 const sequenceOf = async (app: App, id: string) => (await call(app, 'GET', `/api/projects/${id}/doc`)).json().doc.sequence;
 
+type Seeded = { id: string; kind: string; sequence?: typeof LONGFORM & { length: number } };
+const seedBefore007 = (projects: Seeded[]) => (file: string) => {
+  const db = new DatabaseSync(file); const dir = new URL('../migrations/', import.meta.url);
+  db.exec('CREATE TABLE schema_migrations (name TEXT PRIMARY KEY)');
+  for (const name of readdirSync(dir).filter((f) => f.endsWith('.sql') && f < '007').sort()) {
+    db.exec(readFileSync(new URL(name, dir), 'utf8')); db.prepare('INSERT INTO schema_migrations (name) VALUES (?)').run(name);
+  }
+  db.exec("INSERT INTO categories (id, name, created_by) VALUES ('cat', 'c', 'seed')");
+  for (const item of projects) {
+    db.prepare("INSERT INTO projects (id, category_id, kind, title, status) VALUES (?, 'cat', ?, ?, 'open')").run(item.id, item.kind, item.id);
+    if (!item.sequence) continue;
+    const doc = { schema: 'edit/3', sequence: item.sequence, markers: { beat_grid: null, list: [] }, cuts: [], slates: [], text_slots: {}, texts: { EN: [], KO: [] }, audio: { tracks: {}, clips: [], mutes: [], target: { lufs: -14, tp: -1.5 } }, outputs: [] };
+    db.prepare('INSERT INTO edit_docs (project_id, version, json) VALUES (?, 3, ?)').run(item.id, JSON.stringify(doc));
+  }
+  db.close();
+};
+
 describe('project kinds', () => {
   it('T1: a new database starts with longform and shorts in that order', async () => {
     const app = setup();
@@ -32,20 +49,7 @@ describe('project kinds', () => {
       { id: 'c', kind: 'eb_shorts', sequence: { w: 1080, h: 1920, fps: F60, out_fps: F60, length: 0 } },
       { id: 'd', kind: 'ssy_shorts', sequence: { w: 1080, h: 1920, fps: t(50), out_fps: t(25), length: 0 } },
     ];
-    const app = setup({ seed: (file) => {
-      const db = new DatabaseSync(file); const dir = new URL('../migrations/', import.meta.url);
-      db.exec('CREATE TABLE schema_migrations (name TEXT PRIMARY KEY)');
-      for (const name of readdirSync(dir).filter((f) => f.endsWith('.sql') && f < '007').sort()) {
-        db.exec(readFileSync(new URL(name, dir), 'utf8')); db.prepare('INSERT INTO schema_migrations (name) VALUES (?)').run(name);
-      }
-      db.exec("INSERT INTO categories (id, name, created_by) VALUES ('cat', 'c', 'seed')");
-      for (const item of old) {
-        db.prepare("INSERT INTO projects (id, category_id, kind, title, status) VALUES (?, 'cat', ?, ?, 'open')").run(item.id, item.kind, item.id);
-        const doc = { schema: 'edit/3', sequence: item.sequence, markers: { beat_grid: null, list: [] }, cuts: [], slates: [], text_slots: {}, texts: { EN: [], KO: [] }, audio: { tracks: {}, clips: [], mutes: [], target: { lufs: -14, tp: -1.5 } }, outputs: [] };
-        db.prepare('INSERT INTO edit_docs (project_id, version, json) VALUES (?, 3, ?)').run(item.id, JSON.stringify(doc));
-      }
-      db.close();
-    } });
+    const app = setup({ seed: seedBefore007(old) });
     const rows = (await call(app, 'GET', '/api/projects')).json() as { id: string; kind: string }[];
     expect(Object.fromEntries(rows.map((row) => [row.id, row.kind]))).toEqual({ a: 'longform', b: 'longform', c: 'shorts', d: 'shorts' });
     for (const item of old) expect(await sequenceOf(app, item.id)).toEqual(item.sequence);
@@ -100,5 +104,12 @@ describe('project kinds', () => {
     const listed = await tool('project_kind_list', {});
     expect(listed.isError).toBeUndefined();
     expect(JSON.parse(listed.content[0].text)).toEqual(await kindsOf(app));
+  });
+
+  it('T6: project rows carry the document sequence, or the kind preset while there is no document', async () => {
+    const stored = { w: 2560, h: 1440, fps: t(50), out_fps: t(25) };
+    const app = setup({ seed: seedBefore007([{ id: 'a', kind: 'trailer', sequence: { ...stored, length: 0 } }, { id: 'b', kind: 'ssy_shorts' }]) });
+    const rows = (await call(app, 'GET', '/api/projects')).json() as { id: string; sequence: unknown }[];
+    expect(Object.fromEntries(rows.map((row) => [row.id, row.sequence]))).toEqual({ a: stored, b: SHORTS });
   });
 });

@@ -17,9 +17,27 @@ POP = ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '열린 새 
        {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열린 창의 그림자가 덮은 뒤 화면 글자'})
 MODAL = ({'rule': 'overlap', 'selector': ':not(.modal, .modal *)', 'why': '열린 종류 편집 창이 뒤 화면을 덮는 것은 의도한 겹침'},
          {'rule': 'contrast', 'selector': ':not(.modal, .modal *)', 'why': '열린 창의 바탕막이 덮은 뒤 화면 글자'})
+SCROLLED = ({'rule': 'overlap', 'selector': '.kind-row, .kind-row *, .kind-add, .kind-add *', 'why': '창을 내리면 종류 줄이 고정된 제목과 단추 줄 밑으로 지나가는 것은 의도한 겹침'},)
 FAILED = ({'rule': 'console-error', 'selector': 'console', 'why': '실패 응답을 일부러 만든 상태'},)
 ACTIVE_JS = 'el => el === document.activeElement'
 NO_OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
+FRAME_JS = '''(dialog) => {
+  const box = (el) => el && el.getBoundingClientRect();
+  const d = box(dialog), head = box(dialog.querySelector('.modal-head')), foot = box(dialog.querySelector('.modal-foot'));
+  const save = box([...dialog.querySelectorAll('button')].find((b) => b.textContent.trim() === '저장'));
+  const note = box(dialog.querySelector('[role=alert]'));
+  return { head: head.top >= d.top - 0.5 && head.bottom <= d.bottom + 0.5, save: save.top >= d.top && save.bottom <= d.bottom - 1 && save.bottom <= innerHeight,
+    below: Math.round(d.bottom - save.bottom), beside: Math.round(d.right - save.right),
+    note: note ? note.top >= head.bottom - 0.5 && note.bottom <= foot.top + 0.5 : null };
+}'''
+LIST_JS = '''(list) => {
+  const r = list.getBoundingClientRect(), foot = list.closest('dialog').querySelector('.modal-foot').getBoundingClientRect();
+  const points = [[r.left + r.width / 2, r.top + 6], [r.left + r.width / 2, r.bottom - 6], [r.left + 8, r.top + r.height / 2], [r.right - 8, r.top + r.height / 2]];
+  return { inside: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth,
+    shown: points.every(([x, y]) => list.contains(document.elementFromPoint(x, y))),
+    foot: r.left < foot.right && r.right > foot.left && r.top < foot.bottom - 0.5 && r.bottom > foot.top + 0.5,
+    rect: [Math.round(r.top), Math.round(r.bottom)], footTop: Math.round(foot.top) };
+}'''
 FITS_JS = '''(dialog) => ({ dialog: dialog.scrollWidth - dialog.clientWidth,
   outside: [...dialog.querySelectorAll('input, button, .section-label, .meta')].filter((el) => { const r = el.getBoundingClientRect(), d = dialog.getBoundingClientRect(); return r.width > 0 && (r.left < d.left - 0.5 || r.right > d.right + 0.5); }).map((el) => el.getAttribute('aria-label') || el.textContent),
   cut: [...dialog.querySelectorAll('input')].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.value) })'''
@@ -237,6 +255,123 @@ def p4_long_names(probe, page, ctx):
     check_fits(page, dialog, f'긴 이름 {ctx["width"]}')
 
 
+def failing_save(page, puts):
+    def answer(route):
+        if route.request.method != 'PUT':
+            return route.continue_()
+        puts.append(1)
+        return route.fulfill(status=500, content_type='application/json', body='{}')
+    page.route(KINDS_URL, answer)
+
+
+def p5_retry(probe, page, ctx):
+    site = Site(probe)
+    site.open(page, ctx)
+    opener, dialog = open_modal(page)
+    puts = []
+    failing_save(page, puts)
+    name_box(dialog, 0).fill('본편 영상')
+    name_box(dialog, 0).press('Enter')
+    dialog.get_by_role('alert').wait_for()
+    check(save_button(dialog).evaluate(ACTIVE_JS), f'저장 실패 뒤 초점이 「저장」에 없습니다: {page.evaluate("() => document.activeElement.outerHTML.slice(0, 80)")}')
+    with page.expect_response(lambda response: response.request.method == 'PUT'):
+        page.keyboard.press('Enter')
+    dialog.get_by_role('alert').wait_for()
+    check(len(puts) == 2, f'Enter 한 번으로 다시 저장되지 않습니다: PUT {len(puts)}번')
+    page.unroute(KINDS_URL)
+    page.keyboard.press('Enter')
+    dialog.wait_for(state='detached')
+    check(opener.evaluate(ACTIVE_JS), '저장 뒤 초점이 종류 편집 단추에 없습니다')
+
+
+def check_frame(dialog, what):
+    info = dialog.evaluate(FRAME_JS)
+    check(info['head'] and info['save'], f'{what}: 제목이나 단추 줄이 창 보이는 영역 밖입니다 {info}')
+    check(abs(info['below'] - info['beside']) <= 1, f'{what}: 단추 아래 여백이 옆 여백과 다릅니다 {info}')
+    check(info['note'] is not False, f'{what}: 실패 안내가 제목과 단추 줄 사이에 다 보이지 않습니다 {info}')
+
+
+def p5_frame(probe, page, ctx):
+    site = Site(probe)
+    site.open(page, ctx)
+    _, dialog = open_modal(page)
+    check_frame(dialog, f'{ctx["width"]} 두 줄')
+    if ctx['width'] == 1440:
+        for index in range(14):
+            dialog.get_by_role('button', name='종류 추가').click()
+            dialog.get_by_role('textbox', name='이름').last.fill(f'더한 종류 {index + 1}')
+        for where in ('0', 'd.scrollHeight / 2', 'd.scrollHeight'):
+            dialog.evaluate(f'(d) => {{ d.scrollTop = {where}; }}')
+            check_frame(dialog, f'16줄 scrollTop {where}')
+        dialog.evaluate('(d) => { d.scrollTop = 0; }')
+    shot(page, ctx, 'modal-frame')
+    failing_save(page, [])
+    name_box(dialog, 0).fill('본편 영상')
+    save_button(dialog).click()
+    dialog.get_by_role('alert').wait_for()
+    page.wait_for_timeout(200)
+    check_frame(dialog, f'{ctx["width"]} 저장 실패')
+    shot(page, ctx, 'modal-frame-failed')
+
+
+def p5_outside(probe, page, ctx):
+    site = Site(probe)
+    site.open(page, ctx)
+    below = (ctx['width'] // 2, HEIGHTS[ctx['width']] - 6)
+    _, dialog = open_modal(page)
+    page.mouse.click(*below)
+    dialog.wait_for(state='detached')
+    _, dialog = open_modal(page)
+    name_box(dialog, 0).fill('고치던 이름')
+    dialog.get_by_role('button', name='종류 추가').click()
+    page.mouse.click(*below)
+    page.wait_for_timeout(300)
+    check(dialog.count() == 1 and row_names(dialog) == ['고치던 이름', '숏츠', ''], '바탕막을 누르자 고치던 것이 사라졌습니다')
+    page.keyboard.press('Escape')
+    dialog.wait_for(state='detached')
+
+
+def p5_picker(probe, page, ctx):
+    site = Site(probe)
+    site.open(page, ctx)
+    _, dialog = open_modal(page)
+    for at in (0, 1):
+        for label in ('편집 프레임', '출력 프레임'):
+            what = f'{ctx["width"]} {at + 1}번째 줄 {label}'
+            button = row(dialog, at).get_by_role('button', name=re.compile(f'^{label}'))
+            button.evaluate('(el) => el.scrollIntoView({ block: "center" })')
+            before = dialog.evaluate('(d) => d.scrollTop')
+            button.click()
+            listbox = dialog.get_by_role('listbox', name=label)
+            listbox.wait_for()
+            page.wait_for_timeout(150)
+            check(dialog.evaluate('(d) => d.scrollTop') == before, f'{what}: 목록을 열자 창이 {before}에서 {dialog.evaluate("(d) => d.scrollTop")}로 밀립니다')
+            info = listbox.evaluate(LIST_JS)
+            check(info['inside'] and info['shown'] and not info['foot'], f'{what}: 펼친 목록이 가리거나 단추 줄과 겹칩니다 {info}')
+            if at == 1 and label == '편집 프레임':
+                shot(page, ctx, 'modal-picker-last')
+            page.keyboard.press('Escape')
+            check(dialog.evaluate('(d) => d.scrollTop') == before and button.evaluate(ACTIVE_JS), f'{what}: 닫은 뒤 창이 튀거나 초점이 다릅니다')
+
+
+def p5_card(probe, page, ctx):
+    site = Site(probe)
+    project = site.project('먼저 만든 본편', 'longform')
+    longform, shorts = site.kinds()
+    changed = {'w': 3840, 'h': 2160, 'fps': {'num': 50, 'den': 1}, 'out_fps': {'num': 25, 'den': 1}}
+    site.server.call('PUT', '/api/project-kinds', {'kinds': [{'id': longform['id'], 'name': longform['name'], 'sequence': changed},
+                                                          {key: shorts[key] for key in ('id', 'name', 'sequence')}]})
+    site.open(page, ctx)
+    meta = page.locator('.pcard', has_text='먼저 만든 본편').locator('.meta').inner_text()
+    check('1920×1080' in meta and '59.94' in meta and '3840' not in meta, f'카드 메타줄이 문서 값이 아닙니다: {meta}')
+    shot(page, ctx, 'card-document-values')
+    page.goto(f'{site.server.url}/p/{project["id"]}/import')
+    badge = page.locator('.imp .kind-badge')
+    badge.wait_for()
+    check('1920×1080' in badge.inner_text() and '59.94' in badge.inner_text(), f'.prproj 머리가 문서 값이 아닙니다: {badge.inner_text()}')
+    shot(page, ctx, 'prproj-head')
+
+
 def focus_14(probe, page, ctx):
     site = Site(probe)
     site.open(page, ctx)
@@ -319,6 +454,7 @@ def load_error_17(probe, page, ctx):
     page.set_viewport_size({'width': ctx['width'], 'height': HEIGHTS[ctx['width']]})
     page.goto(site.server.url + '/')
     page.get_by_role('alert').filter(has_text='프로젝트 목록을 불러오지 못했어요').wait_for()
+    check(page.locator('.proj-bar .kind-bone').count() == 0, '읽기에 실패했는데 필터 줄 뼈대가 남아 있습니다')
     shot(page, ctx, 'kinds-load-error')
     page.unroute(KINDS_URL)
     page.get_by_role('button', name='다시 시도').click()
@@ -331,6 +467,8 @@ def scenario(probe):
         ('p1-create', p1_create, WIDTHS, ()), ('p2-edit', p2_edit, WIDTHS, ()), ('p3-used-cancel', p3_used_cancel, WIDTHS, MODAL),
         ('p4-error-17', p4_save_error, WIDTHS, FAILED), ('p4-narrow-16', p4_long_names, [1440, 1100, 360], MODAL),
         ('focus-14', focus_14, WIDTHS, ()), ('tab-esc-15', tab_esc_15, WIDTHS, ()), ('resize-18', resize_18, [1440], MODAL),
-        ('loading-13', loading_13, WIDTHS, ()), ('load-error-17', load_error_17, WIDTHS, FAILED),
+        ('loading-13', loading_13, WIDTHS, ()), ('p5-load-error-17', load_error_17, WIDTHS, FAILED),
+        ('p5-retry', p5_retry, WIDTHS, FAILED), ('p5-frame', p5_frame, WIDTHS, MODAL + SCROLLED + FAILED), ('p5-outside', p5_outside, WIDTHS, MODAL),
+        ('p5-picker', p5_picker, WIDTHS, MODAL + SCROLLED), ('p5-card', p5_card, WIDTHS, ()),
     ]:
         probe.state(name, lambda page, ctx, fn=fn: fn(probe, page, ctx), widths=widths, themes=THEMES, allow=allow)

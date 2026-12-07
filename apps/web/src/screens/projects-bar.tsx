@@ -11,11 +11,12 @@ type Props = {
   query: string;
   onQuery: (query: string) => void;
   disabled?: boolean;
+  failed?: boolean;
   edit?: ReactNode;
   children?: ReactNode;
 };
 
-export function ProjectsBar({ kinds, kind, onKind, count, query, onQuery, disabled, edit, children }: Props) {
+export function ProjectsBar({ kinds, kind, onKind, count, query, onQuery, disabled, failed, edit, children }: Props) {
   const filters = [{ id: 'all', name: '전체' }, ...(kinds ?? [])];
   const kindRadio = useRadioGroup(filters.map((item) => item.id), kind, onKind);
   return (
@@ -28,7 +29,7 @@ export function ProjectsBar({ kinds, kind, onKind, count, query, onQuery, disabl
               {item.name}{item.id === 'all' && count !== null && <span className="n">{count}</span>}
             </button>
           ))}
-          {!kinds && [0, 1].map((n) => <span key={n} className="skeleton kind-bone" aria-hidden="true" />)}
+          {!kinds && !failed && [0, 1].map((n) => <span key={n} className="skeleton kind-bone" aria-hidden="true" />)}
         </div>
         {edit}
       </div>

@@ -14,6 +14,16 @@ export type StoredInverse = { doc: Inverse; scenes: SceneInverse };
 
 export const findProject = (db: Database, id: string) => db.prepare('SELECT * FROM projects WHERE id = ?').get(id) as ProjectRow | undefined;
 
+export function projectRows<T extends Record<string, unknown>>(db: Database, rows: T[]) {
+  const kinds = listKinds(db);
+  const stored = db.prepare("SELECT json_extract(json, '$.sequence') AS sequence FROM edit_docs WHERE project_id = ?");
+  return rows.map((row) => {
+    const doc = stored.get(row.id as string) as { sequence: string } | undefined;
+    const { w, h, fps, out_fps } = doc ? JSON.parse(doc.sequence) as ProjectKind['sequence'] : kinds.find((kind) => kind.id === row.kind)!.sequence;
+    return { ...row, sequence: { w, h, fps, out_fps } };
+  });
+}
+
 export function emptyDoc(preset: ProjectKind['sequence']): EditDoc {
   return {
     schema: 'edit/3', sequence: { ...structuredClone(preset), length: 0 }, markers: { beat_grid: null, list: [] }, cuts: [], cells: [], slates: [], text_slots: {}, texts: { EN: [], KO: [] },

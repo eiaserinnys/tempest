@@ -15,7 +15,7 @@ export type Centering = { id: string; pos: Point } | null;
 type Props = {
   previewRef: Ref<PreviewControls>; notice: ReactNode; head: ReactNode; sourceView: ((clockSlot: HTMLElement | null) => ReactNode) | null;
   doc: EditDoc; geo: Geometry; frame: number; playing: boolean; sources: Map<string, Source & { alpha: boolean }>; details: Map<string, MediaDetail>;
-  media: Media[]; refreshDetail: (id: string) => Promise<MediaDetail | null>;
+  media: Media[]; selected: Cut | null; refreshDetail: (id: string) => Promise<MediaDetail | null>;
   lang: string; langs: string[]; onLang: (lang: string) => void; mask: boolean; onMask: (on: boolean) => void; label: (cut: Cut) => string;
   onFrame: (frame: number) => void; onStop: () => void; onPlay: () => void; onJump: (dir: 1 | -1) => void; onPos: (cut: Cut, pos: Point) => void; canEdit: boolean;
   centering: Centering; onCentering: (next: Centering) => void;
@@ -29,11 +29,14 @@ export function Monitor(p: Props) {
   const [clockSlot, setClockSlot] = useState<HTMLElement | null>(null);
   const langRadio = useRadioGroup(p.langs, p.lang, p.onLang);
   const item = p.geo.mainItemAt(p.frame);
-  const cut = item?.kind === 'cut' ? item.cut : null;
+  const drawn = item?.kind === 'cut' ? item.cut : null;
+  const cut = p.selected && p.selected.seq_in <= p.frame && p.frame < p.selected.seq_out ? p.selected : drawn;
   const number = numberedCuts(p.doc).find((entry) => entry.cut.id === cut?.id)?.number;
   const drag = cut && p.centering?.id === cut.id ? p.centering.pos : null;
-  const pos = drag ?? cut?.motion.pos ?? [0.5, 0.5];
-  const box = cut ? panelBoxes(cut, p.doc.sequence)[0] : null;
+  const posOf = (target: Cut | null): Point => (target && p.centering?.id === target.id ? p.centering.pos : target?.motion.pos ?? [0.5, 0.5]);
+  const pos = posOf(cut);
+  const drawnPos = posOf(drawn);
+  const box = drawn ? panelBoxes(drawn, p.doc.sequence)[0] : null;
   const pointAt = (event: PointerEvent) => {
     const rect = stage.current!.getBoundingClientRect();
     return [clamp((event.clientX - rect.left) / rect.width), clamp((event.clientY - rect.top) / rect.height)] as Point;
@@ -45,7 +48,7 @@ export function Monitor(p: Props) {
     p.onPos(cut, [clamp(pos[0] + step[0] * (event.shiftKey ? 10 : 1)), clamp(pos[1] + step[1] * (event.shiftKey ? 10 : 1))]);
   };
   const style = {
-    '--px': `${box?.left ?? 0}%`, '--py': `${box?.top ?? 0}%`, '--pw': `${box?.width ?? 100}%`, '--ph': `${box?.height ?? 100}%`, '--ox': `${pos[0] * 100}%`, '--oy': `${pos[1] * 100}%`, '--seq-ratio': p.doc.sequence.w / p.doc.sequence.h,
+    '--px': `${box?.left ?? 0}%`, '--py': `${box?.top ?? 0}%`, '--pw': `${box?.width ?? 100}%`, '--ph': `${box?.height ?? 100}%`, '--ox': `${drawnPos[0] * 100}%`, '--oy': `${drawnPos[1] * 100}%`, '--seq-ratio': p.doc.sequence.w / p.doc.sequence.h,
   } as CSSProperties;
   const end = Math.max(p.geo.docEnd(), 1);
   const layers = useMemo(() => {

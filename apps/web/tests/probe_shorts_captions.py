@@ -95,8 +95,11 @@ def own(env, page, ctx):
 def number(env, page, ctx):
     target = Shorts(env).ass_project(ctx, '컷 번호')
     shorts.open_shorts(env, page, target)
-    for index in (2, 3, 0):
+    for index in (2, 3, 1, 0):
         page.locator('.cut-row').nth(index).click()
+        if index == 1:
+            shown(page, ASS_TITLE)
+            shot(page, ctx, 'pick02')
         listed = page.locator('.cut-row.on .idx').inner_text()
         head = page.locator('.mon-cut').inner_text()
         found = re.match(r'컷 (\d+)', head)
@@ -123,6 +126,36 @@ def knob(env, page, ctx):
     shorts.wait_server(lambda: shorts.cut(s, target, 'c_seed1')['motion']['pos'], [0.5, 0.09], '화살표로 옮긴 중심')
     check(handle.evaluate('el => el === document.activeElement'), '화살표 뒤 초점이 손잡이에 없습니다')
     shot(page, ctx, 'knob-over-title')
+
+
+def drag_knob(page, x, y):
+    handle = page.get_by_role('button', name='중심 옮기기')
+    stage = page.locator('.vstage').bounding_box()
+    box = handle.bounding_box()
+    page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+    page.mouse.down()
+    page.mouse.move(stage['x'] + stage['width'] * x, stage['y'] + stage['height'] * y, steps=8)
+    page.mouse.up()
+
+
+def knob_overlay(env, page, ctx):
+    s = Shorts(env)
+    target = s.ass_project(ctx, '위 트랙 컷 중심 옮기기')
+    shorts.open_shorts(env, page, target)
+    page.locator('.cut-row').nth(1).click()
+    shown(page, ASS_TITLE)
+    pos = lambda cut_id: shorts.cut(s, target, cut_id)['motion']['pos']
+    drawn = lambda: page.locator('.vstage').evaluate('el => [el.style.getPropertyValue("--ox"), el.style.getPropertyValue("--oy")]')
+    inspector = lambda: [page.get_by_role('slider', name=f'중심 {axis} 조절').get_attribute('aria-valuetext') for axis in ('가로', '세로')]
+    drag_knob(page, 0.3, 0.7)
+    shorts.wait_server(lambda: pos('c_over'), [0.3, 0.7], '위 트랙 컷의 끈 중심')
+    check(pos('c_seed0') == [0.5, 0.5], f'1번 트랙 컷 중심이 바뀝니다({pos("c_seed0")})')
+    check(inspector() == ['0.30', '0.70'], f'속성창 중심이 손잡이 자리와 다릅니다({inspector()})')
+    check(drawn() == ['50%', '50%'], f'위 트랙 컷을 골랐다고 아래 그림 자리가 바뀝니다({drawn()})')
+    page.keyboard.press('ArrowDown')
+    shorts.wait_server(lambda: pos('c_over'), [0.3, 0.71], '화살표로 옮긴 위 트랙 컷 중심')
+    check(pos('c_seed0') == [0.5, 0.5], f'화살표가 1번 트랙 컷 중심을 바꿉니다({pos("c_seed0")})')
+    shot(page, ctx, 'knob-overlay')
 
 
 def tab_order(env, page, ctx):
@@ -187,6 +220,6 @@ def resize(env, page, ctx):
 
 STATES = [
     ('shorts-cap-ass', ass, [1440, 390], ()), ('shorts-cap-own', own, [1440, 390], ()), ('shorts-cap-number', number, [1440, 390], ()),
-    ('shorts-cap-knob', knob, [1440], ('knob',)), ('shorts-cap-tab', tab_order, [1440], ()), ('shorts-cap-narrow', narrow, [390, 360], ()),
+    ('shorts-cap-knob', knob, [1440], ('knob',)), ('shorts-cap-knob-overlay', knob_overlay, [1440], ('knob',)), ('shorts-cap-tab', tab_order, [1440], ()), ('shorts-cap-narrow', narrow, [390, 360], ()),
     ('shorts-cap-error', error, [1440], ('failed', 'veil')), ('shorts-cap-resize', resize, [1440], ()),
 ]

@@ -255,7 +255,8 @@
     "name": "render_start",
     "inputs": [
       "outputs",
-      "project_id"
+      "project_id",
+      "settings"
     ]
   },
   {

@@ -82,8 +82,8 @@ bash worker/scripts/test.sh
 | `GET /api/projects/:id/history`, `POST .../history/undo`, `.../history/redo`, `.../history/checkpoint` | 읽기, 쓰기 | 묶음 이력과 되돌리기 |
 | `GET /api/projects/:id/events` | 읽기 | 문서, 작업, 보류, 라이브러리 변경 SSE. 담기와 빼기 요청은 `library` 이벤트를 보내며 받은 쪽이 목록을 다시 읽는다 |
 | `PUT /api/projects/:project_id/selection` | 쓰기 | 편집기에서 지금 고른 것(`selection`, `null`이면 지움)을 알린다. 프로젝트마다 마지막 하나를 서버 메모리에 두며 MCP `selection_get`이 읽는다 |
-| `POST /api/projects/:id/render` | 쓰기 | 지금 문서를 출력마다 렌더(`outputs: [이름]`). 쓰는 미디어가 `ready`가 아니면 409 |
-| `GET /api/projects/:id/renders` | 읽기 | 출력별 렌더 목록(상태, 진행률, 판, 결과 요약) |
+| `POST /api/projects/:id/render` | 쓰기 | 지금 문서를 출력마다 렌더(`outputs: [이름]`). 선택 `settings`는 `short_side`(짧은 변, 240~4320 짝수. 출력 화면비를 지킨다), `fps`(`{num, den}`, 120 이하), `max_bitrate_kbps`(1000~100000)이며 빠진 칸은 출력의 크기, 문서의 `out_fps`, preset 상한(final 18000, review 6000)이다. 범위를 벗어나면 400, 쓰는 미디어가 `ready`가 아니면 409 |
+| `GET /api/projects/:id/renders` | 읽기 | 출력별 렌더 목록(상태, 진행률, 판, 결과 요약, 건 설정 `settings`: `w`, `h`, `fps`, `max_bitrate_kbps`. 비트레이트를 남기지 않은 옛 렌더는 `null`) |
 | `GET /api/renders/:job_id` | 읽기 | 렌더 결과와 7일 서명 링크(`url`, `expires_at`) |
 | `POST /api/media/:id/prproj/map` | 쓰기 | `.prproj` 시퀀스(`sequence`: id나 이름)의 참조 대응표와 글자가 쓰는 글꼴(`fonts`: 이름, 프로젝트에 있는지) |
 | `POST /api/media/:id/prproj/bind` | 쓰기 | 참조를 미디어에 직접 잇기(`ref_id`, `media_id`) |
@@ -121,7 +121,7 @@ bash worker/scripts/test.sh
 | `history_list`, `history_undo`, `history_redo`, `history_checkpoint` | `/api/projects/:id/history/*` | `project_id`, `limit`, `batch_id`, `confirm`, `name` |
 | `prproj_map`, `prproj_bind`, `cut_import_prproj` | `POST /api/media/:id/prproj/map`, `.../bind`, `POST /api/projects/:id/import_prproj` | `prproj_id`, `sequence`, `ref_id`, `media_id`, `exclude_tracks`, `text_lang`, `base_version` |
 | `text_import_srt`, `text_export_srt` | `POST .../texts/import_srt`, `GET .../texts/:lang/srt` | `project_id`, `lang`, `srt`, `slot`, `offset_frames`, `base_version` |
-| `render_start`, `render_status`, `render_result` | `POST /api/projects/:id/render`, `GET /api/projects/:id/renders`, `GET /api/renders/:job_id` | `project_id`, `outputs`, `job_id` |
+| `render_start`, `render_status`, `render_result` | `POST /api/projects/:id/render`, `GET /api/projects/:id/renders`, `GET /api/renders/:job_id` | `project_id`, `outputs`, `settings`, `job_id` |
 | `render_sheet` | 없음(MCP 그림) | `job_id`, `page`(1부터, 기본 1). 렌더 결과 파일에서 뽑은 검토용 JPEG 셋: 이음새 띠(컷 경계마다 -0.2, -0.1, 0, 0.1, 0.2초, 한 쪽 6줄, 칸 긴 변 384px), 박자 격자(컷과 마커, 한 쪽 16칸, 칸 긴 변 480px), 휴대폰 확인(같은 칸을 폭 360px로). 글 내용은 전체 쪽 수와 칸마다의 시각, 편집 프레임, 컷 id, 마커 id다. 기준은 렌더를 건 때의 편집 문서이고, 결과가 없으면 `render_result`와 같은 409다 |
 
 도구 이름과 입력 칸은 `apps/server/tests/fixtures/tool_inventory.json`과 시험으로 대조한다. 도구를 의도적으로 바꿨으면 `TEMPEST_UPDATE_TOOL_INVENTORY=1 corepack pnpm -C apps/server exec vitest run tests/mcp.test.ts`로 갱신하고 차이를 PR에서 확인한다.

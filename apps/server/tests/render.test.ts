@@ -101,3 +101,40 @@ it('글꼴을 올리면 이름과 계측값을 남기고 그 프로젝트 렌더
   expect(Object.keys(job.inputs)).toEqual([`font:${font.id}`]);
   expect(job.inputs[`font:${font.id}`]).toMatch(/^http/);
 });
+
+async function twoShapes(app: ReturnType<typeof setup>) {
+  const p = await shorts50Project(app, '설정');
+  expect((await batch(app, p.id, [
+    { op: 'text.add', args: { id: 't', lang: 'KO', seq_in: 0, seq_out: 50, text: '글자' } },
+    { op: 'output.upsert', args: { name: 'wide', lang: 'KO', w: 1920, h: 1080, preset: 'final' } },
+    { op: 'output.upsert', args: { name: 'tall', lang: 'KO', w: 1080, h: 1920, preset: 'final' } },
+  ])).statusCode).toBe(200);
+  return p;
+}
+const listed = async (app: ReturnType<typeof setup>, projectId: string) => Object.fromEntries(((await call(app, 'GET', `/api/projects/${projectId}/renders`)).json().renders as { output: string; settings: unknown }[]).map((r) => [r.output, r.settings]));
+
+it('고른 해상도, fps, 최대 비트레이트를 출력 화면비대로 작업 args와 목록에 싣는다', async () => {
+  const app = setup(); const p = await twoShapes(app);
+  const settings = { short_side: 720, fps: t(30000, 1001), max_bitrate_kbps: 6000 };
+  expect((await call(app, 'POST', `/api/projects/${p.id}/render`, { outputs: ['wide', 'tall'], settings })).statusCode).toBe(200);
+  const jobs = [await claim(app, ['render']), await claim(app, ['render'])];
+  expect(jobs[0].args.output).toMatchObject({ name: 'wide', w: 1280, h: 720, preset: 'final', fps: t(30000, 1001), max_bitrate_kbps: 6000 });
+  expect(jobs[1].args.output).toMatchObject({ name: 'tall', w: 720, h: 1280, preset: 'final', fps: t(30000, 1001), max_bitrate_kbps: 6000 });
+  expect(await listed(app, p.id)).toEqual({ wide: { w: 1280, h: 720, fps: t(30000, 1001), max_bitrate_kbps: 6000 }, tall: { w: 720, h: 1280, fps: t(30000, 1001), max_bitrate_kbps: 6000 } });
+});
+
+it('설정 없이 걸면 출력 크기, 문서의 out_fps, preset 상한 그대로다', async () => {
+  const app = setup(); const p = await twoShapes(app);
+  expect((await call(app, 'POST', `/api/projects/${p.id}/render`, { outputs: ['wide'] })).statusCode).toBe(200);
+  const job = await claim(app, ['render']);
+  expect(job.args.output).toEqual({ name: 'wide', lang: 'KO', w: 1920, h: 1080, preset: 'final', fps: t(25), max_bitrate_kbps: 18000 });
+  expect(await listed(app, p.id)).toEqual({ wide: { w: 1920, h: 1080, fps: t(25), max_bitrate_kbps: 18000 } });
+});
+
+it('홀수 짧은 변과 범위 밖 최대 비트레이트는 400이다', async () => {
+  const app = setup(); const p = await twoShapes(app);
+  for (const settings of [{ short_side: 721 }, { max_bitrate_kbps: 999 }, { max_bitrate_kbps: 100001 }]) {
+    expect((await call(app, 'POST', `/api/projects/${p.id}/render`, { outputs: ['wide'], settings })).statusCode).toBe(400);
+  }
+  expect((await call(app, 'GET', `/api/projects/${p.id}/renders`)).json().renders).toEqual([]);
+});

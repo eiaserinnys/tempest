@@ -1,4 +1,4 @@
-import type { PeaksResponse, Selection } from '@tempest/contracts';
+import type { PeaksResponse, RenderSettings, Selection } from '@tempest/contracts';
 import type { Batch, BatchResult, DocView, HistoryBatch, MediaDetail, MediaViews, Rational, Scene, SceneQuery, UndoResult } from './doc/types';
 
 export type Role = 'director' | 'agent' | 'worker';
@@ -19,7 +19,8 @@ export type UploadSession = { upload_id: string; part_size: number; part_urls: P
 export type StartedUpload = UploadSession & { media_id: string };
 export type PartEtag = { part_number: number; etag: string };
 export type RenderSummary = { duration: number; frames: number; w: number; h: number; lufs: number; peak_dbtp: number; size: number };
-export type RenderView = { job_id: string; output: string; version: number; key: string; status: 'queued' | 'running' | 'done' | 'failed'; progress: number; error: string | null; created_at: string; result: RenderSummary | null };
+export type RenderSettingsView = { w: number; h: number; fps: { num: number; den: number }; max_bitrate_kbps: number | null };
+export type RenderView = { settings: RenderSettingsView; job_id: string; output: string; version: number; key: string; status: 'queued' | 'running' | 'done' | 'failed'; progress: number; error: string | null; created_at: string; result: RenderSummary | null };
 export type RenderResult = Omit<RenderView, 'result'> & { result: RenderSummary & { fps_num: number; fps_den: number; elapsed_sec: number }; url: string; expires_at: string };
 export type DetectMode = 'adaptive' | 'lull' | 'single';
 export type JobView = { id: string; kind: string; status: 'queued' | 'running' | 'done' | 'failed'; progress: number; media_id: string | null; project_id: string | null; error: string | null; result: unknown };
@@ -123,7 +124,7 @@ export const api = {
   importPrproj: (projectId: string, body: { media_id: string; sequence: string; exclude_tracks: string[]; base_version: number }) => request<PrprojImport>('POST', `/api/projects/${id(projectId)}/import_prproj`, body),
   renders: (projectId: string) => request<{ renders: RenderView[] }>('GET', `/api/projects/${id(projectId)}/renders`),
   renderResult: (jobId: string) => request<RenderResult>('GET', `/api/renders/${id(jobId)}`),
-  startRender: (projectId: string, outputs: string[]) => request<{ jobs: { id: string; output: string; version: number }[] }>('POST', `/api/projects/${id(projectId)}/render`, { outputs }),
+  startRender: (projectId: string, outputs: string[], settings: RenderSettings) => request<{ jobs: { id: string; output: string; version: number }[] }>('POST', `/api/projects/${id(projectId)}/render`, { outputs, settings }),
   setSelection: (projectId: string, selection: Selection | null) => request<{ selection: Selection | null; updated_at: string | null }>('PUT', `/api/projects/${id(projectId)}/selection`, { selection }),
   importSrt: (projectId: string, body: { lang: string; srt: string; slot?: string; base_version: number }) => request<BatchResult & { cues: number }>('POST', `/api/projects/${id(projectId)}/texts/import_srt`, body),
 };

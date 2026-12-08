@@ -1,0 +1,3 @@
+.orow-set > span:not(.sep) { white-space: nowrap; }
+.orow.pending:hover { background: transparent; }
+.render-pick > .picker-list { max-height: calc(var(--sp-12) * 3); }

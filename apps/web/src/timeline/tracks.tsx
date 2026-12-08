@@ -14,6 +14,8 @@ import type { HeadMenuRequest, HeadTrack } from './track-menu';
 import { trackRows } from './track-rows';
 import { useCutStrips } from './use-cut-strips';
 import { useDragScroll, type DragPointer } from './use-drag-scroll';
+import type { Waves } from './use-peaks';
+import { Waveform } from './waveform-canvas';
 import { WHEEL_ZOOM } from './zoom';
 
 type Ghost = Pick<DragTarget, 'track' | 'seqIn' | 'end' | 'fresh' | 'block' | 'snapFrame'>;
@@ -33,7 +35,7 @@ export type TrackActions = {
   onSlotMenu: (bar: Bar, anchor: HTMLElement) => void; onMenu: (request: TrackMenuRequest) => void; onHeadMenu: (request: HeadMenuRequest) => void; onResize: (cell: Cell, next: { seqIn: number; seqOut: number }) => void; onCue: (lang: string, cue: Cue) => void;
   onSlide: (clip: AudioClip, seqIn: number) => void; onAddSound: (track: string, anchor: HTMLElement) => void;
 };
-type Props = TrackActions & { geo: Geometry; frame: number; selected: string | null; nudged: string | null; selectedCue: string | null; playing: boolean; thumb: (cut: Cut) => string | null; label: (cut: Cut) => string; mediaName: (id: string) => string; clips: AudioClip[]; canEdit: boolean; room: (cut: Cut) => number | null; handle: Ref<TimelineHandle>; onZoom: (zoom: number) => void; onView: (width: number) => void; detail: (media: string) => MediaDetail | undefined; onStrips: (media: string[]) => void };
+type Props = TrackActions & { geo: Geometry; frame: number; selected: string | null; nudged: string | null; selectedCue: string | null; playing: boolean; thumb: (cut: Cut) => string | null; label: (cut: Cut) => string; mediaName: (id: string) => string; clips: AudioClip[]; canEdit: boolean; room: (cut: Cut) => number | null; handle: Ref<TimelineHandle>; onZoom: (zoom: number) => void; onView: (width: number) => void; detail: (media: string) => MediaDetail | undefined; onStrips: (media: string[]) => void; waves: Waves };
 
 export function Tracks(props: Props) {
   const { geo, frame, selected, nudged, selectedCue, playing, thumb, label, mediaName, clips, canEdit } = props;
@@ -49,7 +51,8 @@ export function Tracks(props: Props) {
   const chunk = (left: number) => setScrolled(Math.floor(left / RULER_CHUNK_PX) * RULER_CHUNK_PX);
   const span = geo.view || geo.width();
   const marks = useMemo(() => rulerMarks(geo, scrolled - span, scrolled + span + RULER_CHUNK_PX), [geo, scrolled, span]);
-  const strips = useCutStrips({ geo, canvas, from: scrolled - span, to: scrolled + span * 2 + RULER_CHUNK_PX, seen: { from: scrolled, to: scrolled + span + RULER_CHUNK_PX }, settled: scrolledZoom === geo.zoom, detail: props.detail, onStrips: props.onStrips });
+  const near = { from: scrolled - span, to: scrolled + span * 2 + RULER_CHUNK_PX };
+  const strips = useCutStrips({ geo, canvas, ...near, seen: { from: scrolled, to: scrolled + span + RULER_CHUNK_PX }, settled: scrolledZoom === geo.zoom, detail: props.detail, onStrips: props.onStrips });
   const rows = useMemo(() => trackRows(geo.doc), [geo]);
   const packed = useMemo(() => new Map(rows.flatMap((row) => (row.kind === 'text' ? [[row.track, packRows(row.cues)] as const] : []))), [rows]);
   const zoomNow = useRef(geo.zoom);
@@ -307,11 +310,13 @@ export function Tracks(props: Props) {
   const ghostBox = (box: Pick<Ghost, 'seqIn' | 'end'> & { block?: Ghost['block'] }) => <i className={box.block ? 'clip-ghost blocked' : 'clip-ghost'} style={{ left: geo.x(box.seqIn), width: geo.x(box.end) - geo.x(box.seqIn) }} />;
   const renderSound = (clip: AudioClip) => {
     const name = mediaName(clip.media);
+    const left = geo.x(clip.seq_in); const wave = props.waves.get(clip.media);
     return (
       <button key={clip.id} type="button" className={`clip aud${selected === clip.id ? ' on' : ''}${slide?.moved && slide.clip.id === clip.id ? ' lifted' : ''}`}
-        style={{ left: geo.x(clip.seq_in), width: Math.max(4, geo.x(clip.seq_out) - geo.x(clip.seq_in)) }} data-clip={clip.id} data-start={clip.seq_in}
+        style={{ left, width: Math.max(4, geo.x(clip.seq_out) - left) }} data-clip={clip.id} data-start={clip.seq_in}
         aria-pressed={selected === clip.id} aria-label={`${name} ${lengthLabel((clip.seq_out - clip.seq_in) / fpsValue(geo.fps))}`} title={name} onPointerDown={grab(clip)}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); props.onSelect(clip.id); } }}>
+        {wave && <Waveform clip={clip} fps={geo.fps} map={wave} pxPerFrame={geo.pxPerFrame()} from={near.from - left} to={near.to - left} />}
         <span className="ell">{name}</span>
       </button>
     );

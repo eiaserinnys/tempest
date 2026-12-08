@@ -6,7 +6,7 @@ import { isProcessing } from './model';
 
 const MAX_STREAMS = 3;
 const SETTLE_MS = { fetched: 300, seeded: 800 };
-const STAGE: Record<string, string> = { probe: '살펴보는 중', thumbs: '썸네일 만드는 중', proxy: '저해상도본 만드는 중', scene_detect: '씬 찾는 중', scene_clip: '씬 클립 만드는 중' };
+const STAGE: Record<string, string> = { probe: '살펴보는 중', thumbs: '썸네일 만드는 중', proxy: '저해상도본 만드는 중', scene_detect: '씬 찾는 중', scene_clip: '씬 클립 만드는 중', peaks: '파형 만드는 중' };
 export type JobProgress = { kind: string; progress: number; status: string };
 export const progressPercent = (job: JobProgress) => Math.round(job.progress * 100);
 export const progressLabel = (job: JobProgress) => `${STAGE[job.kind] ?? job.kind} ${progressPercent(job)}%`;

@@ -10,6 +10,8 @@ SCENES = [(0, 50), (50, 95), (95, 160), (160, 220), (220, 300)]
 LABELS = [('보스 등장', ['액션', '보스']), ('보스 돌진', ['액션', '보스', '돌진']), ('검기 세 번', ['액션']), ('방패 막기', ['보스']), ('쓰러짐', [])]
 PROBE = {'duration': 12, 'width': 1280, 'height': 720, 'fps_num': FPS, 'fps_den': 1, 'vfr': False, 'frames': 300, 'codec': 'h264',
          'has_audio': False, 'audio_codec': None, 'sample_rate': None}
+PEAK_INTERVAL = 0.05
+SILENT = [0] * 600
 
 
 def ffmpeg(*args):
@@ -91,6 +93,8 @@ class Worker:
         self.lengths = {}
         self.reels = {}
         self.tempos = {}
+        self.peaks = {}
+        self.peaking = {}
         self.detecting = {}
         self.clipping = {}
 
@@ -109,7 +113,7 @@ class Worker:
     def drain(self):
         held = set()
         while True:
-            request = urllib.request.Request(f'{self.server.url}/api/jobs/claim', data=json.dumps({'worker_id': 'probe', 'kinds': ['probe', 'thumbs', 'music_analyze', 'proxy', 'scene_detect', 'scene_clip', 'font_probe']}).encode(),
+            request = urllib.request.Request(f'{self.server.url}/api/jobs/claim', data=json.dumps({'worker_id': 'probe', 'kinds': ['probe', 'thumbs', 'music_analyze', 'proxy', 'scene_detect', 'scene_clip', 'font_probe', 'peaks']}).encode(),
                                              method='POST', headers={'content-type': 'application/json', 'authorization': 'Bearer probe-worker'})
             with urllib.request.urlopen(request, timeout=60) as response:
                 if response.status == 204:
@@ -135,6 +139,14 @@ class Worker:
         elif kind == 'probe':
             length = self.lengths.get(media)
             self.complete(job, {**PROBE, 'duration': 30} if plan == 'music' else {**PROBE, 'duration': length, 'frames': round(length * FPS)} if length else probed)
+        elif kind == 'peaks' and self.peaks.get(media) == 'hold':
+            self.call(f'/api/jobs/{job["id"]}/heartbeat', {'worker_id': 'probe', 'progress': 0.4})
+            self.peaking[media] = job
+            held.add(job['id'])
+        elif kind == 'peaks' and self.peaks.get(media) == 'fail':
+            self.call(f'/api/jobs/{job["id"]}/fail', {'worker_id': 'probe', 'error': '소리를 읽지 못함'})
+        elif kind == 'peaks':
+            self.complete(job, {'interval': PEAK_INTERVAL, 'peaks': self.peaks.get(media, SILENT)})
         elif kind == 'music_analyze':
             self.complete(job, {'bpm': self.tempos.get(media, 107), 'offset': 0.2, 'beats': [], 'bars': [], 'beats_per_bar': 4})
         elif kind == 'thumbs' and media in self.reels:
@@ -191,6 +203,9 @@ class Worker:
         self.complete_on(watched, self.detecting.pop(media), {'scenes': []})
         self.drain()
 
+    def finish_peaks(self, media, peaks, watched):
+        self.complete_on(watched, self.peaking.pop(media), {'interval': PEAK_INTERVAL, 'peaks': peaks})
+
     def finish_clips(self, media, watched):
         for job in self.clipping.pop(media):
             self.complete_on(watched, job, self.clip(job))
@@ -223,9 +238,11 @@ class Seed:
         self.fixtures = build_fixtures(dev.temp)
         self.worker = Worker(google, self.fixtures)
 
-    def media(self, project, name, plan='ready', data=None, proxy=None, seconds=None, bpm=None, reel=None):
+    def media(self, project, name, plan='ready', data=None, proxy=None, seconds=None, bpm=None, reel=None, peaks=None):
         item = upload(self.dev, project['id'], name, data or f'{name}-{project["id"]}'.encode() * 64)
         self.worker.plans[item['id']] = plan
+        if peaks:
+            self.worker.peaks[item['id']] = peaks
         if bpm:
             self.worker.tempos[item['id']] = bpm
         if seconds:

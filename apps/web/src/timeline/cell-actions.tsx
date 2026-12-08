@@ -49,8 +49,8 @@ export function useCellActions({ geo, langs, apply, label, room, tellShort, focu
     const saved = apply(onCell(box.cell.id, removeCell), box.bound ? undefined : null);
     focus(box.bound ? itemElement(box.bound) : nearestElement(box), saved, itemElement(box.bound ?? box.id));
   };
-  const resize = (cell: Cell, next: { seq_in?: number; seq_out?: number }) =>
-    apply(onCell(cell.id, (now) => resizeCell(now, next)), undefined, { merge: `resize-${Object.keys(next).join('-')}:${cell.id}` });
+  const resize = (cell: Cell, next: { seq_in?: number; seq_out?: number }, idle?: boolean) =>
+    apply(onCell(cell.id, (now) => resizeCell(now, next)), undefined, { merge: `resize-${Object.keys(next).join('-')}:${cell.id}`, idle });
   const fill = () => void apply([fillBeat(geo.fillEnd())]);
 
   const openMenu = (request: TrackMenuRequest) => setMenu({ ...request, key: opened.current += 1 });

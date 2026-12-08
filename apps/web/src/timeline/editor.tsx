@@ -25,7 +25,8 @@ import { itemElement, nearestElement, useEditFocus } from './edit-focus';
 import { clampCell, neighborCell } from './cells';
 import { CellInspector, CutInspector, EmptyInspector, SlateInspector } from './inspector';
 import { pieceOfDrag } from './drag';
-import { clampFrame, frameKey, nudgePress, slipPress } from './keys';
+import { clampFrame, fieldKey, frameKey, nudgePress, slipPress } from './keys';
+import { useLiveDoc } from './live-doc';
 import { clampZoom, fpsValue, Geometry, type Bar } from './layout';
 import { SoundMenu, UndoConfirm } from './menus';
 import { langsOf, revOf, type Cue } from '../shorts/local-ops';
@@ -78,19 +79,20 @@ export function EditorScreen({ me, projectId, catalog, onRetry }: Props) {
 
 function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; categoryId: string; kind: KindView }) {
   const state = useStore(store);
-  const doc = state.doc!;
+  const stored = state.doc!;
   const [nudged, setNudged] = useState<string | null>(null);
   useEffect(() => { if (!state.saving) setNudged(null); }, [state.saving]);
   useEffect(() => () => { store.release(); store.cancelUndo(); store.dismiss(); }, [store]);
   const editText = useCallback((ops: Op[]) => void store.apply((base) => ops.map((op) => ({ ...op, expected_rev: revOf(base, op) }))), [store]);
   const [zoom, setZoomState] = useState(loadZoom);
   const [view, setView] = useState(0);
-  const geo = useMemo(() => new Geometry(doc, zoom, view), [doc, zoom, view]);
   const timeline = useRef<TimelineHandle>(null);
   const setZoom = useCallback((next: number) => { const value = clampZoom(next); setZoomState(value); saveZoom(value); }, []);
-  const { media, files, scenes, detecting, failed, details, reloadLists, reloadLibrary, refreshDetail, wantStrips } = useEditorData(doc.project.id, doc);
+  const { media, files, scenes, detecting, failed, details, reloadLists, reloadLibrary, refreshDetail, wantStrips } = useEditorData(stored.project.id, stored);
   const context = useMemo(() => opContext(media, scenes, details), [media, scenes, details]);
   useEffect(() => store.setContext(context), [store, context]);
+  const [doc, setLive] = useLiveDoc(stored, context);
+  const geo = useMemo(() => new Geometry(doc, zoom, view), [doc, zoom, view]);
   const bin = useBin({ projectId: doc.project.id, files, cuts: doc.cuts, reloadLibrary });
   const monitor = useRef<SourceMonitorHandle>(null);
   const [clockSlot, setClockSlot] = useState<HTMLElement | null>(null);
@@ -167,6 +169,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
     void apply(placed.ops, placed.id);
     anchor.current = placed.id;
   };
+  const commit = (id: string) => (field: string, edit: Edit, idle?: boolean) => apply(edit, undefined, { merge: `${field}:${id}`, idle });
   const slipBy = (frames: number) => { if (item?.kind === 'cut' && canEdit) void store.apply(...slipPress(item.id, frames, fps, durationOf(item.cut.media), store.slipLimited)); };
   const cellActions = useCellActions({
     geo, langs, apply, label: labelOf, room: roomOf, tellShort: () => bin.tell(SHORT_CUT), focus: moveFocus,
@@ -248,7 +251,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
   const showView = (next: 'timeline' | 'source') => { setPlaying(false); if (next === 'source') bin.source.toSource(); else showTimeline(); };
   const keys = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
-    if (target.closest('input, textarea, dialog, [role=menu], [role=alertdialog]')) return;
+    if (target.closest('input, textarea, dialog, [role=menu], [role=alertdialog]') && !fieldKey(event)) return;
     const mod = event.metaKey || event.ctrlKey;
     if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); void (event.shiftKey ? store.redo() : store.undoMine()); return; }
     if (mod && event.key.toLowerCase() === 'y') { event.preventDefault(); void store.redo(); return; }
@@ -369,11 +372,11 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
         <Splitter screen="editor" name="right" label="편집 속성 크기" target=".insp" neighbor=".pv" variable="--split-right" edge="start" min={220} neighborMin={360} />
         {inSource && bin.picked && <SourcePanel file={bin.picked} views={views.get(bin.picked.id)} scenes={fileScenes(scenes, bin.picked.id)} detecting={detecting.has(bin.picked.id)} picked={bin.source.pick!.scene} current={bin.current} used={used}
           fileUsed={(bin.fileUsed.get(bin.picked.id) ?? 0) > 0} fit={fit} canEdit={canEdit} onPick={bin.source.pickScene} onPut={insert} onRemove={() => void bin.remove()} />}
-        {!inSource && item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} sound={soundOf(item.cut.media)} canEdit={canEdit} onSlip={slipBy} onEdit={(field, build) => apply(onCut(item.id, build), undefined, { merge: `${field}:${item.id}` })} onRemove={remove} />}
+        {!inSource && item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} clips={doc.audio.clips} sound={soundOf(item.cut.media)} canEdit={canEdit} onSlip={slipBy} onEdit={commit(item.id)} onLive={setLive} onRemove={remove} />}
         {!inSource && item?.kind === 'slate' && <SlateInspector slate={item.slate} fps={fps} lengthFrames={item.end - item.start} langs={langs} canEdit={canEdit} onText={(lang, value) => void apply(onSlate(item.id, (now) => updateSlate(now, { ...now.text, [lang]: value })), undefined, { merge: `text-${lang}:${item.id}` })} onRemove={remove} />}
-        {!inSource && cellBox && <CellInspector key={cellBox.id} cell={cellBox.cell} fps={fps} canEdit={canEdit} limit={(edge, at) => clampCell(doc, cellBox.id, edge, at)} onResize={(next) => cellActions.resize(cellBox.cell, next)}
+        {!inSource && cellBox && <CellInspector key={cellBox.id} cell={cellBox.cell} fps={fps} canEdit={canEdit} limit={(edge, at) => clampCell(doc, cellBox.id, edge, at)} onResize={(next, idle) => cellActions.resize(cellBox.cell, next, idle)}
           onSplit={(parts) => cellActions.split(cellBox, parts)} onMerge={neighborCell(geo, cellBox) ? () => cellActions.merge(cellBox) : null} onRemove={remove} />}
-        {!inSource && sound && <AudioInspector key={sound.id} clip={sound} name={nameOf(sound.media)} fps={fps} duration={durationOf(sound.media)} canEdit={canEdit} onEdit={(field, build) => apply(onClip(sound.id, build), undefined, { merge: `${field}:${sound.id}` })} onRemove={remove} />}
+        {!inSource && sound && <AudioInspector key={sound.id} clip={sound} name={nameOf(sound.media)} fps={fps} duration={durationOf(sound.media)} canEdit={canEdit} onEdit={commit(sound.id)} onLive={setLive} onRemove={remove} />}
         {!inSource && !item && !cellBox && !sound && !captions.open && <EmptyInspector />}
         {captions.open && <CaptionInspector mode={captions} doc={doc} projectId={doc.project.id} version={state.version} lang={captionLang} langs={captionLangs} onLang={setPickedLang}
           onSelect={(cue) => pickCue(captionLang, cue, true)} edit={editText} reload={() => store.load()} canEdit={canEdit} frame={frame} />}

@@ -1,36 +1,49 @@
 import { lengthLabel, sec } from '../doc/time';
-import type { AudioClip, Op, Outcome, Rational } from '../doc/types';
+import type { AudioClip, Edit, Op, Outcome, Rational } from '../doc/types';
 import { TrashIcon } from '../icons';
-import { NumField } from './inspector';
+import { TimeField } from '../ui/num-field';
+import { SliderField } from '../ui/slider';
 import { fpsValue } from './layout';
-import { trimClipStart, updateClip } from './ops';
+import { decibel, onClip, trimClipStart, updateClip } from './ops';
 
-type Props = { clip: AudioClip; name: string; fps: Rational; duration: number | null; canEdit: boolean; onEdit: (field: string, build: (clip: AudioClip) => Op) => Promise<Outcome>; onRemove: () => void };
+type Props = { clip: AudioClip; name: string; fps: Rational; duration: number | null; canEdit: boolean; onEdit: (field: string, edit: Edit, idle?: boolean) => Promise<Outcome>; onLive: (edit: Edit | null) => void; onRemove: () => void };
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const tidy = (value: number) => String(Math.round(value * 100) / 100);
 
-export function AudioInspector({ clip, name, fps, duration, canEdit, onEdit, onRemove }: Props) {
+export function AudioInspector({ clip, name, fps, duration, canEdit, onEdit, onLive, onRemove }: Props) {
   const rate = fpsValue(fps);
   const length = clip.seq_out - clip.seq_in;
   const framesIn = (seconds: number) => Math.floor(seconds * rate / clip.atempo + 1e-6);
   const earliest = Math.max(0, clip.seq_in - framesIn(sec(clip.src_in_t)));
   const latest = duration === null ? Infinity : Math.max(clip.seq_out, clip.seq_in + framesIn(duration - sec(clip.src_in_t)));
   const seconds = (count: number) => tidy(count / rate);
-  const fade = (current: number) => (text: number) => clamp(Math.round(text * rate), 0, Math.max(length, current));
+  const start = (frame: number) => clamp(Math.round(frame), earliest, clip.seq_out - 1);
+  const end = (frame: number) => clamp(Math.round(frame), clip.seq_in + 1, latest);
+  const fade = (current: number) => (frame: number) => clamp(Math.round(frame), 0, Math.max(length, current));
+  const own = (build: (now: AudioClip, value: number) => Op) => (value: number) => onClip(clip.id, (now) => build(now, value));
+  const bind = (field: string, edit: (value: number) => Edit) => ({
+    disabled: !canEdit,
+    onLive: (value: number | null) => onLive(value === null ? null : edit(value)),
+    onCommit: (value: number, idle?: boolean) => onEdit(field, edit(value), idle),
+  });
+  const fadeField = (label: string, field: string, key: 'fade_in' | 'fade_out') => (
+    <SliderField label={label} value={clip[key]} min={0} max={Math.max(length, clip[key])} initial={0} show={seconds} parse={(t) => fade(clip[key])(t * rate)} fit={fade(clip[key])} unit="초" step={1}
+      {...bind(field, own((now, value) => updateClip(now, { [key]: value })))} />
+  );
   return (
-    <aside className="panel insp" aria-label="고른 소리">
+    <aside className="panel insp ctl" aria-label="고른 소리">
       <div className="insp-head">
         <h2 className="panel-title ell selectable" title={name}>{name}</h2>
         {canEdit && <button type="button" className="ibtn" aria-label="소리 빼기" title="빼기" onClick={onRemove}><TrashIcon /></button>}
       </div>
       <dl className="facts">
         <dt>길이</dt><dd>{lengthLabel(length / rate)}</dd>
-        <dt>시작</dt><dd><NumField label="시작" value={clip.seq_in} show={String} parse={(t) => clamp(Math.round(t), earliest, clip.seq_out - 1)} unit="f" step={1} disabled={!canEdit} onCommit={(value) => onEdit('start', (now) => trimClipStart(now, value, fps))} /></dd>
-        <dt>끝</dt><dd><NumField label="끝" value={clip.seq_out} show={String} parse={(t) => clamp(Math.round(t), clip.seq_in + 1, latest)} unit="f" step={1} disabled={!canEdit} onCommit={(value) => onEdit('end', (now) => updateClip(now, { seq_out: value }))} /></dd>
-        <dt>페이드 인</dt><dd><NumField label="페이드 인" value={clip.fade_in} show={seconds} parse={fade(clip.fade_in)} unit="초" step={1} disabled={!canEdit} onCommit={(value) => onEdit('fade-in', (now) => updateClip(now, { fade_in: value }))} /></dd>
-        <dt>페이드 아웃</dt><dd><NumField label="페이드 아웃" value={clip.fade_out} show={seconds} parse={fade(clip.fade_out)} unit="초" step={1} disabled={!canEdit} onCommit={(value) => onEdit('fade-out', (now) => updateClip(now, { fade_out: value }))} /></dd>
-        <dt>음량</dt><dd><NumField label="음량" value={clip.level_db ?? 0} show={tidy} parse={(t) => clamp(Math.round(t * 10) / 10, -60, 12)} unit="dB" step={1} signed disabled={!canEdit} onCommit={(value) => onEdit('level', (now) => updateClip(now, { level_db: value }))} /></dd>
+        <dt>시작</dt><dd><TimeField label="시작" value={clip.seq_in} show={String} parse={start} fit={start} unit="f" disabled={!canEdit} onCommit={(value, idle) => onEdit('start', onClip(clip.id, (now) => trimClipStart(now, value, fps)), idle)} /></dd>
+        <dt>끝</dt><dd><TimeField label="끝" value={clip.seq_out} show={String} parse={end} fit={end} unit="f" disabled={!canEdit} onCommit={(value, idle) => onEdit('end', onClip(clip.id, (now) => updateClip(now, { seq_out: value })), idle)} /></dd>
+        <dt>페이드 인</dt><dd>{fadeField('페이드 인', 'fade-in', 'fade_in')}</dd>
+        <dt>페이드 아웃</dt><dd>{fadeField('페이드 아웃', 'fade-out', 'fade_out')}</dd>
+        <dt>음량</dt><dd><SliderField label="음량" value={clip.level_db ?? 0} min={-60} max={12} initial={0} show={tidy} parse={decibel} fit={decibel} unit="dB" step={1} signed {...bind('level', own((now, value) => updateClip(now, { level_db: value })))} /></dd>
       </dl>
     </aside>
   );

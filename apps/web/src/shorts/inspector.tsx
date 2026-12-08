@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { Media } from '../api';
 import type { Cut, EditDoc, Op } from '../doc/types';
 import { MusicIcon } from '../icons';
 import { useRadioGroup } from '../screens/radio';
 import { Stepper } from '../ui/controls';
+import { SliderField } from '../ui/slider';
 import { LAYOUT_LABEL, LAYOUTS, layoutFor, layoutOf, type LayoutName } from './layouts';
+import type { Centering } from './monitor';
 import { trackKind } from './summary';
 
 export type InspectorTab = 'layout' | 'captions' | 'music';
@@ -21,32 +23,33 @@ function LayoutIcon({ name, doc, cut }: { name: LayoutName; doc: EditDoc; cut: C
   );
 }
 
-function CenterField({ label, value, onCommit, disabled }: { label: string; value: number; onCommit: (value: number) => void; disabled: boolean }) {
-  const [draft, setDraft] = useState(value.toFixed(2));
-  useEffect(() => setDraft(value.toFixed(2)), [value]);
-  const cancelled = useRef(false);
-  const commit = () => {
-    if (cancelled.current) { cancelled.current = false; return; }
-    const next = Math.round(Math.min(1, Math.max(0, Number(draft))) * 100) / 100;
-    if (Number.isFinite(next) && next !== value) onCommit(next); else setDraft(value.toFixed(2));
-  };
+const center = (value: number) => Math.min(1, Math.max(0, Math.round(value * 100) / 100));
+
+function CenterField({ label, value, onLive, onCommit, disabled }: { label: string; value: number; onLive: (value: number | null) => void; onCommit: (value: number) => void; disabled: boolean }) {
   return (
-    <label className="field">
+    <div className="field">
       <span className="field-l wide">{label}</span>
-      <span className="input"><input type="number" min={0} max={1} step={0.01} aria-label={`중심 ${label}`} value={draft} disabled={disabled} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
-        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } if (e.key === 'Escape') { cancelled.current = true; setDraft(value.toFixed(2)); (e.target as HTMLInputElement).blur(); } }} /></span>
-    </label>
+      <SliderField label={`중심 ${label}`} value={value} min={0} max={1} initial={0.5} show={(v) => v.toFixed(2)} parse={center} fit={center} step={0.01} disabled={disabled} onLive={onLive}
+        onCommit={(next) => { onCommit(next); return Promise.resolve('ok'); }} />
+    </div>
   );
 }
 
 type EditOps = (ops: Op[], merge?: string) => void;
 
-function LayoutPanel({ doc, cut, edit, canEdit }: { doc: EditDoc; cut: Cut | null; edit: EditOps; canEdit: boolean }) {
+type CenteringProps = { centering: Centering; onCentering: (next: Centering) => void };
+
+function LayoutPanel({ doc, cut, edit, canEdit, centering, onCentering }: { doc: EditDoc; cut: Cut | null; edit: EditOps; canEdit: boolean } & CenteringProps) {
   const current = cut ? layoutOf(cut)?.preset ?? null : null;
   const pick = (name: LayoutName) => { if (cut && canEdit && name !== current) edit([{ op: 'cut.set_layout', target_id: cut.id, args: { layout: layoutFor(name, doc.sequence, cut) } }], `layout:${cut.id}`); };
   const radio = useRadioGroup(LAYOUTS, current ?? 'full', pick);
   if (!cut) return <div className="dock-empty"><span className="meta">컷을 고르면 배치를 바꿔요</span></div>;
-  const move = (axis: 0 | 1, value: number) => { const pos: [number, number] = [...cut.motion.pos]; pos[axis] = value; edit([{ op: 'cut.set_motion', target_id: cut.id, args: { pos } }], `motion:${cut.id}`); };
+  const moved = (axis: 0 | 1, value: number) => { const pos: [number, number] = [...cut.motion.pos]; pos[axis] = value; return pos; };
+  const centerField = (label: string, axis: 0 | 1) => (
+    <CenterField label={label} value={(centering?.id === cut.id ? centering.pos : cut.motion.pos)[axis]} disabled={!canEdit}
+      onLive={(value) => onCentering(value === null ? null : { id: cut.id, pos: moved(axis, value) })}
+      onCommit={(value) => edit([{ op: 'cut.set_motion', target_id: cut.id, args: { pos: moved(axis, value) } }], `motion:${cut.id}`)} />
+  );
   return (
     <div className="stack g3">
       <div className="modes" role="radiogroup" aria-label="배치">
@@ -61,8 +64,8 @@ function LayoutPanel({ doc, cut, edit, canEdit }: { doc: EditDoc; cut: Cut | nul
       </div>
       <div className="stack">
         <span className="section-label">중심</span>
-        <CenterField label="가로" value={cut.motion.pos[0]} onCommit={(v) => move(0, v)} disabled={!canEdit} />
-        <CenterField label="세로" value={cut.motion.pos[1]} onCommit={(v) => move(1, v)} disabled={!canEdit} />
+        {centerField('가로', 0)}
+        {centerField('세로', 1)}
       </div>
     </div>
   );
@@ -95,9 +98,9 @@ function MusicPanel({ doc, media, edit, canEdit }: { doc: EditDoc; media: Map<st
   );
 }
 
-type Props = { tab: InspectorTab; onTab: (tab: InspectorTab) => void; doc: EditDoc; cut: Cut | null; media: Map<string, Media>; edit: EditOps; canEdit: boolean; captions: ReactNode };
+type Props = { tab: InspectorTab; onTab: (tab: InspectorTab) => void; doc: EditDoc; cut: Cut | null; media: Map<string, Media>; edit: EditOps; canEdit: boolean; captions: ReactNode } & CenteringProps;
 
-export function Inspector({ tab, onTab, doc, cut, media, edit, canEdit, captions }: Props) {
+export function Inspector({ tab, onTab, doc, cut, media, edit, canEdit, captions, centering, onCentering }: Props) {
   const radio = useRadioGroup(TABS, tab, onTab);
   return (
     <aside className="panel insp short-insp" aria-label="고치기">
@@ -105,7 +108,7 @@ export function Inspector({ tab, onTab, doc, cut, media, edit, canEdit, captions
         {TABS.map((name) => <button key={name} type="button" className={tab === name ? 'on' : undefined} {...radio(name)}>{TAB_LABEL[name]}</button>)}
       </span>
       <div className="insp-body">
-        {tab === 'layout' && <LayoutPanel doc={doc} cut={cut} edit={edit} canEdit={canEdit} />}
+        {tab === 'layout' && <LayoutPanel doc={doc} cut={cut} edit={edit} canEdit={canEdit} centering={centering} onCentering={onCentering} />}
         {tab === 'captions' && captions}
         {tab === 'music' && <MusicPanel doc={doc} media={media} edit={edit} canEdit={canEdit} />}
       </div>

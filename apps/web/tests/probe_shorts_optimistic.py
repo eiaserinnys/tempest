@@ -21,7 +21,7 @@ def opened(env, page, ctx, name):
 
 
 def field(page, axis='가로'):
-    return page.get_by_role('spinbutton', name=f'중심 {axis}')
+    return page.get_by_label(f'중심 {axis}', exact=True)
 
 
 def center(page, value):
@@ -203,8 +203,9 @@ def keys_15(env, page, ctx):
     field(page).press('Escape')
     check(field(page).input_value() == '0.30', f'15: Esc가 보이던 미저장 값으로 되돌리지 않습니다: {field(page).input_value()}')
     field(page).focus()
-    page.keyboard.press('Tab')
-    check(field(page, '세로').evaluate(FOCUSED_JS), f'15: 저장 중 Tab 순서가 바뀝니다: {page.evaluate(FOCUS_JS)}')
+    for control in (page.get_by_role('slider', name='중심 세로 조절'), field(page, '세로')):
+        page.keyboard.press('Tab')
+        check(control.evaluate(FOCUSED_JS), f'15: 저장 중 Tab 순서가 바뀝니다: {page.evaluate(FOCUS_JS)}')
     caption(page, NEW_TEXT)
     box = page.get_by_role('textbox', name='자막 문구')
     box.fill('버릴 글')

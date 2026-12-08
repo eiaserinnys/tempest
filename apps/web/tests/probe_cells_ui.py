@@ -140,10 +140,10 @@ def tab_15(env, page, ctx):
     pick_cell(page, 'e1')
     page.get_by_role('complementary', name='고른 칸').get_by_label('시작', exact=True).focus()
     order = []
-    for _ in range(7):
+    for _ in range(12):
         order.append(page.evaluate(FOCUS_JS)['label'].strip())
         page.keyboard.press('Tab')
-    check(order == ['시작', '끝', '길이', '2칸으로 나누기', '3칸으로 나누기', '4칸으로 나누기', '옆 칸과 합치기'], f'속성창 Tab 순서가 화면 순서가 아닙니다: {order}')
+    check(order == ['시작', '시작 1프레임 더하기', '끝 1프레임 빼기', '끝', '끝 1프레임 더하기', '길이 1프레임 빼기', '길이', '길이 1프레임 더하기', '2칸으로 나누기', '3칸으로 나누기', '4칸으로 나누기', '옆 칸과 합치기'], f'속성창 Tab 순서가 화면 순서가 아닙니다: {order}')
     page.keyboard.press('Escape')
     page.get_by_role('complementary', name='고른 컷').wait_for()
     page.locator('[data-cut="c1"] .clip-body').click(button='right')

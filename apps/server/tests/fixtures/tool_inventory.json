@@ -306,6 +306,12 @@
     ]
   },
   {
+    "name": "selection_get",
+    "inputs": [
+      "project_id"
+    ]
+  },
+  {
     "name": "text_export_ass",
     "inputs": [
       "lang",

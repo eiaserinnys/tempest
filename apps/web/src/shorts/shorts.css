@@ -48,9 +48,8 @@ button.chg-item:hover { background: var(--surface-2); }
 .vstage .pv-stage { position: absolute; inset: 0; min-height: 0; border-radius: 0; background: #000; }
 .vstage:has(.pv-feedback) .pv-stage { z-index: 6; }
 .vstage:has(.pv-feedback) :is(.knob, .center-h) { visibility: hidden; }
-.vstage .pv-video { left: var(--px); top: var(--py); right: auto; bottom: auto; width: var(--pw); height: var(--ph); object-fit: cover; object-position: var(--ox) var(--oy); }
-.vstage[data-fit="contain"] .pv-video { object-fit: contain; }
-.vstage[data-flip="true"] .pv-video { transform: scaleX(-1); }
+.vstage .pv-video:not(.placed) { left: var(--px); top: var(--py); right: auto; bottom: auto; width: var(--pw); height: var(--ph); object-fit: cover; object-position: var(--ox) var(--oy); }
+.vstage[data-flip="true"] .pv-video:not(.placed) { transform: scaleX(-1); }
 .vcap { position: absolute; left: 8%; right: 8%; z-index: 3; display: flex; justify-content: center; pointer-events: none; }
 .vcap span { padding: 0 var(--sp-1); border-radius: var(--r-mark); background: var(--scrim); color: var(--text); text-align: center; line-height: var(--lh-tight); }
 .vcap.top { top: 6%; }

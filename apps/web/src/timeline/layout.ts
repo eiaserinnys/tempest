@@ -130,6 +130,7 @@ export class Geometry {
   }
   cellsOn(track: number) { return this.cells.filter((box) => box.track === track); }
   itemAt(frame: number) { return this.shown.find((item) => item.start <= frame && frame < item.end) ?? null; }
+  mainItemAt(frame: number) { return this.items.find((item) => item.start <= frame && frame < item.end) ?? null; }
   firstEmpty() { return this.bars.find((bar) => bar.empty) ?? null; }
   fillEnd() {
     if (!this.grid) return 0;

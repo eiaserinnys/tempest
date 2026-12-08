@@ -384,9 +384,11 @@ def anchored(env, page, ctx):
 
     def stays(what):
         now = page.evaluate(ANCHOR_JS)
-        check(abs(now['head'] - first['head']) <= 1 and abs(now['group'] - first['group']) <= 1,
-              f'{width}x{height} {what}: 제목 {first["head"]:.0f}->{now["head"]:.0f}, 라디오 묶음 {first["group"]:.0f}->{now["group"]:.0f}로 움직입니다')
-        check(abs(now['center'] - width / 2) <= 1, f'{width}x{height} {what}: 설정 창이 가로 가운데에 없습니다({now["center"]:.0f})')
+        gap, first_gap = now['group'] - now['head'], first['group'] - first['head']
+        check(abs(gap - first_gap) <= 1, f'{width}x{height} {what}: 창 안에서 제목과 라디오 묶음 사이가 {first_gap:.0f}->{gap:.0f}로 바뀝니다')
+        middle = (now['top'] + now['bottom']) / 2
+        check(abs(now['center'] - width / 2) <= 1 and abs(middle - height / 2) <= 1,
+              f'{width}x{height} {what}: 설정 창이 화면 가운데에 없습니다(가로 {now["center"]:.0f}, 세로 {middle:.0f})')
         return now
 
     for name in ('50', '59.94', '60', '23.98', '60'):

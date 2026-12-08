@@ -1,5 +1,5 @@
 import { textSlot, type EditDoc, type TextCue, type TextSlot } from '@tempest/contracts';
-import { gridFrame } from './grid.js';
+import { slateSpans } from './grid.js';
 import { resolveTextSlot } from './text-slot.js';
 
 const pad = (n: number | string, width = 2) => String(n).padStart(width, '0');
@@ -93,10 +93,7 @@ export function writeAss(doc: EditDoc, lang: string) {
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text'];
   const event = (layer: number, start: number, end: number, name: string, value: string) =>
     lines.push(`Dialogue: ${layer},${time(start, doc)},${time(end, doc)},${name},,0,0,0,,${value}`);
-  for (const slate of doc.slates) {
-    if (!doc.markers.beat_grid) continue;
-    const start = gridFrame(doc, slate.slot.from_marker); const end = gridFrame(doc, slate.slot.to_marker);
-    if (end <= start) continue;
+  for (const { slate, start, end } of slateSpans(doc)) {
     const background = slate.bg === 'black' ? '#000000' : slate.bg;
     event(0, start, end, 'Default', `{\\an7\\pos(0,0)\\bord0\\shad0\\c${inlineColor(background)}\\p1}m 0 0 l ${doc.sequence.w} 0 ${doc.sequence.w} ${doc.sequence.h} 0 ${doc.sequence.h}{\\p0}`);
     event(1, start, end, 'Default', `{\\an5\\pos(${doc.sequence.w / 2},${doc.sequence.h / 2})}${(slate.text[lang] ?? '').replace(/\n/g, '\\N')}`);

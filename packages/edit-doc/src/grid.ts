@@ -9,6 +9,13 @@ export function gridFrame(doc: EditDoc, marker: number) {
   return grid.offset_frame + Math.round(((marker * 60) / grid.bpm) * (fps.num / fps.den));
 }
 
+export function slateSpans(doc: EditDoc) {
+  if (!doc.markers.beat_grid) return [];
+  return doc.slates
+    .map((slate) => ({ slate, start: gridFrame(doc, slate.slot.from_marker), end: gridFrame(doc, slate.slot.to_marker) }))
+    .filter(({ start, end }) => end > start);
+}
+
 export function place(doc: EditDoc, cut: Cut) {
   const fps = doc.sequence.fps;
   if (cut.slot) {

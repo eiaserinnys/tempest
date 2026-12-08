@@ -114,6 +114,7 @@ bash worker/scripts/test.sh
 | `marker_analyze_music` | `POST /api/media/:id/analyze_music` | `media_id` |
 | `media_retry` | `POST /api/media/:id/retry` | `media_id` |
 | `doc_get`, `batch_apply` | `GET /api/projects/:id/doc`, `POST /api/projects/:id/batch` | `project_id`, `base_version`, `batch_id`, `ops` |
+| `doc_check` | 없음(MCP 전용) | `project_id`. 저장된 문서의 경고(`code`, `time`, `frame`, `target`, `message`)를 돌려준다. `render_start` 응답에도 같은 `warnings`가 실리며 렌더를 막지 않는다 |
 | `history_list`, `history_undo`, `history_redo`, `history_checkpoint` | `/api/projects/:id/history/*` | `project_id`, `limit`, `batch_id`, `confirm`, `name` |
 | `prproj_map`, `prproj_bind`, `cut_import_prproj` | `POST /api/media/:id/prproj/map`, `.../bind`, `POST /api/projects/:id/import_prproj` | `prproj_id`, `sequence`, `ref_id`, `media_id`, `exclude_tracks`, `text_lang`, `base_version` |
 | `text_import_srt`, `text_export_srt` | `POST .../texts/import_srt`, `GET .../texts/:lang/srt` | `project_id`, `lang`, `srt`, `slot`, `offset_frames`, `base_version` |

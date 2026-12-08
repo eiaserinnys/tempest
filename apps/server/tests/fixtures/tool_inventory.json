@@ -30,6 +30,12 @@
     ]
   },
   {
+    "name": "doc_check",
+    "inputs": [
+      "project_id"
+    ]
+  },
+  {
     "name": "doc_get",
     "inputs": [
       "project_id"

@@ -28,7 +28,7 @@ CUT_OFF_JS = '''() => { const insp = document.querySelector('.insp'); const edge
 SLIP_ROW_JS = '''() => { const rect = sel => document.querySelector(sel).getBoundingClientRect(); const middle = r => r.top + r.height / 2;
   const stepper = rect('.insp .stepper'), keys = rect('.insp .facts .keys');
   return {stepperLeft: stepper.left, stepperWidth: stepper.width, stepperHeight: stepper.height, stepperMiddle: middle(stepper),
-    keysMiddle: middle(keys), keysRight: keys.right, inputLeft: rect('.insp .facts .input').left, panelRight: rect('.insp').right}; }'''
+    keysMiddle: middle(keys), keysRight: keys.right, controlLeft: rect('.insp .facts [role=slider]').left, panelRight: rect('.insp').right}; }'''
 OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
 INSPECTOR_FIT_JS = '''() => { const insp = document.querySelector('.insp'); const box = insp.getBoundingClientRect();
   return insp.scrollWidth <= insp.clientWidth + 1 && [...insp.querySelectorAll('.facts dd, .facts .input')].every(el => { const r = el.getBoundingClientRect(); return r.left >= box.left - 1 && r.right <= box.right + 1; }); }'''
@@ -254,16 +254,10 @@ def step(env, page, ctx):
         seen = []
         for key in keys:
             box.press(key)
+            page.wait_for_function('([el, was]) => el.value !== was || el.value === "100"', arg=[box.element_handle(), seen[-1] if seen else ''])
             seen.append(box.input_value())
         check(seen == expected, f'「{name}」 화살표 단계: {keys} → {seen} (기대 {expected})')
-        box.press('Escape')
-    field(page, '위치 가로').press('ArrowUp')
-    field(page, '위치 가로').press('Enter')
-    wait_cut(env, page, target, lambda c: c['motion']['pos'] == [0.51, 0.5], '위치 가로 한 단계')
-    page.wait_for_timeout(800)
-    field(page, '디졸브 인').press('ArrowUp')
-    field(page, '디졸브 인').press('Enter')
-    wait_cut(env, page, target, lambda c: c['dissolve_in'] == 1, '디졸브 인 한 프레임')
+    wait_cut(env, page, target, lambda c: c['motion']['pos'] == [0.5, 0.49] and c['dissolve_in'] == 1 and c['motion']['scale'] == 1.01 and c['speed'] == 0.9, '화살표로 바꾼 값 저장')
 
 
 def plain(env, page, ctx):
@@ -317,7 +311,7 @@ def hint(env, page, ctx):
         cut_off = page.evaluate(CUT_OFF_JS)
         check(not cut_off, f'1440x900 기본 상태에서 패널 아래 가장자리에 걸린 것이 있습니다: {cut_off}')
     row = page.evaluate(SLIP_ROW_JS)
-    check(abs(row['stepperLeft'] - row['inputLeft']) <= 1 and abs(row['stepperMiddle'] - row['keysMiddle']) <= 1 and row['keysRight'] <= row['panelRight'],
+    check(abs(row['stepperLeft'] - row['controlLeft']) <= 1 and abs(row['stepperMiddle'] - row['keysMiddle']) <= 1 and row['keysRight'] <= row['panelRight'],
           f'{ctx["width"]}에서 슬립 행 모양이 어긋났습니다: {row}')
     print('slip-row', ctx['width'], row, flush=True)
     page.screenshot(path=str(ctx['out'] / f'inspector-hint-{ctx["width"]}.png'))
@@ -350,10 +344,11 @@ def tab_15(env, page, ctx):
     opened(env, page, target)
     page.get_by_role('button', name='1프레임 뒤로 슬립').focus()
     seen = []
-    for _ in FIELDS:
+    order = [label for name in FIELDS for label in (f'{name} 조절', name)]
+    for _ in order:
         page.keyboard.press('Tab')
         seen.append(page.evaluate('() => document.activeElement.getAttribute("aria-label")'))
-    check(seen == FIELDS, f'Tab 순서가 화면을 읽는 순서가 아닙니다: {seen}')
+    check(seen == order, f'Tab 순서가 화면을 읽는 순서가 아닙니다: {seen}')
 
 
 def narrow_16(env, page, ctx):

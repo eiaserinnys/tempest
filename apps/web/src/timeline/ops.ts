@@ -58,6 +58,7 @@ export function insertPiece(geo: Geometry, anchor: Cut | null, piece: Piece, dur
 }
 
 export const SOURCE_SOUND: CutAudio = { level_db: 0 };
+export const decibel = (value: number) => Math.min(12, Math.max(-60, Math.round(value * 10) / 10));
 
 export function withSound(placed: Placement, sound: boolean): Placement {
   if (placed === SHORT || !sound) return placed;

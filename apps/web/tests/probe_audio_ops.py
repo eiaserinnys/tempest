@@ -31,9 +31,12 @@ def tab_15(env, page, ctx):
     target, _ = sound_set(env, ctx, '소리 Tab')
     opened(env, page, target)
     field(page, '시작').focus()
-    for name in ('끝', '페이드 인', '페이드 아웃', '음량'):
+    seen = []
+    order = ['시작 1프레임 더하기', '끝 1프레임 빼기', '끝', '끝 1프레임 더하기', '페이드 인 조절', '페이드 인', '페이드 아웃 조절', '페이드 아웃', '음량 조절', '음량']
+    for _ in order:
         page.keyboard.press('Tab')
-        check(field(page, name).evaluate(FOCUSED_JS), f'Tab이 {name} 칸으로 가지 않습니다')
+        seen.append(page.evaluate('() => document.activeElement.getAttribute("aria-label")'))
+    check(seen == order, f'Tab 순서가 화면 순서가 아닙니다: {seen}')
     field(page, '음량').fill('-20')
     page.keyboard.press('Escape')
     check(field(page, '음량').input_value() == '0' and panel_of(page).count() == 1, 'Esc가 입력만 되돌리지 않았습니다')

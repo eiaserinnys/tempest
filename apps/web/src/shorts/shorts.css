@@ -75,8 +75,6 @@ button.chg-item:hover { background: var(--surface-2); }
 .mode-panel { fill: var(--text-2); }
 .mode.on .mode-panel { fill: var(--accent); }
 .field-l.wide { width: var(--sp-8); }
-.short-insp input[type="number"] { appearance: textfield; }
-.short-insp input[type="number"]::-webkit-inner-spin-button, .short-insp input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .cap-head { flex-wrap: wrap; }
 .cue-list { display: flex; flex-direction: column; gap: var(--sp-1); }
 .cue-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: var(--sp-2); align-items: center; width: 100%; min-height: var(--ctl-h); padding: var(--sp-1) var(--sp-2); border: 0; border-radius: var(--r-12); background: transparent; text-align: left; }

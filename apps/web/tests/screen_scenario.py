@@ -12,6 +12,7 @@ import probe_captions as captions  # noqa: E402
 import probe_cells as cells  # noqa: E402
 import probe_cells_menu as cells_menu  # noqa: E402
 import probe_cells_ui as cells_ui  # noqa: E402
+import probe_controls as controls  # noqa: E402
 import probe_cut_edit as cut_edit  # noqa: E402
 import probe_cut_move as cut_move  # noqa: E402
 import probe_detecting as detecting  # noqa: E402
@@ -54,6 +55,7 @@ SCOPE_FADE = {'rule': 'contrast', 'selector': '.picker-list[data-up] .menu-item 
 STATUS_CONSOLE = {'rule': 'console-error', 'selector': 'console', 'why': '/api/me의 401, 403, 410 응답을 브라우저가 기록한 것. 이 상태를 보이려고 일부러 만든 응답'}
 FAILED_CONSOLE = {'rule': 'console-error', 'selector': 'console', 'why': '실패 응답을 일부러 만든 상태'}
 ALLOW = {
+    'panel-edge': ({'rule': 'contrast', 'selector': 'aside.insp dl > dt:nth-child(13)', 'why': '분할선을 끝까지 올린 속성 칸의 스크롤 가장자리에 반쯤 걸려 칸 밖 바탕으로 재어지는 이름표'},),
     'failed': (FAILED_CONSOLE,),
     'conflict': ({'rule': 'console-error', 'selector': 'console', 'why': '다른 쪽이 먼저 고친 뒤 보낸 묶음이 받은 409. 충돌 처리를 보이려고 일부러 만든 응답'},),
     'rejected': ({'rule': 'console-error', 'selector': 'console', 'why': '원본 밖으로 슬립한 묶음이 받은 400. 서버 거절 안내를 보이려고 일부러 만든 응답'},),
@@ -409,13 +411,13 @@ def scenario(probe):
     for name, fn in split.STATES:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)
     for name, fn in split.EXTREME_STATES:
-        probe.state(name, with_env(fn), widths=[1440, 1025], themes=THEMES, allow=())
+        probe.state(name, with_env(fn), widths=[1440, 1025], themes=THEMES, allow=ALLOW['panel-edge'] if name == 'editor-ext' else ())
     for name, fn, width, allow in [('split-focus-14', split.focus_14, 1440, ()), ('split-tab-15', split.tab_15, 1440, ()),
                                     ('split-narrow-16', split.narrow_16, 360, ()), ('split-error-17', split.error_17, 1440,
                                      ({'rule': 'console-error', 'selector': 'console', 'why': '대상 밖 기존 결함: 시험 서버의 의도된 500 응답을 브라우저가 콘솔에 기록'},)),
                                     ('split-resize-18', split.resize_18, 1440, ())]:
         probe.state(name, with_env(fn), widths=[width], themes=THEMES, allow=allow)
-    for name, fn, widths, allow in [*cut_move.STATES, *trailer_text.STATES, *captions.STATES, *caption_reveal.STATES, *inspector.STATES, *keys.STATES, *trash.STATES, *zoom.STATES, *cells.STATES, *cells_ui.STATES, *cells_menu.STATES, *sound.STATES, *audio.STATES, *audio_ops.STATES, *tracks.STATES, *timeline_u13.STATES, *optimistic.STATES, *strip_scroll.STATES, *waveform.STATES]:
+    for name, fn, widths, allow in [*cut_move.STATES, *trailer_text.STATES, *captions.STATES, *caption_reveal.STATES, *inspector.STATES, *keys.STATES, *trash.STATES, *zoom.STATES, *cells.STATES, *cells_ui.STATES, *cells_menu.STATES, *sound.STATES, *audio.STATES, *audio_ops.STATES, *tracks.STATES, *timeline_u13.STATES, *optimistic.STATES, *strip_scroll.STATES, *controls.STATES, *waveform.STATES]:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=allow)
     for name, fn, widths, tags in cut_edit.STATES:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))

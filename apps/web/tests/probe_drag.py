@@ -310,7 +310,8 @@ def holding(env, page, ctx, name, grid, cuts, route):
 def hold_same(env, page, ctx):
     def route(page):
         start = body_center(page, 'c_a')
-        hold(page, start, (start[0] + 160, start[1]))
+        view = page.locator('.tl').bounding_box()
+        hold(page, start, (min(start[0] + 160, view['x'] + view['width'] - 48), start[1]))
     holding(env, page, ctx, '같은 트랙 끌기 눈금자', False, [('c_a', 1, 1, 60), ('c_b', 0, 1, 400)], route)
 
 

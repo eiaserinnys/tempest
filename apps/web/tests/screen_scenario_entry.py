@@ -13,8 +13,9 @@ from probe_media import Seed
 from probe_support import ServerProcess, check
 
 
-DRAWN_JS = '''(count) => { const images = [...document.querySelectorAll('.clip.cut img')];
-  return images.length === count && images.every((image) => image.complete && image.naturalWidth > 0); }'''
+DRAWN_JS = '''(count) => { const cuts = [...document.querySelectorAll('.clip.cut')]; const right = document.querySelector('.tl')?.getBoundingClientRect().right;
+  return cuts.length === count && cuts.filter((cut) => cut.getBoundingClientRect().left < right).every((cut) => cut.querySelector('img'))
+    && [...document.querySelectorAll('.clip.cut img')].every((image) => image.complete && image.naturalWidth > 0); }'''
 PICTURES_JS = 'images => images.map(image => image.getAttribute("src"))'
 
 

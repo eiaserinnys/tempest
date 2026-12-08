@@ -17,10 +17,10 @@ describe('syncSounds', () => {
     expect(found([clip('l', { seq_out: 780 })])).toEqual(['l']);
   });
 
-  it('keeps a sound within half a frame and drops one a frame off', () => {
-    expect(found([clip('near', { src_in_t: { num: 1201, den: 240 } })])).toEqual(['near']);
-    expect(found([clip('off', { src_in_t: { num: 301, den: 60 } })])).toEqual([]);
-    expect(found([clip('moved', { seq_in: 601, seq_out: 721 })])).toEqual([]);
+  it('keeps a sound four frames off its source and drops one more than a tenth of a second off', () => {
+    const film = { num: 60000, den: 1001 };
+    const off = (frames: number) => syncSounds(cut, [clip('off', { src_in_t: { num: 300000 + frames * 1001, den: 60000 } })], film).length;
+    expect([off(4), off(-4), off(7), off(-7)]).toEqual([1, 1, 0, 0]);
   });
 
   it('drops another speed, another media and a span that does not overlap', () => {

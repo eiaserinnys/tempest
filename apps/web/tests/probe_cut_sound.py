@@ -1,7 +1,9 @@
 import math
 import time
+from fractions import Fraction
 
 from probe_audio import FOCUSED_JS, batch, clip_of, clips
+from probe_cells import STACKED
 from probe_drag import shot
 from probe_editor import doc, open_editor, select_cut, settle
 from probe_inspector import INSPECTOR_FIT_JS, OVERFLOW_JS
@@ -13,6 +15,7 @@ CELL, SHORT_CELL = 132, 30
 PEAKS = [round(abs(math.sin(i * 0.37)) * (0.9 if (i // 11) % 2 else 0.35) + 0.05, 3) for i in range(round(12 / PEAK_INTERVAL))]
 VOICE = 'voice_take01_boss_arena_dialogue_final_mix.mp4'
 IMPORTED = 'a_prproj_probe'
+LATE_FRAMES = 3
 ON, OFF = '원본 소리 켜짐', '원본 소리 꺼짐'
 TOAST = '저장하지 못해 되돌렸어요'
 CUTS = [('c_on', 'voice', 1, CELL, {'level_db': 0}), ('c_off', 'voice', 2, CELL, None), ('c_import', 'voice', 3, CELL, None),
@@ -45,9 +48,11 @@ def stage(env, ctx, name, peaks=PEAKS):
         start += frames
     batch(env, target, ops)
     cut = cut_of(env, target, 'c_import')
+    fps = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['doc']['sequence']['fps']
+    start = Fraction(cut['src_in_t']['num'], cut['src_in_t']['den']) + Fraction(LATE_FRAMES * fps['den'], fps['num'])
     batch(env, target, [
         {'op': 'audio.add_track', 'args': {'track': 'A1'}},
-        {'op': 'audio.add_clip', 'args': {'id': IMPORTED, 'track': 'A1', 'media': voice['id'], 'seq_in': cut['seq_in'], 'seq_out': cut['seq_out'], 'src_in_t': cut['src_in_t'], 'level_db': -6}},
+        {'op': 'audio.add_clip', 'args': {'id': IMPORTED, 'track': 'A1', 'media': voice['id'], 'seq_in': cut['seq_in'], 'seq_out': cut['seq_out'], 'src_in_t': {'num': start.numerator, 'den': start.denominator}, 'level_db': -6}},
     ])
     if peaks != 'hold':
         env.dev.call('GET', f'/api/media/{voice["id"]}/peaks')
@@ -241,6 +246,48 @@ def replace(env, page, ctx):
     shot(page, ctx, 'after')
 
 
+def over(env, target, cut_id):
+    cut = cut_of(env, target, cut_id)
+    batch(env, target, [{'op': 'cell.add', 'args': {'id': f'k_over_{cut_id}', 'track': 2, 'seq_in': cut['seq_in'], 'seq_out': cut['seq_out']}}])
+    return f'k_over_{cut_id}'
+
+
+def filled(env, page, target, cell_id):
+    settle(page)
+    found = next(cut for cut in doc(env, target)['cuts'] if cut['cell_id'] == cell_id)
+    check(found['audio'] == {'level_db': 0}, f'덮어 넣은 컷이 원본 소리 기본값이 아닙니다: {found}')
+    return found
+
+
+def cover(env, page, ctx):
+    target, _ = stage(env, ctx, '위 트랙에 덮어 넣기')
+    above_import, above_on = over(env, target, 'c_import'), over(env, target, 'c_on')
+    opened(env, page, target)
+    clip_of(page, IMPORTED).wait_for()
+    page.locator('.drawer .file-tile', has_text='voice_take01').locator('.thumb').click()
+    tile = page.locator('.src-panel .scene-tile', has_text='쓰러짐').locator('.thumb')
+    tile.wait_for()
+    shot(page, ctx, 'before')
+    held = hold_batches(page)
+    tile.drag_to(page.locator(f'[data-cell="{above_import}"]'))
+    clip_of(page, IMPORTED).wait_for(state='detached', timeout=2000)
+    release(page, held)
+    fresh = filled(env, page, target, above_import)
+    check(doc(env, target)['audio']['clips'] == [], f'덮인 컷의 소리 클립이 남았습니다: {doc(env, target)["audio"]["clips"]}')
+    check_marks(page, '끌어 덮은 뒤', {'c_import': OFF, 'c_on': ON, fresh['id']: ON})
+    page.locator(f'[data-cell="{above_on}"] .cell-body').click(position={'x': 12, 'y': 12})
+    page.locator('.drawer .file-tile', has_text='voice_take01').locator('.thumb').click()
+    page.locator('.src-panel .scene-tile', has_text='방패 막기').locator('.thumb').click()
+    page.get_by_role('button', name='넣기', exact=True).click()
+    page.locator(f'[data-cell="{above_on}"]').wait_for(state='detached')
+    second = filled(env, page, target, above_on)
+    check(cut_of(env, target, 'c_on')['audio'] is None, '넣기 단추로 덮은 컷의 원본 소리가 켜져 있습니다')
+    check(cut_of(env, target, 'c_low')['audio'] == {'level_db': -6}, '덮이지 않은 컷의 소리가 바뀌었습니다')
+    waved(page, fresh['id'], second['id'])
+    check_marks(page, '넣기로 덮은 뒤', {'c_on': OFF, 'c_import': OFF, 'c_low': ON, second['id']: ON})
+    shot(page, ctx, 'after')
+
+
 def focus_14(env, page, ctx):
     target, _ = picked(env, page, ctx, '분리 초점')
     button, _, slider, _ = controls(page)
@@ -344,6 +391,7 @@ STATES = [
     ('cut-sound-off', off, [1440], ()),
     ('cut-sound-split', split, [1440, 360], ()),
     ('cut-sound-replace', replace, [1440], ()),
+    ('cut-sound-cover', cover, [1440], STACKED),
     ('cut-sound-focus-14', focus_14, [1440], ()),
     ('cut-sound-tab-15', tab_15, [1440], ()),
     ('cut-sound-narrow-16', narrow_16, [1440, 360], ()),

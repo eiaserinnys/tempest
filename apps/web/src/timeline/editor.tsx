@@ -24,6 +24,7 @@ import { FileDrawer, fileScenes } from './drawer';
 import { useCellActions } from './cell-actions';
 import { itemElement, nearestElement, useEditFocus } from './edit-focus';
 import { clampCell, neighborCell } from './cells';
+import { withCover } from './cover-sound';
 import { CellInspector, CutInspector, EmptyInspector, SlateInspector } from './inspector';
 import { pieceOfDrag } from './drag';
 import { clampFrame, fieldKey, frameKey, nudgePress, slipPress } from './keys';
@@ -168,7 +169,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
   const tellShort = (piece: Piece) => bin.tell(piece.scene ? SHORT_CUT : SHORT_FILE);
   const place = (piece: Piece, spot: Bar | Cell | null) => {
     const placed = withSound(dropPiece(geo, piece, spot, durationOf(piece.media)), soundOf(piece.media));
-    if (placed === SHORT) tellShort(piece); else void apply(placed.ops, placed.id);
+    if (placed === SHORT) tellShort(piece); else void apply(withCover(placed.ops), placed.id);
   };
   const replace = (piece: Piece, cut: Cut) => {
     const placed = replaceCut(geo, cut, piece, durationOf(piece.media), soundOf(piece.media), soundOf(cut.media));
@@ -180,7 +181,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
     const chosen = now.cells.find((box) => box.id === anchor.current && box.empty && !box.bound);
     const placed = withSound(chosen ? dropPiece(now, piece, chosen.cell, durationOf(piece.media)) : insertPiece(now, at?.kind === 'cut' ? at.cut : null, piece, durationOf(piece.media)), soundOf(piece.media));
     if (placed === SHORT) { tellShort(piece); return; }
-    void apply(placed.ops, placed.id);
+    void apply(withCover(placed.ops), placed.id);
     anchor.current = placed.id;
   };
   const commit = (id: string) => (field: string, edit: Edit, idle?: boolean) => apply(edit, undefined, { merge: `${field}:${id}`, idle });

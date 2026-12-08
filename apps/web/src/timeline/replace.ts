@@ -2,7 +2,7 @@ import { sec } from '../doc/time';
 import type { AudioClip, Cut, CutAudio, EditDoc, Op } from '../doc/types';
 import { fpsValue, trackKind, type Geometry } from './layout';
 import { dropPiece, moveCut, onCut, removeClip, removeItem, SHORT, SOURCE_SOUND, withAudio, type Piece, type Spot } from './ops';
-import { syncSounds } from './sync-sound';
+import { soleSounds, syncSounds } from './sync-sound';
 
 export function dockOf(geo: Geometry, cut: Cut): Spot | null {
   const cell = geo.doc.cells.find((other) => other.id === cut.cell_id);
@@ -23,11 +23,6 @@ function inheritedSound(old: Cut, linked: AudioClip[], sound: boolean, oldSound:
   return oldSound ? null : SOURCE_SOUND;
 }
 
-function ownedAlone(doc: EditDoc, old: Cut, linked: AudioClip[]) {
-  const shared = new Set(doc.cuts.filter((other) => other.id !== old.id).flatMap((other) => syncSounds(other, doc.audio.clips, doc.sequence.fps)));
-  return linked.filter((clip) => !shared.has(clip) && doc.audio.tracks[clip.track]?.kind !== 'music');
-}
-
 export function replaceCut(geo: Geometry, cut: Cut, piece: Piece, duration: number | null, sound: boolean, oldSound: boolean) {
   if (duration !== null && duration - sec(piece.in_t) < (cut.seq_out - cut.seq_in) / fpsValue(geo.fps) - 1e-9) return SHORT;
   const placed = dropPiece(geo, piece, dockOf(geo, cut)!, duration);
@@ -36,7 +31,7 @@ export function replaceCut(geo: Geometry, cut: Cut, piece: Piece, duration: numb
     const linked = syncSounds(old, doc.audio.clips, doc.sequence.fps);
     return [
       removeItem('cut', old),
-      ...ownedAlone(doc, old, linked).map(removeClip),
+      ...soleSounds(doc, [old]).map(removeClip),
       ...withAudio(placed.ops, placed.id, inheritedSound(old, linked, sound, oldSound)),
       ...inherited(old, placed.id),
     ];

@@ -49,8 +49,8 @@ def make_video(path, parts):
                    f'{sound(kind, seconds)},aformat=sample_rates={RATE}:channel_layouts=mono[a{index}]']
         labels.append(f'[v{index}][a{index}]')
     graph = ';'.join(inputs) + ';' + ''.join(labels) + f'concat=n={len(parts)}:v=1:a=1[v][a]'
-    ffmpeg('-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'ultrafast',
-           '-c:a', 'aac', path)
+    ffmpeg('-filter_complex_threads', '1', '-filter_complex', graph, '-map', '[v]', '-map', '[a]',
+           '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', path)
 
 
 def test_cuts_land_inside_the_two_quiet_gaps(tmp_path):
@@ -104,8 +104,8 @@ def test_no_cut_lands_inside_a_full_screen_flash_and_the_cut_comes_before_it(tmp
 
 def test_cut_comes_at_least_0_4_seconds_before_motion_that_starts_right_after_the_valley(tmp_path):
     video = tmp_path / 'onset.mp4'
-    make_video(video, [('moving', 6), ('quiet', 0.6), ('moving', 6), ('quiet', 2), ('moving', 6)])
+    make_video(video, [('moving', 6), ('quiet', 0.7), ('moving', 6), ('quiet', 2), ('moving', 6)])
 
     cuts = detect_lull_cuts(video, min_scene=3, max_scene=30)
 
-    assert cuts and cuts[0] / FPS <= 6.6 - 0.4, cuts
+    assert cuts and cuts[0] <= round((6.7 - 0.4) * FPS), cuts

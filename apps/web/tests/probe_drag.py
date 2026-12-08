@@ -61,19 +61,23 @@ def body_center(page, cut_id):
     return center(page.locator(f'[data-cut="{cut_id}"] .clip-body'))
 
 
-def hold(page, start, to, shift=False):
+def hold(page, start, to, shift=False, mod=None):
     page.mouse.move(*start)
     if shift:
         page.keyboard.down('Shift')
+    if mod:
+        page.keyboard.down(mod)
     page.mouse.down()
     page.mouse.move((start[0] + to[0]) / 2, (start[1] + to[1]) / 2, steps=6)
     page.mouse.move(*to, steps=6)
 
 
-def release(page, shift=False):
+def release(page, shift=False, mod=None):
     page.mouse.up()
     if shift:
         page.keyboard.up('Shift')
+    if mod:
+        page.keyboard.up(mod)
 
 
 def move_to(page, cut_id, dx=0, track=None, shift=False):

@@ -1,6 +1,6 @@
-import { sec } from '../doc/time';
-import type { AudioClip, Cut, Edit, Rational } from '../doc/types';
-import { updateClip } from './ops';
+import { addT, sec } from '../doc/time';
+import type { AudioClip, Cut, Edit, Op, Rational } from '../doc/types';
+import { slip, slipDelta, slipFit, updateClip } from './ops';
 
 const SAME_SPEED = 1e-6;
 const HALF_FRAME = 0.5 + 1e-6;
@@ -20,4 +20,17 @@ export const setSyncLevel = (cutId: string, level: number, fps: Rational): Edit 
   const cut = doc.cuts.find((other) => other.id === cutId);
   const ops = cut ? syncSounds(cut, doc.audio.clips, fps).map((clip) => updateClip(clip, { level_db: level })) : [];
   return ops.length ? ops : null;
+};
+
+export function slipOps(cut: Cut, frames: number, fps: Rational, sounds: AudioClip[]): Op[] {
+  const delta = slipDelta(cut, frames, fps);
+  return [slip(cut, frames, fps), ...sounds.map((clip) => updateClip(clip, { src_in_t: addT(clip.src_in_t, delta) }))];
+}
+
+export const slipEdit = (cutId: string, frames: number, fps: Rational, duration: number | null): Edit => (doc) => {
+  const cut = doc.cuts.find((other) => other.id === cutId);
+  if (!cut) return null;
+  const sounds = syncSounds(cut, doc.audio.clips, fps);
+  const count = slipFit(cut, frames, fps, duration, sounds);
+  return count ? slipOps(cut, count, fps, sounds) : null;
 };

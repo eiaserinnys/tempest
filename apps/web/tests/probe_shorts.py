@@ -96,7 +96,7 @@ def layout(env, page, ctx):
     page.unroute('**/api/projects/*/batch')
     wait_server(lambda: (cut(s, target, 'c_seed1')['layout'] or {}).get('preset'), 'square', '정사각 배치')
     check(page.locator('.cut-row').nth(1).filter(has_text='정사각').count() == 1, '서버 저장 뒤 컷 목록 표시가 정사각이 아닙니다')
-    x = page.get_by_role('spinbutton', name='중심 가로')
+    x = page.get_by_label('중심 가로', exact=True)
     x.fill('0.3')
     x.press('Enter')
     wait_server(lambda: cut(s, target, 'c_seed1')['motion']['pos'][0], 0.3, '중심 가로')

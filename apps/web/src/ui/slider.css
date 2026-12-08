@@ -1,0 +1,19 @@
+.slide { display: flex; align-items: center; gap: var(--sp-2); flex: 1 1 auto; min-width: 0; }
+.slide > .input { flex: none; width: calc(var(--ctl-h) * 3); }
+.slider { flex: 1 1 auto; min-width: 0; height: var(--ctl-h); padding: 0 var(--sp-2); display: flex; align-items: center; border-radius: var(--r-pill); cursor: pointer; touch-action: pan-y; }
+.slider[aria-disabled='true'] { opacity: 0.42; cursor: default; }
+.slider-rail { position: relative; flex: 1 1 auto; height: var(--sp-1); border-radius: var(--r-pill); background: var(--surface-4); }
+.slider-fill { position: absolute; top: 0; bottom: 0; left: 0; width: var(--at); border-radius: var(--r-pill); background: var(--accent); }
+.slider-knob { position: absolute; top: 50%; left: var(--at); width: var(--sp-4); height: var(--sp-4); translate: -50% -50%; border-radius: var(--r-pill); background: var(--text); }
+
+.time-field .stepper { display: flex; }
+.time-field .step-v { flex: 1 1 auto; min-width: 0; }
+.time-field .input { height: calc(var(--ctl-h) - var(--sp-1)); padding: 0 var(--sp-2); gap: var(--sp-1); border-color: transparent; background: transparent; border-radius: var(--r-pill); }
+.time-field .input input { text-align: right; }
+
+.insp.ctl { container-type: inline-size; }
+.insp.ctl .facts { row-gap: var(--sp-2); }
+@container (max-width: 18em) {
+  .insp.ctl .facts { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-1); }
+  .insp.ctl .facts dd + dt { margin-top: var(--sp-2); }
+}

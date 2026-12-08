@@ -16,6 +16,15 @@ export function frameKey(event: KeyboardEvent): FrameKey | null {
   return { kind: 'playhead', delta: dir * (event.shiftKey ? 10 : 1) };
 }
 
+export function fieldKey(event: KeyboardEvent): boolean {
+  const field = (event.target as HTMLElement).closest<HTMLInputElement>('input[data-shortcuts]');
+  if (!field) return false;
+  if (event.ctrlKey || event.metaKey) return ['z', 'y'].includes(event.key.toLowerCase());
+  if (event.altKey) return false;
+  if (event.key === ' ' || event.code === 'Comma') return true;
+  return event.code === 'Period' && field.dataset.shortcuts === 'idle' && field.selectionStart === 0 && field.selectionEnd === field.value.length && field.value !== '';
+}
+
 export const clampFrame = (frame: number, end: number) => Math.min(end, Math.max(0, frame));
 
 export type Press = [Edit, EditOptions];

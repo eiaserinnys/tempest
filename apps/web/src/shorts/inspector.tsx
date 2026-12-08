@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { Media } from '../api';
 import type { Cut, EditDoc, Op } from '../doc/types';
 import { MusicIcon } from '../icons';
 import { useRadioGroup } from '../screens/radio';
 import { Stepper } from '../ui/controls';
+import { SliderField } from '../ui/slider';
 import { LAYOUT_LABEL, LAYOUTS, layoutFor, layoutOf, type LayoutName } from './layouts';
 import { trackKind } from './summary';
 
@@ -21,21 +22,15 @@ function LayoutIcon({ name, doc, cut }: { name: LayoutName; doc: EditDoc; cut: C
   );
 }
 
+const center = (value: number) => Math.min(1, Math.max(0, Math.round(value * 100) / 100));
+
 function CenterField({ label, value, onCommit, disabled }: { label: string; value: number; onCommit: (value: number) => void; disabled: boolean }) {
-  const [draft, setDraft] = useState(value.toFixed(2));
-  useEffect(() => setDraft(value.toFixed(2)), [value]);
-  const cancelled = useRef(false);
-  const commit = () => {
-    if (cancelled.current) { cancelled.current = false; return; }
-    const next = Math.round(Math.min(1, Math.max(0, Number(draft))) * 100) / 100;
-    if (Number.isFinite(next) && next !== value) onCommit(next); else setDraft(value.toFixed(2));
-  };
   return (
-    <label className="field">
+    <div className="field">
       <span className="field-l wide">{label}</span>
-      <span className="input"><input type="number" min={0} max={1} step={0.01} aria-label={`중심 ${label}`} value={draft} disabled={disabled} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
-        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } if (e.key === 'Escape') { cancelled.current = true; setDraft(value.toFixed(2)); (e.target as HTMLInputElement).blur(); } }} /></span>
-    </label>
+      <SliderField label={`중심 ${label}`} value={value} min={0} max={1} initial={0.5} show={(v) => v.toFixed(2)} parse={center} fit={center} step={0.01} disabled={disabled}
+        onCommit={(next) => { onCommit(next); return Promise.resolve('ok'); }} />
+    </div>
   );
 }
 

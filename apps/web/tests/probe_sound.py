@@ -13,6 +13,7 @@ GAIN_SPY_JS = '''(() => { window.audioGains = new Map(); const create = AudioCon
     source.connect = function(node) { window.audioGains.set(el, node); return connect.call(this, node); }; return source; }; })()'''
 GAIN_JS = '() => [...document.querySelectorAll(".pv-stage audio")].filter(a => !a.paused).map(a => window.audioGains.get(a)?.gain.value)'
 FOCUSED_JS = 'el => el === document.activeElement'
+LEVEL_JS = 'document.querySelector(\'.insp input[aria-label="원본 소리 음량"]\').value'
 SOURCE_PLAY = ':is(.src-left, .src-mon) .transport .ibtn.big'
 SAVE_FAILED = ({'rule': 'console-error', 'selector': 'console', 'why': '저장 실패 안내를 보이려고 일부러 만든 500 응답'}, *REJECTED[1:])
 
@@ -114,7 +115,7 @@ def cut_sound_toggle(env, page, ctx):
     level.fill('-6')
     level.press('Enter')
     saved(env, page, target, {'level_db': -6}, '음량 -6 dB')
-    page.wait_for_function('() => document.querySelector(".insp-sound input").value === "-6"')
+    page.wait_for_function(f'() => {LEVEL_JS} === "-6"')
     page.wait_for_timeout(300)
     check(abs(heard(page) - 10 ** (-6 / 20)) < 0.01, '-6 dB가 미리보기 음량에 반영되지 않았습니다')
     page.route('**/api/me', json_route(200, WORKER))
@@ -249,12 +250,15 @@ def tab_15(env, page, ctx):
     target, switch, level = sound_row(env, page, ctx, '소리 Tab')
     page.get_by_label('배속', exact=True).focus()
     page.keyboard.press('Tab')
-    check(level.evaluate(FOCUSED_JS), '배속 다음 Tab이 음량 칸으로 가지 않습니다')
+    check(switch.evaluate(FOCUSED_JS), '배속 다음 Tab이 스위치로 가지 않습니다')
+    page.keyboard.press('Tab')
+    check(page.get_by_role('slider', name='원본 소리 음량 조절').evaluate(FOCUSED_JS), '스위치 다음 Tab이 음량 슬라이더로 가지 않습니다')
+    page.keyboard.press('Tab')
+    check(level.evaluate(FOCUSED_JS), '음량 슬라이더 다음 Tab이 음량 칸으로 가지 않습니다')
     level.fill('-20')
     level.press('Escape')
     check(level.input_value() == '0', f'Esc가 입력을 되돌리지 않았습니다: {level.input_value()}')
-    page.keyboard.press('Tab')
-    check(switch.evaluate(FOCUSED_JS), '음량 다음 Tab이 스위치로 가지 않습니다')
+    switch.focus()
     page.keyboard.press('Space')
     saved(env, page, target, None, 'Space로 끄기')
     check(page.locator('.transport .ibtn.big').get_attribute('aria-label') == '재생', '스위치의 Space가 재생을 시작했습니다')
@@ -289,7 +293,7 @@ def error_17(env, page, ctx):
     check(switch.get_attribute('aria-checked') == 'true', '저장에 실패했는데 스위치가 꺼졌습니다')
     level.fill('-9')
     level.press('Enter')
-    page.wait_for_function('() => document.querySelector(".insp-sound input").value === "0"')
+    page.wait_for_function(f'() => {LEVEL_JS} === "0"')
     page.unroute('**/api/projects/*/batch')
     check(doc(env, target)['cuts'][0].get('audio') == {'level_db': 0}, '실패한 저장이 문서를 바꿨습니다')
     switch.click()

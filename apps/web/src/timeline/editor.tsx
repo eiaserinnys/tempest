@@ -88,7 +88,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
   const geo = useMemo(() => new Geometry(doc, zoom, view), [doc, zoom, view]);
   const timeline = useRef<TimelineHandle>(null);
   const setZoom = useCallback((next: number) => { const value = clampZoom(next); setZoomState(value); saveZoom(value); }, []);
-  const { media, files, scenes, detecting, failed, details, reloadLists, reloadLibrary, refreshDetail } = useEditorData(doc.project.id, doc);
+  const { media, files, scenes, detecting, failed, details, reloadLists, reloadLibrary, refreshDetail, wantStrips } = useEditorData(doc.project.id, doc);
   const context = useMemo(() => opContext(media, scenes, details), [media, scenes, details]);
   useEffect(() => store.setContext(context), [store, context]);
   const bin = useBin({ projectId: doc.project.id, files, cuts: doc.cuts, reloadLibrary });
@@ -385,7 +385,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
           zoom={{ value: geo.zoom, min: geo.minZoom, zoomIn: () => timeline.current?.zoomTo(geo.zoom * ZOOM_STEP), zoomOut: () => timeline.current?.zoomTo(geo.zoom / ZOOM_STEP), fit: () => timeline.current?.fit() }} />
         {geo.all.length === 0 && <p className="meta tl-empty">{geo.grid ? '씬을 빈 칸에 끌어 놓으세요' : '씬을 여기에 끌어 놓으세요'}</p>}
         <div className="tl-wrap">
-          <Tracks geo={geo} frame={frame} selected={selected} nudged={nudged} selectedCue={captions.picked?.id ?? null} onCue={(cueLang, cue) => pickCue(cueLang, cue, false)} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips} canEdit={canEdit} room={roomOf} handle={timeline} onZoom={setZoom} onView={setView}
+          <Tracks geo={geo} frame={frame} selected={selected} nudged={nudged} selectedCue={captions.picked?.id ?? null} onCue={(cueLang, cue) => pickCue(cueLang, cue, false)} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips} canEdit={canEdit} room={roomOf} handle={timeline} onZoom={setZoom} onView={setView} detail={(id) => details.get(id)} onStrips={wantStrips}
             onSelect={(id) => { store.release(); showTimeline(); setSelected(id); const picked = geo.all.find((i) => i.id === id) ?? geo.cells.find((box) => box.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { showTimeline(); setFrame(f); }}
             onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
             onDrop={(item, spot) => { const piece = pieceOfDrag(item, sceneById, files); if (piece && canEdit) place(piece, spot); }}

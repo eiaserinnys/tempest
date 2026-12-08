@@ -49,6 +49,39 @@ def short_proxy(root, seconds):
     return out
 
 
+REEL_SKIES = [((28, 52, 92), (214, 128, 74)), ((12, 16, 36), (44, 70, 120)), ((96, 160, 190), (230, 226, 196)),
+              ((64, 18, 24), (196, 70, 40)), ((20, 70, 58), (146, 188, 120)), ((70, 58, 96), (222, 150, 160))]
+
+
+def draw_reel_frame(second):
+    from PIL import Image, ImageDraw
+    scene, step = divmod(second, 5)
+    top, low = REEL_SKIES[scene % len(REEL_SKIES)]
+    image = Image.new('RGB', (320, 180))
+    draw = ImageDraw.Draw(image)
+    for y in range(180):
+        draw.line([(0, y), (320, y)], fill=tuple(round(a + (b - a) * y / 179) for a, b in zip(top, low)))
+    draw.ellipse([30 + scene * 21 % 220, 22, 70 + scene * 21 % 220, 62], fill=(250, 236, 200))
+    ridge = [(0, 180), *((x, 118 - ((x // 40 + scene) % 3) * 18) for x in range(0, 361, 40)), (320, 180)]
+    draw.polygon(ridge, fill=tuple(c // 3 for c in low))
+    x = 40 + step * 52
+    draw.rectangle([x, 96, x + 24, 150], fill=(16, 16, 20))
+    draw.ellipse([x + 2, 72, x + 22, 94], fill=(16, 16, 20))
+    return image
+
+
+def long_reel(root, seconds):
+    out = Path(root) / 'fixtures' / f'reel_{seconds}'
+    video = out / 'reel.webm'
+    thumbs = [out / f'frame_{t:06d}.jpg' for t in range(seconds)]
+    if not video.exists():
+        out.mkdir(parents=True, exist_ok=True)
+        for t, path in enumerate(thumbs):
+            draw_reel_frame(t).save(path, quality=88)
+        ffmpeg('-framerate', '1', '-start_number', '0', '-i', str(out / 'frame_%06d.jpg'), '-vf', f'fps={FPS}', '-c:v', 'libvpx-vp9', '-b:v', '300k', '-deadline', 'realtime', '-cpu-used', '8', '-pix_fmt', 'yuv420p', '-an', str(video))
+    return video, thumbs
+
+
 class Worker:
     def __init__(self, server, fixtures):
         self.server = server
@@ -56,6 +89,7 @@ class Worker:
         self.plans = {}
         self.proxies = {}
         self.lengths = {}
+        self.reels = {}
         self.tempos = {}
         self.detecting = {}
         self.clipping = {}
@@ -103,6 +137,11 @@ class Worker:
             self.complete(job, {**PROBE, 'duration': 30} if plan == 'music' else {**PROBE, 'duration': length, 'frames': round(length * FPS)} if length else probed)
         elif kind == 'music_analyze':
             self.complete(job, {'bpm': self.tempos.get(media, 107), 'offset': 0.2, 'beats': [], 'bars': [], 'beats_per_bar': 4})
+        elif kind == 'thumbs' and media in self.reels:
+            thumbs = self.reels[media][1]
+            for t, path in enumerate(thumbs):
+                self.put(job, f'thumb/{media}/{t:06d}.jpg', path)
+            self.complete(job, {'prefix': f'thumb/{media}/', 'count': len(thumbs), 'interval': 1})
         elif kind == 'thumbs':
             for t in range(12):
                 self.put(job, f'thumb/{media}/{t:06d}.jpg', f / f'thumb_{t + 1:06d}.jpg')
@@ -117,6 +156,9 @@ class Worker:
             self.call(f'/api/jobs/{job["id"]}/heartbeat', {'worker_id': 'probe', 'progress': 0.4})
             self.detecting[media] = job
             held.add(job['id'])
+        elif kind == 'scene_detect' and media in self.reels:
+            seconds = len(self.reels[media][1])
+            self.complete(job, {'scenes': [{'in_frame': t * FPS, 'out_frame': min(seconds, t + 5) * FPS} for t in range(0, seconds, 5)]})
         elif kind == 'scene_detect':
             scenes = [] if plan == 'no-scenes' else [{'in_frame': a, 'out_frame': b} for a, b in SCENES]
             self.complete(job, {'scenes': scenes})
@@ -124,6 +166,12 @@ class Worker:
             self.call(f'/api/jobs/{job["id"]}/heartbeat', {'worker_id': 'probe', 'progress': 0.4})
             self.clipping.setdefault(media, []).append(job)
             held.add(job['id'])
+        elif kind == 'scene_clip' and media in self.reels:
+            video, thumbs = self.reels[media]
+            scene, args = job['args']['scene_id'], job['args']
+            key = self.put(job, f'scene/{scene}.webm', video)
+            thumb = self.put(job, f'scene/{scene}.jpg', thumbs[args['in_frame'] // FPS + 1])
+            self.complete(job, {'key': key, 'thumb_key': thumb, 'frames': args['out_frame'] - args['in_frame']})
         elif kind == 'scene_clip':
             self.complete(job, self.clip(job, voice))
 
@@ -175,7 +223,7 @@ class Seed:
         self.fixtures = build_fixtures(dev.temp)
         self.worker = Worker(google, self.fixtures)
 
-    def media(self, project, name, plan='ready', data=None, proxy=None, seconds=None, bpm=None):
+    def media(self, project, name, plan='ready', data=None, proxy=None, seconds=None, bpm=None, reel=None):
         item = upload(self.dev, project['id'], name, data or f'{name}-{project["id"]}'.encode() * 64)
         self.worker.plans[item['id']] = plan
         if bpm:
@@ -183,6 +231,10 @@ class Seed:
         if seconds:
             self.worker.lengths[item['id']] = seconds
             proxy = short_proxy(self.dev.temp, seconds)
+        if reel:
+            self.worker.lengths[item['id']] = reel
+            self.worker.reels[item['id']] = long_reel(self.dev.temp, reel)
+            proxy = self.worker.reels[item['id']][0]
         if proxy:
             self.worker.proxies[item['id']] = proxy
         self.worker.drain()

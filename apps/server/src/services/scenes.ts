@@ -72,7 +72,7 @@ export const sceneOperations = [
     tool: {
       name: 'scene_detect',
       description: [
-        '원본의 씬을 다시 나눈다. 라벨이나 태그를 달았거나 손으로 고친 씬이 있으면 force가 있어야 덮어쓴다.',
+        '원본의 씬을 다시 나눈다. 라벨이나 태그를 달았거나 좋아요를 켰거나 손으로 고친 씬이 있으면 force가 있어야 덮어쓴다.',
         'mode: adaptive(기본)는 프록시에서 장면 전환 탐지 작업을 건다. lull은 화면 움직임과 타격음이 잦아드는 소강 구간에서 자르는 탐지 작업을 건다(adaptive_threshold, min_scene_len, same_picture는 쓰지 않는다). single은 작업 없이 바로 원본 전체를 씬 하나로 바꾼다(history_undo로 되돌린다).',
         'adaptive_threshold(1~10): 낮을수록 더 많이 자른다.',
         'min_scene_len(1~600 정수, 프록시 프레임): 이보다 짧은 씬은 앞 씬에 붙는다.',
@@ -88,9 +88,9 @@ export const sceneOperations = [
       const { db, now } = services;
       const media = visibleMedia<{ id: string; project_id: string; uploaded_by: string }>(db, principal, input.media_id);
       if (!media) throw notFound();
-      const kept = db.prepare("SELECT COUNT(*) AS n FROM scenes WHERE media_id = ? AND (label IS NOT NULL OR tags != '[]' OR by != 'detector')").get(media.id) as { n: number };
+      const kept = db.prepare("SELECT COUNT(*) AS n FROM scenes WHERE media_id = ? AND (label IS NOT NULL OR tags != '[]' OR by != 'detector' OR liked = 1)").get(media.id) as { n: number };
       const gap = hasSceneGap(db, media.id);
-      if ((kept.n > 0 || gap) && !input.force) throw new HttpError(409, { error: 'Media has labelled or edited scenes; send force to replace them', scenes: kept.n, has_gap: gap });
+      if ((kept.n > 0 || gap) && !input.force) throw new HttpError(409, { error: 'Media has labelled, liked or edited scenes; send force to replace them', scenes: kept.n, has_gap: gap });
       if (input.mode === 'single') return replaceWithWholeScene(services, principal, media);
       const proxy = latestJob(db, media.id, 'proxy');
       if (!proxy) throw new HttpError(409, { error: 'Media has no proxy job' });
@@ -98,6 +98,15 @@ export const sceneOperations = [
       const args = mode === 'lull' ? { detector: 'lull' } : tuning;
       const jobId = enqueue(db, now(), 'scene_detect', media.id, proxy.id, { args }); notifyJob(services, jobId);
       return ok({ mode, job: jobView(db, findJob(db, jobId)!) }, 202);
+    },
+  }),
+  operation({
+    route: { method: 'PUT', url: '/api/scenes/:scene_id/like' }, roles: writers.roles, input: z.object({ scene_id: id, liked: z.boolean() }),
+    run: ({ db }, principal, input) => {
+      const scene = findScene(db, input.scene_id);
+      if (!scene || !visibleMedia(db, principal, scene.media_id)) throw notFound();
+      db.prepare('UPDATE scenes SET liked = ? WHERE id = ?').run(input.liked ? 1 : 0, scene.id);
+      return ok(sceneView(findScene(db, scene.id)!));
     },
   }),
   operation({

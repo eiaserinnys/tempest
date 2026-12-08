@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, type RefObject
 import { Splitter } from '../ui/splitter';
 import { api, type Me, type Media } from '../api';
 import type { Catalog } from '../catalog';
+import { likes, useLikeNotice } from '../doc/likes';
 import { sec } from '../doc/time';
 import type { Scene } from '../doc/types';
 import { useAsync } from '../hooks';
@@ -87,6 +88,7 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
   const keep = (patch: Partial<LibraryViewState>) => { if (!category) return; saveViewState(category, patch); redraw(); };
   const select = (scene: Scene) => keep({ selectedId: scene.id });
   usePeople();
+  const likeNotice = useLikeNotice();
   const canPick = me.role !== 'worker';
   const target = canPick ? projects.find((p) => p.id === route.to) : undefined;
   const library = useProjectLibrary(target?.id ?? null);
@@ -197,7 +199,7 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
             </div>
           )}
           {canPick && <PickBar projects={projects} target={target} onTarget={(to) => go({ to })} library={library} shown={rows.map((m) => m.id)} />}
-          <NoticeBar notice={library.notice ?? data.notice} onClose={library.notice ? library.dismiss : dismiss}>
+          <NoticeBar notice={library.notice ?? likeNotice ?? data.notice} onClose={library.notice ? library.dismiss : likeNotice ? likes.dismiss : dismiss}>
             {library.loadFailed && <button type="button" className="btn" onClick={library.retry}><RetryIcon />다시 시도</button>}
           </NoticeBar>
         </div>
@@ -205,8 +207,8 @@ export function LibraryScreen({ me, catalog, onRetry }: Props) {
           {data.status === 'loading' && <div className="src-rows"><div className="src-row"><div className="src-head"><span className="skeleton line short" /></div><div className="src-strip">{[0, 1, 2, 3].map((n) => <TileSkeleton key={n} />)}</div></div></div>}
           {data.status === 'error' && <LoadError message="소스와 씬을 불러오지 못했어요" onRetry={retry} />}
           {data.status === 'ready' && rows.length === 0 && view === 'sources' && <div className="empty"><span className="t">{narrowed ? '맞는 소스가 없어요' : '아직 올린 소스가 없어요'}</span>{single && !narrowed && <a className="btn" href={projectPath(single)} onClick={followLink}><UploadIcon />올리기</a>}</div>}
-          {data.status === 'ready' && view === 'sources' && <SourceRows ensureThumbs={ensureThumbs} action={toggleFor} onActionPress={(m) => { pressed.current = { id: m.id, at: rows.findIndex((r) => r.id === m.id) }; }} sources={rows} scenes={byMedia} views={data.views} jobs={jobs} detecting={data.detecting} uses={data.uses} selected={selectedId} onPick={select} onReprocess={me.role === 'worker' ? null : (m) => void reprocess(m.id)} />}
-          {data.status === 'ready' && view === 'scenes' && <SceneGrid ensureThumbs={ensureThumbs} scenes={gridScenes} media={mediaById} views={data.views} uses={data.uses} selected={selectedId} onPick={select} conditions={conditions} onClearAll={() => keep({ text: '', tags: [], length: 'all' })} />}
+          {data.status === 'ready' && view === 'sources' && <SourceRows likable={canPick} ensureThumbs={ensureThumbs} action={toggleFor} onActionPress={(m) => { pressed.current = { id: m.id, at: rows.findIndex((r) => r.id === m.id) }; }} sources={rows} scenes={byMedia} views={data.views} jobs={jobs} detecting={data.detecting} uses={data.uses} selected={selectedId} onPick={select} onReprocess={me.role === 'worker' ? null : (m) => void reprocess(m.id)} />}
+          {data.status === 'ready' && view === 'scenes' && <SceneGrid likable={canPick} ensureThumbs={ensureThumbs} scenes={gridScenes} media={mediaById} views={data.views} uses={data.uses} selected={selectedId} onPick={select} conditions={conditions} onClearAll={() => keep({ text: '', tags: [], length: 'all' })} />}
         </div>
       </section>
       <Splitter screen="library" name="right" label="라이브러리 상세 크기" target=".lib-detail" neighbor=".lib-main" variable="--split-right" edge="start" min={300} neighborMin={360} />

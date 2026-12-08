@@ -14,7 +14,7 @@ const SOURCES = [
 const names = (sort: LibrarySort, dir: SortDir) => sortSources(SOURCES, sort, dir).map((m) => m.name);
 
 const scene = (id: string, media: string, from: number, to: number, label: string | null = null): Scene => ({
-  id, media, rev: 1, in_t: rat(from, 25), out_t: rat(to, 25), label, tags: [], by: 'dev', clip_key: null, thumb_key: null, detected_by: null,
+  id, media, rev: 1, in_t: rat(from, 25), out_t: rat(to, 25), label, tags: [], by: 'dev', clip_key: null, thumb_key: null, detected_by: null, liked: false,
 });
 const MEDIA = new Map([source('나비', 200, 12), source('다리', 300, 12), source('가을', 100, 12), source('미상', null, 12)].map((m) => [m.id, m]));
 const SCENES = [

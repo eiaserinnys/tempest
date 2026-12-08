@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import probe_library as library
 from probe_media import Seed
-from probe_support import ServerProcess, check
+from probe_support import ServerProcess, allow_tile_overlays, check
 
 
 DEFER_VIDEO_SRC = '''(() => {
@@ -447,6 +447,7 @@ def resize(env, page, ctx):
 
 
 def scenario(probe):
+    allow_tile_overlays(probe)
     from probe_player_controls import audio_tracks, centered, fullscreen, fullscreen_layout, ruler_drag
     from probe_preview_layers import OPERATIONS as LAYER_OPERATIONS, STATES as LAYER_STATES
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, type LibraryItem } from '../api';
+import { likes, useLikeNotice } from '../doc/likes';
 import type { Cut, Notice } from '../doc/types';
 import type { BinSort } from './drawer';
 import { useSourceView } from './source-monitor';
@@ -13,8 +14,10 @@ type Args = { projectId: string; files: LibraryItem[] | null; cuts: Cut[]; reloa
 export function useBin({ projectId, files, cuts, reloadLibrary }: Args) {
   const [text, setText] = useState('');
   const [sort, setSort] = useState<BinSort>('recent');
+  const [likedOnly, setLikedOnly] = useState(false);
   const [current, setCurrent] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const likeNotice = useLikeNotice();
   const source = useSourceView();
   const fileUsed = useMemo(() => {
     const counts = new Map<string, number>();
@@ -36,5 +39,6 @@ export function useBin({ projectId, files, cuts, reloadLibrary }: Args) {
       setNotice(REMOVE_FAILED);
     }
   };
-  return { text, setText, sort, setSort, current, setCurrent, notice, tell: setNotice, dismiss: () => setNotice(null), source, fileUsed, picked, remove };
+  const dismiss = () => (notice ? setNotice(null) : likes.dismiss());
+  return { text, setText, sort, setSort, likedOnly, setLikedOnly, current, setCurrent, notice: notice ?? likeNotice, tell: setNotice, dismiss, source, fileUsed, picked, remove };
 }

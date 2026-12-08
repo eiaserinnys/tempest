@@ -1,8 +1,9 @@
 import { useRef, type MouseEvent } from 'react';
 import type { LibraryItem } from '../api';
+import { useLikedScenes } from '../doc/likes';
 import { sec } from '../doc/time';
 import type { MediaViews, Scene } from '../doc/types';
-import { PlusIcon, SearchIcon, WarnIcon } from '../icons';
+import { HeartIcon, PlusIcon, SearchIcon, WarnIcon } from '../icons';
 import { sceneLength } from '../library/data';
 import { followLink, libraryPath } from '../router';
 import { useRadioGroup } from '../screens/radio';
@@ -11,7 +12,8 @@ import type { Piece } from './ops';
 
 export type BinSort = 'recent' | 'name';
 const SORTS = ['recent', 'name'] as const;
-type Filter = { text: string; sort: BinSort; fit: number | null };
+const NO_SCENES: Scene[] = [];
+type Filter = { text: string; sort: BinSort; fit: number | null; likedOnly: boolean };
 
 export const sceneFits = (scene: Scene, fit: number | null) => fit === null || sceneLength(scene) >= fit * 0.8;
 
@@ -22,7 +24,8 @@ export function binFiles(files: LibraryItem[], scenes: Scene[], f: Filter) {
   const list = files.filter((file) => {
     const own = byMedia.get(file.id) ?? [];
     return (!needle || file.name.toLowerCase().includes(needle) || own.some((s) => (s.label ?? '').toLowerCase().includes(needle) || s.tags.some((t) => t.toLowerCase().includes(needle))))
-      && (f.fit === null || own.some((s) => sceneFits(s, f.fit)));
+      && (f.fit === null || own.some((s) => sceneFits(s, f.fit)))
+      && (!f.likedOnly || own.some((s) => s.liked));
   });
   return f.sort === 'name' ? list.sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true })) : list.sort((a, b) => b.added_at - a.added_at);
 }
@@ -32,19 +35,20 @@ export const fileScenes = (scenes: Scene[], media: string) => scenes.filter((s) 
 type Props = {
   files: LibraryItem[] | null; scenes: Scene[] | null; failed: boolean; onRetry: () => void; views: Map<string, MediaViews>; used: Map<string, number>;
   text: string; onText: (text: string) => void; sort: BinSort; onSort: (sort: BinSort) => void; picked: string | null; onPick: (media: string) => void;
-  categoryId: string; projectId: string; fit: number | null; onClearFit: () => void; canEdit: boolean; onDrag?: (piece: Piece | null) => void;
+  likedOnly: boolean; onLikedOnly: (likedOnly: boolean) => void; categoryId: string; projectId: string; fit: number | null; onClearFit: () => void; canEdit: boolean; onDrag?: (piece: Piece | null) => void;
 };
 
 export function FileDrawer(p: Props) {
   const search = useRef<HTMLInputElement>(null);
   const sortRadio = useRadioGroup(SORTS, p.sort, p.onSort);
   const ready = p.files !== null && p.scenes !== null;
-  const list = ready ? binFiles(p.files!, p.scenes!, { text: p.text, sort: p.sort, fit: p.fit }) : [];
+  const scenes = useLikedScenes(p.scenes ?? NO_SCENES);
+  const list = ready ? binFiles(p.files!, scenes, { text: p.text, sort: p.sort, fit: p.fit, likedOnly: p.likedOnly }) : [];
   const counts = new Map<string, number>();
   for (const scene of p.scenes ?? []) counts.set(scene.media, (counts.get(scene.media) ?? 0) + 1);
   const pickLink = libraryPath({ scope: p.categoryId, to: p.projectId });
   const retry = (_event: MouseEvent) => { search.current?.focus(); p.onRetry(); };
-  const filtered = p.text.trim() !== '' || p.fit !== null;
+  const filtered = p.text.trim() !== '' || p.fit !== null || p.likedOnly;
   return (
     <aside className="panel drawer" aria-label="파일 서랍">
       <div className="drawer-head">
@@ -62,6 +66,7 @@ export function FileDrawer(p: Props) {
           <button type="button" className={p.sort === 'recent' ? 'on' : undefined} {...sortRadio('recent')}>최근 담은 순</button>
           <button type="button" className={p.sort === 'name' ? 'on' : undefined} {...sortRadio('name')}>이름순</button>
         </span>
+        <button type="button" className={p.likedOnly ? 'chip like-chip on' : 'chip like-chip'} aria-pressed={p.likedOnly} onClick={() => p.onLikedOnly(!p.likedOnly)}><HeartIcon />좋아요</button>
         {p.fit !== null && <button type="button" className="chip on" onClick={p.onClearFit}>{p.fit.toFixed(1)}초 칸에 맞춤 ×</button>}
       </div>
       <div className="drawer-grid">

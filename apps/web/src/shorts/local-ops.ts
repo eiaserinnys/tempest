@@ -1,7 +1,7 @@
 import type { EditDoc, Op } from '../doc/types';
 
-export type Cue = { id: string; rev: number; seq_in: number; seq_out: number; text: string; slot: string | null; pos: [number, number] | null; size: number | null; color: string | null };
-export type SlotStyle = { pos?: [number, number]; anchor?: 'center' | 'top' | 'bottom'; anim_in?: { type: string; dur: number }; anim_out?: { type: string; dur: number } } & Record<string, unknown>;
+export type Cue = { id: string; rev: number; seq_in: number; seq_out: number; text: string; slot: string | null; pos: [number, number] | null; size: number | null; color: string | null; alignment?: number };
+export type SlotStyle = { pos?: [number, number]; anchor?: 'center' | 'top' | 'bottom'; alignment?: number; anim_in?: { type: string; dur: number }; anim_out?: { type: string; dur: number } } & Record<string, unknown>;
 
 export const cuesOf = (doc: EditDoc) => doc.texts as Record<string, Cue[]>;
 export const slotsOf = (doc: EditDoc) => doc.text_slots as Record<string, SlotStyle>;
@@ -21,11 +21,12 @@ export const TITLE_SLOT = 'title';
 export const CAPTION_SLOT = 'caption';
 
 export function isTitle(doc: EditDoc, cue: Cue) {
-  if (!cue.slot) return false;
-  if (cue.slot === TITLE_SLOT) return true;
-  const style = slotsOf(doc)[cue.slot];
+  const style = cue.slot ? slotsOf(doc)[cue.slot] : undefined;
+  if (cue.slot === TITLE_SLOT || (cue.alignment ?? style?.alignment ?? 0) >= 7) return true;
   return style?.anchor === 'top' || (style?.pos !== undefined && style.pos[1] < doc.sequence.h / 2);
 }
+
+export const numberedCuts = (doc: EditDoc) => [...doc.cuts].sort((a, b) => a.seq_in - b.seq_in).map((cut, index) => ({ cut, number: String(index + 1).padStart(2, '0') }));
 
 export const byLang = (a: string, b: string) => (a === 'KO' ? -1 : b === 'KO' ? 1 : a.localeCompare(b));
 

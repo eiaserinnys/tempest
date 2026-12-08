@@ -7,7 +7,7 @@ import { FileDrawer } from '../timeline/drawer';
 import { fpsValue } from '../timeline/layout';
 import type { AgentDraft } from './draft';
 import { layoutLabel } from './layouts';
-import { cuesOf } from './local-ops';
+import { cuesOf, numberedCuts } from './local-ops';
 import { trackKind } from './summary';
 
 export type DockTab = 'cuts' | 'changes' | 'library';
@@ -23,15 +23,15 @@ type CutsProps = { doc: EditDoc; selected: string | null; onSelect: (cut: Cut) =
 
 function CutList({ doc, selected, onSelect, label, thumb, marks }: CutsProps) {
   const fps = fpsValue(doc.sequence.fps);
-  const cuts = [...doc.cuts].sort((a, b) => a.seq_in - b.seq_in);
+  const cuts = numberedCuts(doc);
   if (!cuts.length) return <div className="dock-empty"><span className="t">컷이 없어요</span><span className="meta">라이브러리에서 씬을 넣어요</span></div>;
   return (
     <div className="dock-list">
-      {cuts.map((cut, index) => {
+      {cuts.map(({ cut, number }) => {
         const src = thumb(cut);
         return (
           <button key={cut.id} type="button" className={`cut-row${cut.id === selected ? ' on' : ''}${markClass(`cut:${cut.id}`, marks)}`} aria-pressed={cut.id === selected} onClick={() => onSelect(cut)}>
-            <span className="idx">{String(index + 1).padStart(2, '0')}</span>
+            <span className="idx">{number}</span>
             {src ? <img className="cut-thumb" src={src} alt="" /> : <span className="cut-thumb thumb-blank"><VideoIcon /></span>}
             <span className="stack g1 cut-text">
               <span className="ell cut-name">{label(cut)}</span>

@@ -9,12 +9,14 @@ import { layoutOf, panelBoxes } from './layouts';
 import { cuesOf, isTitle } from './local-ops';
 
 type Point = [number, number];
+export type Centering = { id: string; pos: Point } | null;
 type Props = {
   previewRef: Ref<PreviewControls>; notice: ReactNode; head: ReactNode; sourceView: ((clockSlot: HTMLElement | null) => ReactNode) | null;
   doc: EditDoc; geo: Geometry; frame: number; playing: boolean; sources: Map<string, Source>; details: Map<string, MediaDetail>;
   refreshDetail: (id: string) => Promise<MediaDetail | null>;
   lang: string; langs: string[]; onLang: (lang: string) => void; mask: boolean; onMask: (on: boolean) => void; label: (cut: Cut) => string;
   onFrame: (frame: number) => void; onStop: () => void; onPlay: () => void; onJump: (dir: 1 | -1) => void; onPos: (cut: Cut, pos: Point) => void; canEdit: boolean;
+  centering: Centering; onCentering: (next: Centering) => void;
 };
 
 const clamp = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 100) / 100;
@@ -22,12 +24,12 @@ const STEP: Record<string, Point> = { ArrowLeft: [-0.01, 0], ArrowRight: [0.01, 
 
 export function Monitor(p: Props) {
   const stage = useRef<HTMLDivElement>(null);
-  const [drag, setDrag] = useState<Point | null>(null);
   const [clockSlot, setClockSlot] = useState<HTMLElement | null>(null);
   const langRadio = useRadioGroup(p.langs, p.lang, p.onLang);
   const item = p.geo.itemAt(p.frame);
   const cut = item?.kind === 'cut' ? item.cut : null;
   const index = cut ? p.geo.items.filter((i) => i.kind === 'cut').findIndex((i) => i.id === cut.id) + 1 : 0;
+  const drag = cut && p.centering?.id === cut.id ? p.centering.pos : null;
   const pos = drag ?? cut?.motion.pos ?? [0.5, 0.5];
   const box = cut ? panelBoxes(cut, p.doc.sequence)[0] : null;
   const showing = (cuesOf(p.doc)[p.lang] ?? []).filter((cue) => cue.text && cue.seq_in <= p.frame && p.frame < cue.seq_out);
@@ -74,10 +76,10 @@ export function Monitor(p: Props) {
             <>
               <span className="center-h" style={{ left: `${pos[0] * 100}%` }} aria-hidden="true" />
               <button type="button" className="knob" style={{ left: `${pos[0] * 100}%`, top: `${pos[1] * 100}%` }} aria-label="중심 옮기기" title="끌거나 화살표로 중심 옮기기"
-                onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDrag(pointAt(e)); }}
-                onPointerMove={(e) => { if (drag) setDrag(pointAt(e)); }}
-                onPointerUp={(e) => { if (drag) { p.onPos(cut, pointAt(e)); setDrag(null); } }}
-                onPointerCancel={() => setDrag(null)} onKeyDown={keys} />
+                onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); p.onCentering({ id: cut.id, pos: pointAt(e) }); }}
+                onPointerMove={(e) => { if (drag) p.onCentering({ id: cut.id, pos: pointAt(e) }); }}
+                onPointerUp={(e) => { if (drag) p.onPos(cut, pointAt(e)); p.onCentering(null); }}
+                onPointerCancel={() => p.onCentering(null)} onKeyDown={keys} />
             </>
           )}
           {!item && <div className="vempty"><VideoIcon large /></div>}

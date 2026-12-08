@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Outcome } from '../doc/types';
 import { Stepper } from './controls';
+import './num-field.css';
 
 export type NumProps = {
   label: string; value: number; show: (value: number) => string; parse: (typed: number) => number; fit: (value: number) => number;
@@ -32,7 +33,7 @@ export function NumField({ label, value, show, parse, fit, unit, step, signed, d
     hold();
   };
   return (
-    <span className="input">
+    <span className="input num-field">
       <input ref={input} type="text" inputMode={signed ? 'text' : 'decimal'} aria-label={label} data-shortcuts={draft === show(value) ? 'idle' : 'typing'} value={draft} disabled={disabled}
         onChange={(e) => { held.current = false; setDraft(e.target.value); }} onPointerDown={() => { held.current = false; }} onBlur={() => { held.current = false; send(entered(), false); }}
         onKeyDown={(e) => {

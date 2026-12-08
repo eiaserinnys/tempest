@@ -9,7 +9,6 @@
 .time-field .stepper { display: flex; }
 .time-field .step-v { flex: 1 1 auto; min-width: 0; }
 .time-field .input { height: calc(var(--ctl-h) - var(--sp-1)); padding: 0 var(--sp-2); gap: var(--sp-1); border-color: transparent; background: transparent; border-radius: var(--r-pill); }
-.time-field .input input { text-align: right; }
 
 .insp.ctl { container-type: inline-size; }
 .insp.ctl .facts { row-gap: var(--sp-2); }

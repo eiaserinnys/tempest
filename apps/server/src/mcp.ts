@@ -7,9 +7,12 @@ import type { Principal } from './auth.js';
 import { readers, type Services } from './services/context.js';
 import { perform, type Operation, type Outcome } from './services/operation.js';
 
+const image = (data: Buffer, mimeType: string) => ({ type: 'image' as const, data: data.toString('base64'), mimeType });
+
 function content(outcome: Outcome) {
-  if (outcome.type === 'image/png') return [{ type: 'image' as const, data: (outcome.body as Buffer).toString('base64'), mimeType: 'image/png' }];
-  return [{ type: 'text' as const, text: typeof outcome.body === 'string' ? outcome.body : JSON.stringify(outcome.body) }];
+  if (outcome.type === 'image/png') return [image(outcome.body as Buffer, outcome.type)];
+  const text = { type: 'text' as const, text: typeof outcome.body === 'string' ? outcome.body : JSON.stringify(outcome.body) };
+  return [text, ...(outcome.images ?? []).map(({ data, mimeType }) => image(data, mimeType))];
 }
 
 export function registerMcp(app: FastifyInstance, services: Services, operations: Operation[], version: string) {

@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
-import type { EditDoc } from '@tempest/contracts';
+import type { EditDoc, JobResult } from '@tempest/contracts';
 import { checkDoc, writeAss } from '@tempest/edit-doc';
 import { z } from 'zod';
+import type { Principal } from '../auth.js';
+import type { Database } from '../db.js';
 import { HttpError, readers, transaction, writers } from './context.js';
 import { findProject, loadDoc } from './doc-store.js';
 import { projectFonts } from './fonts.js';
@@ -30,6 +32,13 @@ const selectRenders = 'SELECT r.*, j.status, j.progress, j.error FROM renders r 
 
 const id = z.string().min(1);
 const notFound = () => new HttpError(404, { error: 'Not found' });
+
+export function finishedRender(db: Database, principal: Principal, jobId: string) {
+  const row = db.prepare(`${selectRenders} WHERE r.job_id = ?`).get(jobId) as RenderRow | undefined;
+  if (!row || !canSeeProject(db, principal, row.project_id)) throw notFound();
+  if (!row.result) throw new HttpError(409, { ...renderView(row), error: 'Render has no result yet' });
+  return { row, result: JSON.parse(row.result) as JobResult<'render'> };
+}
 
 export const renderOperations = [
   operation({
@@ -71,10 +80,7 @@ export const renderOperations = [
     tool: { name: 'render_result', description: '끝난 렌더 하나의 결과 수치와 7일 서명 링크를 돌려준다.' },
     route: { method: 'GET', url: '/api/renders/:job_id' }, roles: readers.roles, input: z.object({ job_id: id }),
     run: async ({ db, store }, principal, input) => {
-      const row = db.prepare(`${selectRenders} WHERE r.job_id = ?`).get(input.job_id) as RenderRow | undefined;
-      if (!row || !canSeeProject(db, principal, row.project_id)) throw notFound();
-      if (!row.result) throw new HttpError(409, { ...renderView(row), error: 'Render has no result yet' });
-      const result = JSON.parse(row.result) as { key: string };
+      const { row, result } = finishedRender(db, principal, input.job_id);
       const expires_at = new Date(Date.now() + LINK_TTL_SEC * 1000).toISOString();
       return ok({ ...renderView(row), result, url: await store.getUrl(result.key, LINK_TTL_SEC, basename(result.key)), expires_at });
     },

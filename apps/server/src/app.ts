@@ -27,6 +27,7 @@ import { projectKindOperations } from './services/project-kinds.js';
 import { projectMediaOperations } from './services/project-media.js';
 import { prprojOperations } from './services/prproj.js';
 import { projectOperations } from './services/projects.js';
+import { renderSheetOperations } from './services/render-sheet.js';
 import { renderOperations } from './services/renders.js';
 import { sceneOperations } from './services/scenes.js';
 import { textOperations } from './services/texts.js';
@@ -46,7 +47,7 @@ export function buildApp(env: NodeJS.ProcessEnv = process.env, options: AppOptio
   if (store instanceof FsStore) store.register(app);
   app.register(compress, { encodings: ['br', 'gzip'], globalDecompression: false });
   const services: Services = { db, store, config, events: new Events(), now };
-  const operations = [...projectOperations, ...projectKindOperations, ...categoryLibraryOperations, ...projectMediaOperations, ...mediaOperations, ...mediaTrashOperations, ...jobOperations, ...sceneOperations, ...docOperations, ...editRateOperations, ...historyOperations, ...renderOperations, ...prprojOperations, ...textOperations, ...frameOperations];
+  const operations = [...projectOperations, ...projectKindOperations, ...categoryLibraryOperations, ...projectMediaOperations, ...mediaOperations, ...mediaTrashOperations, ...jobOperations, ...sceneOperations, ...docOperations, ...editRateOperations, ...historyOperations, ...renderOperations, ...prprojOperations, ...textOperations, ...frameOperations, ...renderSheetOperations];
   app.after(() => {
     registerAuth(app, config, db, webIndex(root));
     registerOperations(app, services, operations); registerJobs(app, services); registerEvents(app, services); registerMcp(app, services, operations, version);

@@ -26,7 +26,9 @@ jobs:
       - run: corepack enable
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm -r run typecheck
-      - run: corepack pnpm -r run test
-      - run: corepack pnpm -r run build
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: corepack pnpm -r run test
+        env:
+          TEMPEST_REQUIRE_FFMPEG: '1'
+      - run: corepack pnpm -r run build
       - run: bash worker/scripts/test.sh

@@ -245,6 +245,13 @@
     ]
   },
   {
+    "name": "render_sheet",
+    "inputs": [
+      "job_id",
+      "page"
+    ]
+  },
+  {
     "name": "render_start",
     "inputs": [
       "outputs",

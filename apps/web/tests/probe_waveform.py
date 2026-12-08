@@ -34,6 +34,12 @@ REACH_JS = '''(id) => {
   return {view, width: canvas.width, head: Math.max(0, canvas.left - Math.max(left, box.left + clip.clientLeft)),
           tail: Math.max(0, Math.min(left + view, box.right - clip.clientLeft) - canvas.right)};
 }'''
+CHIP_JS = '''(id) => {
+  const clip = document.querySelector(`.clip.aud[data-clip="${id}"]`); const name = clip.querySelector(".ell"); const tl = document.querySelector(".tl");
+  const chip = name.getBoundingClientRect(); const box = clip.getBoundingClientRect(); const lane = document.querySelector(".tl-canvas").getBoundingClientRect().left;
+  return {width: chip.width, cap: parseFloat(getComputedStyle(name).getPropertyValue("--tile-w")), cut: name.scrollWidth > name.clientWidth, right: chip.right - lane,
+          shownLeft: Math.max(box.left, lane) - lane, shownRight: Math.min(box.right, tl.getBoundingClientRect().left + tl.clientWidth) - lane};
+}'''
 WIDTHS_JS = '() => [...document.querySelectorAll(".clip.aud canvas")].map((n) => n.getBoundingClientRect().width)'
 
 
@@ -59,14 +65,14 @@ def place(clip_id, track, media, start, end, **extra):
     return {'op': 'audio.add_clip', 'args': {'id': clip_id, 'track': track, 'media': media['id'], 'seq_in': frames(start), 'seq_out': frames(end), **extra}}
 
 
-def stage(env, ctx, name, song=SONG):
+def stage(env, ctx, name, song=SONG, theme_at=('sfx', 2, 14), bell_at=('music', 0, 12)):
     target = project(env, ctx, name)
     theme = sound(env, target, LONG_NAME, song)
     bell = sound(env, target, SHORT_NAME, BELL)
     batch(env, target, [
         {'op': 'audio.set_track', 'args': {'track': 'sfx', 'kind': 'sfx'}},
-        place('a_bell', 'music', bell, 0, 12, fade_in=frames(3)),
-        place('a_theme', 'sfx', theme, 2, 14),
+        place('a_bell', bell_at[0], bell, *bell_at[1:], fade_in=frames(3)),
+        place('a_theme', theme_at[0], theme, *theme_at[1:]),
     ])
     return target, theme
 
@@ -103,6 +109,19 @@ def check_loud_place(env, page, target, what):
     return expected
 
 
+def check_chip(page, clip_id):
+    chip = page.evaluate(CHIP_JS, clip_id)
+    check(chip['width'] <= chip['cap'] and chip['cut'], f'{clip_id}: 긴 이름 칩이 상한에서 말줄임으로 끊기지 않았습니다: {chip}')
+    return chip
+
+
+def check_bars_after_chip(page, clip_id):
+    chip = check_chip(page, clip_id)
+    painted = columns(page, clip_id, lambda tall: tall > 0)
+    check(any(chip['right'] <= x <= chip['right'] + 3 for x in painted), f'{clip_id}: 이름 칩 바로 뒤에 막대가 없습니다: 칩 끝 {chip["right"]}')
+    return chip
+
+
 def check_names_only(page, clip_id, name):
     clip = clip_of(page, clip_id)
     check(clip.locator('canvas').count() == 0, f'{clip_id}: 파형이 없어야 하는데 canvas가 있습니다')
@@ -114,6 +133,8 @@ def shown(env, page, ctx):
     opened_wave(env, page, target)
     waved(page, 'a_bell', 'a_theme')
     shot(page, ctx, 'timeline')
+    check_bars_after_chip(page, 'a_theme')
+    check(not page.evaluate(CHIP_JS, 'a_bell')['cut'], '짧은 이름이 말줄임으로 끊겼습니다')
     check_loud_place(env, page, target, '처음 연 타임라인')
     bell = clips(env, target)['a_bell']
     ppf = per_frame(page, bell)
@@ -170,6 +191,7 @@ def pending(env, page, ctx):
     check(asked == [202, 202], f'피크를 클립 미디어마다 한 번 묻지 않았습니다: {asked}')
     check_names_only(page, 'a_here', LONG_NAME)
     check_names_only(page, 'a_away', SHORT_NAME)
+    waiting = check_chip(page, 'a_here')
     name_left = clip_of(page, 'a_here').locator('.ell').evaluate('el => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect().left; }')
     shot(page, ctx, 'waiting')
     page.evaluate('() => { window.sameDocument = true; }')
@@ -179,6 +201,8 @@ def pending(env, page, ctx):
     check(page.evaluate('() => window.sameDocument === true'), '파형이 새로고침 뒤에 떴습니다')
     now_left = clip_of(page, 'a_here').locator('.ell').evaluate('el => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect().left; }')
     check(abs(now_left - name_left) <= 1, f'파형이 뜨며 이름 시작선이 옮겨 갔습니다: {name_left} -> {now_left}')
+    ready = check_chip(page, 'a_here')
+    check(abs(ready['width'] - waiting['width']) <= 1, f'파형이 뜨며 이름 칩 폭이 바뀌었습니다: {waiting["width"]} -> {ready["width"]}')
     shot(page, ctx, 'ready')
 
 
@@ -190,6 +214,7 @@ def failed_17(env, page, ctx):
     opened_wave(env, page, target)
     waved(page, 'a_fine')
     check_names_only(page, 'a_broken', LONG_NAME)
+    check_chip(page, 'a_broken')
     check(page.locator('.toast, [role=alert]').count() == 0, '파형 실패에 오류 표시가 떴습니다')
     shot(page, ctx, 'failed')
     page.route(PEAKS_URL, json_route(500, {}))
@@ -248,7 +273,7 @@ def focus_14(env, page, ctx):
 
 
 def narrow_16(env, page, ctx):
-    target, _ = stage(env, ctx, '좁은 폭의 긴 소리 이름과 파형')
+    target, _ = stage(env, ctx, '좁은 폭의 긴 소리 이름과 파형', song=BELL, theme_at=('music', 0, 12), bell_at=('sfx', 2, 14))
     page.set_viewport_size({'width': ctx['width'], 'height': 1600})
     opened_wave(env, page, target)
     waved(page, 'a_theme')
@@ -257,6 +282,8 @@ def narrow_16(env, page, ctx):
       const canvas = el.querySelector("canvas"); return {inside: name.left >= box.left && name.right <= box.right, height: canvas.getBoundingClientRect().height, bar: el.clientHeight}; }''')
     check(label['inside'] and abs(label['height'] - label['bar']) <= 1, f'좁은 폭에서 이름이 클립을 벗어나거나 파형 높이가 어긋납니다: {label}')
     shot(page, ctx, 'narrow')
+    chip = check_bars_after_chip(page, 'a_theme')
+    check(chip['shownRight'] - chip['right'] > (chip['shownRight'] - chip['shownLeft']) / 2, f'좁은 폭에서 보이는 클립의 절반 넘게 칩이 덮습니다: {chip}')
 
 
 def resize_18(env, page, ctx):

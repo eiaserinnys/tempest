@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
-import type { EditDoc, JobResult } from '@tempest/contracts';
+import { PRESET_MAX_KBPS, renderSettings, scaledSize, type EditDoc, type JobResult } from '@tempest/contracts';
 import { checkDoc, writeAss } from '@tempest/edit-doc';
 import { z } from 'zod';
 import type { Principal } from '../auth.js';
@@ -14,7 +14,7 @@ import { canSeeProject } from './visibility.js';
 
 const LINK_TTL_SEC = 7 * 24 * 60 * 60;
 type MediaRow = { id: string; name: string; kind: string; status: string; probe: string | null };
-type RenderRow = { job_id: string; project_id: string; output: string; version: number; key: string; result: string | null; created_at: number; status: string; progress: number; error: string | null };
+type RenderRow = { job_id: string; project_id: string; output: string; version: number; key: string; result: string | null; created_at: number; status: string; progress: number; error: string | null; w: number; h: number; fps: string; max_bitrate_kbps: number | null };
 
 function usedMedia(doc: EditDoc) {
   const ids = new Set<string>();
@@ -27,8 +27,11 @@ function usedMedia(doc: EditDoc) {
   return [...ids];
 }
 const summary = (result: Record<string, unknown> | null) => result && { duration: result.duration, frames: result.frames, w: result.w, h: result.h, lufs: result.lufs, peak_dbtp: result.peak_dbtp, size: result.size };
-const renderView = (row: RenderRow) => ({ job_id: row.job_id, output: row.output, version: row.version, key: row.key, status: row.status, progress: row.progress, error: row.error, created_at: new Date(row.created_at).toISOString() });
-const selectRenders = 'SELECT r.*, j.status, j.progress, j.error FROM renders r JOIN jobs j ON j.id = r.job_id';
+const renderView = (row: RenderRow) => ({ job_id: row.job_id, output: row.output, version: row.version, key: row.key, status: row.status, progress: row.progress, error: row.error, created_at: new Date(row.created_at).toISOString(), settings: { w: row.w, h: row.h, fps: JSON.parse(row.fps), max_bitrate_kbps: row.max_bitrate_kbps } });
+const selectRenders = `SELECT r.*, j.status, j.progress, j.error,
+  json_extract(j.args, '$.output.w') AS w, json_extract(j.args, '$.output.h') AS h, json_extract(j.args, '$.output.max_bitrate_kbps') AS max_bitrate_kbps,
+  coalesce(json_extract(j.args, '$.output.fps'), json_extract(j.args, '$.doc.sequence.out_fps'), json_extract(j.args, '$.doc.sequence.fps')) AS fps
+  FROM renders r JOIN jobs j ON j.id = r.job_id`;
 
 const id = z.string().min(1);
 const notFound = () => new HttpError(404, { error: 'Not found' });
@@ -42,8 +45,8 @@ export function finishedRender(db: Database, principal: Principal, jobId: string
 
 export const renderOperations = [
   operation({
-    tool: { name: 'render_start', description: '편집 문서의 출력 이름들을 지금 판으로 렌더하는 작업을 건다. 응답의 warnings는 doc_check와 같은 경고이며 렌더를 막지 않는다.' },
-    route: { method: 'POST', url: '/api/projects/:project_id/render' }, roles: writers.roles, input: z.object({ project_id: id, outputs: z.array(z.string().min(1)).min(1) }),
+    tool: { name: 'render_start', description: '편집 문서의 출력 이름들을 지금 판으로 렌더하는 작업을 건다. settings로 짧은 변 해상도(short_side, 화면비 유지), fps, 최대 비트레이트(max_bitrate_kbps)를 바꿀 수 있고 빠진 칸은 출력과 문서의 값이다. 응답의 warnings는 doc_check와 같은 경고이며 렌더를 막지 않는다.' },
+    route: { method: 'POST', url: '/api/projects/:project_id/render' }, roles: writers.roles, input: z.object({ project_id: id, outputs: z.array(z.string().min(1)).min(1), settings: renderSettings.optional() }),
     run: (services, _principal, input) => {
       const { db, now } = services;
       const project = findProject(db, input.project_id);
@@ -59,7 +62,9 @@ export const renderOperations = [
       const fonts = projectFonts(db, project.id).map((font) => ({ id: font.id, name: font.name }));
       const jobs = transaction(db, () => outputs.map((output) => {
         const { name, lang, w, h, preset } = output!; const key = `render/${project.id}/${randomUUID()}/${name}__v${version}.mp4`;
-        const jobId = enqueue(db, now(), 'render', null, null, { projectId: project.id, args: { output: { name, lang, w, h, preset }, version, key, doc, media, fonts, ass: writeAss(doc, lang) } });
+        const { short_side, fps = doc.sequence.out_fps ?? doc.sequence.fps, max_bitrate_kbps = PRESET_MAX_KBPS[preset] } = input.settings ?? {};
+        const rendered = { name, lang, ...scaledSize(w, h, short_side), preset, fps, max_bitrate_kbps };
+        const jobId = enqueue(db, now(), 'render', null, null, { projectId: project.id, args: { output: rendered, version, key, doc, media, fonts, ass: writeAss(doc, lang) } });
         db.prepare('INSERT INTO renders (job_id, project_id, output, version, key, result, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?)').run(jobId, project.id, name, version, key, now());
         return { id: jobId, output: name, version };
       }));

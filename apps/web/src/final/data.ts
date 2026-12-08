@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, ApiError, type RenderView } from '../api';
+import type { RenderSettings } from '@tempest/contracts';
+import { api, ApiError, type RenderSettingsView, type RenderView } from '../api';
 import { batchId } from '../doc/batch';
+import type { EditDoc } from '../doc/types';
 import { useProjectEvents } from '../hooks';
 
-export type Output = { name: string; lang: string; preset?: string };
+export type Output = { name: string; lang: string; w: number; h: number; preset: 'final' | 'review' };
+export type PendingRender = { output: string; lang: string; settings: RenderSettingsView };
+export type RenderRequest = { only?: string[]; settings: RenderSettings; rows: PendingRender[] };
 export type RendersState = { status: 'loading' | 'error' | 'ready'; renders: RenderView[] };
 const POLL_MS = 2000;
 
@@ -24,15 +28,22 @@ export function useRenders(projectId: string) {
   return { state, reload: load, retry: () => { setState({ status: 'loading', renders: [] }); void load(); } };
 }
 
-export async function startRender(projectId: string, only?: string[]) {
-  if (only) return api.startRender(projectId, only);
+export function renderTargets(doc: EditDoc, only?: string[]): { outputs: Output[]; missing: boolean } {
+  const all = doc.outputs as Output[];
+  const fresh = (name: string): Output => ({ name, lang: name, w: doc.sequence.w, h: doc.sequence.h, preset: 'final' });
+  if (only) return { outputs: only.map((name) => all.find((output) => output.name === name) ?? fresh(name)), missing: false };
+  const outputs = all.filter((output) => output.preset !== 'review');
+  if (outputs.length) return { outputs, missing: false };
+  const langs = Object.entries(doc.texts).filter(([, cues]) => cues.length).map(([lang]) => lang);
+  return { outputs: (langs.length ? langs : ['KO']).map(fresh), missing: true };
+}
+
+export async function startRender(projectId: string, { only, settings }: RenderRequest) {
+  if (only) return api.startRender(projectId, only, settings);
   const view = await api.doc(projectId);
-  const outputs = (view.doc.outputs as Output[]).filter((output) => output.preset !== 'review');
-  if (outputs.length) return api.startRender(projectId, outputs.map((output) => output.name));
-  const langs = Object.entries(view.doc.texts).filter(([, cues]) => cues.length).map(([lang]) => lang);
-  const names = langs.length ? langs : ['KO'];
-  await api.batch(projectId, { base_version: view.version, batch_id: batchId(), ops: names.map((lang) => ({ op: 'output.upsert', args: { name: lang, lang, preset: 'final' } })) });
-  return api.startRender(projectId, names);
+  const { outputs, missing } = renderTargets(view.doc);
+  if (missing) await api.batch(projectId, { base_version: view.version, batch_id: batchId(), ops: outputs.map(({ name, lang }) => ({ op: 'output.upsert', args: { name, lang, preset: 'final' } })) });
+  return api.startRender(projectId, outputs.map((output) => output.name), settings);
 }
 
 export function startFailure(error: unknown) {

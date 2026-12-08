@@ -359,6 +359,8 @@ def scenario(probe):
     for module in (shorts, final):
         for name, fn, tags in module.STATES:
             probe.state(name, with_env(fn), widths=WIDTHS, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
+    for name, fn, tags in final.SETTINGS_STATES:
+        probe.state(name, with_env(fn), widths=WIDTHS, themes=['light', 'dark'], allow=tuple(item for tag in tags for item in ALLOW[tag]))
     for name, fn, widths, tags in project_settings.STATES:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     for name, fn, widths, allow in optimistic.STATES:

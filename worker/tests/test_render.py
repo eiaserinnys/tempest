@@ -62,7 +62,7 @@ def media_info(path, kind):
 
 @pytest.fixture
 def render(server, run_worker, tmp_path):
-    def run(doc, sources, w=None, h=None, preset='review', ass=None, fonts=None):
+    def run(doc, sources, w=None, h=None, preset='review', ass=None, fonts=None, fps=None, max_bitrate_kbps=None):
         w, h = w or doc['sequence']['w'], h or doc['sequence']['h']
         key = 'render/project-1/main__v3.mp4'
         inputs = {f'src:{name}': server.add_blob(path.name, path) for name, (path, _) in sources.items()}
@@ -72,7 +72,8 @@ def render(server, run_worker, tmp_path):
                                           input=json.dumps(doc, ensure_ascii=False).encode()).decode()
         fonts = fonts or {}
         inputs.update({f'font:{name}': server.add_blob(path.name, path) for name, path in fonts.items()})
-        server.job('render', inputs, {'output': {'name': 'main', 'lang': 'ko', 'w': w, 'h': h, 'preset': preset},
+        chosen = {key_: value for key_, value in (('fps', fps), ('max_bitrate_kbps', max_bitrate_kbps)) if value}
+        server.job('render', inputs, {'output': {'name': 'main', 'lang': 'ko', 'w': w, 'h': h, 'preset': preset, **chosen},
                                       'version': 3, 'key': key, 'doc': doc, 'media': media, 'ass': ass,
                                       'fonts': [{'id': name, 'name': path.name} for name, path in fonts.items()]})
         run_worker()

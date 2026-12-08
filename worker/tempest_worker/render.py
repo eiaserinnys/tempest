@@ -10,10 +10,16 @@ from .render_video import Assets, Frame, SpanGraph, spans
 from .textgen import font_environment
 
 PRESETS = {
-    'final': (['-preset', 'slow', '-crf', '17', '-maxrate', '18M', '-bufsize', '30M', '-profile:v', 'high',
-               '-level', '4.2'], '320k'),
-    'review': (['-preset', 'veryfast', '-crf', '23', '-maxrate', '6M', '-bufsize', '12M'], '192k'),
+    'final': (['-preset', 'slow', '-crf', '17', '-profile:v', 'high'], (18000, 30000), '320k'),
+    'review': (['-preset', 'veryfast', '-crf', '23'], (6000, 12000), '192k'),
 }
+
+
+def video_settings(preset, cap):
+    options, (max_rate, buffer), audio_bitrate = PRESETS[preset]
+    if cap and cap != max_rate:
+        max_rate, buffer = cap, cap * 5 // 3
+    return [*options, '-maxrate', f'{max_rate}k', '-bufsize', f'{buffer}k'], audio_bitrate
 
 
 def sequence_length(doc):
@@ -55,8 +61,8 @@ def project_font_folders(ctx, fonts):
     return folders
 
 
-def output_rate(sequence):
-    out = sequence.get('out_fps') or sequence['fps']
+def output_rate(output, sequence):
+    out = output.get('fps') or sequence.get('out_fps') or sequence['fps']
     return out['num'], out['den']
 
 
@@ -70,7 +76,7 @@ def compose(ctx, picture, sound, ass, frame, total, video_options, warnings, seq
     subtitles.write_text(ass, encoding='utf-8')
     env = font_environment(ctx, ass, warnings, project_font_folders(ctx, ctx.job['args'].get('fonts', [])))
     name = str(subtitles).replace('\\', '\\\\').replace(':', '\\:').replace("'", "'\\\\''")
-    out_num, out_den = output_rate(sequence)
+    out_num, out_den = output_rate(ctx.job['args']['output'], sequence)
     count = output_frames(total, sequence, out_num, out_den)
     resample = f',settb={frame.time_base},setpts=N,fps={out_num}/{out_den}:round=up,trim=end_frame={count}' if out_num * frame.den != frame.num * out_den else ''
     filters = f"[0:v]ass=filename='{name}',trim=end_frame={total}{resample},format=yuv420p[v]"
@@ -96,7 +102,7 @@ def render(ctx):
     doc, output = args['doc'], args['output']
     sequence = doc['sequence']
     frame = Frame(output['w'], output['h'], sequence['w'], sequence['h'], sequence['fps']['num'], sequence['fps']['den'])
-    video_options, audio_bitrate = PRESETS[output['preset']]
+    video_options, audio_bitrate = video_settings(output['preset'], output.get('max_bitrate_kbps'))
     total = sequence_length(doc)
     warnings = []
     assets = Assets(ctx, args['media'])
@@ -104,7 +110,7 @@ def render(ctx):
     sound = master(ctx, doc, assets, frame, total, audio_bitrate, warnings)
     ctx.progress = 0.7
     result = compose(ctx, picture, sound, args['ass'], frame, total, video_options, warnings, sequence)
-    out_num, out_den = output_rate(sequence)
+    out_num, out_den = output_rate(output, sequence)
     measured = json.loads(ctx.execute(['-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries',
                                        'stream=nb_read_packets:format=duration', '-of', 'json', result], probe=True))
     loudness, peak = measure(ctx, result)

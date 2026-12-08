@@ -5,6 +5,7 @@ import type { AudioClip, Cell, Cut, MediaDetail, Slot } from '../doc/types';
 import { cuesOf, packRows, type Cue } from '../shorts/local-ops';
 import { MusicIcon, PlusIcon, TextIcon, VideoIcon } from '../icons';
 import { CutPictures } from './cut-pictures';
+import { CutSound } from './cut-sound';
 import { dragOf, type DragItem } from './drag';
 import { changes, dragTarget, GRAB_PX, resizeTarget, slideTarget, spanEdgeTarget, trimTarget, type DragTarget } from './drag-target';
 import { clampZoom, fpsValue, trackKind, type Bar, type CellBox, type Geometry, type Item } from './layout';
@@ -39,7 +40,7 @@ export type TrackActions = {
   onSlide: (clip: AudioClip, seqIn: number) => void; onAddSound: (track: string, anchor: HTMLElement) => void;
   onSlipDrag: (slip: SlipDrag | null) => void; onSlip: (slip: SlipDrag) => void;
 };
-type Props = TrackActions & { geo: Geometry; frame: number; selected: string | null; nudged: string | null; selectedCue: string | null; playing: boolean; thumb: (cut: Cut) => string | null; label: (cut: Cut) => string; mediaName: (id: string) => string; clips: AudioClip[]; canEdit: boolean; room: (cut: Cut) => number | null; handle: Ref<TimelineHandle>; onZoom: (zoom: number) => void; onView: (width: number) => void; detail: (media: string) => MediaDetail | undefined; onStrips: (media: string[]) => void; waves: Waves };
+type Props = TrackActions & { geo: Geometry; frame: number; selected: string | null; nudged: string | null; selectedCue: string | null; playing: boolean; thumb: (cut: Cut) => string | null; label: (cut: Cut) => string; mediaName: (id: string) => string; clips: AudioClip[]; canEdit: boolean; room: (cut: Cut) => number | null; handle: Ref<TimelineHandle>; onZoom: (zoom: number) => void; onView: (width: number) => void; detail: (media: string) => MediaDetail | undefined; onStrips: (media: string[]) => void; waves: Waves; voiced: ReadonlySet<string> };
 
 export function Tracks(props: Props) {
   const { geo, frame, selected, nudged, selectedCue, playing, thumb, label, mediaName, clips, canEdit } = props;
@@ -323,6 +324,7 @@ export function Tracks(props: Props) {
         onDragOver={(e) => { if (docked && accepts(e)) { e.preventDefault(); e.stopPropagation(); setHover(item.id); } }} onDragLeave={() => setHover(null)} onDrop={docked ? dropOn(null, item.cut) : undefined}
       >
         <CutPictures single={thumb(item.cut)} {...strips(item.cut)} />
+        <CutSound cut={item.cut} clips={clips} voiced={props.voiced.has(item.cut.media)} map={props.waves.get(item.cut.media)} fps={geo.fps} pxPerFrame={geo.pxPerFrame()} from={near.from - left} to={near.to - left} />
         <button type="button" className="clip-body" data-start={item.start} aria-pressed={selected === item.id} aria-label={`${label(item.cut)} ${lengthLabel((item.end - item.start) / fpsValue(geo.fps))}`} onPointerDown={down('move', item)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); props.onSelect(item.id); } }}>
           <span className="clip-t ell">{label(item.cut)}</span><span className="clip-d">{lengthLabel((item.end - item.start) / fpsValue(geo.fps))}</span>
         </button>

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { clock, lengthLabel, sec, subT, toFrames } from '../doc/time';
 import type { AudioClip, Cell, Cut, Edit, Op, Outcome, Rational, Scene, Slate } from '../doc/types';
-import { BackIcon, LockIcon, MergeIcon, NextIcon, TrashIcon, VideoIcon } from '../icons';
+import { BackIcon, LockIcon, MergeIcon, NextIcon, SplitIcon, TrashIcon, VideoIcon } from '../icons';
 import { Kbd, Switch } from '../ui/controls';
 import { TimeField } from '../ui/num-field';
 import { SliderField } from '../ui/slider';
 import { fpsValue, slotLabel } from './layout';
 import { decibel, onCut, setAudio, setDissolve, setMotion, setOpacity, setSpeed, SOURCE_SOUND } from './ops';
+import { splitSound } from './split-sound';
 import { setSyncLevel, syncSounds } from './sync-sound';
 
 type Commit = (field: string, edit: Edit, idle?: boolean) => Promise<Outcome>;
@@ -39,7 +40,9 @@ export function CutInspector({ cut, scene, mediaName, thumb, fps, clips, sound, 
     onLive: (value: number | null) => onLive(value === null ? null : edit(value)),
     onCommit: (value: number, idle?: boolean) => onEdit(field, edit(value), idle),
   });
-  const linked = cut.audio ? [] : syncSounds(cut, clips, fps);
+  const synced = syncSounds(cut, clips, fps);
+  const linked = cut.audio ? [] : synced;
+  const splittable = Boolean(cut.audio) && sound && !synced.length;
   const level = cut.audio ? cut.audio.level_db : linked[0]?.level_db ?? 0;
   const volume = linked.length
     ? bind('sync-level', (value) => setSyncLevel(cut.id, value, fps))
@@ -51,6 +54,10 @@ export function CutInspector({ cut, scene, mediaName, thumb, fps, clips, sound, 
     switching.current = true;
     if (!on && syncSounds(cut, clips, fps).length) volumeKnob.current?.focus();
     void onEdit('audio', onCut(cut.id, (now) => setAudio(now, on ? SOURCE_SOUND : null))).finally(() => { switching.current = false; });
+  };
+  const split = () => {
+    volumeKnob.current?.focus();
+    void onEdit('split-sound', splitSound(cut.id));
   };
   return (
     <aside className="panel insp ctl" aria-label="고른 컷">
@@ -85,7 +92,10 @@ export function CutInspector({ cut, scene, mediaName, thumb, fps, clips, sound, 
         <dt>배속</dt><dd><SliderField log label="배속" value={cut.speed} min={0.1} max={16} initial={1} show={tidy} parse={speed} fit={speed} unit="×" step={0.1} {...bind('speed', own(setSpeed))} /></dd>
         {!linked.length && <>
           <dt>원본 소리</dt>
-          <dd className="row insp-sound"><Switch bare label="원본 소리" checked={Boolean(cut.audio)} disabled={!canEdit || (!sound && !cut.audio)} title={sound || cut.audio ? undefined : '원본에 소리가 없어요'} onChange={switchSound} /></dd>
+          <dd className="row insp-sound">
+            {splittable && <button type="button" className="ibtn sm" aria-label="소리 분리" title="소리 분리" disabled={!canEdit} onClick={split}><SplitIcon /></button>}
+            <Switch bare label="원본 소리" checked={Boolean(cut.audio)} disabled={!canEdit || (!sound && !cut.audio)} title={sound || cut.audio ? undefined : '원본에 소리가 없어요'} onChange={switchSound} />
+          </dd>
         </>}
         <dt>음량</dt><dd><SliderField knob={volumeKnob} label="원본 소리 음량" value={level} min={-60} max={12} initial={0} show={tidy} parse={decibel} fit={decibel} unit="dB" step={1} signed {...volume} disabled={!canEdit || (!cut.audio && !linked.length)} /></dd>
       </dl>

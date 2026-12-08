@@ -323,7 +323,12 @@ span.bfield { padding-right: var(--sp-1); }
 .clip.slate { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; padding: var(--sp-1) var(--sp-2); background: repeating-linear-gradient(135deg, var(--surface-3) 0 6px, var(--surface-2) 6px 12px); }
 .clip-t { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--type-meta); font-weight: var(--w-medium); max-width: 100%; position: relative; }
 .clip-d { font-size: var(--type-meta); position: relative; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.clip.cut .clip-t, .clip.cut .clip-d { background: var(--scrim); border-radius: var(--r-mark); padding: 0 var(--sp-1); }
+.clip.cut .clip-t, .clip.cut .clip-d, .cut-sound { background: var(--scrim); border-radius: var(--r-mark); padding: 0 var(--sp-1); }
+.clip.cut { container-type: inline-size; }
+.clip.cut > canvas { position: absolute; bottom: 0; height: 50%; background: var(--scrim); color: var(--ok); pointer-events: none; }
+.cut-sound { position: absolute; right: var(--sp-2); bottom: var(--sp-1); height: 1lh; display: flex; align-items: center; font-size: var(--type-meta); }
+@container (max-width: 6.5em) { .cut-sound { display: none; } }
+@container (max-width: 2em) { .clip.cut > canvas { display: none; } }
 .clip .edge, .slot-empty .edge { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; background: var(--accent); z-index: 1; }
 .clip .edge.in, .slot-empty .edge.in { left: 0; }
 .clip .edge.out, .slot-empty .edge.out { right: 0; }

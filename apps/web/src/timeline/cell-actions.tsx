@@ -4,7 +4,7 @@ import type { Cell, Cut, Edit, Outcome } from '../doc/types';
 import { MergeIcon, PlusIcon, SearchIcon, SplitIcon, TextIcon, TrashIcon } from '../icons';
 import { Modal } from '../ui/modal';
 import { cellBounds, mergeLines, mergePlan, neighborCell, type MergePlan } from './cells';
-import { itemElement, nearestElement, type Find } from './edit-focus';
+import { focusKeepingTrack, itemElement, nearestElement, type Find } from './edit-focus';
 import { fpsValue, type Bar, type CellBox, type Geometry, type Item } from './layout';
 import { TimelineMenu, type MenuEntry } from './menus';
 import { addCell, addSlate, fillBeat, mergeCells, onCell, removeCell, resizeCell, splitCell } from './ops';
@@ -55,7 +55,7 @@ export function useCellActions({ geo, langs, apply, label, room, tellShort, focu
 
   const openMenu = (request: TrackMenuRequest) => setMenu({ ...request, key: opened.current += 1 });
   const openBar = (bar: Bar, anchor: HTMLElement) => setMenu({ bar, anchor, key: opened.current += 1 });
-  const close = () => { menu?.anchor.focus(); setMenu(null); };
+  const close = () => { focusKeepingTrack(menu?.anchor); setMenu(null); };
   const run = (action: () => void) => () => { close(); action(); };
   const findEntry = (frames: number): MenuEntry => ({ label: '이 칸에 맞는 씬 찾기', icon: <SearchIcon />, onPick: () => { setMenu(null); find(frames / fpsValue(geo.fps)); } });
 

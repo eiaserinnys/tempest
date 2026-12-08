@@ -4,7 +4,7 @@ import type { Outcome } from '../doc/types';
 export type Find = () => HTMLElement | null | undefined;
 
 export const itemElement = (id: string): Find => () =>
-  document.querySelector<HTMLElement>(`[data-cut="${id}"] .clip-body, [data-cell="${id}"] .cell-body, [data-clip="${id}"], [data-slate="${id}"]`);
+  document.querySelector<HTMLElement>(`[data-cut="${id}"] .clip-body, [data-cell="${id}"] .cell-body, [data-clip="${id}"], [data-slate="${id}"], .clip.cue[data-cue="${id}"]`);
 
 export const nearestElement = ({ start, track }: { start: number; track: number | string }): Find => () => {
   const inLane = (lane: string) => [...document.querySelectorAll<HTMLElement>(`.tl-lane[data-track="${CSS.escape(lane)}"] button[data-start]`)]

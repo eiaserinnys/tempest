@@ -2,6 +2,7 @@ import { checkRange } from '../../../../packages/edit-doc/src/range';
 import type { LibraryItem } from '../api';
 import { addT, frameT, fromSec, probeOf, rat, sec, subT } from '../doc/time';
 import type { AudioClip, Cell, Cut, CutAudio, EditDoc, Op, Rational, Scene, Slot } from '../doc/types';
+import { cuesOf, type Cue } from '../shorts/local-ops';
 import { fpsValue, type Bar, type Geometry } from './layout';
 
 export const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
@@ -10,6 +11,7 @@ const edit = (op: string, target: { id: string; rev: number }, args: Record<stri
 export type Piece = { media: string; scene: string | null; in_t: Rational; out_t: Rational };
 export const SHORT = 'short';
 export type Placement = { id: string; ops: Op[] } | typeof SHORT;
+export type Spot = Pick<Bar, 'slot' | 'start' | 'end'> | Cell;
 
 export const scenePiece = (scene: Scene): Piece => ({ media: scene.media, scene: scene.id, in_t: scene.in_t, out_t: scene.out_t });
 export const filePiece = (media: string, duration: number): Piece => ({ media, scene: null, in_t: rat(0), out_t: rat(Math.floor(duration * 1_000_000), 1_000_000) });
@@ -23,7 +25,7 @@ export function choicePiece(file: LibraryItem, scenes: Scene[], picked: string |
 export const pieceFrames = (piece: Piece, fps: Rational, duration: number | null) =>
   Math.round((Math.min(sec(piece.out_t), duration ?? Infinity) - sec(piece.in_t)) * (fps.num / fps.den));
 
-export function dropPiece(geo: Geometry, piece: Piece, spot: Bar | Cell | null, duration: number | null = null): Placement {
+export function dropPiece(geo: Geometry, piece: Piece, spot: Spot | null, duration: number | null = null): Placement {
   const id = newId('c');
   const cell = spot && 'seq_in' in spot ? spot : null;
   const bar = spot && 'slot' in spot ? spot : null;
@@ -153,6 +155,7 @@ export function trimClipStart(clip: AudioClip, seqIn: number, fps: Rational): Op
   const from = addT(clip.src_in_t, frameT(seqIn - clip.seq_in, fps, clip.atempo));
   return updateClip(clip, { seq_in: seqIn, src_in_t: sec(from) < 0 ? rat(0) : from });
 }
+export const timeCue = (cue: Cue, seqIn: number, seqOut: number): Op => edit('text.update', cue, { seq_in: seqIn, seq_out: seqOut });
 export const songFrames = (duration: number, fps: Rational) => Math.max(1, Math.round(duration * fpsValue(fps)));
 export function addClip(track: string, media: string, start: number, frames: number): { id: string; ops: Op[] } {
   const id = newId('a');
@@ -166,6 +169,7 @@ function onTarget<T extends { id: string }>(list: (doc: EditDoc) => T[]) {
 }
 export const onCut = onTarget((doc) => doc.cuts);
 export const onClip = onTarget((doc) => doc.audio.clips);
+export const onText = onTarget((doc) => Object.values(cuesOf(doc)).flat());
 export const onCell = onTarget((doc) => doc.cells);
 export const onSlate = onTarget((doc) => doc.slates);
 export const removeItem = (kind: 'cut' | 'slate', target: { id: string; rev: number }): Op => edit(kind === 'cut' ? 'cut.remove' : 'slate.remove', target);

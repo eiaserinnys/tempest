@@ -32,8 +32,9 @@ import { slipEdit } from './sync-sound';
 import { clampZoom, fpsValue, Geometry, type Bar } from './layout';
 import { SoundMenu, UndoConfirm } from './menus';
 import { langsOf, revOf, type Cue } from '../shorts/local-ops';
-import { addClip, choicePiece, dropPiece, insertPiece, leaveCell, moveClip, moveCut, onClip, onCut, onSlate, removeClip, removeItem, SHORT, songFrames, trimFree, trimSlot, updateClip, updateSlate, withSound, type Piece } from './ops';
+import { addClip, choicePiece, dropPiece, insertPiece, leaveCell, moveClip, moveCut, onClip, onCut, onSlate, onText, removeClip, removeItem, SHORT, songFrames, timeCue, trimFree, trimSlot, updateClip, updateSlate, withSound, type Piece } from './ops';
 import { Preview, type PreviewControls, type Source } from './preview';
+import { replaceCut, swapCuts } from './replace';
 import { SourceMonitor, sourceKey, ViewSeg, type SourceMonitorHandle } from './source-monitor';
 import { SourcePanel } from './source-panel';
 import { TextLayer } from './text-layer';
@@ -157,14 +158,19 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
   const durationOf = (media: string) => probeOf(details.get(media)?.probe ?? null)?.duration ?? null;
   const soundOf = (media: string) => hasSound(files?.find((f) => f.id === media) ?? details.get(media));
   const roomOf = (cut: Cut) => { const duration = durationOf(cut.media); return duration === null ? null : (duration - sec(cut.src_in_t)) * fpsValue(fps) / cut.speed; };
-  const move = (cut: Cut, target: Parameters<typeof moveCut>[1] & { end: number }) => {
-    void apply(onCut(cut.id, (now, latest) => [moveCut(now, target), ...leaveCell(latest, now, target)]), undefined, { merge: `move:${cut.id}` });
+  const move = (cut: Cut, target: Parameters<typeof moveCut>[1] & { end: number; swap: string | null }) => {
+    if (target.swap) void apply(swapCuts(cut.id, target.swap));
+    else void apply(onCut(cut.id, (now, latest) => [moveCut(now, target), ...leaveCell(latest, now, target)]), undefined, { merge: `move:${cut.id}` });
     moveFocus(itemElement(cut.id));
   };
   const tellShort = (piece: Piece) => bin.tell(piece.scene ? SHORT_CUT : SHORT_FILE);
   const place = (piece: Piece, spot: Bar | Cell | null) => {
     const placed = withSound(dropPiece(geo, piece, spot, durationOf(piece.media)), soundOf(piece.media));
     if (placed === SHORT) tellShort(piece); else void apply(placed.ops, placed.id);
+  };
+  const replace = (piece: Piece, cut: Cut) => {
+    const placed = replaceCut(geo, cut, piece, durationOf(piece.media), soundOf(piece.media));
+    if (placed === SHORT) tellShort(piece); else void apply(placed.edit, placed.id);
   };
   const insert = (piece: Piece) => {
     const now = new Geometry(store.state.doc!);
@@ -199,6 +205,10 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
   const slide = (clip: Parameters<typeof moveClip>[0], seqIn: number) => {
     void apply(onClip(clip.id, (now) => moveClip(now, seqIn)), undefined, { merge: `move:${clip.id}` });
     moveFocus(itemElement(clip.id));
+  };
+  const retime = (cue: Cue, next: { seqIn: number; end: number }) => {
+    void apply(onText(cue.id, (now) => timeCue(now, next.seqIn, next.end)), undefined, { merge: `move:${cue.id}` });
+    moveFocus(itemElement(cue.id));
   };
   const setGrid = (args: Record<string, unknown>) => void apply([{ op: 'marker.set_beat_grid', args }], undefined, { merge: `grid-${Object.keys(args).join('-')}` });
 
@@ -273,7 +283,8 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
       event.preventDefault();
       if (step.kind === 'playhead') { setPlaying(false); setFrame((current) => clampFrame(current + step.delta, geo.docEnd())); }
       else if (canEdit) {
-        const id = target.closest<HTMLElement>('.clip.aud')?.dataset.clip ?? (item?.kind === 'cut' ? item.id : sound?.id);
+        const focused = target.closest<HTMLElement>('.clip.aud, .clip.cue')?.dataset;
+        const id = focused?.clip ?? focused?.cue ?? (item?.kind === 'cut' ? item.id : sound?.id ?? captions.picked?.id);
         const press = id ? nudgePress(store.state.doc!, id, step.delta) : null;
         if (press) { void store.apply(...press); setNudged(id!); }
       }
@@ -405,13 +416,14 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
             onSelect={(id) => { store.release(); showTimeline(); setSelected(id); const picked = geo.all.find((i) => i.id === id) ?? geo.cells.find((box) => box.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { showTimeline(); setFrame(f); }}
             onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
             onDrop={(item, spot) => { const piece = pieceOfDrag(item, sceneById, files); if (piece && canEdit) place(piece, spot); }}
+            onReplace={(item, cut) => { const piece = pieceOfDrag(item, sceneById, files); if (piece && canEdit) replace(piece, cut); }}
             onMove={move} onShort={() => bin.tell(SHORT_CUT)} onSlipDrag={dragSlip} onSlip={(drag) => void apply(slipDragged(drag))}
             onTrim={(cut, edge, target) => {
               const { slot, delta } = target;
               if (slot && cut.slot) void apply(onCut(cut.id, (now) => (now.slot ? [trimSlot(now, slot, (b) => gridFrame(geo.grid!, b, fps), fps)] : [])), undefined, { merge: `trim:${cut.id}` });
               else if (delta) void apply((base, { amount }) => (amount ? onCut(cut.id, (now) => trimFree(now, edge, amount, fps))(base) : null), undefined, { merge: `trim-${edge}:${cut.id}`, amount: delta });
             }}
-            onSlotMenu={(bar, anchor) => { if (canEdit) cellActions.openBar(bar, anchor); }} onMenu={cellActions.openMenu} onHeadMenu={trackMenu.open} onSlide={slide} onAddSound={openSounds}
+            onSlotMenu={(bar, anchor) => { if (canEdit) cellActions.openBar(bar, anchor); }} onMenu={cellActions.openMenu} onHeadMenu={trackMenu.open} onSlide={slide} onRetime={retime} onAddSound={openSounds}
             onResize={(cell, next) => void cellActions.resize(cell, { ...(next.seqIn !== cell.seq_in ? { seq_in: next.seqIn } : {}), ...(next.seqOut !== cell.seq_out ? { seq_out: next.seqOut } : {}) })} />
           {cellActions.menuNode}
           {trackMenu.menuNode}

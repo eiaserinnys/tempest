@@ -4,7 +4,7 @@ import type { Database } from '../db.js';
 import type { JobRow } from './jobs-queue.js';
 import { enqueueSceneClip, findScene, frameRange, newScene, sourceTiming, writeScene } from './scene-store.js';
 
-type Handler<K extends JobKind> = (db: Database, now: number, job: JobRow, result: JobResult<K>) => void;
+type Handler<K extends JobKind> = (db: Database, now: number, job: JobRow, result: JobResult<K>) => void | { stored: object };
 const media = (db: Database, column: string, value: string | null, id: string | null) => db.prepare(`UPDATE media SET ${column} = ? WHERE id = ?`).run(value, id);
 
 const handlers: { [K in JobKind]: Handler<K> } = {
@@ -28,6 +28,11 @@ const handlers: { [K in JobKind]: Handler<K> } = {
   prproj_parse: (db, now, job, result) => {
     db.prepare('INSERT INTO prproj_parses (media_id, result, parsed_at) VALUES (?, ?, ?) ON CONFLICT(media_id) DO UPDATE SET result = excluded.result, parsed_at = excluded.parsed_at').run(job.media_id, JSON.stringify(result), now);
   },
+  peaks: (db, now, job, result) => {
+    db.prepare('INSERT INTO media_peaks (media_id, job_id, interval, peaks, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(media_id) DO UPDATE SET job_id = excluded.job_id, interval = excluded.interval, peaks = excluded.peaks, created_at = excluded.created_at')
+      .run(job.media_id, job.id, result.interval, JSON.stringify(result.peaks), now);
+    return { stored: { interval: result.interval, count: result.peaks.length } };
+  },
   scene_clip: (db, _now, job, result) => {
     const args = JSON.parse(job.args) as { scene_id: string; scene_rev?: number };
     const scene = findScene(db, args.scene_id);
@@ -37,5 +42,6 @@ const handlers: { [K in JobKind]: Handler<K> } = {
 };
 
 export function applyJobResult(db: Database, now: number, job: JobRow, result: unknown) {
-  (handlers[job.kind] as Handler<JobKind>)(db, now, job, result as JobResult<JobKind>);
+  const summary = (handlers[job.kind] as Handler<JobKind>)(db, now, job, result as JobResult<JobKind>);
+  return summary ? summary.stored : result;
 }

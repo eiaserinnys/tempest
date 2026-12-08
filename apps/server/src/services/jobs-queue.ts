@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import type { JobKind } from '@tempest/contracts';
+import type { JobKind, JobStatus } from '@tempest/contracts';
 import type { Database } from '../db.js';
 import type { Services } from './context.js';
 
 export const STALE_MS = 5 * 60 * 1000;
-export type JobRow = { id: string; kind: JobKind; media_id: string | null; project_id: string | null; args: string; depends_on: string | null; priority: number; status: string; progress: number; worker_id: string | null; heartbeat_at: number | null; result: string | null; error: string | null; created_at: number; updated_at: number };
+export type JobRow = { id: string; kind: JobKind; media_id: string | null; project_id: string | null; args: string; depends_on: string | null; priority: number; status: JobStatus; progress: number; worker_id: string | null; heartbeat_at: number | null; result: string | null; error: string | null; created_at: number; updated_at: number };
 const defaults: Record<JobKind, { priority: number; args: object }> = {
   probe: { priority: 0, args: {} },
   thumbs: { priority: 1, args: { interval: 1 } },
@@ -15,6 +15,7 @@ const defaults: Record<JobKind, { priority: number; args: object }> = {
   render: { priority: 7, args: {} },
   prproj_parse: { priority: 1, args: {} },
   font_probe: { priority: 1, args: {} },
+  peaks: { priority: 1, args: {} },
 };
 const settledBy: Record<string, JobKind[]> = { video: ['probe', 'proxy'], audio: ['probe'], image: ['probe'], prproj: ['prproj_parse'], font: ['font_probe'] };
 
@@ -47,7 +48,7 @@ export function createChain(db: Database, now: number, media: { id: string; kind
   if (media.kind === 'prproj') return [enqueue(db, now, 'prproj_parse', media.id, null)];
   if (media.kind === 'font') return [enqueue(db, now, 'font_probe', media.id, null)];
   const probe = enqueue(db, now, 'probe', media.id, null);
-  if (media.kind === 'audio') return [probe, enqueue(db, now, 'music_analyze', media.id, probe)];
+  if (media.kind === 'audio') return [probe, enqueue(db, now, 'music_analyze', media.id, probe), enqueue(db, now, 'peaks', media.id, probe)];
   if (media.kind !== 'video') return [probe];
   const thumbs = enqueue(db, now, 'thumbs', media.id, probe); const proxy = enqueue(db, now, 'proxy', media.id, probe);
   return [probe, thumbs, proxy, enqueue(db, now, 'scene_detect', media.id, proxy)];

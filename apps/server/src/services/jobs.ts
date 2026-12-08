@@ -1,4 +1,4 @@
-import { claimRequest, completeRequest, failRequest, heartbeatRequest, jobResults, putUrlRequest, type JobKind } from '@tempest/contracts';
+import { claimRequest, completeRequest, failRequest, heartbeatRequest, jobResults, putUrlRequest, type JobKind, type PeaksResponse } from '@tempest/contracts';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { HttpError, readers, transaction, writers, type Services } from './context.js';
@@ -8,7 +8,7 @@ import { ok, operation } from './operation.js';
 import { claimNext, createChain, enqueue, failChain, findJob, jobView, latestJob, notifyJob, ownedJob, requeueStale, settleMedia, type JobRow } from './jobs-queue.js';
 import { canSeeProject, visibleMedia } from './visibility.js';
 
-type MediaRow = { id: string; project_id: string; kind: string; status: string; uploaded_by: string; storage_key: string; pts_table_key: string | null; proxy: string | null; music: string | null };
+type MediaRow = { id: string; project_id: string; kind: string; status: string; uploaded_by: string; storage_key: string; pts_table_key: string | null; proxy: string | null; music: string | null; trashed_at: string | null };
 const runner = { runner: true };
 const COMPLETE_BODY_LIMIT = 16 * 1024 * 1024;
 
@@ -69,8 +69,8 @@ export function registerJobs(app: FastifyInstance, services: Services) {
     if (!result.success) return reply.code(400).send({ error: 'Invalid result', details: result.error.issues });
     const since = lastJobRowid(services);
     transaction(db, () => {
-      applyJobResult(db, now(), job, result.data);
-      db.prepare("UPDATE jobs SET status = 'done', progress = 1, result = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(result.data), now(), job.id);
+      const stored = applyJobResult(db, now(), job, result.data);
+      db.prepare("UPDATE jobs SET status = 'done', progress = 1, result = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(stored), now(), job.id);
       settleMedia(db, job.media_id);
     });
     notifyJob(services, job.id); notifyNewJobs(services, since); return { ok: true };
@@ -121,6 +121,24 @@ export const jobOperations = [
       if (!probe) throw new HttpError(409, { error: 'Media has no probe job' });
       const jobId = enqueue(db, now(), 'music_analyze', media.id, probe.id); notifyJob(services, jobId);
       return ok({ job: jobView(db, findJob(db, jobId)!) }, 202);
+    },
+  }),
+  operation({
+    route: { method: 'GET', url: '/api/media/:media_id/peaks' }, roles: readers.roles, input: z.object({ media_id: id }),
+    run: (services, principal, input) => {
+      const { db, now } = services;
+      const media = visibleMedia<MediaRow>(db, principal, input.media_id);
+      if (!media || media.trashed_at || (media.kind !== 'audio' && media.kind !== 'video')) throw notFound();
+      const answer = (body: PeaksResponse) => ok(body, body.status === 'pending' ? 202 : 200);
+      const row = db.prepare('SELECT interval, peaks FROM media_peaks WHERE media_id = ?').get(media.id) as { interval: number; peaks: string } | undefined;
+      if (row) return answer({ status: 'ready', interval: row.interval, peaks: JSON.parse(row.peaks) as number[] });
+      const latest = latestJob(db, media.id, 'peaks');
+      if (latest?.status === 'failed') return answer({ status: 'failed' });
+      if (latest && (latest.status === 'queued' || latest.status === 'running')) return answer({ status: 'pending', job: jobView(db, latest) });
+      const probe = latestJob(db, media.id, 'probe');
+      if (!probe) throw new HttpError(409, { error: 'Media has no probe job' });
+      const jobId = enqueue(db, now(), 'peaks', media.id, probe.id); notifyJob(services, jobId);
+      return answer({ status: 'pending', job: jobView(db, findJob(db, jobId)!) });
     },
   }),
   operation({

@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
-export const jobKinds = ['probe', 'thumbs', 'music_analyze', 'proxy', 'scene_detect', 'scene_clip', 'render', 'prproj_parse', 'font_probe'] as const;
+export const jobKinds = ['probe', 'thumbs', 'music_analyze', 'proxy', 'scene_detect', 'scene_clip', 'render', 'prproj_parse', 'font_probe', 'peaks'] as const;
 export const jobKind = z.enum(jobKinds);
 export type JobKind = z.infer<typeof jobKind>;
 export const jobStatus = z.enum(['queued', 'running', 'done', 'failed']);
+export type JobStatus = z.infer<typeof jobStatus>;
 
 const key = z.string().min(1);
 const count = z.number().int().min(0);
@@ -28,7 +29,15 @@ export const fontInfo = z.object({
   families: z.array(z.string()).min(1), full_name: z.string().nullable(), postscript_name: z.string().nullable(), units_per_em: size, win_ascent: count, win_descent: count,
 });
 export type FontInfo = z.infer<typeof fontInfo>;
+const peakMap = z.object({ interval: z.number().positive(), peaks: z.array(z.number().min(0)) });
+export const peaksResponse = z.discriminatedUnion('status', [
+  peakMap.extend({ status: z.literal('ready') }),
+  z.object({ status: z.literal('pending'), job: z.looseObject({ id: z.string(), status: jobStatus, progress: z.number() }) }),
+  z.object({ status: z.literal('failed') }),
+]);
+export type PeaksResponse = z.infer<typeof peaksResponse>;
 export const jobResults = {
+  peaks: peakMap,
   font_probe: fontInfo,
   probe: z.object({
     duration: z.number().min(0).nullable(), width: z.number().int().nullable(), height: z.number().int().nullable(), fps_num: z.number().int().nullable(), fps_den: z.number().int().nullable(),

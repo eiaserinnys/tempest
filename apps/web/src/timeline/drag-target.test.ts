@@ -85,8 +85,16 @@ describe('끌기 표: 비트 트랙', () => {
     expect(target).toMatchObject({ slot: second.slot, block: 'short' });
   });
 
-  it('찬 칸에는 놓이지 않는다', () => {
-    expect(dragTarget(spec(base, 'x', { over: 1, frame: 10 }))).toMatchObject({ slot: { from_marker: 0, to_marker: 4 }, block: 'overlap' });
+  it('마디에 들지 않은 컷은 찬 칸에 놓이지 않는다', () => {
+    expect(dragTarget(spec(base, 'x', { over: 1, frame: 10 }))).toMatchObject({ slot: { from_marker: 0, to_marker: 4 }, block: 'overlap', swap: null });
+  });
+
+  it('마디에 든 컷을 다른 찬 마디 위로 끌면 맞바꾸기 대상이고 한쪽이 짧으면 막는다', () => {
+    const slot = { from_marker: 4, to_marker: 8 };
+    const pair = doc([cut('y', 0, 50, { slot: { from_marker: 0, to_marker: 4 } }), cut('z', 50, 100, { slot })], true);
+    expect(dragTarget(spec(pair, 'y', { frame: 70, room: 400 }))).toMatchObject({ slot, seqIn: 50, end: 100, swap: 'z', block: null });
+    expect(dragTarget(spec(pair, 'y', { frame: 70, room: 49 }))).toMatchObject({ swap: 'z', block: 'short' });
+    expect(dragTarget(spec(pair, 'y', { frame: 70, room: 400, roomOf: () => 49 }))).toMatchObject({ swap: 'z', block: 'short' });
   });
 
   it('V2 이상은 일반 트랙이라 칸에 붙지 않는다', () => {
@@ -123,6 +131,26 @@ describe('끌기 표: 빈 칸', () => {
   it('칸이 없는 빈 곳은 자유 놓기이고 다른 칸을 덮으면 막는다', () => {
     expect(dragTarget(spec(base, 'a', { over: 2, frame: 200, dx: 200 * FREE_PX }))).toMatchObject({ track: 2, cellId: null, seqIn: 200, end: 250, block: null });
     expect(dragTarget(spec(base, 'a', { over: 2, frame: 90, dx: 70 * FREE_PX }))).toMatchObject({ cellId: null, block: 'overlap' });
+  });
+});
+
+describe('끌기 표: 찬 칸 맞바꾸기', () => {
+  const base = doc(
+    [cut('a', 0, 50, { cell_id: 'k1' }), cut('b', 100, 140, { track: 2, cell_id: 'k2' }), cut('free', 200, 250)],
+    false, [cell('k1', 1, 0, 50), cell('k2', 2, 100, 140)],
+  );
+
+  it('칸에 든 컷을 다른 찬 칸 위로 끌면 막힘 없이 맞바꾸기 대상이다', () => {
+    expect(dragTarget(spec(base, 'a', { over: 2, frame: 120, room: 400, roomOf: () => 400 }))).toMatchObject({ track: 2, cellId: 'k2', seqIn: 100, end: 140, swap: 'b', block: null });
+  });
+
+  it('어느 한쪽이 상대 칸을 채우지 못하면 짧음으로 막는다', () => {
+    expect(dragTarget(spec(base, 'a', { over: 2, frame: 120, room: 39, roomOf: () => 400 }))).toMatchObject({ swap: 'b', block: 'short' });
+    expect(dragTarget(spec(base, 'a', { over: 2, frame: 120, room: 400, roomOf: () => 49 }))).toMatchObject({ swap: 'b', block: 'short' });
+  });
+
+  it('칸에 들지 않은 컷을 찬 칸 위로 끌면 막는다', () => {
+    expect(dragTarget(spec(base, 'free', { over: 2, frame: 120, dx: -100 * FREE_PX }))).toMatchObject({ cellId: null, swap: null, block: 'overlap' });
   });
 });
 

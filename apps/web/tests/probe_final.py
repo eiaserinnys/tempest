@@ -380,6 +380,8 @@ def settings_lists(env, page, ctx):
         page.set_viewport_size({'width': width, 'height': height})
         page.wait_for_timeout(200)
         placed = dialog.bounding_box()
+        off = (placed['x'] + placed['width'] / 2 - width / 2, placed['y'] + placed['height'] / 2 - height / 2)
+        check(max(map(abs, off)) <= 2, f'{width}x{height}의 설정 창이 화면 가운데에서 가로 {off[0]:.1f}, 세로 {off[1]:.1f} 벗어났습니다')
         for label in ('해상도', '프레임레이트', '최대 비트레이트'):
             button = field(dialog, label)
             button.click()

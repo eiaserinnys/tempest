@@ -4,12 +4,43 @@ import urllib.request
 from pathlib import Path
 
 from probe_media import ffmpeg
+from probe_support import ROOT
 
 AGENT = {'authorization': 'Bearer probe-agent', 'x-tempest-actor': 'agent:seosoyoung'}
 WORKER = {'authorization': 'Bearer probe-worker'}
 FPS = 25
 EDIT = 2
 LONG_CUE = '눈이 그치지 않아서 소영이는 목도리를 두 번 감고 아주 오래 걸어서 언덕 너머 가로등이 켜질 때까지 돌아오지 않았다'
+
+
+FONT = ROOT / 'worker/tempest_worker/fonts/Gaegu-Bold.ttf'
+ASS_TITLE = '눈 오는 겨울 마을'
+ASS_LEFT = '왼쪽 아래 첫 대사'
+ASS_SUB = '가운데 아래 둘째 대사'
+ASS_SOURCE = '출처: 작업실 예시 기록'
+ASS_STYLES = (
+    ('Title', 122, '&H00FFFFFF', '&H00000000', '&H64000000', -1, 1, 11, 2, 8, 20, 20, 22),
+    ('TitleFill', 122, '&H00FFFFFF', '&H00FFFFFF', '&H00000000', -1, 1, 1, 0, 8, 20, 20, 22),
+    ('SubLeft', 74, '&H00FFFFFF', '&H00000000', '&H78000000', 0, 1, 8, 2, 1, 46, 535, 345),
+    ('Sub', 74, '&H00FFFFFF', '&H00000000', '&H78000000', 0, 1, 8, 2, 2, 36, 36, 256),
+    ('Src', 34, '&H00E8ECEF', '&H9610161C', '&H9610161C', 0, 3, 8, 0, 2, 36, 36, 178),
+)
+ASS_LINES = (
+    (0, '0:00:00.00', '0:00:06.00', 'Title', ASS_TITLE + r'\N{\c&H004AE8FF&}작업실의 첫날'),
+    (1, '0:00:00.00', '0:00:06.00', 'TitleFill', ASS_TITLE + r'\N{\c&H004AE8FF&\3c&H004AE8FF&}작업실의 첫날'),
+    (1, '0:00:00.00', '0:00:01.00', 'SubLeft', ASS_LEFT.replace(' 첫', r'\N첫')),
+    (1, '0:00:01.00', '0:00:03.00', 'Sub', ASS_SUB),
+    (1, '0:00:01.00', '0:00:03.00', 'Src', ASS_SOURCE),
+)
+
+
+def ass_text():
+    styles = [f'Style: {name},Gaegu-Bold,{size},{color},{color},{outline_color},{back},{bold},0,0,0,100,100,0,0,{border},{outline},{shadow},{align},{left},{right},{vertical},1'
+              for name, size, color, outline_color, back, bold, border, outline, shadow, align, left, right, vertical in ASS_STYLES]
+    lines = [f'Dialogue: {layer},{start},{end},{style},,0,0,0,,{text}' for layer, start, end, style, text in ASS_LINES]
+    return '\n'.join(['[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 1080', 'PlayResY: 1920', 'WrapStyle: 2', 'ScaledBorderAndShadow: yes', '',
+                      '[V4+ Styles]', 'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+                      *styles, '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text', *lines, ''])
 
 
 def render_fixture(root):
@@ -45,6 +76,15 @@ class Shorts:
                     {'op': 'text.add', 'args': {'id': 't_cap2', 'lang': 'KO', 'seq_in': 50 * EDIT, 'seq_out': 90 * EDIT, 'text': LONG_CUE, 'slot': 'caption'}}]
         if ops:
             self.batch(target, ops)
+        return target
+
+    def ass_project(self, ctx, name):
+        target = self.project(ctx, name, cues=False)
+        self.env.seed.media(target, 'Gaegu-Bold.ttf', data=FONT.read_bytes())
+        self.batch(target, [{'op': 'track.add_video', 'args': {}},
+                            {'op': 'cut.add', 'args': {'id': 'c_over', 'media': self.env.library()['ready']['id'], 'track': 2, 'seq_in': 5 * EDIT,
+                                                       'src_in_t': {'num': 0, 'den': 1}, 'src_out_t': {'num': 1, 'den': 2}}}])
+        self.dev.call('POST', f'/api/projects/{target["id"]}/texts/import_ass', {'lang': 'KO', 'ass': ass_text(), 'base_version': self.doc(target)['version']})
         return target
 
     def music(self, target, name='morning_lofi_03.wav'):

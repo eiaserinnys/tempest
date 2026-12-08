@@ -17,6 +17,7 @@ import probe_library as library  # noqa: E402
 import probe_project_settings as project_settings  # noqa: E402
 import probe_shorts as shorts  # noqa: E402
 import probe_shorts_optimistic as optimistic  # noqa: E402
+import probe_shorts_captions as captions  # noqa: E402
 from probe_invite import worker_window  # noqa: E402
 from probe_media import Seed  # noqa: E402
 from probe_shorts_seed import Shorts  # noqa: E402
@@ -32,6 +33,8 @@ ALLOW = {
     'inspector-edge': ({'rule': 'contrast', 'selector': 'aside.insp dl > dt:nth-child(13)', 'why': '1025 폭에서 컷 속성 칸의 스크롤 가장자리에 잘려 칸 밖 바탕으로 재어지는 이름표. 종류 변경 전 코드에서도 같은 지적'},),
     'conflict': ({'rule': 'console-error', 'selector': 'console', 'why': '다른 쪽이 먼저 고쳤다는 409를 일부러 돌려준 상태'},),
     'toast': TOAST,
+    'knob': ({'rule': 'overlap', 'selector': '.vstage .pv-cue *', 'why': '끌어 옮긴 중심 손잡이가 영상 자막 위에 놓이는 것은 의도한 겹침'},),
+    'veil': ({'rule': 'contrast', 'selector': '.vstage .pv-cue *', 'why': '불러오기 실패 안내의 바탕막이 덮은 영상 자막'},),
     'scrolled': ({'rule': 'contrast', 'selector': '.src-grid .tile-label', 'why': '스크롤 칸 가장자리에서 잘려 아래 단추 자리로 재어지는 글자'},),
     'modal': ({'rule': 'overlap', 'selector': ':not(.modal, .modal *)', 'why': '열린 설정 창이 뒤 화면을 덮는 것은 의도한 겹침'},
               {'rule': 'contrast', 'selector': ':not(.modal, .modal *)', 'why': '열린 설정 창의 바탕막이 덮은 뒤 화면 글자'}),
@@ -141,8 +144,8 @@ def shorts_height(env, page, ctx, height):
     shorts.open_shorts(env, page, target)
     page.locator('.cut-row').nth(1).click()
     stage = page.locator('.vstage').bounding_box()
-    title = page.locator('.vcap.top span').bounding_box()
-    caption = page.locator('.vcap.bottom span').bounding_box()
+    title = page.locator('.vstage .pv-cue[data-cue="t_title"]').bounding_box()
+    caption = page.locator('.vstage .pv-cue[data-cue^="t_cap"]').bounding_box()
     size = (round(stage['width']), round(stage['height']))
     check(size == (252, 448) if height == 1000 else size[0] >= 252 and size[1] >= 448,
           f'{width}x{height}: 숏츠 프레임 {size[0]}x{size[1]}, 기준 252x448')
@@ -366,6 +369,8 @@ def scenario(probe):
     for name, fn, widths, allow in optimistic.STATES:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=allow)
     probe.state('shorts-resize', with_env(shorts.resize), widths=[1440], themes=THEMES)
+    for name, fn, widths, tags in captions.STATES:
+        probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     probe.state('header-edge', with_env(header_edge), widths=[1024], themes=THEMES)
     for name, fn, widths, allow in keys.SHORTS_STATES + caption_reveal.SHORTS_STATES:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=allow)

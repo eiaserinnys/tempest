@@ -50,12 +50,6 @@ button.chg-item:hover { background: var(--surface-2); }
 .vstage:has(.pv-feedback) :is(.knob, .center-h) { visibility: hidden; }
 .vstage .pv-video:not(.placed) { left: var(--px); top: var(--py); right: auto; bottom: auto; width: var(--pw); height: var(--ph); object-fit: cover; object-position: var(--ox) var(--oy); }
 .vstage[data-flip="true"] .pv-video:not(.placed) { transform: scaleX(-1); }
-.vcap { position: absolute; left: 8%; right: 8%; z-index: 3; display: flex; justify-content: center; pointer-events: none; }
-.vcap span { padding: 0 var(--sp-1); border-radius: var(--r-mark); background: var(--scrim); color: var(--text); text-align: center; line-height: var(--lh-tight); }
-.vcap.top { top: 6%; }
-.vcap.top span { font-size: var(--type-section); font-weight: var(--w-bold); }
-.vcap.bottom { bottom: 20%; }
-.vcap.bottom span { font-size: var(--type-body); font-weight: var(--w-medium); }
 .ui-hide { position: absolute; z-index: 4; pointer-events: none; border: var(--line-w) dashed var(--line-strong); background: repeating-linear-gradient(135deg, var(--surface-4) 0 6px, transparent 6px 12px); opacity: 0.6; }
 .ui-hide.side { right: 0; top: 42%; width: 16%; height: 40%; }
 .ui-hide.foot { left: 0; right: 0; bottom: 0; height: 16%; }

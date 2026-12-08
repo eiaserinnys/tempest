@@ -8,6 +8,8 @@ from PIL import Image
 SEEK_MARGIN = 0.5
 BLUR_SIGMA = 10
 IMAGE_SUFFIXES = {'PNG': '.png', 'JPEG': '.jpg', 'WEBP': '.webp', 'BMP': '.bmp'}
+TO_BT709_TV = 'scale=out_color_matrix=bt709:out_range=tv,format=yuva444p'
+SPAN_COLOUR = 'setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709'
 
 
 @dataclass(frozen=True)
@@ -125,15 +127,16 @@ class SpanGraph:
         if self.assets.is_image(media_id):
             path, _ = self.assets.image(media_id)
             self.inputs += ['-loop', '1', '-framerate', frame.rate, '-t', f'{frame.seconds(count + 1):.6f}', '-i', str(path)]
-            timing = ''
+            prepare = ''
         else:
             first = src_in + frame.seconds(self.start - cut['seq_in']) * speed
             seek = max(0.0, first - SEEK_MARGIN)
             length = first - seek + frame.seconds(count) * speed + 1
             self.inputs += ['-ss', f'{seek:.6f}', '-t', f'{length:.6f}', '-i', self.assets.url(media_id)]
-            timing = (f"settb=AVTB,setpts='(PTS-{(first - seek) * 1e6:.3f})/{speed:.9f}-10',"
-                      f'fps={frame.rate}:round=up:start_time=0,tpad=stop_mode=clone:stop={count},')
-        return self.add(f'[{index}:v]', f'{timing}trim=end_frame={count},settb={frame.time_base},setpts=N,format=yuva444p')
+            prepare = (f"settb=AVTB,setpts='(PTS-{(first - seek) * 1e6:.3f})/{speed:.9f}-10',"
+                       f'fps={frame.rate}:round=up:start_time=0,tpad=stop_mode=clone:stop={count},'
+                       'setparams=colorspace=bt709,')
+        return self.add(f'[{index}:v]', f'{prepare}trim=end_frame={count},settb={frame.time_base},setpts=N,{TO_BT709_TV}')
 
     def cover(self, stream, center):
         w, h = self.frame.w, self.frame.h
@@ -230,7 +233,7 @@ class SpanGraph:
         for cut in cuts:
             stream, x, y = self.arranged(cut) if cut.get('layout') else self.contained(cut)
             canvas = self.overlay(canvas, self.faded(stream, cut), x, y)
-        self.filters.append(f'{canvas}format=yuv420p[v]')
+        self.filters.append(f'{canvas}format=yuv420p,{SPAN_COLOUR}[v]')
         timescale = self.frame.num if self.frame.num >= 1000 else self.frame.num * 1000
         return ['-hide_banner', '-loglevel', 'error', '-y', *self.global_options, *self.inputs,
                 '-filter_complex', ';'.join(self.filters),

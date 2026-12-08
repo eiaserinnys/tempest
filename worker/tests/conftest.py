@@ -135,6 +135,13 @@ def ffmpeg(*args):
     subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', *map(str, args)], check=True)
 
 
+def tagged_bt709(source):
+    output = source.with_name(f'bt709_{source.name}')
+    ffmpeg('-i', source, '-c', 'copy', '-bsf:v',
+           'h264_metadata=video_full_range_flag=0:colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1', output)
+    return output
+
+
 @pytest.fixture
 def numbered(tmp_path):
     def make(vfr=False):

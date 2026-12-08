@@ -1,8 +1,11 @@
 import math
+import subprocess
 
+import numpy as np
 import pytest
+from PIL import Image
 
-from conftest import ffmpeg
+from conftest import ffmpeg, tagged_bt709
 from test_render import count_frames, counted, document, near, numbers, render, sound, sound_of  # noqa: F401
 
 pytestmark = pytest.mark.timeout(660)
@@ -82,3 +85,37 @@ def test_fifty_over_twenty_five_renders_like_plain_twenty_five(render, counted, 
     assert first['frames'] == second['frames'] == 100
     assert (second['fps_num'], second['fps_den']) == (25, 1)
     assert numbers(double_output) == numbers(plain_output)
+
+
+def test_mixed_colour_tags_keep_every_output_frame_on_the_timeline(render, tmp_path):
+    plain = counted_at(tmp_path, '60000/1001')
+    card = tmp_path / 'card.jpg'
+    Image.new('RGB', (320, 180), (200, 60, 40)).save(card, quality=95)
+    cuts = [cut_at('a', 20, 100, 20, NTSC60),
+            {**cut_at('b', 130, 230, 130, NTSC60), 'media': 'tagged'},
+            {**cut_at('c', 180, 280, 20, NTSC60), 'track': 2},
+            {**cut_at('d', 290, 360, 0, NTSC60), 'media': 'card'}]
+    doc = doc_rate(NTSC60, NTSC30, cuts, length=360)
+    doc['sequence'].update({'w': 320, 'h': 180})
+    doc['audio']['clips'] = [sound('s', 'src', 0, 360)]
+    result, output = render(doc, {'src': (plain, 'video'), 'tagged': (tagged_bt709(plain), 'video'), 'card': (card, 'image')})
+
+    assert count_frames(output) == result['frames'] == 180
+    video_seconds = float(subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+                                                   '-show_entries', 'stream=duration', '-of', 'csv=p=0', str(output)]))
+    assert abs(video_seconds - 180 * 1001 / 30000) < 0.001
+    assert abs(len(sound_of(output)) / 48000 - 360 * 1001 / 60000) < 0.08
+
+    shown = numbers(output, width=320, row=20)
+    rgb = np.frombuffer(subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(output), '-f', 'rawvideo',
+                                                 '-pix_fmt', 'rgb24', '-']), np.uint8).reshape(-1, 180, 320, 3)
+    card_colour = np.asarray(Image.open(card).convert('RGB')).mean(axis=(0, 1))
+    for k in range(180):
+        edit = 2 * k
+        if edit < 20 or 100 <= edit < 130 or 280 <= edit < 290:
+            assert rgb[k].max() < 12, (k, rgb[k].mean(axis=(0, 1)))
+        elif edit >= 290:
+            assert np.abs(rgb[k].mean(axis=(0, 1)) - card_colour).max() <= 6, (k, rgb[k].mean(axis=(0, 1)))
+        else:
+            source = edit - 160 if 180 <= edit < 280 else edit
+            assert shown[k] == source % 256, (k, shown[k], source)

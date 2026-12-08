@@ -18,17 +18,20 @@ REJECTED = ({'rule': 'console-error', 'selector': 'console', 'why': '저장 실�
             {'rule': 'contrast', 'selector': ':not(.toast, .toast *)', 'why': '떠 있는 알림의 그림자가 덮은 아래 판 글자'})
 ROW_JS = '''(panel) => {
   const box = (el) => el.getBoundingClientRect();
-  const fields = [...panel.querySelectorAll('.slide > .input')].map(box);
-  const labels = [...panel.querySelectorAll('.facts dt')].map((el) => el.textContent);
-  const sw = box(panel.querySelector('[role=switch]'));
-  const own = box(panel.querySelector('[aria-label="목표 음량 조절"]').closest('.slide'));
-  const rail = box(panel.querySelector('[aria-label="목표 음량 조절"] .slider-rail'));
-  const input = panel.querySelector('input[aria-label="목표 음량"]');
-  return { labels, rights: fields.map((b) => b.right), widths: fields.map((b) => b.width), switchMid: sw.top + sw.height / 2,
-    sliderMid: own.top + own.height / 2, switchRight: sw.right, sliderLeft: own.left, rail: rail.width,
-    clipped: input.scrollWidth - input.clientWidth, overflow: panel.scrollWidth - panel.clientWidth,
-    page: document.documentElement.scrollWidth - innerWidth };
+  const mid = (b) => b.top + b.height / 2;
+  const slides = [...panel.querySelectorAll('.slide')];
+  const fields = slides.map((el) => box(el.querySelector('.input')));
+  const rails = slides.map((el) => box(el.querySelector('.slider-rail')));
+  const labels = [...panel.querySelectorAll('.facts dt')];
+  const label = box(labels.find((el) => el.textContent === '음량 맞추기'));
+  const sw = box(panel.querySelector('[role=switch] .switch'));
+  return { labels: labels.map((el) => el.textContent), rights: fields.map((b) => b.right), widths: fields.map((b) => b.width),
+    railLefts: rails.map((b) => b.left), railRights: rails.map((b) => b.right), railWidths: rails.map((b) => b.width),
+    switchMid: mid(sw), labelMid: mid(label), switchLeft: sw.left, switchRight: sw.right, labelRight: label.right,
+    clipped: slides.map((el) => { const input = el.querySelector('input'); return input.scrollWidth - input.clientWidth; }),
+    overflow: panel.scrollWidth - panel.clientWidth, page: document.documentElement.scrollWidth - innerWidth };
 }'''
+MIN_PANEL = 220
 
 
 def shorts_set(env, tag):
@@ -75,7 +78,7 @@ def open_clip(env, page, target, clip_id):
 
 
 def parts(panel):
-    return (panel.get_by_role('switch', name='목표 음량 맞추기'), panel.get_by_role('textbox', name='목표 음량', exact=True),
+    return (panel.get_by_role('switch', name='음량 맞추기', exact=True), panel.get_by_role('textbox', name='목표 음량', exact=True),
             panel.get_by_role('slider', name='목표 음량 조절'))
 
 
@@ -93,14 +96,36 @@ def check_shown(panel, on, value, what):
     check(unit.count() == (1 if on else 0), f'{what}: 단위 표시가 상태와 다릅니다')
 
 
+def spread(values):
+    return max(values) - min(values)
+
+
 def check_row(panel, what):
     info = panel.evaluate(ROW_JS)
     labels = info['labels']
-    check(labels.index('목표 음량') == labels.index('음량') + 1, f'{what}: 「목표 음량」이 「음량」 바로 아래가 아닙니다: {labels}')
-    check(max(info['rights']) - min(info['rights']) <= 1 and max(info['widths']) - min(info['widths']) <= 1, f'{what}: 숫자 칸의 폭과 끝선이 다릅니다: {info}')
-    check(abs(info['switchMid'] - info['sliderMid']) <= 1 and info['sliderLeft'] >= info['switchRight'] - 4.5, f'{what}: 스위치와 슬라이더가 한 줄이 아닙니다: {info}')
-    check(info['rail'] >= 24, f'{what}: 슬라이더 레일이 손잡이보다 좁아집니다: {info["rail"]}')
-    check(info['clipped'] <= 0 and info['overflow'] <= 0 and info['page'] <= 0, f'{what}: 잘리거나 가로로 넘칩니다: {info}')
+    at = labels.index('음량')
+    check(labels[at + 1:at + 3] == ['음량 맞추기', '목표 음량'], f'{what}: 「음량」 아래가 「음량 맞추기」, 「목표 음량」 순서가 아닙니다: {labels}')
+    check(len(info['railWidths']) == 4, f'{what}: 슬라이더가 넷이 아닙니다: {info}')
+    for key, name in (('railLefts', '레일 시작선'), ('railRights', '레일 끝선'), ('railWidths', '레일 폭'), ('rights', '숫자 칸 끝선'), ('widths', '숫자 칸 폭')):
+        check(spread(info[key]) <= 1, f'{what}: {name}이 줄마다 다릅니다: {info[key]}')
+    check(abs(info['switchRight'] - info['rights'][-1]) <= 1, f'{what}: 스위치 끝선이 숫자 칸 끝선과 다릅니다: {info}')
+    check(abs(info['switchMid'] - info['labelMid']) <= 1 and info['switchLeft'] >= info['labelRight'] - 0.5, f'{what}: 스위치가 이름표와 한 줄이 아닙니다: {info}')
+    check(max(info['clipped']) <= 0 and info['overflow'] <= 0 and info['page'] <= 0, f'{what}: 잘리거나 가로로 넘칩니다: {info}')
+
+
+def check_whole(field, value, what):
+    check(field.input_value() == value, f'{what}: 목표 칸이 {value}가 아닙니다: {field.input_value()}')
+    hidden = field.evaluate('el => el.scrollWidth - el.clientWidth')
+    check(hidden <= 0, f'{what}: 목표 칸이 {value}의 끝을 {hidden}px 자릅니다')
+
+
+def drag_to(page, slider, start, stop):
+    rail = slider.locator('.slider-rail').bounding_box()
+    y = rail['y'] + rail['height'] / 2
+    page.mouse.move(rail['x'] + rail['width'] * start, y)
+    page.mouse.down()
+    page.mouse.move(rail['x'] + rail['width'] * stop, y, steps=5)
+    page.mouse.up()
 
 
 def target_off(env, page, ctx):
@@ -152,7 +177,7 @@ def target_keys(env, page, ctx):
     page.keyboard.press('Tab')
     check(focused(switch), '음량 칸 다음 Tab이 스위치로 가지 않습니다')
     page.keyboard.press('Tab')
-    check(not panel.evaluate('el => el.contains(document.activeElement) && !!document.activeElement.closest("dd.row")'), '꺼진 목표 칸에 초점이 들어갑니다')
+    check(not panel.evaluate('el => el.contains(document.activeElement) && !!document.activeElement.closest(".slide")'), '꺼진 목표 슬라이더나 칸에 초점이 들어갑니다')
     switch.focus()
     page.keyboard.press('Space')
     wait_stored(env, page, target, 'v0', -16)
@@ -242,6 +267,47 @@ def target_resize(env, page, ctx):
     return panel
 
 
+def target_decimal(env, page, ctx):
+    target = shorts_set(env, '소수 값')
+    batch(env, target, [{'op': 'audio.update_clip', 'target_id': 'bgm', 'args': {'target_lufs': -69.9, 'level_db': -59.5}}])
+    panel = open_clip(env, page, target, 'bgm')
+    field = panel.get_by_role('textbox', name='목표 음량', exact=True)
+    slider = panel.get_by_role('slider', name='목표 음량 조절')
+    check_whole(field, '-69.9', '초점 없이')
+    field.click()
+    check_whole(field, '-69.9', '초점')
+    field.press('Escape')
+    drag_to(page, slider, 0.6, 0.33)
+    value = field.input_value()
+    check('.' in value, f'끌어서 소수 값을 만들지 못했습니다: {value}')
+    wait_stored(env, page, target, 'bgm', float(value))
+    check_whole(field, value, '끌어 만든 값')
+    field.fill('-18.5')
+    field.press('Enter')
+    wait_stored(env, page, target, 'bgm', -18.5)
+    check_whole(field, '-18.5', 'Enter 뒤')
+    field.fill('-69.9')
+    field.press('Enter')
+    wait_stored(env, page, target, 'bgm', -69.9)
+    check_row(panel, '가장 긴 값')
+    return panel
+
+
+def target_min(env, page, ctx):
+    page.add_init_script(f"localStorage.setItem('tempest:split:editor:right', '{MIN_PANEL}')")
+    target = shorts_set(env, '최소 폭')
+    batch(env, target, [{'op': 'audio.update_clip', 'target_id': 'bgm', 'args': {'target_lufs': -69.9, 'level_db': -59.5}}])
+    panel = open_clip(env, page, target, 'bgm')
+    check(round(panel.bounding_box()['width']) == MIN_PANEL, f'속성창이 최소 폭이 아닙니다: {panel.bounding_box()["width"]}')
+    check_row(panel, '최소 폭 켜짐')
+    parts(panel)[0].click()
+    wait_stored(env, page, target, 'bgm', None)
+    check_shown(panel, False, '–', '최소 폭 끔')
+    check_row(panel, '최소 폭 꺼짐')
+    page.mouse.move(0, 0)
+    return panel
+
+
 def scenario(probe):
     server = ServerProcess()
     google = ServerProcess('google', server)
@@ -260,3 +326,5 @@ def scenario(probe):
     state('target-slow-save', target_slow)
     state('target-save-failed', target_failed, allow=REJECTED)
     state('target-resize', target_resize, widths=[1440])
+    state('target-decimal', target_decimal, widths=[1440, 1025, 360])
+    state('target-min-panel', target_min, widths=[1440])

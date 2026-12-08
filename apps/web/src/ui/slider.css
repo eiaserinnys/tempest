@@ -1,5 +1,5 @@
 .slide { display: flex; align-items: center; gap: var(--sp-2); flex: 1 1 auto; min-width: 0; }
-.slide > .input { flex: none; width: calc(var(--ctl-h) * 3); }
+.slide > .input { flex: none; width: calc(var(--ctl-h) * 3 + var(--sp-2)); }
 .slider { flex: 1 1 auto; min-width: 0; height: var(--ctl-h); padding: 0 var(--sp-2); display: flex; align-items: center; border-radius: var(--r-pill); cursor: pointer; touch-action: pan-y; }
 .slider[aria-disabled='true'] { opacity: 0.42; cursor: default; }
 .slider-rail { position: relative; flex: 1 1 auto; height: var(--sp-1); border-radius: var(--r-pill); background: var(--surface-4); }
@@ -13,6 +13,9 @@
 .insp.ctl { container-type: inline-size; }
 .insp.ctl .facts { row-gap: var(--sp-2); }
 @container (max-width: 18em) {
-  .insp.ctl .facts { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-1); }
+  .insp.ctl .facts { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--sp-1); }
+  .insp.ctl .facts > * { grid-column: 1 / -1; }
+  .insp.ctl .facts > dt:has(+ dd.insp-sound) { grid-column: 1; }
+  .insp.ctl .facts > dd.insp-sound { grid-column: 2; margin-top: var(--sp-2); }
   .insp.ctl .facts dd + dt { margin-top: var(--sp-2); }
 }

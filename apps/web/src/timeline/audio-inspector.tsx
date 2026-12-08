@@ -52,9 +52,10 @@ export function AudioInspector({ clip, name, fps, duration, canEdit, onEdit, onL
         <dt>페이드 인</dt><dd>{fadeField('페이드 인', 'fade-in', 'fade_in')}</dd>
         <dt>페이드 아웃</dt><dd>{fadeField('페이드 아웃', 'fade-out', 'fade_out')}</dd>
         <dt>음량</dt><dd><SliderField label="음량" value={clip.level_db ?? 0} min={-60} max={12} initial={0} show={tidy} parse={decibel} fit={decibel} unit="dB" step={1} signed {...bind('level', own((now, value) => updateClip(now, { level_db: value })))} /></dd>
+        <dt>음량 맞추기</dt>
+        <dd className="row insp-sound"><Switch bare label="음량 맞추기" checked={target !== null} disabled={!canEdit} onChange={switchTarget} /></dd>
         <dt>목표 음량</dt>
-        <dd className="row">
-          <Switch bare label="목표 음량 맞추기" checked={target !== null} disabled={!canEdit} onChange={switchTarget} />
+        <dd>
           <SliderField key={target === null ? 'off' : 'on'} label="목표 음량" value={target ?? QUIETEST_TARGET} min={QUIETEST_TARGET} max={0} initial={FIRST_TARGET} show={target === null ? unset : tidy} parse={loudness} fit={loudness} unit={target === null ? undefined : 'LUFS'} step={1} signed
             {...bind('target', setTarget)} disabled={!canEdit || target === null} />
         </dd>

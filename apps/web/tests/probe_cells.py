@@ -75,12 +75,16 @@ def menu_item(page, menu, item):
     return page.get_by_role('menu', name=menu, exact=True).get_by_role('menuitem', name=item)
 
 
+def right_click(page, x, y):
+    page.mouse.click(x, y, button='right')
+
+
 def create(env, page, ctx):
     target = build(env, ctx, page, '칸 만들기', cuts=[('c_a', 1, 0, 90, None), ('c_b', 2, 0, 30, None), ('c_c', 2, 60, 90, None)])
     open_editor(env, page, target)
     page.locator('.tl-canvas').scroll_into_view_if_needed()
     now = doc(env, target)
-    page.mouse.click(x_of(page, now, 'c_a', 130), lane_y(page, 2), button='right')
+    right_click(page, x_of(page, now, 'c_a', 130), lane_y(page, 2))
     menu = page.get_by_role('menu', name='빈 공간', exact=True)
     menu.wait_for()
     check(page.evaluate(FOCUS_JS)['label'] == '칸 만들기', f'빈 공간 메뉴의 첫 항목에 초점이 없습니다: {page.evaluate(FOCUS_JS)}')
@@ -95,11 +99,11 @@ def create(env, page, ctx):
     box_of(page, made['id']).wait_for()
     page.wait_for_function(f'() => document.activeElement.closest(\'[data-cell="{made["id"]}"]\')')
     page.get_by_role('complementary', name='고른 칸').wait_for()
-    page.mouse.click(x_of(page, now, 'c_a', 45), lane_y(page, 2), button='right')
+    right_click(page, x_of(page, now, 'c_a', 45), lane_y(page, 2))
     menu_item(page, '빈 공간', '칸 만들기').click()
     now = wait_doc(env, page, target, lambda d: len(d['cells']) == 2, '좁은 틈에 칸 만들기')
     check((30, 60) in spans(now, 2), f'1초보다 좁은 틈이 틈 길이로 줄지 않았습니다: {spans(now, 2)}')
-    page.mouse.click(x_of(page, now, 'c_a', 40), lane_y(page, 1), button='right')
+    right_click(page, x_of(page, now, 'c_a', 40), lane_y(page, 1))
     check(page.get_by_role('menu').count() == 0, '컷 위 우클릭에 메뉴가 떴습니다')
     check(page.evaluate(OVERFLOW_JS), '화면이 가로로 넘칩니다')
     shot(page, ctx, 'made')
@@ -382,8 +386,7 @@ def swap(env, page, ctx):
     check(len(now['cuts']) == 3, f'컷 수가 바뀌었습니다: {now["cuts"]}')
     page.wait_for_function('() => document.activeElement.closest(\'[data-cut="c1"]\')')
     shot(page, ctx, 'swapped')
-    page.locator('[data-cut="c2"] .clip-body').focus()
-    page.keyboard.press('Tab')
+    page.locator('[data-cut="c2"] .clip-body').press('Tab')
     check(page.evaluate(FOCUS_JS)['owner'] == 'c1', f'맞바꾼 뒤 Tab 순서가 화면 순서를 따르지 않습니다: {page.evaluate(FOCUS_JS)}')
     page.keyboard.press('Control+z')
     wait_doc(env, page, target, lambda d: places(d) == HOME, 'Ctrl+Z 한 번에 원래 자리')
@@ -445,8 +448,7 @@ def drop_on(env, page, target, label, old, keep, ctx=None):
 
 def top_edge(page, cut_id):
     box = page.locator(f'[data-cut="{cut_id}"].on').bounding_box()
-    png = page.screenshot(clip={'x': box['x'] + 14, 'y': box['y'], 'width': box['width'] - 28, 'height': 1}, scale='css')
-    return Image.open(BytesIO(png)).convert('RGB')
+    return Image.open(BytesIO(page.screenshot(clip={'x': box['x'] + 14, 'y': box['y'], 'width': box['width'] - 28, 'height': 1}, scale='css'))).convert('RGB')
 
 
 def differs(a, b):

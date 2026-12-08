@@ -49,6 +49,11 @@ export function Tracks(props: Props) {
   const [slide, setSlide] = useState<Slide>(null);
   const pinnedTop = useRef(0);
   const [hover, setHover] = useState<number | string | null>(null);
+  useEffect(() => {
+    const ended = () => setHover(null);
+    document.addEventListener('dragend', ended);
+    return () => document.removeEventListener('dragend', ended);
+  }, []);
   const grid = geo.grid;
   const [scrolled, setScrolled] = useState(0);
   const [scrolledZoom, setScrolledZoom] = useState(geo.zoom);
@@ -307,7 +312,7 @@ export function Tracks(props: Props) {
     }
     const docked = dockOf(geo, item.cut) !== null;
     return (
-      <div key={item.id} className={`clip cut${selected === item.id ? ' on' : ''}${held}`} style={{ left, width }} data-cut={item.id}
+      <div key={item.id} className={`clip cut${selected === item.id ? ' on' : ''}${held}${hover === item.id ? ' covered' : ''}`} style={{ left, width }} data-cut={item.id}
         onDragOver={(e) => { if (docked && accepts(e)) { e.preventDefault(); e.stopPropagation(); setHover(item.id); } }} onDragLeave={() => setHover(null)} onDrop={docked ? dropOn(null, item.cut) : undefined}
       >
         <CutPictures single={thumb(item.cut)} {...strips(item.cut)} />

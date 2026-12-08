@@ -305,6 +305,7 @@ span.bfield { padding-right: var(--sp-1); }
 .clip { position: absolute; top: var(--sp-1); bottom: var(--sp-1); border-radius: var(--r-12); overflow: hidden; background: var(--surface-4); border: 2px solid transparent; padding: 0; color: var(--text); }
 .clip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.55; pointer-events: none; }
 .clip.on { border-color: var(--accent); }
+.clip.cut.on.covered { border-color: transparent; }
 .clip.lifted { opacity: 0.4; }
 .clip.slipping .clip-body { cursor: ew-resize; }
 .clip-body { position: absolute; inset: 0; border: 0; background: transparent; padding: var(--sp-1) var(--sp-2); display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; text-align: left; cursor: grab; min-width: 0; }

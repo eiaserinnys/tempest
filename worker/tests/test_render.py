@@ -228,6 +228,15 @@ def test_upper_layout_without_background_keeps_lower_track(render, tmp_path):
         assert near(frame[y, x], (255, 0, 0), 50), ((x, y), frame[y, x])
 
 
+@pytest.mark.parametrize('extra, moving', [({'grain': 3}, True), ({}, False)])
+def test_grain_changes_a_still_picture_every_frame(render, tmp_path, extra, moving):
+    flat = tmp_path / 'flat.mp4'
+    ffmpeg('-f', 'lavfi', '-i', f'color=gray:s=216x384:r={FPS}:d=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', flat)
+    doc = document(w=216, h=384, cuts=[cut('a', 'flat', 0, 10)], **extra)
+    _, output = render(doc, {'flat': (flat, 'video')}, preset='final')
+    assert bool((picture(output, 4) != picture(output, 5)).any()) is moving
+
+
 def test_late_popping_caption_appears_at_its_cue(render):
     slot = {'font': 'Pretendard-Black', 'size': 60, 'color': '#FFFFFF', 'max_width': 600, 'pos': [320, 180],
             'anim_in': {'type': 'pop', 'dur': 0}, 'pill': {'bg': '#FF00FF', 'fg': '#FFFFFF'}}

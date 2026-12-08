@@ -12,6 +12,7 @@ const textFields = textCue.omit({ id: true, rev: true, pos: true, size: true, co
 
 export const docOpArgs = {
   'project.set_sequence': z.object({ w: z.number().int().positive().optional(), h: z.number().int().positive().optional(), out_fps: fps.optional(), length: z.number().int().min(0).optional() }),
+  'project.set_grain': z.object({ grain: z.number().int().min(0).max(100) }),
   'marker.set_beat_grid': z.object({ bpm: z.number().positive().optional(), offset_frame: frame.optional(), bars: z.number().int().positive().optional(), source: id.optional() }).refine((v) => v.bpm !== undefined || v.source !== undefined, 'bpm or source is required'),
   'marker.add': z.object({ id, frame, label: z.string().optional() }),
   'marker.remove': none,

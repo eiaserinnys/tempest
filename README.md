@@ -97,7 +97,7 @@ bash worker/scripts/test.sh
 
 에이전트는 `POST /mcp`(MCP streamable HTTP, 세션 없음)로 tempest를 다룬다. 인증과 역할은 REST와 같다. `Authorization: Bearer <TEMPEST_BEARER_TOKEN>`이 에이전트이고, `X-Tempest-Actor`(예: `agent:utonium`)가 올린 사람과 묶음 기록의 이름이 된다. 토큰이 없거나 틀리면 401이다. 소울스트림에는 `deploy/soulstream/mcp-registry.yaml.example` 항목을 각 노드 레지스트리 `servers`에 더하고, 쓸 에이전트 프로필에 `tempest`를 넣는다.
 
-도구는 같은 이름의 REST 동작과 같은 서비스 함수를 부르고 같은 JSON을 글 내용으로 돌려준다. 오류(400, 403, 404, 409 `conflict`와 `held`)는 REST 응답 본문 그대로에 `isError`가 붙는다. 편집(컷, 자막, 오디오, 마커, 슬레이트, 출력, 씬 op)은 `batch_apply`의 `ops`로 쓴다. 그림 도구 셋은 그 미디어의 프록시에서 서버 PATH의 `ffmpeg`로 뽑은 PNG(`image/png`)를 돌려주며, 프레임 번호는 프록시 PTS 표의 순서이고 칸 하나의 긴 변은 480px이다. 프록시가 없으면 409다.
+도구는 같은 이름의 REST 동작과 같은 서비스 함수를 부르고 같은 JSON을 글 내용으로 돌려준다. 오류(400, 403, 404, 409 `conflict`와 `held`)는 REST 응답 본문 그대로에 `isError`가 붙는다. 편집(컷, 자막, 오디오, 마커, 슬레이트, 출력, 씬 op)은 `batch_apply`의 `ops`로 쓴다. 영상 전체 그레인은 `project.set_grain`(`grain`: 0~100 정수, ffmpeg `noise`의 `alls` 세기, 0은 끔)으로 두며, 렌더가 자막을 굽기 직전에 시간축 그레인으로 건다(웹 미리보기에는 보이지 않는다). 그림 도구 셋은 그 미디어의 프록시에서 서버 PATH의 `ffmpeg`로 뽑은 PNG(`image/png`)를 돌려주며, 프레임 번호는 프록시 PTS 표의 순서이고 칸 하나의 긴 변은 480px이다. 프록시가 없으면 409다.
 
 | 도구 | REST | 입력 |
 |---|---|---|

@@ -60,6 +60,7 @@ const every: Op[] = [
   { op: 'audio.set_target', args: { lufs: -16 } },
   { op: 'output.upsert', args: { name: 'new', lang: 'KO', w: 1280, h: 720, preset: 'review' } },
   { op: 'output.remove', target_id: 'o1', args: {} },
+  { op: 'project.set_grain', args: { grain: 3 } },
 ];
 
 describe('op application and inverse', () => {

@@ -25,6 +25,7 @@ function checkClipSource(before: AudioClip, after: AudioClip, fps: Rational, ctx
 
 export const miscHandlers: { [N in Name]: Handler<DocOpArgs<N>> } = {
   'project.set_sequence': (doc, args) => { Object.assign(doc.sequence, defined(args)); },
+  'project.set_grain': (doc, args) => { if (args.grain) doc.grain = args.grain; else delete doc.grain; },
   'marker.set_beat_grid': (doc, args, _t, ctx) => {
     const grid = { ...(doc.markers.beat_grid ?? { bpm: 120, offset_frame: 0, bars: 4, source: null }) };
     if (args.source !== undefined) {

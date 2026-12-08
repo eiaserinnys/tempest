@@ -104,8 +104,11 @@ function parseBody(body: string, snap: Snap) {
   }
   return { text, overrides, move };
 }
+function isEntrance(tag: Override['tags'][number]) {
+  return tag.name === 't' || tag.name === 'fad';
+}
 function withoutEntrance(overrides: Override[]) {
-  return overrides.map((block) => ({ ...block, tags: block.tags.filter((tag) => tag.name !== 't' && tag.name !== 'fad') })).filter((block) => block.tags.length);
+  return overrides.map((block) => ({ ...block, tags: block.tags.filter((tag) => !isEntrance(tag)) })).filter((block) => block.tags.length);
 }
 
 export function importAss(ass: string, fps: Fps) {
@@ -151,8 +154,9 @@ export function importAss(ass: string, fps: Fps) {
     const body = parseBody(row.text, { start: shift, end: Math.round(writtenMs(end) - endMs), duration: Math.round(endMs - startMs) });
     const prior = cues[cues.length - 1];
     const rewritten = [...(prior?.ass_overrides ?? []), ...body.overrides].some((block) => block.tags.some((tag) => tag.name === 'fade'));
-    const canJoin = !rewritten && prior && prior.slot === row.style && prior.layer === Number(row.layer) && prior.seq_out === start && prior.text === body.text &&
-      JSON.stringify(withoutEntrance(prior.ass_overrides ?? [])) === JSON.stringify(withoutEntrance(body.overrides));
+    const entersAgain = body.overrides.some((block) => block.tags.some(isEntrance));
+    const canJoin = !rewritten && !entersAgain && prior && prior.slot === row.style && prior.layer === Number(row.layer) && prior.seq_out === start && prior.text === body.text &&
+      JSON.stringify(withoutEntrance(prior.ass_overrides ?? [])) === JSON.stringify(body.overrides);
     if (canJoin) {
       prior.steps ??= [{ offset: 0, ...(prior.pos ? { pos: prior.pos } : {}), ...(prior.angle !== undefined ? { angle: prior.angle } : {}), ...(prior.scale_x !== undefined ? { scale_x: prior.scale_x } : {}), ...(prior.scale_y !== undefined ? { scale_y: prior.scale_y } : {}) }];
       prior.steps.push({ offset: start - prior.seq_in, ...body.move }); prior.seq_out = end;

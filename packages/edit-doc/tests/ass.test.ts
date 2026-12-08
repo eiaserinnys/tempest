@@ -58,3 +58,24 @@ it('자리 없는 자막도 문서에 정한 하단 자막 모양이 있으면 �
   expect(ass.match(/^Style: caption,[^,]+,33,/gm)).toHaveLength(1);
   expect(ass).toContain(',caption,,0,0,0,,{\\pos(100,200)}none');
 });
+
+it.each(['\\t(0,140,\\fscx108\\fscy108)', '\\fad(120,0)'])('뒷줄에 %s 태그가 있으면 합치지 않고 그 태그를 지닌 새 cue로 가져온다', (entrance) => {
+  const imported = importAss([
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    'Style: H,Gaegu,70,&H00FFFFFF,&H00FFFFFF,&H00202020,&H00000000,-1,0,0,0,100,100,0,0,1,6,0,5,0,0,0,1',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    'Dialogue: 3,0:00:00.00,0:00:01.00,H,,0,0,0,,{\\pos(232,522)}가짜 낙서',
+    `Dialogue: 3,0:00:01.00,0:00:02.00,H,,0,0,0,,{\\pos(800,900)${entrance}}가짜 낙서`,
+  ].join('\n'), { num: 25, den: 1 });
+  const doc = editDoc.parse({
+    schema: 'edit/3', sequence: { w: 1080, h: 1920, fps: { num: 25, den: 1 }, out_fps: { num: 25, den: 1 }, length: 0 }, markers: { beat_grid: null, list: [] },
+    cuts: [], slates: [], text_slots: imported.slots, texts: { KO: imported.cues }, audio: { tracks: {}, clips: [], mutes: [], target: { lufs: -14, tp: -1.5 } }, outputs: [],
+  }) as EditDoc;
+  const dialogues = writeAss(doc, 'KO').split('\n').filter((line) => line.startsWith('Dialogue:'));
+  expect(imported.cues).toHaveLength(2);
+  expect(dialogues).toHaveLength(2);
+  expect(dialogues[0]).not.toContain(entrance);
+  expect(dialogues[1]).toContain(entrance);
+});

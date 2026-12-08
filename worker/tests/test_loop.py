@@ -1,4 +1,5 @@
-import threading
+import os
+import signal
 import time
 
 import pytest
@@ -27,21 +28,24 @@ def test_processing_error_reports_fail(server, run_worker):
 
 
 @pytest.mark.timeout(660)
-def test_heartbeat_conflict_abandons_job(server, monkeypatch, tmp_path):
-    from tempest_worker import runner
-
+def test_heartbeat_conflict_abandons_job(server, run_worker):
     server.heartbeat_status = 409
     server.delay_get = 1
     server.job('probe', {'source': server.add_blob('slow', b'not a media file')})
-    monkeypatch.setattr(runner, 'HEARTBEAT_INTERVAL', 0.1)
-    stop = threading.Event()
-    thread = threading.Thread(target=runner.run, args=(runner.Config(server.url, 'test-token', 'worker-1', cache_dir=str(tmp_path)), stop))
-    thread.start()
-    try:
-        server.wait(('heartbeat',), timeout=600)
-        time.sleep(2)
-        assert not any(name in ('complete', 'fail', 'put-url', 'put') for name, _ in server.calls)
-    finally:
-        stop.set()
-        thread.join(timeout=10)
-        assert not thread.is_alive()
+    run_worker(TEMPEST_HEARTBEAT_INTERVAL='0.1')
+    server.wait(('heartbeat',), timeout=600)
+    time.sleep(2)
+    assert not any(name in ('complete', 'fail', 'put-url', 'put') for name, _ in server.calls)
+
+
+def test_group_sigterm_leaves_the_running_job_to_finish(server, run_worker, numbered):
+    server.job('probe', {'source': server.add_blob('source.mp4', numbered())})
+    server.delay_get = 2
+    worker = run_worker(start_new_session=True)
+    assert server.downloading.wait(20)
+    os.killpg(worker.pid, signal.SIGTERM)
+    worker.wait(timeout=10)
+    assert not any(name == 'complete' for name, _ in server.calls)
+    action, payload = server.wait()
+    assert action == 'complete' and payload['worker_id'] == 'worker-1'
+    assert not any(name == 'fail' for name, _ in server.calls)

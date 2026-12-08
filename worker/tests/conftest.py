@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import threading
@@ -18,6 +19,7 @@ class FakeServer:
         self.blobs = {}
         self.heartbeat_status = 200
         self.delay_get = 0
+        self.downloading = threading.Event()
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -37,6 +39,7 @@ class FakeServer:
                     pass
 
             def do_GET(self):
+                outer.downloading.set()
                 if outer.delay_get:
                     time.sleep(outer.delay_get)
                 data = outer.blobs[unquote(self.path[6:])]
@@ -116,18 +119,19 @@ def server():
 def run_worker(server, tmp_path):
     processes = []
 
-    def run():
+    def run(start_new_session=False, **overrides):
         env = dict(os.environ, TEMPEST_SERVER_URL=server.url, TEMPEST_WORKER_TOKEN='test-token',
-                   TEMPEST_WORKER_ID='worker-1', TEMPEST_CACHE_DIR=str(tmp_path))
+                   TEMPEST_WORKER_ID='worker-1', TEMPEST_CACHE_DIR=str(tmp_path), **overrides)
         process = subprocess.Popen([sys.executable, '-m', 'tempest_worker', 'run'], env=env,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                   start_new_session=start_new_session)
         processes.append(process)
         return process
 
     yield run
     for process in processes:
         if process.poll() is None:
-            process.terminate()
+            process.send_signal(signal.SIGINT)
         process.communicate(timeout=15)
 
 

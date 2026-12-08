@@ -1,11 +1,39 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { agent, call, claim, clock, complete, director, fail, finish, mediaOf, probeResult, project, proxyResult, runner, setup, teardown, upload } from './helpers.js';
+import { agent, batch, call, claim, clock, complete, director, fail, finish, mediaOf, probeResult, project, proxyResult, runner, setup, shorts50Project, teardown, upload } from './helpers.js';
 
 afterEach(teardown);
 const all = ['probe', 'thumbs', 'music_analyze', 'proxy', 'scene_detect', 'scene_clip'];
 const jobsOf = async (app: ReturnType<typeof setup>, mediaId: string) => (await call(app, 'GET', `/api/media/${mediaId}/jobs`)).json() as { id: string; kind: string; status: string; priority: number; error: string | null }[];
 
+const everything = [...all, 'render'];
+async function queueRenders(app: ReturnType<typeof setup>, outputs: string[]) {
+  const p = await shorts50Project(app, 'R');
+  expect((await batch(app, p.id, [
+    { op: 'text.add', args: { id: 't', lang: 'KO', seq_in: 0, seq_out: 50, text: '글자' } },
+    ...outputs.map((name) => ({ op: 'output.upsert', args: { name, lang: 'KO' } })),
+  ])).statusCode).toBe(200);
+  expect((await call(app, 'POST', `/api/projects/${p.id}/render`, { outputs })).statusCode).toBe(200);
+  return p;
+}
+
 describe('job queue', () => {
+  it('hands out a render before waiting upload processing jobs', async () => {
+    const app = setup(); const p = await project(app, 'A');
+    const video = await upload(app, p.id, 'v.mp4', Buffer.alloc(10, 1));
+    await finish(app, video.id, 'probe', probeResult(video.id));
+    await upload(app, p.id, 'w.mp4', Buffer.alloc(10, 2));
+    await queueRenders(app, ['main']);
+    expect((await claim(app, everything)).kind).toBe('render');
+  });
+
+  it('holds a second render while one is running but still hands out other jobs', async () => {
+    const app = setup(); const p = await queueRenders(app, ['first', 'second']);
+    expect((await claim(app, everything, 'old')).kind).toBe('render');
+    await upload(app, p.id, 'v.mp4', Buffer.alloc(10, 1));
+    expect((await claim(app, everything, 'new')).kind).toBe('probe');
+    expect(await claim(app, everything, 'new')).toBeNull();
+  });
+
   it('claims only jobs whose dependency is done and orders by priority among them', async () => {
     const app = setup(); const p = await project(app, 'A');
     const video = await upload(app, p.id, 'v.mp4', Buffer.alloc(3000, 1));

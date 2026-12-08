@@ -69,7 +69,8 @@ export function requeueStale(db: Database, now: number) {
 export function claimNext(db: Database, now: number, workerId: string, kinds: JobKind[]) {
   const next = db.prepare(`SELECT j.id FROM jobs j LEFT JOIN jobs d ON d.id = j.depends_on LEFT JOIN media m ON m.id = j.media_id
     WHERE j.status = 'queued' AND (j.depends_on IS NULL OR d.status = 'done') AND j.kind IN (SELECT value FROM json_each(?))
-    ORDER BY j.kind = 'render', EXISTS (SELECT 1 FROM jobs done WHERE done.media_id = j.media_id AND done.status = 'done') DESC,
+      AND (j.kind != 'render' OR NOT EXISTS (SELECT 1 FROM jobs busy WHERE busy.kind = 'render' AND busy.status = 'running'))
+    ORDER BY j.kind = 'render' DESC, EXISTS (SELECT 1 FROM jobs done WHERE done.media_id = j.media_id AND done.status = 'done') DESC,
       json_extract(m.probe, '$.duration') IS NULL, json_extract(m.probe, '$.duration'), m.size, m.rowid, j.media_id, j.priority, j.rowid LIMIT 1`).get(JSON.stringify(kinds)) as { id: string } | undefined;
   if (!next) return undefined;
   db.prepare("UPDATE jobs SET status = 'running', worker_id = ?, heartbeat_at = ?, progress = 0, updated_at = ? WHERE id = ?").run(workerId, now, now, next.id);

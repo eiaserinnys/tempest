@@ -7,13 +7,14 @@ from pathlib import Path
 import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
+import time
 from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-HEARTBEAT_INTERVAL = 30
 KINDS = ('probe', 'thumbs', 'proxy', 'scene_detect', 'scene_clip', 'music_analyze', 'render', 'prproj_parse', 'font_probe', 'peaks')
 NATIVE_THREAD_VARIABLES = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS')
 LOG = logging.getLogger(__name__)
@@ -31,6 +32,7 @@ class Config:
     render_parallel: int = 2
     font_dirs: tuple = ()
     ffmpeg_threads: int = 2
+    heartbeat_interval: float = 30
 
     @classmethod
     def from_env(cls):
@@ -45,14 +47,25 @@ class Config:
         ffmpeg_threads = int(os.getenv('TEMPEST_FFMPEG_THREADS', default.ffmpeg_threads))
         if ffmpeg_threads < 1:
             raise ValueError('TEMPEST_FFMPEG_THREADS must be at least 1')
+        heartbeat_interval = float(os.getenv('TEMPEST_HEARTBEAT_INTERVAL', default.heartbeat_interval))
         return cls(os.getenv('TEMPEST_SERVER_URL', default.server_url).rstrip('/'),
                    os.getenv('TEMPEST_WORKER_TOKEN', ''), os.getenv('TEMPEST_WORKER_ID', default.worker_id),
                    os.getenv('TEMPEST_FFMPEG', 'ffmpeg'), os.getenv('TEMPEST_FFPROBE', 'ffprobe'),
-                   os.getenv('TEMPEST_CACHE_DIR') or None, kinds, render_parallel, font_dirs, ffmpeg_threads)
+                   os.getenv('TEMPEST_CACHE_DIR') or None, kinds, render_parallel, font_dirs, ffmpeg_threads,
+                   heartbeat_interval)
 
 
 class Abandoned(Exception):
     pass
+
+
+class Stop(threading.Event):
+    discard_job = False
+
+    def on_signal(self, signum, _frame):
+        if signum == signal.SIGINT:
+            self.discard_job = True
+        self.set()
 
 
 class JobContext:
@@ -75,7 +88,7 @@ class JobContext:
         return post(self.config, path, {'worker_id': self.config.worker_id, **body})
 
     def heartbeat(self):
-        while not self.done.wait(HEARTBEAT_INTERVAL):
+        while not self.done.wait(self.config.heartbeat_interval):
             if self.stop.is_set():
                 return
             try:
@@ -215,15 +228,31 @@ def process_job(config, job, stop):
             heartbeat.join()
 
 
+def delegate_job(config, job, stop):
+    child = subprocess.Popen([sys.executable, '-m', 'tempest_worker', 'job'], stdin=subprocess.PIPE,
+                             env={**os.environ, 'TEMPEST_WORKER_ID': config.worker_id}, start_new_session=True)
+    with child.stdin as stream:
+        stream.write(json.dumps(job).encode())
+    while child.poll() is None:
+        if stop.is_set():
+            if stop.discard_job:
+                os.killpg(child.pid, signal.SIGTERM)
+                child.wait()
+            return
+        time.sleep(0.2)
+    if child.returncode:
+        LOG.error('job process exited with %s: %s', child.returncode, job['id'])
+
+
 def run(config, stop=None):
     if not config.token:
         raise ValueError('TEMPEST_WORKER_TOKEN is required')
-    stop = stop or threading.Event()
+    stop = stop or Stop()
     while not stop.is_set():
         try:
             response = post(config, '/api/jobs/claim', {'worker_id': config.worker_id, 'kinds': list(config.kinds)})
             if response and response.get('job'):
-                process_job(config, response['job'], stop)
+                delegate_job(config, response['job'], stop)
             else:
                 stop.wait(1)
         except Exception:
@@ -231,11 +260,20 @@ def run(config, stop=None):
             stop.wait(3)
 
 
-def main():
-    stop = threading.Event()
-    signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    signal.signal(signal.SIGINT, lambda *_: stop.set())
+def start_process():
+    stop = Stop()
+    signal.signal(signal.SIGTERM, stop.on_signal)
+    signal.signal(signal.SIGINT, stop.on_signal)
     logging.basicConfig(level=logging.INFO)
     config = Config.from_env()
     limit_native_threads(config.ffmpeg_threads)
-    run(config, stop)
+    return config, stop
+
+
+def main():
+    run(*start_process())
+
+
+def run_delegated_job():
+    config, stop = start_process()
+    process_job(config, json.load(sys.stdin), stop)

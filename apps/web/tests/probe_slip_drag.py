@@ -19,6 +19,9 @@ TILES_JS = '() => [...document.querySelectorAll(".clip.cut img")].every((n) => n
 PREVIEW_JS = '([frame, time]) => { const v = document.querySelector(".pv-video.on"); return document.querySelector(".pv-stage").dataset.frame === frame && v && !v.seeking && v.readyState >= 2 && Math.abs(v.currentTime - time) < 0.021; }'
 FOCUSED_JS = '() => document.activeElement.closest("[data-cut]")?.dataset.cut ?? document.activeElement.tagName'
 NO_OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
+SHOWN_JS = '() => [document.querySelector(".pv-stage").dataset.frame, [...document.querySelectorAll(".pv-text [data-cue]")].map((n) => n.dataset.cue).sort()]'
+SHOWING_JS = f'([frame, cues]) => JSON.stringify(({SHOWN_JS})()) === JSON.stringify([frame, cues])'
+SLIPPED_JS = '(was) => document.querySelector(".insp .step-v") && document.querySelector(".insp .step-v").textContent !== was'
 SAVE_FAILED = ({'rule': 'console-error', 'selector': 'console', 'why': '저장 실패 안내를 보이려고 일부러 만든 500 응답'},
                {'rule': 'overlap', 'selector': ':not(.toast, .toast *)', 'why': '떠 있는 알림이 화면 흐름 밖에서 아래 판을 덮는 것은 의도한 겹침'},
                {'rule': 'contrast', 'selector': ':not(.toast, .toast *)', 'why': '떠 있는 알림의 그림자가 덮은 아래 판 글자'})
@@ -287,8 +290,64 @@ def resize_18(env, page, ctx):
     wait_for_cut(env, page, target, 'c_slip', lambda c: secs(c['src_in_t']) == START * FRAME, '창 크기를 되돌린 뒤 끌기')
 
 
+def overlay(env, page, ctx):
+    target = stage(env, ctx, '슬립 끌기 자막')
+    cues = (('t_first', 'caption', 0, 60, '첫 컷에만 있는 자막'), ('t_title', 'title', 0, 60, '첫 컷 제목'),
+            ('t_start', 'caption', SEQ_IN, SEQ_IN + 30, '끄는 컷 첫 프레임 자막'), ('t_inside', 'caption', SEQ_IN + 30, SEQ_IN + LENGTH, '끄는 컷 안쪽 자막'))
+    batch(env, target, [{'op': 'text.add', 'args': {'id': i, 'lang': 'KO', 'slot': slot, 'seq_in': first, 'seq_out': last, 'text': words}} for i, slot, first, last, words in cues])
+    opened(env, page, target, zoom=1 if ctx['width'] == 360 else 3)
+    head = ['0', ['t_first', 't_title']]
+    page.wait_for_function(SHOWING_JS, arg=head)
+    clock, playhead = page.locator('.pv-head .tc'), page.locator('.tl-playhead')
+
+    def where():
+        box = playhead.bounding_box()
+        ruler = page.locator('.tl-ruler').bounding_box()
+        return clock.inner_text(), box['x'] - ruler['x']
+
+    def drag(was):
+        grab(page, env, target, STEP)
+        page.wait_for_function(SLIPPED_JS, arg=was)
+        page.wait_for_timeout(300)
+
+    def cancel():
+        page.keyboard.press('Escape')
+        release(page, mod='Control')
+
+    still = where()
+    drag(f'{START}f')
+    mid = page.evaluate(SHOWN_JS)
+    page.screenshot(path=str(ctx['out'] / f'{ctx["name"]}-mid-{ctx["width"]}.png'))
+    check(mid == [str(SEQ_IN), ['t_start']], f'재생 헤드가 컷 밖일 때 끄는 동안의 글이 컷 첫 프레임의 것이 아닙니다: {mid}')
+    check(where() == still, f'끄는 동안 시계나 재생 헤드가 바뀌었습니다: {still} -> {where()}')
+    cancel()
+    page.wait_for_function(SHOWING_JS, arg=head)
+    drag(f'{START}f')
+    release(page, mod='Control')
+    page.wait_for_function(SHOWING_JS, arg=head)
+    check(where() == still, f'놓은 뒤 시계나 재생 헤드가 바뀌었습니다: {still} -> {where()}')
+    wait_for_cut(env, page, target, 'c_slip', lambda c: secs(c['src_in_t']) != START * FRAME, '자막 시험의 저장')
+    settle(page)
+    page.locator('.tl').scroll_into_view_if_needed()
+    page.locator('[data-cut="c_slip"] .clip-body').click()
+    page.wait_for_function(SHOWING_JS, arg=mid)
+    page.locator('.tl').scroll_into_view_if_needed()
+    ruler = page.locator('.tl-ruler').bounding_box()
+    page.mouse.click(ruler['x'] + (SEQ_IN + 60) * per_frame(page, cut_of(env, target, 'c_slip')), ruler['y'] + ruler['height'] / 2)
+    page.wait_for_function('(first) => Number(document.querySelector(".pv-stage").dataset.frame) > first', arg=SEQ_IN + 30)
+    inside = page.evaluate(SHOWN_JS)
+    check(inside[1] == ['t_inside'], f'재생 헤드를 컷 안쪽 자막에 놓지 못했습니다: {inside}')
+    still = where()
+    drag(value(page).inner_text())
+    check(page.evaluate(SHOWN_JS) == inside, f'재생 헤드가 컷 안일 때 끄는 동안의 글이 재생 헤드의 것이 아닙니다: {page.evaluate(SHOWN_JS)}')
+    check(where() == still, '컷 안에서 끄는 동안 시계나 재생 헤드가 바뀌었습니다')
+    cancel()
+    page.wait_for_function(SHOWING_JS, arg=inside)
+
+
 STATES = [
     ('slip-drag-save', save, [1440], ()), ('slip-drag-limit', limit, [1440], ()), ('slip-drag-esc', escape, [1440], ()),
     ('slip-drag-preview', preview, [1440], ()), ('slip-drag-focus-14', focus_14, [1440], ()), ('slip-drag-tab-15', tab_15, [1440], ()),
     ('slip-drag-narrow-16', narrow_16, [360], ()), ('slip-drag-error-17', error_17, [1440], SAVE_FAILED), ('slip-drag-resize-18', resize_18, [1440], ()),
+    ('slip-drag-text', overlay, [1440, 360], ()),
 ]

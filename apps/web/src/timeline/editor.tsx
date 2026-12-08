@@ -364,7 +364,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
           <Preview ref={preview} items={geo.all} sequence={doc.sequence} frame={previewFrame} playing={playing} fps={fps} sources={sources} lang={previewLang} end={Math.max(geo.docEnd(), 1)}
             audio={doc.audio} details={details}
             refreshDetail={refreshDetail} onFrame={setFrame} onStop={() => setPlaying(false)}>
-            <TextLayer doc={doc} lang={previewLang} frame={frame} media={media} />
+            <TextLayer doc={doc} lang={previewLang} frame={previewFrame} media={media} />
           </Preview>
           <div className="transport">
             <span />

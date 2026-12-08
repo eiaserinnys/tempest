@@ -17,11 +17,11 @@ export const nearestElement = ({ start, track }: { start: number; track: number 
   return null;
 };
 
-export function useEditFocus(rendered: unknown) {
+export function useEditFocus(rendered: unknown, options?: FocusOptions) {
   const [next, setNext] = useState<{ find: Find } | null>(null);
   useEffect(() => {
     if (!next) return;
-    next.find()?.focus();
+    next.find()?.focus(options);
     setNext(null);
   }, [next, rendered]);
   return useCallback((to: Find, saved?: Promise<Outcome>, back?: Find) => {

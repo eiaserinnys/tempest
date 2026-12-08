@@ -55,7 +55,7 @@ export function useCellActions({ geo, langs, apply, label, room, tellShort, focu
 
   const openMenu = (request: TrackMenuRequest) => setMenu({ ...request, key: opened.current += 1 });
   const openBar = (bar: Bar, anchor: HTMLElement) => setMenu({ bar, anchor, key: opened.current += 1 });
-  const close = () => { menu?.anchor.focus(); setMenu(null); };
+  const close = () => { menu?.anchor.focus({ preventScroll: true }); setMenu(null); };
   const run = (action: () => void) => () => { close(); action(); };
   const findEntry = (frames: number): MenuEntry => ({ label: '이 칸에 맞는 씬 찾기', icon: <SearchIcon />, onPick: () => { setMenu(null); find(frames / fpsValue(geo.fps)); } });
 

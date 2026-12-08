@@ -62,7 +62,18 @@
 :is(.scene-tile, .file-tile) .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 :is(.scene-tile, .file-tile).on .thumb { border-color: var(--accent); }
 :is(.scene-tile, .file-tile) .thumb:focus-visible { outline-offset: 0; }
-:is(.scene-tile, .file-tile) .dur { position: absolute; right: var(--sp-1); bottom: var(--sp-1); height: 20px; }
+:is(.scene-tile, .file-tile) .dur { position: absolute; right: var(--sp-1); bottom: var(--sp-1); }
+:is(.scene-tile, .file-tile) :is(.dur, .tile-like) { height: 20px; }
+.thumb-box { position: relative; }
+.tile-corner { position: absolute; right: calc(var(--sp-1) + var(--line-w) * 2); bottom: calc(var(--sp-1) + var(--line-w) * 2); display: flex; align-items: center; gap: var(--sp-1); pointer-events: none; }
+.scene-tile .tile-corner .dur { position: static; }
+.scene-tile .tile-like { position: relative; width: auto; aspect-ratio: 1; padding: 0; justify-content: center; pointer-events: auto; }
+.tile-like::after { content: ""; position: absolute; inset: calc(-1 * var(--sp-1)); border-radius: inherit; }
+.tile-like[aria-pressed='false'] { opacity: 0; }
+.scene-tile:is(:hover, :focus-within) .tile-like { opacity: 1; }
+@media (hover: none) { .tile-like[aria-pressed='false'] { opacity: 1; } }
+.tile-like[aria-pressed='true'] { color: var(--accent); }
+:is(.tile-like, .like-chip)[aria-pressed='true'] > svg { fill: currentColor; }
 :is(.scene-tile, .file-tile) .used-badge { position: absolute; left: var(--sp-1); top: var(--sp-1); height: 20px; }
 :is(.scene-tile, .file-tile) .scrub-time { position: absolute; left: var(--sp-1); top: var(--sp-1); height: 20px; }
 :is(.scene-tile, .file-tile) .scrub-line { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); transform: translateX(-1px); }
@@ -182,7 +193,7 @@
 .drawer-slot { min-height: 0; display: flex; }
 .drawer { flex: 1 1 auto; padding: var(--sp-4) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; min-width: 0; overflow-y: auto; container-type: inline-size; }
 .drawer > .picker, .drawer > .input, .drawer > .chips, .drawer-meta { flex: none; }
-.drawer-meta { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.drawer-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
 .drawer-meta .switch-row { width: auto; flex: none; padding: 0 var(--sp-1); }
 .switch-row.bare { width: auto; flex: none; padding: 0 var(--sp-1); margin-right: calc(var(--sp-1) * -1); }
 .switch-row[disabled] { opacity: 0.42; cursor: default; }

@@ -78,7 +78,7 @@ export function SceneDetail({ scene, media, views, uses, neighbors, canEdit, pic
       {neighbors.length > 1 && (
         <section className="stack">
           <h3 className="section-label">앞뒤 씬</h3>
-          <div className="near">{neighbors.map((n) => <SceneTile key={n.id} scene={n} views={views.get(n.media)} ensureThumbs={ensureThumbs} selected={n.id === scene.id} onPick={() => onPick(n)} />)}</div>
+          <div className="near">{neighbors.map((n) => <SceneTile key={n.id} scene={n} views={views.get(n.media)} ensureThumbs={ensureThumbs} likable={canEdit} selected={n.id === scene.id} onPick={() => onPick(n)} />)}</div>
         </section>
       )}
     </aside>

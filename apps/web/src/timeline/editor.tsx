@@ -354,7 +354,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
       {stacked && notice}
       <div className="ed-main">
         <div ref={search} className="drawer-slot">
-          <FileDrawer files={files} scenes={scenes} failed={failed} onRetry={() => void reloadLists()} views={views} used={bin.fileUsed} text={bin.text} onText={bin.setText} sort={bin.sort} onSort={bin.setSort}
+          <FileDrawer files={files} scenes={scenes} failed={failed} onRetry={() => void reloadLists()} views={views} used={bin.fileUsed} text={bin.text} onText={bin.setText} sort={bin.sort} onSort={bin.setSort} likedOnly={bin.likedOnly} onLikedOnly={bin.setLikedOnly}
             picked={bin.source.pick?.file ?? null} onPick={bin.source.show} projectId={doc.project.id} categoryId={categoryId} fit={fit} onClearFit={() => setFit(null)} canEdit={canEdit} />
         </div>
         <Splitter screen="editor" name="left" label="편집 씬 목록 크기" target=".drawer-slot" neighbor=".pv" variable="--split-left" edge="end" min={220} neighborMin={360} />
@@ -395,7 +395,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
         </section>
         <Splitter screen="editor" name="right" label="편집 속성 크기" target=".insp" neighbor=".pv" variable="--split-right" edge="start" min={220} neighborMin={360} />
         {inSource && bin.picked && <SourcePanel file={bin.picked} views={views.get(bin.picked.id)} scenes={fileScenes(scenes, bin.picked.id)} detecting={detecting.has(bin.picked.id)} picked={bin.source.pick!.scene} current={bin.current} used={used}
-          fileUsed={(bin.fileUsed.get(bin.picked.id) ?? 0) > 0} fit={fit} canEdit={canEdit} onPick={bin.source.pickScene} onPut={insert} onRemove={() => void bin.remove()} />}
+          fileUsed={(bin.fileUsed.get(bin.picked.id) ?? 0) > 0} fit={fit} likedOnly={bin.likedOnly} canEdit={canEdit} onPick={bin.source.pickScene} onPut={insert} onRemove={() => void bin.remove()} />}
         {!inSource && item?.kind === 'cut' && <CutInspector cut={item.cut} scene={item.cut.scene ? sceneById.get(item.cut.scene) : undefined} mediaName={nameOf(item.cut.media)} thumb={thumbOf(item.cut)} fps={fps} clips={doc.audio.clips} sound={soundOf(item.cut.media)} canEdit={canEdit} onSlip={slipBy} onEdit={commit(item.id)} onLive={setLive} onRemove={remove} />}
         {!inSource && item?.kind === 'slate' && <SlateInspector slate={item.slate} fps={fps} lengthFrames={item.end - item.start} langs={langs} canEdit={canEdit} onText={(lang, value) => void apply(onSlate(item.id, (now) => updateSlate(now, { ...now.text, [lang]: value })), undefined, { merge: `text-${lang}:${item.id}` })} onRemove={remove} />}
         {!inSource && cellBox && <CellInspector key={cellBox.id} cell={cellBox.cell} fps={fps} canEdit={canEdit} limit={(edge, at) => clampCell(doc, cellBox.id, edge, at)} onResize={(next, idle) => cellActions.resize(cellBox.cell, next, idle)}

@@ -126,6 +126,17 @@ class ServerProcess:
         return path, data
 
 
+TILE_OVERLAYS = (
+    {'rule': 'overlap', 'selector': '.tile-corner > .dur', 'why': '썸네일 위 길이 배지는 포인터를 아래 썸네일에 넘겨 가려진 것으로 재지만 위에 그린 의도한 겹침'},
+    {'rule': 'overlap', 'selector': '.thumb-box:has(.tile-like) > .thumb', 'why': '썸네일 오른쪽 아래에 하트 단추를 겹쳐 둔 의도한 겹침'},
+)
+
+
+def allow_tile_overlays(probe):
+    register = probe.state
+    probe.state = lambda name, fn, *, widths=None, themes=None, allow=(): register(name, fn, widths=widths, themes=themes, allow=(*allow, *TILE_OVERLAYS))
+
+
 def json_route(status, body):
     return lambda route: route.fulfill(status=status, content_type='application/json', body=json.dumps(body))
 

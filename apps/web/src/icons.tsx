@@ -5,6 +5,7 @@ function Icon({ large, children }: { large?: boolean; children: ReactNode }) {
 }
 
 type Props = { large?: boolean };
+export const HeartIcon = (p: Props) => <Icon {...p}><path d="M12 20s-8-4.8-8-10.5C4 6.9 6 5 8.4 5c1.5 0 2.8.8 3.6 2 .8-1.2 2.1-2 3.6-2C18 5 20 6.9 20 9.5 20 15.2 12 20 12 20z" /></Icon>;
 export const PlusIcon = (p: Props) => <Icon {...p}><path d="M12 5v14M5 12h14" /></Icon>;
 export const ChevronIcon = (p: Props) => <Icon {...p}><path d="m6 9 6 6 6-6" /></Icon>;
 export const ChevronUpIcon = (p: Props) => <Icon {...p}><path d="m6 15 6-6 6 6" /></Icon>;

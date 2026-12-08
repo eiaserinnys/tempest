@@ -8,7 +8,7 @@ import { dropAt, dropPiece, filePiece, insertPiece, SHORT, scenePiece, type Plac
 
 const t = (num: number, den = 1) => ({ num, den });
 const scene = (id: string, media: string, from: number, to: number, label: string | null = null): Scene =>
-  ({ id, media, rev: 0, in_t: t(from), out_t: t(to), label, tags: [], by: 'test', clip_key: null, thumb_key: null, detected_by: null });
+  ({ id, media, rev: 0, in_t: t(from), out_t: t(to), label, tags: [], by: 'test', clip_key: null, thumb_key: null, detected_by: null, liked: false });
 const added = scene('s_new', 'm1', 10, 13);
 
 function cut(id: string, seqIn: number, seqOut: number, rest: Partial<Cut> = {}): Cut {
@@ -55,7 +55,7 @@ const file = (id: string, name: string, added_at: number): LibraryItem => ({
 describe('파일 서랍 거르기', () => {
   const files = [file('m1', '필드 촬영', 1), file('m2', '보스전', 2), file('m3', '마을', 3)];
   const scenes = [scene('late', 'm2', 8, 9, '보스 돌진'), scene('other', 'm1', 0, 1, '보스 등장'), scene('early', 'm2', 2, 3, '마을 산책'), scene('mid', 'm2', 5, 6, '보스 등장')];
-  const filter = { text: '', sort: 'recent' as const, fit: null };
+  const filter = { text: '', sort: 'recent' as const, fit: null, likedOnly: false };
 
   it('파일 이름과 씬 이름으로 찾고 최근 담은 순으로 늘어놓는다', () => {
     expect(binFiles(files, scenes, filter).map((f) => f.id)).toEqual(['m3', 'm2', 'm1']);

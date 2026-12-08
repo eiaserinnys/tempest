@@ -20,7 +20,7 @@ import probe_shorts_optimistic as optimistic  # noqa: E402
 from probe_invite import worker_window  # noqa: E402
 from probe_media import Seed  # noqa: E402
 from probe_shorts_seed import Shorts  # noqa: E402
-from probe_support import LONG_TITLE, ServerProcess, check, json_route  # noqa: E402
+from probe_support import LONG_TITLE, ServerProcess, allow_tile_overlays, check, json_route  # noqa: E402
 
 WIDTHS = [1440, 360]
 THEMES = ['dark']
@@ -343,6 +343,7 @@ def header_edge(env, page, ctx):
 
 
 def scenario(probe):
+    allow_tile_overlays(probe)
     server = ServerProcess()
     google = ServerProcess('google', server)
     probe.servers.extend([google, server])

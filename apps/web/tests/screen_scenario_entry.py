@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import probe_library as library
 from probe_editor import open_editor
 from probe_media import Seed
-from probe_support import ServerProcess, check
+from probe_support import ServerProcess, allow_tile_overlays, check
 
 
 DRAWN_JS = '''(count) => { const cuts = [...document.querySelectorAll('.clip.cut')]; const right = document.querySelector('.tl')?.getBoundingClientRect().right;
@@ -88,6 +88,7 @@ def reentry(env, page, ctx):
 
 
 def scenario(probe):
+    allow_tile_overlays(probe)
     server = ServerProcess()
     google = ServerProcess('google', server)
     probe.servers.extend([google, server])

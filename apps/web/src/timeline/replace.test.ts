@@ -6,7 +6,7 @@ import { filePiece, SHORT, scenePiece, type Piece } from './ops';
 import { replaceCut, swapCuts } from './replace';
 
 const t = (num: number, den = 1) => ({ num, den });
-const added: Scene = { id: 's_new', media: 'm2', rev: 0, in_t: t(10), out_t: t(13), label: null, tags: [], by: 'test', clip_key: null, thumb_key: null, detected_by: null };
+const added: Scene = { id: 's_new', media: 'm2', rev: 0, in_t: t(10), out_t: t(13), label: null, tags: [], by: 'test', clip_key: null, thumb_key: null, detected_by: null, liked: false };
 const DURATION = 60;
 const ctx = { media: () => ({ duration: DURATION }), scene: () => added, music: () => undefined };
 

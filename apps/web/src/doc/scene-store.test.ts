@@ -6,7 +6,7 @@ import { SceneStore, type SceneApi } from './scene-store';
 import type { Cut, HistoryBatch, MediaDetail, Op, Scene } from './types';
 
 const t = (num: number, den = 1) => ({ num, den });
-const scene = (id: string, rev: number, a: number, b: number): Scene => ({ id, media: 'm1', rev, in_t: t(a), out_t: t(b), label: null, tags: [], by: 'detector', clip_key: null, thumb_key: null, detected_by: 'content' });
+const scene = (id: string, rev: number, a: number, b: number): Scene => ({ id, media: 'm1', rev, in_t: t(a), out_t: t(b), label: null, tags: [], by: 'detector', clip_key: null, thumb_key: null, detected_by: 'content', liked: false });
 
 describe('씬 경계 쓰기', () => {
   it('경계를 고치다 rev 충돌이면 씬을 다시 읽고 알림을 띄우며 화면의 씬은 서버와 같다', async () => {

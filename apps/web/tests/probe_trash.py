@@ -270,6 +270,7 @@ def director_move(env, page, ctx):
     director_upload(env, page, a, mine)
     page.reload()
     row_of(page, mine).wait_for()
+    page.locator('.invite input').first.wait_for()
     row = row_of(page, mine)
     menu = open_menu(row)
     check([i.strip() for i in menu.get_by_role('menuitem').all_inner_texts()] == [MOVE_LABEL, '지우기'], f'디렉터 줄 메뉴 항목이 다릅니다: {menu.inner_text()!r}')
@@ -327,6 +328,7 @@ def focus_14(env, page, ctx):
     a, _ = sibling_projects(env, ctx, '초점')
     name = f'초점_촬영_{stamp()}.mp4'
     director_upload(env, page, a, name)
+    page.locator('.invite input').first.wait_for()
     row = row_of(page, name)
     button = opener(row)
     button.focus()
@@ -352,6 +354,7 @@ def tab_15(env, page, ctx):
     a, _ = sibling_projects(env, ctx, '탭 순서')
     name = f'탭_촬영_{stamp()}.mp4'
     director_upload(env, page, a, name)
+    page.locator('.invite input').first.wait_for()
     row = row_of(page, name)
     button = opener(row)
     menu = open_menu(row)

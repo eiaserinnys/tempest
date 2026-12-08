@@ -103,10 +103,7 @@ def save_failed(env, page, ctx):
     target = opened(env, page, ctx, '저장 실패 되돌림')
     held, before, shown = drag_held(env, page, 'k1')
     check(shown > before, f'실패 전에 놓은 자리가 보이지 않습니다: {before} -> {shown}')
-    held[0].fulfill(status=500, content_type='application/json', body=json.dumps({'error': 'probe'}))
-    page.unroute('**/batch')
-    page.locator('.toast', has_text=REVERTED).wait_for()
-    saved(page)
+    refuse(page, held)
     check(start(page, 'k1') == before and stored(env, target, 'k1')['seq_in'] == before, f'실패한 이동이 되돌려지지 않았습니다: {start(page, "k1")} / {before}')
     check_toast_clear(page, ['.stepper button', '.transport button'], '저장 실패')
     check(page.evaluate(NO_OVERFLOW_JS), f'{ctx["width"]}에서 가로 넘침이 있습니다')
@@ -167,8 +164,8 @@ def narrow_16(env, page, ctx):
     body(page, 'k0').click()
     page.keyboard.press('Period')
     page.locator('.toast', has_text=REVERTED).wait_for()
-    page.unroute('**/batch')
     saved(page)
+    page.unroute('**/batch')
     check(page.locator('.step-v').inner_text() == '0f', f'16: 실패한 슬립이 되돌려지지 않았습니다: {page.locator(".step-v").inner_text()}')
     check(page.evaluate(NO_OVERFLOW_JS), '16: 되돌림 알림에서 가로 넘침이 있습니다')
     check_toast_clear(page, ['.transport button'], '16')
@@ -209,11 +206,12 @@ def fail_held(page, act):
 
 
 def refuse(page, held):
+    held.open = True
     held[0].fulfill(status=500, content_type='application/json', body=json.dumps({'error': 'probe'}))
-    page.unroute('**/batch')
     page.locator('.toast', has_text=REVERTED).wait_for()
     saved(page)
     page.wait_for_timeout(300)
+    page.unroute('**/batch')
 
 
 def check_at(page, selector, what):

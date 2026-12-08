@@ -32,7 +32,7 @@ import { slipEdit } from './sync-sound';
 import { clampZoom, fpsValue, Geometry, type Bar } from './layout';
 import { SoundMenu, UndoConfirm } from './menus';
 import { langsOf, revOf, type Cue } from '../shorts/local-ops';
-import { addClip, choicePiece, dropPiece, insertPiece, leaveCell, moveClip, moveCut, onClip, onCut, onSlate, removeClip, removeItem, SHORT, songFrames, trimFree, trimSlot, updateClip, updateSlate, withSound, type Piece } from './ops';
+import { addClip, choicePiece, dropPiece, insertPiece, leaveCell, moveClip, moveCut, onClip, onCut, onSlate, onText, removeClip, removeItem, SHORT, songFrames, timeCue, trimFree, trimSlot, updateClip, updateSlate, withSound, type Piece } from './ops';
 import { Preview, type PreviewControls, type Source } from './preview';
 import { replaceCut, swapCuts } from './replace';
 import { SourceMonitor, sourceKey, ViewSeg, type SourceMonitorHandle } from './source-monitor';
@@ -206,6 +206,10 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
     void apply(onClip(clip.id, (now) => moveClip(now, seqIn)), undefined, { merge: `move:${clip.id}` });
     moveFocus(itemElement(clip.id));
   };
+  const retime = (cue: Cue, next: { seqIn: number; end: number }) => {
+    void apply(onText(cue.id, (now) => timeCue(now, next.seqIn, next.end)), undefined, { merge: `move:${cue.id}` });
+    moveFocus(itemElement(cue.id));
+  };
   const setGrid = (args: Record<string, unknown>) => void apply([{ op: 'marker.set_beat_grid', args }], undefined, { merge: `grid-${Object.keys(args).join('-')}` });
 
   const analyze = async (target: Media | string) => {
@@ -279,7 +283,8 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
       event.preventDefault();
       if (step.kind === 'playhead') { setPlaying(false); setFrame((current) => clampFrame(current + step.delta, geo.docEnd())); }
       else if (canEdit) {
-        const id = target.closest<HTMLElement>('.clip.aud')?.dataset.clip ?? (item?.kind === 'cut' ? item.id : sound?.id);
+        const focused = target.closest<HTMLElement>('.clip.aud, .clip.cue')?.dataset;
+        const id = focused?.clip ?? focused?.cue ?? (item?.kind === 'cut' ? item.id : sound?.id ?? captions.picked?.id);
         const press = id ? nudgePress(store.state.doc!, id, step.delta) : null;
         if (press) { void store.apply(...press); setNudged(id!); }
       }
@@ -418,7 +423,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
               if (slot && cut.slot) void apply(onCut(cut.id, (now) => (now.slot ? [trimSlot(now, slot, (b) => gridFrame(geo.grid!, b, fps), fps)] : [])), undefined, { merge: `trim:${cut.id}` });
               else if (delta) void apply((base, { amount }) => (amount ? onCut(cut.id, (now) => trimFree(now, edge, amount, fps))(base) : null), undefined, { merge: `trim-${edge}:${cut.id}`, amount: delta });
             }}
-            onSlotMenu={(bar, anchor) => { if (canEdit) cellActions.openBar(bar, anchor); }} onMenu={cellActions.openMenu} onHeadMenu={trackMenu.open} onSlide={slide} onAddSound={openSounds}
+            onSlotMenu={(bar, anchor) => { if (canEdit) cellActions.openBar(bar, anchor); }} onMenu={cellActions.openMenu} onHeadMenu={trackMenu.open} onSlide={slide} onRetime={retime} onAddSound={openSounds}
             onResize={(cell, next) => void cellActions.resize(cell, { ...(next.seqIn !== cell.seq_in ? { seq_in: next.seqIn } : {}), ...(next.seqOut !== cell.seq_out ? { seq_out: next.seqOut } : {}) })} />
           {cellActions.menuNode}
           {trackMenu.menuNode}

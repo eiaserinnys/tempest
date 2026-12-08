@@ -1,8 +1,9 @@
 import type { EditOptions } from '../doc/editor-store';
 import type { Merged } from '../doc/pending';
 import type { Cut, Edit, EditDoc, Rational } from '../doc/types';
+import { cuesOf } from '../shorts/local-ops';
 import { Geometry } from './layout';
-import { leaveCell, moveClip, moveCut, slipFit } from './ops';
+import { leaveCell, moveClip, moveCut, onText, slipFit, timeCue } from './ops';
 import { slipOps, syncSounds } from './sync-sound';
 
 const KEY_BLOCK = 'input, textarea, [role=menu], [role=alertdialog], dialog, [role=radio], [role=slider], [role=separator], .knob';
@@ -51,7 +52,7 @@ const fits = (doc: EditDoc, cut: Cut, seqIn: number) => new Geometry(doc).free(s
 
 export function nudgePress(doc: EditDoc, id: string, delta: number): Press | null {
   const cut = doc.cuts.find((c) => c.id === id);
-  const item = cut ?? doc.audio.clips.find((c) => c.id === id);
+  const item = cut ?? doc.audio.clips.find((c) => c.id === id) ?? Object.values(cuesOf(doc)).flat().find((c) => c.id === id);
   if (!item || item.seq_in + delta < 0 || (cut && !fits(doc, cut, item.seq_in + delta))) return null;
   return [
     (base, { amount }) => {
@@ -62,7 +63,7 @@ export function nudgePress(doc: EditDoc, id: string, delta: number): Press | nul
         return [moveCut(now, target), ...leaveCell(base, now, { ...target, end: now.seq_out + amount })];
       }
       const clip = base.audio.clips.find((c) => c.id === id);
-      return clip ? [moveClip(clip, clip.seq_in + amount)] : null;
+      return clip ? [moveClip(clip, clip.seq_in + amount)] : onText(id, (cue) => timeCue(cue, cue.seq_in + amount, cue.seq_out + amount))(base);
     },
     { merge: `nudge:${id}`, amount: delta, idle: true },
   ];

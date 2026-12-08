@@ -7,7 +7,7 @@ export const ZOOM_MIN = 0.1;
 export const ZOOM_MAX = 16;
 export const clampZoom = (zoom: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));
 
-export type Item = { kind: 'cut'; id: string; cut: Cut; start: number; end: number; track: number } | { kind: 'slate'; id: string; slate: Slate; start: number; end: number; track: number };
+export type Item = { kind: 'cut'; id: string; cut: Cut; start: number; end: number; track: number; alpha?: boolean } | { kind: 'slate'; id: string; slate: Slate; start: number; end: number; track: number };
 export type Bar = { index: number; slot: Slot; start: number; end: number; empty: boolean };
 export type CellBox = { id: string; cell: Cell; track: number; start: number; end: number; empty: boolean; bound: string | null };
 
@@ -36,8 +36,13 @@ export function layerAlpha(cut: Cut, frame: number) {
   return cut.opacity * Math.min(1, Math.max(0, fadeIn)) * Math.min(1, Math.max(0, fadeOut));
 }
 
+export const markAlpha = (items: Item[], sources: Map<string, { alpha: boolean }>): Item[] =>
+  items.map((item) => (item.kind === 'cut' && sources.get(item.cut.media)?.alpha ? { ...item, alpha: true } : item));
+
 function covers(item: Item, frame: number) {
-  if (item.kind === 'slate' || item.cut.layout) return true;
+  if (item.kind === 'slate') return true;
+  if (item.alpha) return false;
+  if (item.cut.layout) return true;
   const { scale, pos } = item.cut.motion;
   return scale >= 1 && pos[0] === 0.5 && pos[1] === 0.5 && layerAlpha(item.cut, frame) >= 1;
 }

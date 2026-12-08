@@ -3,6 +3,8 @@ from pathlib import Path
 import subprocess
 import threading
 
+import numpy as np
+from PIL import Image
 import pytest
 
 from conftest import ffmpeg, frame_numbers
@@ -44,6 +46,34 @@ def test_proxy_converts_444_source_for_browser_playback(server, run_worker, tmp_
     stream = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0',
         '-show_entries', 'stream=pix_fmt,profile', '-of', 'json', str(output)]))['streams'][0]
     assert stream == {'profile': 'High', 'pix_fmt': 'yuv420p'}
+
+
+@pytest.mark.parametrize('alpha', [True, False])
+def test_proxy_keeps_alpha_only_for_sources_that_have_it(server, run_worker, tmp_path, alpha):
+    picture = Image.new('RGBA', (128, 72), (0, 0, 0, 0))
+    picture.paste((0, 255, 0, 255), (64, 0, 128, 72))
+    picture.save(tmp_path / 'half.png')
+    source = tmp_path / 'source.mov'
+    codec = ['prores_ks', '-profile:v', '4444', '-pix_fmt', 'yuva444p12le'] if alpha else ['libx264', '-pix_fmt', 'yuv420p']
+    ffmpeg('-loop', '1', '-framerate', '25', '-t', '1', '-i', tmp_path / 'half.png', '-c:v', *codec, source)
+    url = server.add_blob('source.mov', source)
+    server.job('probe', {'source': url})
+    assert finish(server, run_worker)['has_alpha'] is alpha
+    server.calls.clear()
+    server.job('proxy', {'source': url}, {'height': 72})
+    action, payload = server.wait()
+    assert action == 'complete', payload
+    key = payload['result']['key']
+    assert key.endswith('.webm' if alpha else '.mp4'), key
+    assert payload['result']['frames'] == 25
+    if alpha:
+        proxy = tmp_path / 'proxy.webm'
+        proxy.write_bytes(server.blobs[key])
+        pixels = subprocess.check_output(['ffmpeg', '-v', 'error', '-c:v', 'libvpx-vp9', '-i', str(proxy),
+                                          '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'])
+        opacity = np.frombuffer(pixels, np.uint8).reshape(72, 128, 4)[..., 3]
+        assert opacity[36, 16] == 0
+        assert opacity[36, 112] == 255
 
 
 @pytest.mark.parametrize('fail_open', [False, True])

@@ -4,6 +4,7 @@ import { lengthLabel } from '../doc/time';
 import type { AudioClip, Cell, Cut, MediaDetail, Slot } from '../doc/types';
 import { packRows, type Cue } from '../shorts/local-ops';
 import { MusicIcon, PlusIcon, TextIcon, VideoIcon } from '../icons';
+import { CutPictures } from './cut-pictures';
 import { dragOf, type DragItem } from './drag';
 import { changes, dragTarget, GRAB_PX, resizeTarget, slideTarget, trimTarget, type DragTarget } from './drag-target';
 import { clampZoom, fpsValue, trackKind, type Bar, type CellBox, type Geometry, type Item } from './layout';
@@ -44,10 +45,11 @@ export function Tracks(props: Props) {
   const [hover, setHover] = useState<number | string | null>(null);
   const grid = geo.grid;
   const [scrolled, setScrolled] = useState(0);
+  const [scrolledZoom, setScrolledZoom] = useState(geo.zoom);
   const chunk = (left: number) => setScrolled(Math.floor(left / RULER_CHUNK_PX) * RULER_CHUNK_PX);
   const span = geo.view || geo.width();
   const marks = useMemo(() => rulerMarks(geo, scrolled - span, scrolled + span + RULER_CHUNK_PX), [geo, scrolled, span]);
-  const strips = useCutStrips({ geo, canvas, from: scrolled - span, to: scrolled + span * 2 + RULER_CHUNK_PX, detail: props.detail, onStrips: props.onStrips });
+  const strips = useCutStrips({ geo, canvas, from: scrolled - span, to: scrolled + span * 2 + RULER_CHUNK_PX, seen: { from: scrolled, to: scrolled + span + RULER_CHUNK_PX }, settled: scrolledZoom === geo.zoom, detail: props.detail, onStrips: props.onStrips });
   const rows = useMemo(() => trackRows(geo.doc), [geo]);
   const packed = useMemo(() => new Map(rows.flatMap((row) => (row.kind === 'text' ? [[row.track, packRows(row.cues)] as const] : []))), [rows]);
   const zoomNow = useRef(geo.zoom);
@@ -83,6 +85,7 @@ export function Tracks(props: Props) {
     const node = scroll.current; const pinned = anchor.current; anchor.current = null;
     if (node && pinned) node.scrollLeft = Math.max(0, pinned.frame * geo.pxPerFrame() + canvas.current!.offsetLeft - pinned.view);
     if (node) chunk(node.scrollLeft);
+    setScrolledZoom(geo.zoom);
   }, [geo.zoom]);
   const { onView } = props;
   useLayoutEffect(() => {
@@ -279,12 +282,9 @@ export function Tracks(props: Props) {
         </button>
       );
     }
-    const strip = strips(item.cut);
-    const src = strip ? null : thumb(item.cut);
     return (
       <div key={item.id} className={`clip cut${selected === item.id ? ' on' : ''}${lifted ? ' lifted' : ''}`} style={{ left, width }} data-cut={item.id}>
-        {src && <img src={src} alt="" draggable={false} />}
-        {strip?.tiles.map((tile) => <img key={tile.index} data-tile={tile.index} src={tile.url} alt="" draggable={false} style={{ left: tile.index * strip.frameW, width: strip.frameW }} />)}
+        <CutPictures single={thumb(item.cut)} {...strips(item.cut)} />
         <button type="button" className="clip-body" data-start={item.start} aria-pressed={selected === item.id} aria-label={`${label(item.cut)} ${lengthLabel((item.end - item.start) / fpsValue(geo.fps))}`} onPointerDown={down('move', item)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); props.onSelect(item.id); } }}>
           <span className="clip-t ell">{label(item.cut)}</span><span className="clip-d">{lengthLabel((item.end - item.start) / fpsValue(geo.fps))}</span>
         </button>

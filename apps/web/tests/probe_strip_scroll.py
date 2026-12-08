@@ -12,6 +12,8 @@ FPS = Fraction(60000, 1001)
 ZOOM = 2.5
 LONG_FROM, LONG_TO = 10, 34
 STRIPS_URL = '**/api/media/thumbs'
+TILE_URL = re.compile(r'thumb%2F[^&]*%2F\d{6}\.jpg')
+BAR_JS = '(id) => [...document.querySelectorAll(`[data-cut="${id}"] img:not([hidden])`)].map((n) => ({tile: n.dataset.tile ?? null, src: n.getAttribute("src"), loaded: n.complete && n.naturalWidth > 0}))'
 STRIP_FAILED = ({'rule': 'console-error', 'selector': 'console', 'why': '썸네일 띠를 못 받은 모습을 보이려고 일부러 만든 500 응답'},)
 SCROLL_JS = '() => { const tl = document.querySelector(".tl"); return {left: tl.scrollLeft, view: tl.clientWidth - document.querySelector(".tl-canvas").offsetLeft, max: tl.scrollWidth - tl.clientWidth}; }'
 COVER_JS = '''(id) => {
@@ -285,7 +287,81 @@ def resize_18(env, page, ctx):
         check(abs(scroll_of(page)['left'] - 900) <= 1, f'{width}폭으로 바꾸자 스크롤 위치가 바뀌었습니다: {scroll_of(page)}')
 
 
+def hold_tiles(page):
+    held = []
+    page.route(TILE_URL, lambda route: held.append(route))
+    return held
+
+
+def wait_held(page, held):
+    for _ in range(80):
+        if held:
+            break
+        page.wait_for_timeout(100)
+    check(held, '칸 그림 요청이 나가지 않았습니다')
+    page.wait_for_timeout(400)
+
+
+def release_tiles(page, held):
+    for route in held:
+        route.continue_()
+    page.unroute(TILE_URL)
+    page.wait_for_function(TILED_JS, timeout=8000)
+    page.wait_for_function(LOADED_JS, timeout=8000)
+    page.wait_for_timeout(600)
+
+
+def picture(bar):
+    return [(image['tile'], image['src']) for image in bar]
+
+
+def swap_single(env, page, ctx):
+    target = stage(env, ctx, '한 장에서 띠로 바꾸기')
+    strips = []
+    page.route(STRIPS_URL, lambda route: strips.append(route))
+    open_zoomed(env, page, target)
+    held = hold_tiles(page)
+    for route in strips:
+        route.continue_()
+    page.unroute(STRIPS_URL)
+    wait_held(page, held)
+    shot(page, ctx, 'held')
+    for cut in ('c_long', 'c_move'):
+        bar = page.evaluate(BAR_JS, cut)
+        single = len(bar) == 1 and bar[0]['tile'] is None and bar[0]['loaded']
+        tiled = bool(bar) and all(image['tile'] is not None and image['loaded'] for image in bar)
+        check(single or tiled, f'칸 그림이 오는 동안 {cut} 막대가 한 장도 다 읽힌 띠도 아닙니다: {len(bar)}장 중 {sum(image["loaded"] for image in bar)}장 읽힘')
+    release_tiles(page, held)
+
+
+def swap_zoom(env, page, ctx):
+    target = stage(env, ctx, '맞춤에서 확대하기')
+    open_editor(env, page, target)
+    page.locator('.tl').scroll_into_view_if_needed()
+    page.get_by_role('button', name='전체 맞춤').click()
+    page.wait_for_timeout(1500)
+    page.wait_for_function(LOADED_JS)
+    before = {cut: picture(page.evaluate(BAR_JS, cut)) for cut in ('c_long', 'c_move')}
+    held = hold_tiles(page)
+    for _ in range(4):
+        page.get_by_role('button', name='확대').click()
+        page.wait_for_timeout(150)
+    wait_held(page, held)
+    shot(page, ctx, 'held')
+    during = {cut: (page.evaluate(BAR_JS, cut), page.evaluate(COVER_JS, cut)) for cut in before}
+    release_tiles(page, held)
+    for cut, (bar, cover) in during.items():
+        answer = dict(picture(page.evaluate(BAR_JS, cut)))
+        old = picture(bar) == before[cut]
+        new = all(image['tile'] is not None and answer.get(image['tile']) == image['src'] for image in bar)
+        read = bool(bar) and all(image['loaded'] for image in bar)
+        covered = bar[0]['tile'] is None or cover['gap'] <= 1 if bar else False
+        check((old or new) and read and covered, f'확대 중 {cut} 막대가 이전 모습도 정답 띠도 아닙니다: {len(bar)}장 중 {sum(image["loaded"] for image in bar)}장 읽힘, 이전 모습 {old}, 정답 주소 {new}, 빈 폭 {cover["gap"]}')
+
+
 STATES = [
+    ('strip-swap-single', swap_single, [1440], ()),
+    ('strip-swap-zoom', swap_zoom, [1440, 390], ()),
     ('strip-tiles', tiles, [1440, 390], ()),
     ('strip-tiles-max-zoom', tiles_max_zoom, [1440], ()),
     ('strip-move-scroll', move_scroll, [1440], ()),

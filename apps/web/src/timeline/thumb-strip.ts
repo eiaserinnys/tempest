@@ -47,7 +47,7 @@ export function computeThumbnailStrip(
 }
 
 export type StripSpec = { cut: Cut; fps: Rational; detail: MediaDetail | undefined; width: number; height: number; from: number; to: number };
-export type CutStrip = { frameW: number; tiles: { index: number; url: string }[] };
+export type CutStrip = { layout: string; frameW: number; tiles: { index: number; url: string }[] };
 
 export function stripLayout(detail: MediaDetail, width: number, height: number) {
   const probe = probeOf(detail.probe);
@@ -64,5 +64,6 @@ export function cutStrip({ cut, fps, detail, width, height, from, to }: StripSpe
   if (!shots.length) return null;
   const start = Math.max(0, Math.floor(from / frameW));
   const shown = Math.max(0, Math.min(frameCount, Math.ceil(to / frameW)) - start);
-  return { frameW, tiles: Array.from({ length: shown }, (_, at) => ({ index: start + at, url: shots[thumbnailFrameForTile(start + at, frameCount, shots.length)].url })) };
+  const layout = `${frameCount}:${shots.length}:${shots[0].url}:${shots[shots.length - 1].url}`;
+  return { layout, frameW, tiles: Array.from({ length: shown }, (_, at) => ({ index: start + at, url: shots[thumbnailFrameForTile(start + at, frameCount, shots.length)].url })) };
 }

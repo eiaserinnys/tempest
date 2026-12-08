@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type Ref } from 'react';
 import { Splitter } from '../ui/splitter';
 import { lengthLabel } from '../doc/time';
-import type { AudioClip, Cell, Cut, Slot } from '../doc/types';
+import type { AudioClip, Cell, Cut, MediaDetail, Slot } from '../doc/types';
 import { packRows, type Cue } from '../shorts/local-ops';
 import { MusicIcon, PlusIcon, TextIcon, VideoIcon } from '../icons';
 import { dragOf, type DragItem } from './drag';
@@ -11,6 +11,8 @@ import type { MenuAt } from './menus';
 import { beatLines, rulerMarks } from './ruler';
 import type { HeadMenuRequest, HeadTrack } from './track-menu';
 import { trackRows } from './track-rows';
+import { useCutStrips } from './use-cut-strips';
+import { useDragScroll, type DragPointer } from './use-drag-scroll';
 import { WHEEL_ZOOM } from './zoom';
 
 type Ghost = Pick<DragTarget, 'track' | 'seqIn' | 'end' | 'fresh' | 'block' | 'snapFrame'>;
@@ -30,7 +32,7 @@ export type TrackActions = {
   onSlotMenu: (bar: Bar, anchor: HTMLElement) => void; onMenu: (request: TrackMenuRequest) => void; onHeadMenu: (request: HeadMenuRequest) => void; onResize: (cell: Cell, next: { seqIn: number; seqOut: number }) => void; onCue: (lang: string, cue: Cue) => void;
   onSlide: (clip: AudioClip, seqIn: number) => void; onAddSound: (track: string, anchor: HTMLElement) => void;
 };
-type Props = TrackActions & { geo: Geometry; frame: number; selected: string | null; nudged: string | null; selectedCue: string | null; playing: boolean; thumb: (cut: Cut) => string | null; label: (cut: Cut) => string; mediaName: (id: string) => string; clips: AudioClip[]; canEdit: boolean; room: (cut: Cut) => number | null; handle: Ref<TimelineHandle>; onZoom: (zoom: number) => void; onView: (width: number) => void };
+type Props = TrackActions & { geo: Geometry; frame: number; selected: string | null; nudged: string | null; selectedCue: string | null; playing: boolean; thumb: (cut: Cut) => string | null; label: (cut: Cut) => string; mediaName: (id: string) => string; clips: AudioClip[]; canEdit: boolean; room: (cut: Cut) => number | null; handle: Ref<TimelineHandle>; onZoom: (zoom: number) => void; onView: (width: number) => void; detail: (media: string) => MediaDetail | undefined; onStrips: (media: string[]) => void };
 
 export function Tracks(props: Props) {
   const { geo, frame, selected, nudged, selectedCue, playing, thumb, label, mediaName, clips, canEdit } = props;
@@ -45,6 +47,7 @@ export function Tracks(props: Props) {
   const chunk = (left: number) => setScrolled(Math.floor(left / RULER_CHUNK_PX) * RULER_CHUNK_PX);
   const span = geo.view || geo.width();
   const marks = useMemo(() => rulerMarks(geo, scrolled - span, scrolled + span + RULER_CHUNK_PX), [geo, scrolled, span]);
+  const strips = useCutStrips({ geo, canvas, from: scrolled - span, to: scrolled + span * 2 + RULER_CHUNK_PX, detail: props.detail, onStrips: props.onStrips });
   const rows = useMemo(() => trackRows(geo.doc), [geo]);
   const packed = useMemo(() => new Map(rows.flatMap((row) => (row.kind === 'text' ? [[row.track, packRows(row.cues)] as const] : []))), [rows]);
   const zoomNow = useRef(geo.zoom);
@@ -129,7 +132,7 @@ export function Tracks(props: Props) {
   };
   const down = (kind: 'move' | 'in' | 'out', item: Item) => (event: PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
-    event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId);
+    event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); edgeScroll.begin(event);
     setGesture({ kind, item, x0: event.clientX, y0: event.clientY, dx: 0, moved: kind !== 'move', frame: frameOf(event.clientX), over: item.track, shift: event.shiftKey });
   };
   const resizeTo = (resize: Resize) => {
@@ -141,7 +144,7 @@ export function Tracks(props: Props) {
   };
   const downCell = (cell: Cell, edge: 'in' | 'out') => (event: PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
-    event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId);
+    event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); edgeScroll.begin(event);
     setResizing({ cell, edge, x0: event.clientX, dx: 0 });
   };
   const downEdge = (edge: 'in' | 'out', item: Extract<Item, { kind: 'cut' }>) => {
@@ -150,21 +153,23 @@ export function Tracks(props: Props) {
   };
   const grab = (clip: AudioClip) => (event: PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
-    event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId);
+    event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); edgeScroll.begin(event);
     setSlide({ clip, x0: event.clientX, dx: 0, moved: false });
   };
   const drop = () => { setGesture(null); setResizing(null); setSlide(null); };
-  const move = (event: PointerEvent) => {
-    if (resizing) { setResizing({ ...resizing, dx: event.clientX - resizing.x0 }); return; }
+  const move = (at: DragPointer) => {
+    const scrolledBy = edgeScroll.update(at);
+    if (resizing) { setResizing({ ...resizing, dx: at.clientX - resizing.x0 + scrolledBy.x }); return; }
     if (slide) {
-      const dx = event.clientX - slide.x0;
+      const dx = at.clientX - slide.x0 + scrolledBy.x;
       setSlide({ ...slide, dx, moved: slide.moved || (canEdit && Math.abs(dx) > GRAB_PX) });
     }
     if (!gesture) return;
-    const dy = event.clientY - gesture.y0;
-    const far = Math.abs(event.clientX - gesture.x0) > GRAB_PX || Math.abs(dy) > GRAB_PX;
+    const dx = at.clientX - gesture.x0 + scrolledBy.x;
+    const dy = at.clientY - gesture.y0 + scrolledBy.y;
+    const far = Math.abs(dx) > GRAB_PX || Math.abs(dy) > GRAB_PX;
     const moved = gesture.moved || (canEdit && far);
-    setGesture({ ...gesture, frame: frameOf(event.clientX), dx: event.clientX - gesture.x0, moved, shift: event.shiftKey, over: gesture.kind === 'move' && Math.abs(dy) > GRAB_PX ? rowAt(event.clientY) : gesture.item.track });
+    setGesture({ ...gesture, frame: frameOf(at.clientX), dx, moved, shift: at.shiftKey, over: gesture.kind === 'move' && Math.abs(dy) > GRAB_PX ? rowAt(at.clientY) : gesture.item.track });
   };
   const slideTo = (s: NonNullable<Slide>) => slideTarget(geo, s.clip, s.dx, frame);
   const up = () => {
@@ -192,6 +197,7 @@ export function Tracks(props: Props) {
     if (target) props.onTrim(g.item.cut, g.kind, { slot: target.slot, delta: target.delta });
   };
   const dragging = gesture !== null || resizing !== null || slide !== null;
+  const edgeScroll = useDragScroll(scroll, canvas, dragging, canEdit, move);
   useEffect(() => {
     if (!dragging) return;
     const cancel = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopImmediatePropagation(); drop(); } };
@@ -273,10 +279,12 @@ export function Tracks(props: Props) {
         </button>
       );
     }
-    const src = thumb(item.cut);
+    const strip = strips(item.cut);
+    const src = strip ? null : thumb(item.cut);
     return (
       <div key={item.id} className={`clip cut${selected === item.id ? ' on' : ''}${lifted ? ' lifted' : ''}`} style={{ left, width }} data-cut={item.id}>
         {src && <img src={src} alt="" draggable={false} />}
+        {strip?.tiles.map((tile) => <img key={tile.index} data-tile={tile.index} src={tile.url} alt="" draggable={false} style={{ left: tile.index * strip.frameW, width: strip.frameW }} />)}
         <button type="button" className="clip-body" data-start={item.start} aria-pressed={selected === item.id} aria-label={`${label(item.cut)} ${lengthLabel((item.end - item.start) / fpsValue(geo.fps))}`} onPointerDown={down('move', item)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); props.onSelect(item.id); } }}>
           <span className="clip-t ell">{label(item.cut)}</span><span className="clip-d">{lengthLabel((item.end - item.start) / fpsValue(geo.fps))}</span>
         </button>

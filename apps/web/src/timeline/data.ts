@@ -107,13 +107,16 @@ export function useEditorData(projectId: string, doc: EditDoc | null) {
   })), [wanted, revision]);
 
   const scenes = useMemo(() => [...new Map([...(libraryScenes ?? []), ...cutScenes].map((s) => [s.id, s])).values()], [libraryScenes, cutScenes]);
-  useEffect(() => {
-    if (!doc || !libraryScenes) return;
-    const ids = [...new Set(doc.cuts.filter((cut) => needsStrip(cut, details.get(cut.media), scenes)).map((cut) => cut.media))].filter((id) => !askedStrips.current.has(id));
+  const wantStrips = useCallback((media: string[]) => {
+    const ids = [...new Set(media)].filter((id) => !askedStrips.current.has(id));
     if (!ids.length) return;
     for (const id of ids) askedStrips.current.add(id);
     void loadStrips(ids).catch(() => { for (const id of ids) askedStrips.current.delete(id); });
-  }, [doc, details, scenes, libraryScenes]);
+  }, []);
+  useEffect(() => {
+    if (!doc || !libraryScenes) return;
+    wantStrips(doc.cuts.filter((cut) => needsStrip(cut, details.get(cut.media), scenes)).map((cut) => cut.media));
+  }, [doc, details, scenes, libraryScenes, wantStrips]);
 
   const refreshDetail = useCallback(async (id: string) => {
     asked.current.add(id);
@@ -124,5 +127,5 @@ export function useEditorData(projectId: string, doc: EditDoc | null) {
       return null;
     }
   }, []);
-  return { media, files, libraryScenes, scenes, detecting, failed: failed && library === null, details, reloadLists, reloadLibrary, refreshDetail };
+  return { media, files, libraryScenes, scenes, detecting, failed: failed && library === null, details, reloadLists, reloadLibrary, refreshDetail, wantStrips };
 }

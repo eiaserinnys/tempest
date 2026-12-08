@@ -109,6 +109,8 @@ def other_track(env, page, ctx):
     target = free_pair(env, ctx, '다른 트랙으로 끌기')
     open_editor(env, page, target)
     before = cut_of(env, target, 'c_a')
+    page.get_by_role('button', name='다음 컷').click()
+    page.wait_for_function('(frame) => +document.querySelector(".pv-stage").dataset.frame === frame', arg=before['seq_in'])
     base = version(env, target)
     move_to(page, 'c_a', 0, track=2)
     moved = wait_for_cut(env, page, target, 'c_a', lambda c: c['track'] == 2, '다른 트랙으로 끌기')

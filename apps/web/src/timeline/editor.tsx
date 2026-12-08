@@ -19,6 +19,7 @@ import { BeatBar } from './beatbar';
 import { CaptionInspector, useCaptionMode } from './caption-mode';
 import { SHORT_CUT, SHORT_FILE, useBin } from './bin';
 import { cutThumb, opContext, useEditorData } from './data';
+import { usePeaks } from './use-peaks';
 import { FileDrawer, fileScenes } from './drawer';
 import { useCellActions } from './cell-actions';
 import { itemElement, nearestElement, useEditFocus } from './edit-focus';
@@ -119,6 +120,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
 
   const sceneById = useMemo(() => new Map((scenes ?? []).map((s) => [s.id, s])), [scenes]);
   const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media]);
+  const peaks = usePeaks(doc.project.id, doc.audio.clips, (id) => (mediaById.get(id) ?? details.get(id))?.project_id);
   const views = useMemo(() => new Map<string, MediaViews>([...details].map(([id, d]) => [id, d.views])), [details]);
   const sources = useMemo(() => new Map<string, Source>([...details].map(([id, d]) => [id, { url: d.views.proxy_url, fps: fpsOf(probeOf(d.probe), proxyOf(d.proxy)), still: d.kind === 'image' ? d.url : null }])), [details]);
   const used = useMemo(() => new Map(doc.cuts.filter((c) => c.scene).map((c) => [c.scene!, (c.slot?.from_marker ?? -1) + 1])), [doc]);
@@ -223,6 +225,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
     if (event.type === 'doc') void store.remote(event);
     if (event.type === 'hold') store.holdChanged(event.hold);
     if (event.type === 'library') void reloadLibrary();
+    peaks.onEvent(event);
     if (event.type === 'job' && event.job.media_id) {
       const job = event.job;
       if (job.kind === 'music_analyze' && job.media_id === analyzing && job.status !== 'running' && job.status !== 'queued') {
@@ -236,7 +239,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
         pending.timer = window.setTimeout(() => { for (const id of pending.media) refreshDetail(id); pending.media.clear(); void reloadLists(); }, 300);
       }
     }
-  }, [store, analyzing, refreshDetail, reloadLists, reloadLibrary]);
+  }, [store, analyzing, refreshDetail, reloadLists, reloadLibrary, peaks.onEvent]);
   useProjectEvents([doc.project.id], onEvent);
 
   const holdRadio = useRadioGroup(HOLD, state.hold ? 'held' : 'open', (next) => void store.setHold(next === 'held'));
@@ -388,7 +391,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
           zoom={{ value: geo.zoom, min: geo.minZoom, zoomIn: () => timeline.current?.zoomTo(geo.zoom * ZOOM_STEP), zoomOut: () => timeline.current?.zoomTo(geo.zoom / ZOOM_STEP), fit: () => timeline.current?.fit() }} />
         {geo.all.length === 0 && <p className="meta tl-empty">{geo.grid ? '씬을 빈 칸에 끌어 놓으세요' : '씬을 여기에 끌어 놓으세요'}</p>}
         <div className="tl-wrap">
-          <Tracks geo={geo} frame={frame} selected={selected} nudged={nudged} selectedCue={captions.picked?.id ?? null} onCue={(cueLang, cue) => pickCue(cueLang, cue, false)} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips} canEdit={canEdit} room={roomOf} handle={timeline} onZoom={setZoom} onView={setView} detail={(id) => details.get(id)} onStrips={wantStrips}
+          <Tracks geo={geo} frame={frame} selected={selected} nudged={nudged} selectedCue={captions.picked?.id ?? null} onCue={(cueLang, cue) => pickCue(cueLang, cue, false)} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips} canEdit={canEdit} room={roomOf} handle={timeline} onZoom={setZoom} onView={setView} detail={(id) => details.get(id)} onStrips={wantStrips} waves={peaks.waves}
             onSelect={(id) => { store.release(); showTimeline(); setSelected(id); const picked = geo.all.find((i) => i.id === id) ?? geo.cells.find((box) => box.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { showTimeline(); setFrame(f); }}
             onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
             onDrop={(item, spot) => { const piece = pieceOfDrag(item, sceneById, files); if (piece && canEdit) place(piece, spot); }}

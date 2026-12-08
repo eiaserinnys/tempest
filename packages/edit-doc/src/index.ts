@@ -2,6 +2,7 @@ export { applyOps, checkRevs, type Applied } from './apply.js';
 export { applyInverse, commit, type Inverse } from './commit.js';
 export { OpError, type OpContext } from './context.js';
 export { gridFrame } from './grid.js';
+export { checkDoc, type DocWarning } from './check.js';
 export { audioTrackNames, videoTrackCount } from './tracks.js';
 export { clampCellResize, createCellBounds, occupiedSpans, type Occupied } from './cells.js';
 export { convertRate, editRateFor, sameRate } from './rescale.js';

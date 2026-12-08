@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import type { EditDoc } from '@tempest/contracts';
-import { writeAss } from '@tempest/edit-doc';
+import { checkDoc, writeAss } from '@tempest/edit-doc';
 import { z } from 'zod';
 import { HttpError, readers, transaction, writers } from './context.js';
 import { findProject, loadDoc } from './doc-store.js';
@@ -33,7 +33,7 @@ const notFound = () => new HttpError(404, { error: 'Not found' });
 
 export const renderOperations = [
   operation({
-    tool: { name: 'render_start', description: '편집 문서의 출력 이름들을 지금 판으로 렌더하는 작업을 건다.' },
+    tool: { name: 'render_start', description: '편집 문서의 출력 이름들을 지금 판으로 렌더하는 작업을 건다. 응답의 warnings는 doc_check와 같은 경고이며 렌더를 막지 않는다.' },
     route: { method: 'POST', url: '/api/projects/:project_id/render' }, roles: writers.roles, input: z.object({ project_id: id, outputs: z.array(z.string().min(1)).min(1) }),
     run: (services, _principal, input) => {
       const { db, now } = services;
@@ -55,7 +55,7 @@ export const renderOperations = [
         return { id: jobId, output: name, version };
       }));
       for (const job of jobs) notifyJob(services, job.id);
-      return ok({ jobs });
+      return ok({ jobs, warnings: checkDoc(doc) });
     },
   }),
   operation({

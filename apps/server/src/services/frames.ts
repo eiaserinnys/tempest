@@ -11,7 +11,8 @@ import { visibleMedia } from './visibility.js';
 
 const execute = promisify(execFile);
 const CELL_PX = 480;
-type Proxy = { key: string; fps_num: number; fps_den: number; frames: number };
+type Rate = { fps_num: number; fps_den: number };
+type Proxy = Rate & { key: string; frames: number };
 type ProxyMedia = { id: string; project_id: string; uploaded_by: string; proxy: string | null };
 
 const id = z.string().min(1);
@@ -26,13 +27,19 @@ function proxyOf({ db }: Services, principal: Principal, mediaId: string) {
   return JSON.parse(media.proxy) as Proxy;
 }
 const spread = (from: number, to: number, count: number) => (count === 1 ? [from] : Array.from({ length: count }, (_, i) => from + Math.round((i * (to - from)) / (count - 1))));
-const seekBefore = (n: number, proxy: Proxy) => (n === 0 ? [] : ['-ss', (((n - 0.5) * proxy.fps_den) / proxy.fps_num).toFixed(6)]);
+const seekBefore = (n: number, rate: Rate) => (n === 0 ? [] : ['-ss', (((n - 0.5) * rate.fps_den) / rate.fps_num).toFixed(6)]);
+export const fit = (px: number) => `scale=${px}:${px}:force_original_aspect_ratio=decrease`;
 
 async function ffmpeg(args: string[]) {
   try { await execute('ffmpeg', ['-hide_banner', '-v', 'error', '-y', ...args]); } catch (error) {
     throw new HttpError(500, { error: 'ffmpeg failed', detail: String((error as { stderr?: string }).stderr ?? error).slice(-500) });
   }
 }
+
+export const extract = (source: string, rate: Rate, n: number, outputs: { filter: string; file: string }[]) =>
+  ffmpeg([...seekBefore(n, rate), '-i', source, ...outputs.flatMap(({ filter, file }) => ['-frames:v', '1', '-vf', filter, file])]);
+export const tile = (pattern: string, count: number, columns: number, output: string, then: string[] = [], options: string[] = []) =>
+  ffmpeg(['-i', pattern, '-vf', [`tile=${columns}x${Math.ceil(count / columns)}`, ...then].join(','), '-frames:v', '1', ...options, output]);
 
 async function draw(services: Services, principal: Principal, mediaId: string, frames: number[], columns: number): Promise<Outcome> {
   const proxy = proxyOf(services, principal, mediaId);
@@ -41,10 +48,10 @@ async function draw(services: Services, principal: Principal, mediaId: string, f
   const dir = await mkdtemp(join(tmpdir(), 'tempest-frames-'));
   const cell = (index: number) => join(dir, `f${String(index).padStart(3, '0')}.png`);
   try {
-    await Promise.all(frames.map((n, index) => ffmpeg([...seekBefore(n, proxy), '-i', source, '-frames:v', '1', '-vf', `scale=${CELL_PX}:${CELL_PX}:force_original_aspect_ratio=decrease`, cell(index)])));
+    await Promise.all(frames.map((n, index) => extract(source, proxy, n, [{ filter: fit(CELL_PX), file: cell(index) }])));
     if (frames.length === 1) return { status: 200, body: await readFile(cell(0)), type: 'image/png' };
-    const across = Math.min(columns, frames.length); const output = join(dir, 'tiled.png');
-    await ffmpeg(['-i', join(dir, 'f%03d.png'), '-vf', `tile=${across}x${Math.ceil(frames.length / across)}`, '-frames:v', '1', output]);
+    const output = join(dir, 'tiled.png');
+    await tile(join(dir, 'f%03d.png'), frames.length, Math.min(columns, frames.length), output);
     return { status: 200, body: await readFile(output), type: 'image/png' };
   } finally { await rm(dir, { recursive: true, force: true }); }
 }

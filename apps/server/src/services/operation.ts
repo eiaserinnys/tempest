@@ -4,7 +4,7 @@ import { z, ZodError } from 'zod';
 import { authorize, type Principal, type Role } from '../auth.js';
 import { HttpError, type Services } from './context.js';
 
-export type Outcome = { status: number; body: unknown; type?: string };
+export type Outcome = { status: number; body: unknown; type?: string; images?: { data: Buffer; mimeType: string }[] };
 type Input = z.ZodObject;
 type Route = { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; url: string };
 export type Operation<S extends Input = Input> = {

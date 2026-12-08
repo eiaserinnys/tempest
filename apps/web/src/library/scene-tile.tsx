@@ -5,7 +5,7 @@ import type { MediaViews, Scene } from '../doc/types';
 import { HeartIcon, VideoIcon } from '../icons';
 
 type Props = {
-  scene: Scene; views: MediaViews | undefined; selected: boolean; used?: string | null; size?: 'sm' | 'lg'; poster?: string | null; dim?: boolean; current?: boolean; likable?: boolean;
+  scene: Scene; views: MediaViews | undefined; selected: boolean; used?: string | null; size?: 'sm' | 'lg'; poster?: string | null; dim?: boolean; current?: boolean; likable?: boolean; compact?: boolean;
   caption?: React.ReactNode; ensureThumbs?: (mediaId: string) => void; onPick: (event: MouseEvent) => void; onDragStart?: (event: DragEvent) => void; onDragEnd?: () => void; onKeyDown?: (event: KeyboardEvent) => void;
 };
 
@@ -19,7 +19,7 @@ function LikeButton({ scene }: { scene: Scene }) {
   return <button type="button" className="ibtn badge on-scrim tile-like" aria-label="좋아요" title="좋아요" aria-pressed={liked} onClick={() => void likes.toggle(scene)}><HeartIcon /></button>;
 }
 
-export function SceneTile({ scene, views, selected, used, size = 'sm', poster, dim, current, likable, caption, ensureThumbs, onPick, onDragStart, onDragEnd, onKeyDown }: Props) {
+export function SceneTile({ scene, views, selected, used, size = 'sm', poster, dim, current, likable, compact, caption, ensureThumbs, onPick, onDragStart, onDragEnd, onKeyDown }: Props) {
   const [scrub, setScrub] = useState<number | null>(null);
   const inSec = sec(scene.in_t); const length = sec(scene.out_t) - inSec;
   const thumb = poster ?? views?.scenes.find((s) => s.id === scene.id)?.thumb_url ?? null;
@@ -41,11 +41,11 @@ export function SceneTile({ scene, views, selected, used, size = 'sm', poster, d
         >
           {frame ? <img loading="lazy" decoding="async" src={frame.url} alt="" draggable={false} /> : thumb ? <img loading="lazy" decoding="async" src={thumb} alt="" draggable={false} /> : <span className="thumb-blank"><VideoIcon /></span>}
           {used && !(at !== null && frame) && <span className="badge on-scrim used-badge">{used}</span>}
-          {at !== null && frame && <><span className="badge on-scrim scrub-time">{clock(at - inSec)}</span><i className="scrub-line" style={{ left: `${(scrub ?? 0) * 100}%` }} /></>}
+          {at !== null && frame && <>{!compact && <span className="badge on-scrim scrub-time">{clock(at - inSec)}</span>}<i className="scrub-line" style={{ left: `${(scrub ?? 0) * 100}%` }} /></>}
         </button>
         <span className="tile-corner">
           {likable && <LikeButton scene={scene} />}
-          <span className="badge on-scrim dur" aria-hidden="true">{lengthLabel(length)}</span>
+          {!compact && <span className="badge on-scrim dur" aria-hidden="true">{lengthLabel(length)}</span>}
         </span>
       </div>
       <span className={scene.label ? 'tile-label ell' : 'tile-label ell dim'} title={label}>{label}</span>

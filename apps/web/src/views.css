@@ -295,6 +295,7 @@ span.bfield { padding-right: var(--sp-1); }
 .tl-lane.split .clip.cue.row1 { top: var(--sp-8); }
 .slot-empty { position: absolute; top: var(--sp-1); bottom: var(--sp-1); border: 1.5px dashed var(--line-strong); border-radius: var(--r-12); display: grid; place-items: center; justify-content: center; overflow: hidden; container-type: inline-size; }
 .slot-empty.over { border-color: var(--accent); background: var(--accent-soft); }
+.slot-empty.cover { pointer-events: none; }
 @container (max-width: 9px) { .slot-empty svg { visibility: hidden; } }
 .slot-empty.on { border-color: var(--accent); border-style: solid; }
 .cell-body { position: absolute; inset: 0; border: 0; border-radius: inherit; background: transparent; padding: 0; }

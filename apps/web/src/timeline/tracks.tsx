@@ -9,6 +9,7 @@ import { dragOf, type DragItem } from './drag';
 import { changes, dragTarget, GRAB_PX, resizeTarget, slideTarget, trimTarget, type DragTarget } from './drag-target';
 import { clampZoom, fpsValue, trackKind, type Bar, type CellBox, type Geometry, type Item } from './layout';
 import type { MenuAt } from './menus';
+import { dockOf } from './replace';
 import { beatLines, rulerMarks } from './ruler';
 import type { HeadMenuRequest, HeadTrack } from './track-menu';
 import { trackRows } from './track-rows';
@@ -30,7 +31,7 @@ type Slide = { clip: AudioClip; x0: number; dx: number; moved: boolean } | null;
 export type SlipDrag = { cut: Cut; frames: number };
 export type TrackMenuRequest = { anchor: HTMLElement; at?: MenuAt; pressedTop?: number } & ({ cellId: string } | { track: number; frame: number });
 export type TrackActions = {
-  onSelect: (id: string | null) => void; onSeek: (frame: number) => void; onDrop: (item: DragItem, spot: Bar | Cell | null) => void;
+  onSelect: (id: string | null) => void; onSeek: (frame: number) => void; onDrop: (item: DragItem, spot: Bar | Cell | null) => void; onReplace: (item: DragItem, cut: Cut) => void;
   onScrubStart: () => void; onScrubEnd: () => void;
   onMove: (cut: Cut, target: DragTarget) => void; onShort: () => void; onTrim: (cut: Cut, edge: 'in' | 'out', target: { slot: Slot | null; delta: number }) => void;
   onSlotMenu: (bar: Bar, anchor: HTMLElement) => void; onMenu: (request: TrackMenuRequest) => void; onHeadMenu: (request: HeadMenuRequest) => void; onResize: (cell: Cell, next: { seqIn: number; seqOut: number }) => void; onCue: (lang: string, cue: Cue) => void;
@@ -135,7 +136,7 @@ export function Tracks(props: Props) {
   const trimTo = (g: NonNullable<Gesture>) => g.item.kind === 'cut' && (g.kind === 'in' || g.kind === 'out')
     ? trimTarget({ geo, cut: g.item.cut, edge: g.kind, frame: g.frame, playhead: frame, room: props.room(g.item.cut) }) : null;
   const moveTarget = (g: NonNullable<Gesture>): DragTarget | null => g.item.kind === 'cut'
-    ? dragTarget({ geo, cut: g.item.cut, dx: g.dx, frame: g.frame, over: g.over, shift: g.shift, playhead: frame, room: props.room(g.item.cut) }) : null;
+    ? dragTarget({ geo, cut: g.item.cut, dx: g.dx, frame: g.frame, over: g.over, shift: g.shift, playhead: frame, room: props.room(g.item.cut), roomOf: props.room }) : null;
 
   const frameOf = (clientX: number) => geo.frameAt(clientX - canvas.current!.getBoundingClientRect().left);
   const rowAt = (clientY: number): number | 'new' => {
@@ -240,11 +241,11 @@ export function Tracks(props: Props) {
   const snapFrame = ghost?.snapFrame ?? sliding?.snapFrame ?? null;
 
   const accepts = (event: DragEvent) => dragOf(event) !== null;
-  const dropOn = (spot: Bar | Cell | null) => (event: DragEvent) => {
+  const dropOn = (spot: Bar | Cell | null, filled?: Cut) => (event: DragEvent) => {
     const item = dragOf(event);
     if (!item) return;
     event.preventDefault(); event.stopPropagation(); setHover(null);
-    props.onDrop(item, spot);
+    if (filled) props.onReplace(item, filled); else props.onDrop(item, spot);
   };
   const openMenu = (track: number, source: HTMLElement, point: { x: number; y: number } | null) => {
     if (!canEdit) return;
@@ -304,8 +305,11 @@ export function Tracks(props: Props) {
         </button>
       );
     }
+    const docked = dockOf(geo, item.cut) !== null;
     return (
-      <div key={item.id} className={`clip cut${selected === item.id ? ' on' : ''}${held}`} style={{ left, width }} data-cut={item.id}>
+      <div key={item.id} className={`clip cut${selected === item.id ? ' on' : ''}${held}`} style={{ left, width }} data-cut={item.id}
+        onDragOver={(e) => { if (docked && accepts(e)) { e.preventDefault(); e.stopPropagation(); setHover(item.id); } }} onDragLeave={() => setHover(null)} onDrop={docked ? dropOn(null, item.cut) : undefined}
+      >
         <CutPictures single={thumb(item.cut)} {...strips(item.cut)} />
         <button type="button" className="clip-body" data-start={item.start} aria-pressed={selected === item.id} aria-label={`${label(item.cut)} ${lengthLabel((item.end - item.start) / fpsValue(geo.fps))}`} onPointerDown={down('move', item)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); props.onSelect(item.id); } }}>
           <span className="clip-t ell">{label(item.cut)}</span><span className="clip-d">{lengthLabel((item.end - item.start) / fpsValue(geo.fps))}</span>
@@ -349,6 +353,7 @@ export function Tracks(props: Props) {
       ...geo.lane(track).map((item) => ({ start: item.start, node: renderItem(item) })),
     ].sort((a, b) => a.start - b.start);
     const open = !grid && track === 1;
+    const covered = geo.lane(track).find((item) => item.id === hover);
     return (
       <div
         key={`v:${track}`} data-track={`V${track}`} role="group" aria-label={`V${track} 트랙`} tabIndex={canEdit ? (entries.length ? -1 : 0) : undefined}
@@ -358,6 +363,7 @@ export function Tracks(props: Props) {
         onKeyDown={(e) => { if (!isMenuKey(e)) return; e.preventDefault(); openMenu(track, e.target as HTMLElement, null); }}
       >
         {entries.map((entry) => entry.node)}
+        {covered && <i className="slot-empty over cover" style={{ left: geo.x(covered.start), width: geo.x(covered.end) - geo.x(covered.start) }} />}
         {ghostOn(track)}
       </div>
     );

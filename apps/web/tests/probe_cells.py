@@ -1,9 +1,9 @@
 import time
 
 from probe_cut_move import center
-from probe_drag import hold, lane_y, per_frame, release, shot, version
+from probe_drag import build as slotted, hold, lane_y, per_frame, release, shot, version
 from probe_editor import doc, open_editor, project
-from probe_support import check
+from probe_support import check, check_toast_clear
 
 HEIGHTS = {1440: 900, 1100: 800, 360: 1000}
 OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
@@ -310,7 +310,175 @@ def short_source(env, page, ctx):
     check(version(env, target) == before, '원본이 짧은 컷을 칸에 저장했습니다')
 
 
+def cut_by(now, cut_id):
+    return next((c for c in now['cuts'] if c['id'] == cut_id), None)
+
+
+DROP_OVER_JS = '''(id) => {
+  const over = document.querySelector('.slot-empty.cover.over'); const cut = document.querySelector(`[data-cut="${id}"]`);
+  if (!over) return null;
+  const a = over.getBoundingClientRect(); const b = cut.getBoundingClientRect(); const style = getComputedStyle(over);
+  return { gap: Math.max(Math.abs(a.left - b.left), Math.abs(a.width - b.width), Math.abs(a.top - b.top), Math.abs(a.height - b.height)), style: style.borderTopStyle, events: style.pointerEvents };
+}'''
+
+
+def carry_scene(page, label, cut_id):
+    page.locator('.drawer .file-tile', has_text='boss_rush_take03').locator('.thumb').click()
+    page.locator('.src-panel .scene-tile', has_text=label).locator('.thumb').hover()
+    page.mouse.down()
+    cut = page.locator(f'[data-cut="{cut_id}"]')
+    cut.scroll_into_view_if_needed()
+    over = center(cut)
+    page.mouse.move(over[0] - 6, over[1], steps=8)
+    page.mouse.move(over[0], over[1], steps=4)
+    page.locator('.slot-empty.cover.over').wait_for()
+    look = page.evaluate(DROP_OVER_JS, cut_id)
+    check(look['gap'] <= 1 and look['style'] == 'dashed' and look['events'] == 'none', f'바꿀 컷 위 놓기 강조가 컷을 덮지 않습니다: {look}')
+    check(page.evaluate(OVERFLOW_JS), '놓기 강조 중에 화면이 가로로 넘칩니다')
+
+
+def filled(env, ctx, page, name):
+    return build(env, ctx, page, name, cells=[('k', 2, 60, 150)], cuts=[('c_old', 2, 60, 150, 'k'), ('c_a', 1, 0, 180, None)])
+
+
+def pair(env, ctx, page, name):
+    return build(env, ctx, page, name, cells=[('k1', 2, 0, 90), ('k2', 2, 120, 210)], cuts=[('c1', 2, 0, 90, 'k1'), ('c2', 2, 120, 210, 'k2'), ('c_a', 1, 0, 180, None)])
+
+
+def places(now):
+    return (cut_by(now, 'c1')['cell_id'], cut_by(now, 'c1')['seq_in'], cut_by(now, 'c2')['cell_id'], cut_by(now, 'c2')['seq_in'])
+
+
+HOME, SWAPPED = ('k1', 0, 'k2', 120), ('k2', 120, 'k1', 0)
+
+
+def hold_swap(page):
+    hold(page, center(page.locator('[data-cut="c1"] .clip-body')), center(page.locator('[data-cut="c2"] .clip-body')))
+    page.locator('.clip-ghost').wait_for()
+    check(page.locator('.clip-ghost.blocked').count() == 0, '맞바꾸기 유령이 막힘 모양입니다')
+
+
+def replace(env, page, ctx):
+    target = filled(env, ctx, page, '찬 칸 컷 바꾸기')
+    scene = env.library()['scenes'][2]
+    open_editor(env, page, target)
+    carry_scene(page, scene['label'], 'c_old')
+    shot(page, ctx, 'over')
+    page.mouse.up()
+    now = wait_doc(env, page, target, lambda d: cut_by(d, 'c_old') is None, '찬 칸에 씬 놓기')
+    made = next(c for c in now['cuts'] if c['id'] != 'c_a')
+    check(len(now['cuts']) == 2 and (made['cell_id'], made['scene'], made['seq_in'], made['seq_out']) == ('k', scene['id'], 60, 150), f'같은 칸에 그 씬의 새 컷이 아닙니다: {now["cuts"]}')
+    page.locator(f'[data-cut="{made["id"]}"].on').wait_for()
+    check(page.locator('.slot-empty.cover').count() == 0 and page.evaluate(OVERFLOW_JS), '놓은 뒤 놓기 강조가 남았거나 가로로 넘칩니다')
+    shot(page, ctx, 'replaced')
+    open_editor(env, page, target)
+    page.locator(f'[data-cut="{made["id"]}"]').wait_for()
+    check(page.locator('[data-cut="c_old"]').count() == 0, '새로 불러온 화면에 옛 컷이 남았습니다')
+    page.keyboard.press('Control+z')
+    now = wait_doc(env, page, target, lambda d: cut_by(d, 'c_old') is not None, 'Ctrl+Z 한 번에 옛 컷 복원')
+    check(sorted(c['id'] for c in now['cuts']) == ['c_a', 'c_old'] and cut_by(now, 'c_old')['cell_id'] == 'k', f'옛 컷만 돌아오지 않았습니다: {now["cuts"]}')
+
+
+def swap(env, page, ctx):
+    target = pair(env, ctx, page, '칸 컷 맞바꾸기')
+    open_editor(env, page, target)
+    hold_swap(page)
+    shot(page, ctx, 'holding')
+    release(page)
+    now = wait_doc(env, page, target, lambda d: places(d) == SWAPPED, '두 칸 컷 맞바꾸기')
+    check(len(now['cuts']) == 3, f'컷 수가 바뀌었습니다: {now["cuts"]}')
+    page.wait_for_function('() => document.activeElement.closest(\'[data-cut="c1"]\')')
+    shot(page, ctx, 'swapped')
+    page.keyboard.press('Control+z')
+    wait_doc(env, page, target, lambda d: places(d) == HOME, 'Ctrl+Z 한 번에 원래 자리')
+
+
+def bar_focus_14(env, page, ctx):
+    target = slotted(env, ctx, '찬 마디 바꾸기와 초점', True, [('c_a', 1, 1, (0, 4)), ('c_b', 0, 1, (4, 8))])
+    scene = env.library()['scenes'][2]
+    open_editor(env, page, target)
+    carry_scene(page, scene['label'], 'c_a')
+    page.mouse.up()
+    now = wait_doc(env, page, target, lambda d: cut_by(d, 'c_a') is None, '찬 마디에 씬 놓기')
+    made = next(c for c in now['cuts'] if c['id'] != 'c_b')
+    check(len(now['cuts']) == 2 and (made['slot'], made['scene']) == ({'from_marker': 0, 'to_marker': 4}, scene['id']), f'같은 마디의 새 컷이 아닙니다: {now["cuts"]}')
+    where = page.evaluate(FOCUS_JS)
+    check(page.evaluate('() => Boolean(document.activeElement.closest(".src-panel"))'), f'놓은 뒤 초점이 끌어 온 씬에 있지 않습니다: {where}')
+    page.keyboard.press('Control+z')
+    wait_doc(env, page, target, lambda d: cut_by(d, 'c_a') is not None, '마디 교체 되돌리기')
+    hold(page, center(page.locator('[data-cut="c_a"] .clip-body')), center(page.locator('[data-cut="c_b"] .clip-body')))
+    release(page)
+    wait_doc(env, page, target, lambda d: (cut_by(d, 'c_a')['slot']['from_marker'], cut_by(d, 'c_b')['slot']['from_marker']) == (4, 0), '마디 컷 맞바꾸기')
+    page.wait_for_function('() => document.activeElement.closest(\'[data-cut="c_a"]\')')
+    page.keyboard.press('Control+z')
+    wait_doc(env, page, target, lambda d: (cut_by(d, 'c_a')['slot']['from_marker'], cut_by(d, 'c_b')['slot']['from_marker']) == (0, 4), '마디 맞바꾸기 되돌리기')
+
+
+def swap_keys_15(env, page, ctx):
+    target = pair(env, ctx, page, '맞바꾸기 Esc와 Tab')
+    open_editor(env, page, target)
+    before = version(env, target)
+    hold_swap(page)
+    page.keyboard.press('Escape')
+    page.locator('.clip-ghost').wait_for(state='detached')
+    release(page)
+    page.wait_for_timeout(500)
+    check(version(env, target) == before and places(doc(env, target)) == HOME, 'Esc로 취소한 맞바꾸기가 문서를 바꿨습니다')
+    hold_swap(page)
+    release(page)
+    wait_doc(env, page, target, lambda d: places(d) == SWAPPED, '맞바꾸기')
+    page.locator('[data-cut="c2"] .clip-body').focus()
+    page.keyboard.press('Tab')
+    after = page.evaluate(FOCUS_JS)['owner']
+    check(after == 'c1', f'맞바꾼 뒤 Tab 순서가 화면 순서를 따르지 않습니다: {after}')
+
+
+def replace_failed_17(env, page, ctx):
+    target = filled(env, ctx, page, '교체 저장 실패')
+    open_editor(env, page, target)
+    before = version(env, target)
+    held = []
+    page.route('**/batch', lambda route: held.append(route))
+    carry_scene(page, env.library()['scenes'][2]['label'], 'c_old')
+    with page.expect_request('**/batch'):
+        page.mouse.up()
+    page.locator('[data-cut="c_old"]').wait_for(state='detached')
+    held[0].fulfill(status=500, content_type='application/json', body='{}')
+    page.unroute('**/batch')
+    page.locator('.toast', has_text='저장하지 못해 되돌렸어요').wait_for()
+    page.locator('[data-cut="c_old"]').wait_for()
+    check(page.locator('.clip.cut').count() == 2 and version(env, target) == before, '실패한 교체가 되돌려지지 않았습니다')
+    check_toast_clear(page, ['.transport button'], '교체 저장 실패')
+    shot(page, ctx, 'reverted')
+    long = build(env, ctx, page, '짧은 원본으로 바꾸기', cells=[('k', 2, 0, 480)], cuts=[('c_old', 2, 0, 480, 'k')])
+    open_editor(env, page, long)
+    kept = version(env, long)
+    carry_scene(page, '쓰러짐', 'c_old')
+    page.mouse.up()
+    page.get_by_text('원본이 칸보다 짧아요').wait_for()
+    shot(page, ctx, 'short')
+    check(version(env, long) == kept and page.locator('[data-cut="c_old"]').count() == 1, '짧은 원본으로 컷이 바뀌었습니다')
+
+
+def replace_resize_18(env, page, ctx):
+    target = filled(env, ctx, page, '창 크기 바꾼 뒤 교체')
+    open_editor(env, page, target)
+    for width in (360, 1100):
+        page.set_viewport_size({'width': width, 'height': HEIGHTS[width]})
+        page.wait_for_timeout(300)
+        check(page.evaluate(OVERFLOW_JS), f'{width}에서 가로 넘침이 있습니다')
+    carry_scene(page, env.library()['scenes'][2]['label'], 'c_old')
+    page.mouse.up()
+    now = wait_doc(env, page, target, lambda d: cut_by(d, 'c_old') is None, '창을 바꾼 뒤 교체')
+    made = next(c for c in now['cuts'] if c['id'] != 'c_a')
+    page.set_viewport_size({'width': 1440, 'height': HEIGHTS[1440]})
+    page.locator(f'[data-cut="{made["id"]}"].on').wait_for()
+    check(page.locator('.slot-empty.cover').count() == 0 and page.evaluate(OVERFLOW_JS), '창을 되돌린 뒤 놓기 강조가 남았거나 넘칩니다')
+
+
 STACKED = ({'rule': 'overlap', 'selector': '.cell-box > .cell-body', 'why': '빈 칸 전체가 고르기 단추이고 가운데 + 단추를 그 위에 의도해 얹습니다'},)
+SAVE_FAILED = ({'rule': 'console-error', 'selector': 'console', 'why': '저장 실패 되돌림을 보이려고 일부러 만든 500 응답'},
+               *({'rule': rule, 'selector': ':not(.toast, .toast *)', 'why': '떠 있는 알림이 아래 판을 덮는 것은 의도한 겹침'} for rule in ('overlap', 'contrast')))
 STATES = [
     ('cell-create', create, [1440, 360], STACKED),
     ('cell-resize', resize, [1440], STACKED),
@@ -321,4 +489,11 @@ STATES = [
     ('cell-merge-warn', merge_warn, [1440, 360], ()),
     ('beat-match', beat_match, [1440], STACKED),
     ('cell-short', short_source, [1440], STACKED),
+    ('cell-replace', replace, [1440], ()),
+    ('cell-swap', swap, [1440], ()),
+    ('cell-replace-focus-14', bar_focus_14, [1440], ()),
+    ('cell-swap-keys-15', swap_keys_15, [1440], ()),
+    ('cell-replace-narrow-16', replace, [360], ()),
+    ('cell-replace-failed-17', replace_failed_17, [1440], SAVE_FAILED),
+    ('cell-replace-resize-18', replace_resize_18, [1440], ()),
 ]

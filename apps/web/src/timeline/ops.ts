@@ -10,6 +10,7 @@ const edit = (op: string, target: { id: string; rev: number }, args: Record<stri
 export type Piece = { media: string; scene: string | null; in_t: Rational; out_t: Rational };
 export const SHORT = 'short';
 export type Placement = { id: string; ops: Op[] } | typeof SHORT;
+export type Spot = Pick<Bar, 'slot' | 'start' | 'end'> | Cell;
 
 export const scenePiece = (scene: Scene): Piece => ({ media: scene.media, scene: scene.id, in_t: scene.in_t, out_t: scene.out_t });
 export const filePiece = (media: string, duration: number): Piece => ({ media, scene: null, in_t: rat(0), out_t: rat(Math.floor(duration * 1_000_000), 1_000_000) });
@@ -23,7 +24,7 @@ export function choicePiece(file: LibraryItem, scenes: Scene[], picked: string |
 export const pieceFrames = (piece: Piece, fps: Rational, duration: number | null) =>
   Math.round((Math.min(sec(piece.out_t), duration ?? Infinity) - sec(piece.in_t)) * (fps.num / fps.den));
 
-export function dropPiece(geo: Geometry, piece: Piece, spot: Bar | Cell | null, duration: number | null = null): Placement {
+export function dropPiece(geo: Geometry, piece: Piece, spot: Spot | null, duration: number | null = null): Placement {
   const id = newId('c');
   const cell = spot && 'seq_in' in spot ? spot : null;
   const bar = spot && 'slot' in spot ? spot : null;

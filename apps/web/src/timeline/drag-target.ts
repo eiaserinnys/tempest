@@ -3,11 +3,12 @@ import { sec } from '../doc/time';
 import type { AudioClip, Cell, Cut, Slot } from '../doc/types';
 import { clampCell } from './cells';
 import { fpsValue, trackKind, type Geometry } from './layout';
+import { dockOf } from './replace';
 
 export const GRAB_PX = 6;
 
-export type DragSpec = { geo: Geometry; cut: Cut; dx: number; frame: number; over: number | 'new'; shift: boolean; playhead: number; room: number | null };
-export type DragTarget = { track: number; seqIn: number; end: number; slot: Slot | null; cellId: string | null; fresh: boolean; block: 'overlap' | 'short' | null; snapFrame: number | null };
+export type DragSpec = { geo: Geometry; cut: Cut; dx: number; frame: number; over: number | 'new'; shift: boolean; playhead: number; room: number | null; roomOf?: (cut: Cut) => number | null };
+export type DragTarget = { track: number; seqIn: number; end: number; slot: Slot | null; cellId: string | null; fresh: boolean; block: 'overlap' | 'short' | null; snapFrame: number | null; swap: string | null };
 
 export function snapTargets(geo: Geometry, exceptId: string, playhead: number, exceptCell?: string | null) {
   const frames = new Set<number>([playhead]);
@@ -37,15 +38,22 @@ export function slideTarget(geo: Geometry, clip: AudioClip, dx: number, playhead
   return { seqIn, end: seqIn + length, snapFrame: at };
 }
 
-export function dragTarget({ geo, cut, dx, frame, over, shift, playhead, room }: DragSpec): DragTarget {
+export function dragTarget({ geo, cut, dx, frame, over, shift, playhead, room, roomOf }: DragSpec): DragTarget {
   const length = cut.seq_out - cut.seq_in;
   const fresh = over === 'new';
   const track = fresh ? videoTrackCount(geo.doc) + 1 : over;
-  const short = (frames: number) => room !== null && room < frames - 1e-6;
-  const at = (seqIn: number, end: number, rest: Partial<DragTarget>): DragTarget => ({ track, seqIn, end, slot: null, cellId: null, fresh, block: null, snapFrame: null, ...rest });
+  const short = (frames: number, has: number | null = room) => has !== null && has < frames - 1e-6;
+  const at = (seqIn: number, end: number, rest: Partial<DragTarget>): DragTarget => ({ track, seqIn, end, slot: null, cellId: null, fresh, block: null, snapFrame: null, swap: null, ...rest });
   if (shift) {
     const slot = track === (cut.track ?? 1) ? cut.slot : null;
     return at(cut.seq_in, cut.seq_out, { slot, block: geo.free(cut.seq_in, cut.seq_out, cut.id, track) ? null : 'overlap' });
+  }
+  const mate = fresh ? undefined : geo.lane(track).find((item) => item.id !== cut.id && item.start <= frame && frame < item.end);
+  const own = dockOf(geo, cut);
+  const theirs = mate?.kind === 'cut' ? dockOf(geo, mate.cut) : null;
+  if (mate?.kind === 'cut' && own && theirs && 'slot' in own === 'slot' in theirs) {
+    const block = short(mate.end - mate.start) || short(length, roomOf?.(mate.cut) ?? null) ? 'short' : null;
+    return at(mate.start, mate.end, { ...('slot' in theirs ? { slot: theirs.slot } : { cellId: theirs.id }), swap: mate.id, block });
   }
   const box = fresh ? undefined : geo.cellsOn(track).find((c) => c.start <= frame && frame < c.end && geo.vacant(c.start, c.end, track, cut.id));
   if (box) return at(box.start, box.end, { cellId: box.id, block: short(box.end - box.start) ? 'short' : null });

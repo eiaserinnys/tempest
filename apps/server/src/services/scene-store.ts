@@ -4,7 +4,7 @@ import { compare, OpError, seconds, selectFrame } from '@tempest/edit-doc';
 import type { Database } from '../db.js';
 import { enqueue, latestJob } from './jobs-queue.js';
 
-export type SceneRow = { id: string; media_id: string; in_num: number; in_den: number; out_num: number; out_den: number; in_sec: number; len_sec: number; label: string | null; tags: string; by: string; clip_key: string | null; thumb_key: string | null; detected_by: string | null; rev: number };
+export type SceneRow = { id: string; media_id: string; in_num: number; in_den: number; out_num: number; out_den: number; in_sec: number; len_sec: number; label: string | null; tags: string; by: string; clip_key: string | null; thumb_key: string | null; detected_by: string | null; rev: number; liked: number };
 export type SceneInverse = Record<string, SceneRow | null>;
 type Fields = { in_t: Rational; out_t: Rational; label: string | null; tags: string[] };
 
@@ -12,7 +12,7 @@ export const findScene = (db: Database, id: string) => db.prepare('SELECT * FROM
 export const inT = (row: SceneRow): Rational => ({ num: row.in_num, den: row.in_den });
 export const outT = (row: SceneRow): Rational => ({ num: row.out_num, den: row.out_den });
 export function sceneView(row: SceneRow) {
-  return { id: row.id, media: row.media_id, rev: row.rev, in_t: inT(row), out_t: outT(row), label: row.label, tags: JSON.parse(row.tags) as string[], by: row.by, clip_key: row.clip_key, thumb_key: row.thumb_key, detected_by: row.detected_by };
+  return { id: row.id, media: row.media_id, rev: row.rev, in_t: inT(row), out_t: outT(row), label: row.label, tags: JSON.parse(row.tags) as string[], by: row.by, clip_key: row.clip_key, thumb_key: row.thumb_key, detected_by: row.detected_by, liked: row.liked === 1 };
 }
 
 export function sourceTiming(db: Database, mediaId: string) {
@@ -34,12 +34,12 @@ function carryPendingClip(db: Database, sceneId: string, from: number, to: numbe
 
 export function writeScene(db: Database, row: SceneRow) {
   const sec = { in_sec: seconds(inT(row)), len_sec: seconds(outT(row)) - seconds(inT(row)) };
-  db.prepare(`INSERT INTO scenes (id, media_id, in_num, in_den, out_num, out_den, in_sec, len_sec, label, tags, by, clip_key, thumb_key, detected_by, rev) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET in_num = excluded.in_num, in_den = excluded.in_den, out_num = excluded.out_num, out_den = excluded.out_den, in_sec = excluded.in_sec, len_sec = excluded.len_sec, label = excluded.label, tags = excluded.tags, by = excluded.by, clip_key = excluded.clip_key, thumb_key = excluded.thumb_key, rev = excluded.rev`)
-    .run(row.id, row.media_id, row.in_num, row.in_den, row.out_num, row.out_den, sec.in_sec, sec.len_sec, row.label, row.tags, row.by, row.clip_key, row.thumb_key, row.detected_by, row.rev);
+  db.prepare(`INSERT INTO scenes (id, media_id, in_num, in_den, out_num, out_den, in_sec, len_sec, label, tags, by, clip_key, thumb_key, detected_by, rev, liked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET in_num = excluded.in_num, in_den = excluded.in_den, out_num = excluded.out_num, out_den = excluded.out_den, in_sec = excluded.in_sec, len_sec = excluded.len_sec, label = excluded.label, tags = excluded.tags, by = excluded.by, clip_key = excluded.clip_key, thumb_key = excluded.thumb_key, rev = excluded.rev, liked = excluded.liked`)
+    .run(row.id, row.media_id, row.in_num, row.in_den, row.out_num, row.out_den, sec.in_sec, sec.len_sec, row.label, row.tags, row.by, row.clip_key, row.thumb_key, row.detected_by, row.rev, row.liked);
 }
 export function newScene(mediaId: string, id: string, fields: Fields, by: string, detectedBy: string | null): SceneRow {
-  return { id, media_id: mediaId, in_num: fields.in_t.num, in_den: fields.in_t.den, out_num: fields.out_t.num, out_den: fields.out_t.den, in_sec: 0, len_sec: 0, label: fields.label, tags: JSON.stringify(fields.tags), by, clip_key: null, thumb_key: null, detected_by: detectedBy, rev: 1 };
+  return { id, media_id: mediaId, in_num: fields.in_t.num, in_den: fields.in_t.den, out_num: fields.out_t.num, out_den: fields.out_t.den, in_sec: 0, len_sec: 0, label: fields.label, tags: JSON.stringify(fields.tags), by, clip_key: null, thumb_key: null, detected_by: detectedBy, rev: 1, liked: 0 };
 }
 const sameBounds = (a: SceneRow, b: SceneRow) => compare(inT(a), inT(b)) === 0 && compare(outT(a), outT(b)) === 0;
 const unclipped = (row: SceneRow): SceneRow => ({ ...row, clip_key: null, thumb_key: null });
@@ -95,13 +95,13 @@ export function applySceneOps(db: Database, now: number, ops: { op: Op; index: n
         if (compare(at, inT(row)) <= 0 || compare(at, outT(row)) >= 0) throw new OpError('split point must be inside the scene');
         const id = `s_${randomUUID()}`; remember(id);
         save(row, { ...row, out_num: at.num, out_den: at.den });
-        writeScene(db, newScene(row.media_id, id, { in_t: at, out_t: outT(row), label: row.label, tags: JSON.parse(row.tags) }, by, row.detected_by));
+        writeScene(db, { ...newScene(row.media_id, id, { in_t: at, out_t: outT(row), label: row.label, tags: JSON.parse(row.tags) }, by, row.detected_by), liked: row.liked });
         clips.add(id);
       } else if (name === 'scene.merge') {
         const row = target(op.target_id); const other = target(args.other_id as string);
         if (other.id === row.id || other.media_id !== row.media_id) throw new OpError('merge needs another scene of the same media');
         const first = compare(inT(row), inT(other)) <= 0 ? row : other; const last = compare(outT(row), outT(other)) >= 0 ? row : other;
-        save(row, { ...row, in_num: first.in_num, in_den: first.in_den, out_num: last.out_num, out_den: last.out_den });
+        save(row, { ...row, in_num: first.in_num, in_den: first.in_den, out_num: last.out_num, out_den: last.out_den, liked: row.liked || other.liked });
         db.prepare('DELETE FROM scenes WHERE id = ?').run(other.id); clips.delete(other.id);
       } else {
         const row = target(op.target_id); db.prepare('DELETE FROM scenes WHERE id = ?').run(row.id); clips.delete(row.id);
@@ -121,11 +121,12 @@ export function restoreScenes(db: Database, now: number, inverse: SceneInverse) 
     const current = findScene(db, id) ?? null; redo[id] = current;
     if (!before) { if (current) db.prepare('DELETE FROM scenes WHERE id = ?').run(id); continue; }
     const rev = Math.max(current?.rev ?? 0, before.rev) + 1;
+    const kept = { ...before, rev, liked: current?.liked ?? before.liked ?? 0 };
     if (current && sameBounds(current, before)) {
-      writeScene(db, { ...before, clip_key: current.clip_key, thumb_key: current.thumb_key, rev });
+      writeScene(db, { ...kept, clip_key: current.clip_key, thumb_key: current.thumb_key });
       carryPendingClip(db, id, current.rev, rev);
     } else {
-      const restored = unclipped({ ...before, rev });
+      const restored = unclipped(kept);
       writeScene(db, restored); enqueueSceneClip(db, now, restored);
     }
   }

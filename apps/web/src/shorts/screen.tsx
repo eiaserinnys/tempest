@@ -200,7 +200,7 @@ function Shorts({ me, store, categoryId, kind }: { me: Me; store: ShortsStore; c
       <div className="short-main">
         <Dock tab={dockTab} onTab={setDockTab} doc={doc} agent={state.agent} selected={selectedCut} marks={marks} label={label} thumb={thumb}
           onCut={pickCut} onCue={(cueLang, id) => { const found = doc.texts[cueLang] as Cue[] | undefined; const cue = found?.find((c) => c.id === id); if (cue) pickCue(cueLang, cue, false); }}
-          library={{ files, scenes, failed, onRetry: () => void reloadLists(), views, used: bin.fileUsed, text: bin.text, onText: bin.setText, sort: bin.sort, onSort: bin.setSort, picked: bin.source.pick?.file ?? null, onPick: bin.source.show, categoryId, projectId: doc.project.id, canEdit, onDrag: setDragged }} />
+          library={{ files, scenes, failed, onRetry: () => void reloadLists(), views, used: bin.fileUsed, text: bin.text, onText: bin.setText, sort: bin.sort, onSort: bin.setSort, likedOnly: bin.likedOnly, onLikedOnly: bin.setLikedOnly, picked: bin.source.pick?.file ?? null, onPick: bin.source.show, categoryId, projectId: doc.project.id, canEdit, onDrag: setDragged }} />
         <Splitter screen="shorts" name="left" label="숏츠 목록 크기" target=".dock" neighbor=".mon" variable="--split-left" edge="end" min={220} neighborMin={440} />
         <Monitor previewRef={preview} notice={stacked ? null : notice} head={<ViewSeg view={inSource ? 'source' : 'timeline'} canSource={bin.picked !== null} onView={showView} />}
           sourceView={inSource && pickedFile ? (clockSlot) => <SourceMonitor handle={monitor} clockSlot={clockSlot} file={pickedFile} detail={details.get(pickedFile.id)} scenes={fileScenes(scenes, pickedFile.id)} picked={bin.source.pick!.scene} onPick={bin.source.pickScene} refreshDetail={refreshDetail} onScene={bin.setCurrent} /> : null}
@@ -211,7 +211,7 @@ function Shorts({ me, store, categoryId, kind }: { me: Me; store: ShortsStore; c
         <Splitter screen="shorts" name="right" label="숏츠 속성 크기" target=".short-insp" neighbor=".mon" variable="--split-right" edge="start" min={300} neighborMin={440} />
         {inSource && bin.picked ? (
           <SourcePanel className="short-insp" file={bin.picked} views={views.get(bin.picked.id)} scenes={fileScenes(scenes, bin.picked.id)} detecting={detecting.has(bin.picked.id)} picked={bin.source.pick!.scene} current={bin.current} used={used}
-            fileUsed={(bin.fileUsed.get(bin.picked.id) ?? 0) > 0} fit={null} canEdit={canEdit} onPick={bin.source.pickScene} onPut={place} onDrag={setDragged} onRemove={() => void bin.remove()} />
+            fileUsed={(bin.fileUsed.get(bin.picked.id) ?? 0) > 0} fit={null} likedOnly={bin.likedOnly} canEdit={canEdit} onPick={bin.source.pickScene} onPut={place} onDrag={setDragged} onRemove={() => void bin.remove()} />
         ) : <Inspector tab={tab} onTab={setTab} doc={doc} cut={cut} media={mediaById} edit={edit} canEdit={canEdit} centering={centering} onCentering={setCentering}
           captions={<CaptionPanel doc={doc} projectId={doc.project.id} version={state.version} lang={lang} langs={langs} onLang={setLang} pick={selectedCue}
             onSelect={(cue) => pickCue(lang, cue, true)} edit={edit} reload={() => store.load()} write={(send) => store.barrier(send)} canEdit={canEdit} marks={mark} frame={frame} />} />}

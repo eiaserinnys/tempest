@@ -321,10 +321,10 @@ def cut_by(now, cut_id):
 
 def carry_scene(page, label, cut_id):
     page.locator('.drawer .file-tile', has_text='boss_rush_take03').locator('.thumb').click()
-    page.locator('.src-panel .scene-tile', has_text=label).locator('.thumb').hover()
-    page.mouse.down()
     cut = page.locator(f'[data-cut="{cut_id}"]')
     cut.scroll_into_view_if_needed()
+    page.locator('.src-panel .scene-tile', has_text=label).locator('.thumb').hover()
+    page.mouse.down()
     over = center(cut)
     page.mouse.move(over[0] - 6, over[1], steps=8)
     page.mouse.move(over[0], over[1], steps=4)

@@ -63,5 +63,5 @@ def entry(env, page, ctx):
             ready.locator('.scene-tile .thumb').nth(1).click()
         hovered = page.locator(f'{holder} .scene-tile .thumb').nth(1)
         point(page, hovered, 0.5)
-        hovered.locator('.scrub-time').wait_for()
+        hovered.locator('.scrub-line' if holder == '.near' else '.scrub-time').wait_for()
         check_lazy(page, f'{holder} .scene-tile .thumb img')

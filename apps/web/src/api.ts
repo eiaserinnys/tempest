@@ -107,6 +107,7 @@ export const api = {
   uploadComplete: (body: { upload_id: string; etags: PartEtag[]; sha256: string }) => request<Media>('POST', '/api/media/upload_complete', body),
   mediaScenes: (mediaId: string) => request<Scene[]>('GET', `/api/media/${id(mediaId)}/scenes`),
   searchScenes: (q: SceneQuery) => request<Scene[]>('GET', `/api/scenes${query({ category: q.category, project: q.project, library: q.library, limit: q.limit, source: q.source, tags: q.tags?.join(','), text: q.text?.trim(), min_len: q.minLen, max_len: q.maxLen })}`),
+  likeScene: (sceneId: string, liked: boolean) => request<Scene>('PUT', `/api/scenes/${id(sceneId)}/like`, { liked }),
   sceneDetect: (mediaId: string, body: { force: boolean; mode: DetectMode }) => request<{ mode?: DetectMode; job?: JobView; batch_id?: string; scenes?: Scene[] }>('POST', `/api/media/${id(mediaId)}/scene_detect`, body),
   analyzeMusic: (mediaId: string) => request<{ result?: unknown; job?: JobView }>('POST', `/api/media/${id(mediaId)}/analyze_music`, {}),
   doc: (projectId: string) => request<DocView>('GET', `/api/projects/${id(projectId)}/doc`),

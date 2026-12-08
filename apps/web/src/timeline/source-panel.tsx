@@ -1,5 +1,6 @@
-import { useEffect, useRef, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import type { LibraryItem } from '../api';
+import { useLikedScenes } from '../doc/likes';
 import { clock, fromSec, probeOf, rat, sec } from '../doc/time';
 import type { MediaViews, Scene } from '../doc/types';
 import { PlusIcon } from '../icons';
@@ -12,15 +13,30 @@ import { ensureStrip } from './media-cache';
 import { choicePiece, scenePiece, type Piece } from './ops';
 
 type Props = {
-  file: LibraryItem; views: MediaViews | undefined; scenes: Scene[]; picked: string | null; current: string | null; used: Map<string, number>; fileUsed: boolean; fit: number | null; detecting: boolean;
+  file: LibraryItem; views: MediaViews | undefined; scenes: Scene[]; picked: string | null; current: string | null; used: Map<string, number>; fileUsed: boolean; fit: number | null; likedOnly: boolean; detecting: boolean;
   canEdit: boolean; className?: string; onPick: (scene: string | null) => void; onPut: (piece: Piece) => void; onDrag?: (piece: Piece | null) => void; onRemove: () => void;
 };
 
 export function SourcePanel(p: Props) {
   const duration = probeOf(p.file.probe)?.duration ?? 0;
-  const whole: Scene = { id: `whole:${p.file.id}`, media: p.file.id, rev: 0, in_t: rat(0), out_t: fromSec(duration), label: '전체', tags: [], by: '', clip_key: null, thumb_key: null, detected_by: null };
+  const whole: Scene = { id: `whole:${p.file.id}`, media: p.file.id, rev: 0, in_t: rat(0), out_t: fromSec(duration), label: '전체', tags: [], by: '', clip_key: null, thumb_key: null, detected_by: null, liked: false };
   const grid = useRef<HTMLDivElement>(null);
   const chosen = choicePiece(p.file, p.scenes, p.picked);
+  const marked = useLikedScenes(p.scenes);
+  const shown = p.likedOnly ? marked.filter((scene) => scene.liked) : marked;
+  const pressed = useRef<number | null>(null);
+  const pressing = (event: MouseEvent) => {
+    const tile = (event.target as HTMLElement).closest('.tile-like')?.closest('.scene-tile');
+    if (tile) pressed.current = [...grid.current!.querySelectorAll('.scene-tile')].indexOf(tile);
+  };
+  useLayoutEffect(() => {
+    const at = pressed.current;
+    pressed.current = null;
+    if (at === null || document.activeElement !== document.body) return;
+    const tiles = grid.current!.querySelectorAll('.scene-tile');
+    const next = tiles[Math.min(at, tiles.length - 1)];
+    (next?.querySelector<HTMLElement>('.tile-like') ?? next?.querySelector<HTMLElement>('.thumb'))?.focus();
+  });
   useEffect(() => {
     const on = grid.current?.querySelector<HTMLElement>('.scene-tile.on');
     on?.scrollIntoView({ block: 'nearest' });
@@ -43,14 +59,14 @@ export function SourcePanel(p: Props) {
         <span className="sp" />
         <a className="btn ghost sm" href={sourcePath(p.file.id)} onClick={followLink}>원본에서 보기</a>
       </div>
-      <div ref={grid} className="src-grid">
+      <div ref={grid} className="src-grid" onClickCapture={pressing}>
         <SceneTile scene={whole} views={p.views} ensureThumbs={ensureStrip} poster={p.file.poster_url} selected={p.picked === null} onPick={click(wholePiece, null)} onKeyDown={key(wholePiece)}
           onDragStart={drag(wholePiece, { kind: 'media', id: p.file.id })} onDragEnd={() => p.onDrag?.(null)} />
-        {p.scenes.map((scene) => {
+        {shown.map((scene) => {
           const beat = p.used.get(scene.id);
           const piece = scenePiece(scene);
           return (
-            <SceneTile key={scene.id} scene={scene} views={p.views} ensureThumbs={ensureStrip} selected={scene.id === p.picked} current={scene.id === p.current} dim={!sceneFits(scene, p.fit)}
+            <SceneTile key={scene.id} scene={scene} views={p.views} ensureThumbs={ensureStrip} likable={p.canEdit} selected={scene.id === p.picked} current={scene.id === p.current} dim={!sceneFits(scene, p.fit)}
               used={beat !== undefined ? (beat > 0 ? `비트 ${beat}` : '씀') : null} onPick={click(piece, scene.id)} onKeyDown={key(piece)}
               onDragStart={drag(piece, { kind: 'scene', id: scene.id })} onDragEnd={() => p.onDrag?.(null)} />
           );

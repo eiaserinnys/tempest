@@ -305,6 +305,7 @@ span.bfield { padding-right: var(--sp-1); }
 .clip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.55; pointer-events: none; }
 .clip.on { border-color: var(--accent); }
 .clip.lifted { opacity: 0.4; }
+.clip.slipping .clip-body { cursor: ew-resize; }
 .clip-body { position: absolute; inset: 0; border: 0; background: transparent; padding: var(--sp-1) var(--sp-2); display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; text-align: left; cursor: grab; min-width: 0; }
 .clip.slate { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; padding: var(--sp-1) var(--sp-2); background: repeating-linear-gradient(135deg, var(--surface-3) 0 6px, var(--surface-2) 6px 12px); }
 .clip-t { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--type-meta); font-weight: var(--w-medium); max-width: 100%; position: relative; }
@@ -322,6 +323,9 @@ span.bfield { padding-right: var(--sp-1); }
 .clip.aud { background: var(--ok-soft); border-color: transparent; display: flex; align-items: center; padding: 0 var(--sp-2); font-size: var(--type-meta); text-align: left; cursor: grab; }
 .clip.aud.on { border-color: var(--accent); }
 .tl-lane .clip.aud { background: linear-gradient(var(--ok-soft), var(--ok-soft)), var(--surface-2); }
+.clip.aud > canvas { position: absolute; top: 0; height: 100%; color: var(--ok); pointer-events: none; }
+.clip.aud > .ell { max-width: var(--tile-w); margin-inline: calc(-1 * var(--sp-1)); padding-inline: var(--sp-1); }
+.clip.aud > canvas + .ell { position: relative; border-radius: var(--r-mark); background: var(--scrim); }
 .tl-head.adds { padding-right: 0; }
 .tl-head.adds > .ell { flex: 1 1 auto; }
 .tl-head > .tl-add { margin-left: calc(-1 * var(--sp-2)); }

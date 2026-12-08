@@ -11,8 +11,10 @@ Copyright 2026 HeyGen, Inc. Licensed under the Apache License, Version 2.0.
 | `apps/web/src/timeline/thumb-strip.test.ts` | `thumbnailUtils.test.ts` | the tests of those two functions |
 | `apps/web/src/timeline/auto-scroll.ts` | `timelineEditing.ts` | `AUTO_SCROLL_EDGE_ZONE`, `AUTO_SCROLL_MAX_SPEED`, `TimelineAutoScrollBounds`, `resolveTimelineAutoScroll`, unchanged |
 | `apps/web/src/timeline/auto-scroll.test.ts` | `timelineEditing.test.ts` | the tests of `resolveTimelineAutoScroll` |
+| `apps/web/src/timeline/waveform.ts` | `audioWaveformPeaks.ts` | `loudnessToOpacity`, `decimatePeaks` and their constants, unchanged |
+| `apps/web/src/timeline/waveform.test.ts` | `audioWaveformPeaks.test.ts` | the tests of those two functions |
 
-`thumb-strip.ts` and `thumb-strip.test.ts` also contain tempest code below the copied parts.
+`thumb-strip.ts`, `thumb-strip.test.ts`, `waveform.ts` and `waveform.test.ts` also contain tempest code below the copied parts.
 
 ### License
 

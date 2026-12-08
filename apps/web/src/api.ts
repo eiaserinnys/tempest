@@ -1,4 +1,4 @@
-import type { Selection } from '@tempest/contracts';
+import type { PeaksResponse, Selection } from '@tempest/contracts';
 import type { Batch, BatchResult, DocView, HistoryBatch, MediaDetail, MediaViews, Rational, Scene, SceneQuery, UndoResult } from './doc/types';
 
 export type Role = 'director' | 'agent' | 'worker';
@@ -97,6 +97,7 @@ export const api = {
   mediaThumbs: (mediaId: string) => request<{ thumbs: MediaViews['thumbs'] }>('GET', `/api/media/${id(mediaId)}/thumbs`),
   mediaDetails: (mediaIds: string[]) => request<{ media: MediaDetail[]; detecting: string[] }>('POST', '/api/media/details', { media_ids: mediaIds }),
   mediaStrips: (mediaIds: string[]) => request<{ thumbs: Record<string, MediaViews['thumbs']> }>('POST', '/api/media/thumbs', { media_ids: mediaIds }),
+  peaks: (mediaId: string) => request<PeaksResponse>('GET', `/api/media/${id(mediaId)}/peaks`),
   mediaJobs: (mediaId: string) => request<JobView[]>('GET', `/api/media/${id(mediaId)}/jobs`),
   deleteMedia: (mediaId: string) => request<{ id: string; trashed: true }>('DELETE', `/api/media/${id(mediaId)}`),
   restoreMedia: (mediaId: string) => request<{ id: string; trashed: false }>('POST', `/api/media/${id(mediaId)}/restore`, {}),

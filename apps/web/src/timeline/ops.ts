@@ -115,20 +115,30 @@ export function trimFree(cut: Cut, edge: 'in' | 'out', delta: number, fps: Ratio
   return [edit('cut.trim', cut, edge === 'in' ? { src_in_t: move(cut.src_in_t) } : { src_out_t: move(cut.src_out_t) }), ...(edge === 'in' ? [edit('cut.move', cut, { seq_in: cut.seq_in + delta })] : [])];
 }
 
-function slipDelta(cut: Cut, frames: number, fps: Rational): Rational {
+export function slipDelta(cut: Cut, frames: number, fps: Rational): Rational {
   const size = frameT(Math.abs(frames), fps, cut.speed);
   return { num: Math.sign(frames) * size.num, den: size.den };
 }
 export const slip = (cut: Cut, frames: number, fps: Rational): Op => edit('cut.slip', cut, { delta_t: slipDelta(cut, frames, fps) });
-export function slipFit(cut: Cut, frames: number, fps: Rational, duration: number | null): number {
+export function slipFit(cut: Cut, frames: number, fps: Rational, duration: number | null, sounds: AudioClip[] = []): number {
   const source = { media: () => ({ duration }), scene: () => undefined, music: () => undefined };
+  const frameSeconds = fps.den / fps.num;
   const fits = (count: number) => {
     const delta = slipDelta(cut, count, fps);
-    try { checkRange(source, cut.media, addT(cut.src_in_t, delta), addT(cut.src_out_t, delta)); return true; } catch { return false; }
+    try { checkRange(source, cut.media, addT(cut.src_in_t, delta), addT(cut.src_out_t, delta)); } catch { return false; }
+    return sounds.every((clip) => {
+      const from = addT(clip.src_in_t, delta);
+      const end = sec(from) + (clip.seq_out - clip.seq_in) * frameSeconds * clip.atempo;
+      return from.num >= 0 && (count < 0 || duration === null || end <= duration + frameSeconds);
+    });
   };
-  let size = Math.abs(frames);
-  while (size && !fits(Math.sign(frames) * size)) size -= 1;
-  return size && Math.sign(frames) * size;
+  const direction = Math.sign(frames);
+  let size = 0; let beyond = Math.abs(frames);
+  while (size < beyond) {
+    const middle = Math.ceil((size + beyond) / 2);
+    if (fits(direction * middle)) size = middle; else beyond = middle - 1;
+  }
+  return size && direction * size;
 }
 export const setDissolve = (cut: Cut, args: { dissolve_in: number } | { dissolve_out: number }): Op => edit('cut.set_dissolve', cut, args);
 export const setOpacity = (cut: Cut, opacity: number): Op => edit('cut.set_opacity', cut, { opacity });

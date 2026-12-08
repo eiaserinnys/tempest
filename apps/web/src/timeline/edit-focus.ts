@@ -17,11 +17,18 @@ export const nearestElement = ({ start, track }: { start: number; track: number 
   return null;
 };
 
-export function useEditFocus(rendered: unknown, options?: FocusOptions) {
+export function focusKeepingTrack(element: HTMLElement | null | undefined) {
+  const track = element?.closest('.tl');
+  const left = track?.scrollLeft ?? 0;
+  element?.focus();
+  if (track) track.scrollLeft = left;
+}
+
+export function useEditFocus(rendered: unknown) {
   const [next, setNext] = useState<{ find: Find } | null>(null);
   useEffect(() => {
     if (!next) return;
-    next.find()?.focus(options);
+    focusKeepingTrack(next.find());
     setNext(null);
   }, [next, rendered]);
   return useCallback((to: Find, saved?: Promise<Outcome>, back?: Find) => {

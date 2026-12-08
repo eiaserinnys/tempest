@@ -143,7 +143,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
   const anchor = useRef(selected);
   anchor.current = selected;
 
-  const moveFocus = useEditFocus(geo, { preventScroll: true });
+  const moveFocus = useEditFocus(geo);
   const stacked = useStacked();
   const apply = useCallback((edit: Edit, select?: string | null, options?: EditOptions) => {
     const previous = anchor.current;

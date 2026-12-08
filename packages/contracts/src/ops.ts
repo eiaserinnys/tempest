@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { cutAudio, cutLayout, fps, hexColor, motion, outputPreset, rational, slot, textCue, textSlot } from './doc.js';
+import { cutAudio, cutLayout, fps, hexColor, motion, outputPreset, rational, slot, targetLufs, textCue, textSlot } from './doc.js';
 
 const id = z.string().min(1);
 const frame = z.number().int();
@@ -59,10 +59,11 @@ export const docOpArgs = {
   'audio.add_clip': z.object({
     id, track: id, media: id, seq_in: frame, seq_out: frame, src_in_t: rational.optional(), atempo: z.number().positive().optional(),
     level_db: z.number().nullable().optional(), fade_in: z.number().int().min(0).optional(), fade_out: z.number().int().min(0).optional(), muted: z.boolean().optional(),
+    target_lufs: targetLufs,
   }),
   'audio.update_clip': z.object({
     seq_in: frame.optional(), seq_out: frame.optional(), src_in_t: rational.optional(), fade_in: z.number().int().min(0).optional(), fade_out: z.number().int().min(0).optional(),
-    level_db: z.number().nullable().optional(), media: id.optional(), track: id.optional(),
+    level_db: z.number().nullable().optional(), media: id.optional(), track: id.optional(), target_lufs: targetLufs,
   }),
   'audio.remove_clip': none,
   'audio.set_level': z.object({ track: id.optional(), level_db: z.number() }),

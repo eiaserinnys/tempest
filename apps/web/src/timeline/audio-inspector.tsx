@@ -1,6 +1,7 @@
 import { lengthLabel, sec } from '../doc/time';
 import type { AudioClip, Edit, Op, Outcome, Rational } from '../doc/types';
 import { TrashIcon } from '../icons';
+import { Switch } from '../ui/controls';
 import { TimeField } from '../ui/num-field';
 import { SliderField } from '../ui/slider';
 import { fpsValue } from './layout';
@@ -10,6 +11,10 @@ type Props = { clip: AudioClip; name: string; fps: Rational; duration: number | 
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const tidy = (value: number) => String(Math.round(value * 100) / 100);
+const QUIETEST_TARGET = -70;
+const FIRST_TARGET = -16;
+const loudness = (value: number) => clamp(Math.round(value * 10) / 10, QUIETEST_TARGET, 0);
+const unset = () => '–';
 
 export function AudioInspector({ clip, name, fps, duration, canEdit, onEdit, onLive, onRemove }: Props) {
   const rate = fpsValue(fps);
@@ -27,6 +32,9 @@ export function AudioInspector({ clip, name, fps, duration, canEdit, onEdit, onL
     onLive: (value: number | null) => onLive(value === null ? null : edit(value)),
     onCommit: (value: number, idle?: boolean) => onEdit(field, edit(value), idle),
   });
+  const target = clip.target_lufs ?? null;
+  const setTarget = own((now, value) => updateClip(now, { target_lufs: value }));
+  const switchTarget = (on: boolean) => void onEdit('target', onClip(clip.id, (now) => updateClip(now, { target_lufs: on ? FIRST_TARGET : null })));
   const fadeField = (label: string, field: string, key: 'fade_in' | 'fade_out') => (
     <SliderField label={label} value={clip[key]} min={0} max={Math.max(length, clip[key])} initial={0} show={seconds} parse={(t) => fade(clip[key])(t * rate)} fit={fade(clip[key])} unit="초" step={1}
       {...bind(field, own((now, value) => updateClip(now, { [key]: value })))} />
@@ -44,6 +52,13 @@ export function AudioInspector({ clip, name, fps, duration, canEdit, onEdit, onL
         <dt>페이드 인</dt><dd>{fadeField('페이드 인', 'fade-in', 'fade_in')}</dd>
         <dt>페이드 아웃</dt><dd>{fadeField('페이드 아웃', 'fade-out', 'fade_out')}</dd>
         <dt>음량</dt><dd><SliderField label="음량" value={clip.level_db ?? 0} min={-60} max={12} initial={0} show={tidy} parse={decibel} fit={decibel} unit="dB" step={1} signed {...bind('level', own((now, value) => updateClip(now, { level_db: value })))} /></dd>
+        <dt>음량 맞추기</dt>
+        <dd className="row insp-sound"><Switch bare label="음량 맞추기" checked={target !== null} disabled={!canEdit} onChange={switchTarget} /></dd>
+        <dt>목표 음량</dt>
+        <dd>
+          <SliderField key={target === null ? 'off' : 'on'} label="목표 음량" value={target ?? QUIETEST_TARGET} min={QUIETEST_TARGET} max={0} initial={FIRST_TARGET} show={target === null ? unset : tidy} parse={loudness} fit={loudness} unit={target === null ? undefined : 'LUFS'} step={1} signed
+            {...bind('target', setTarget)} disabled={!canEdit || target === null} />
+        </dd>
       </dl>
     </aside>
   );

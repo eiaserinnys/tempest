@@ -89,9 +89,11 @@ export const textCue = z.object({
   ass_overrides: z.array(assOverride).optional(), steps: z.array(assStep).optional(),
 });
 export type TextCue = z.infer<typeof textCue>;
+export const targetLufs = z.number().min(-70).max(0).nullable().optional();
 export const audioClip = z.object({
   id: z.string(), rev: z.number().int(), track: z.string(), media: z.string(), seq_in: z.number().int(), seq_out: z.number().int(),
   src_in_t: rational, level_db: z.number().nullable(), fade_in: z.number().int().min(0), fade_out: z.number().int().min(0), atempo: z.number().positive().default(1), muted: z.boolean().optional(),
+  target_lufs: targetLufs,
 });
 export const outputPreset = z.enum(['final', 'review']);
 export const output = z.object({ name: z.string(), rev: z.number().int(), lang: z.string(), w: z.number().int().positive(), h: z.number().int().positive(), preset: outputPreset.default('final').catch('final'), for: z.string() });

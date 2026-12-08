@@ -46,6 +46,18 @@ describe('audio-ops', () => {
     expect(find(update({ seq_in: 120, seq_out: 960 }, long).doc, 'a1')).toMatchObject({ seq_in: 120, seq_out: 960 });
     expect(find(update({ level_db: -9 }, long).doc, 'a1')!.level_db).toBe(-9);
   });
+  it('audio-ops: add_clip and update_clip keep target_lufs, null clears it and a value outside -70..0 is refused', () => {
+    const added = run(base, { op: 'audio.add_clip', args: { id: 'a3', track: 'music', media: 'm_music', seq_in: 600, seq_out: 660, target_lufs: -16 } });
+    expect(find(added.doc, 'a3')!.target_lufs).toBe(-16);
+    const changed = update({ target_lufs: -33 });
+    expect(find(changed.doc, 'a1')!.target_lufs).toBe(-33);
+    expect(applyInverse(changed.doc, changed.inverse)).toEqual(base);
+    expect(find(update({ target_lufs: null }, { ...base, audio: { ...base.audio, clips: [{ ...clip, target_lufs: -16 }] } }).doc, 'a1')!.target_lufs ?? null).toBeNull();
+    for (const target_lufs of [5, -80]) {
+      expect(() => update({ target_lufs })).toThrow('target_lufs');
+      expect(() => run(base, { op: 'audio.add_clip', args: { id: 'a3', track: 'music', media: 'm_music', seq_in: 600, seq_out: 660, target_lufs } })).toThrow('target_lufs');
+    }
+  });
   it('audio-ops: audio.remove_clip removes one clip and the inverse puts it back', () => {
     const removed = run(base, { op: 'audio.remove_clip', target_id: 'a1', expected_rev: 1, args: {} });
     expect(removed.doc.audio.clips.map((c) => c.id)).toEqual(['a2']);

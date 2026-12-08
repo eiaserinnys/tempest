@@ -3,6 +3,7 @@ import { Splitter } from '../ui/splitter';
 import { api, type Me, type Media } from '../api';
 import type { Catalog } from '../catalog';
 import { EditorStore, type EditOptions } from '../doc/editor-store';
+import { useSelectionReport } from '../doc/selection-report';
 import { fpsOf, gridFrame, hasSound, probeOf, proxyOf, sec, timecode } from '../doc/time';
 import type { Cell, Cut, Edit, MediaViews, Op } from '../doc/types';
 import { useProjectEvents, useStore, type ProjectEvent } from '../hooks';
@@ -129,6 +130,8 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
   const item = geo.all.find((i) => i.id === selected) ?? null;
   const cellBox = item ? null : geo.cells.find((box) => box.id === selected && !box.bound) ?? null;
   const sound = item ? null : doc.audio.clips.find((clip) => clip.id === selected) ?? null;
+  const pickedItem = item ? { kind: item.kind, id: item.id } : cellBox ? { kind: 'cell' as const, id: cellBox.id } : sound ? { kind: 'clip' as const, id: sound.id } : null;
+  useSelectionReport(doc.project.id, { view: 'timeline', frame, item: pickedItem, cue: captions.cue ? { id: captions.cue.id, lang: captionLang } : null }, playing);
   const anchor = useRef(selected);
   anchor.current = selected;
 

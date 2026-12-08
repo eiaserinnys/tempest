@@ -1,3 +1,4 @@
+import type { Selection } from '@tempest/contracts';
 import type { Batch, BatchResult, DocView, HistoryBatch, MediaDetail, MediaViews, Rational, Scene, SceneQuery, UndoResult } from './doc/types';
 
 export type Role = 'director' | 'agent' | 'worker';
@@ -121,6 +122,7 @@ export const api = {
   renders: (projectId: string) => request<{ renders: RenderView[] }>('GET', `/api/projects/${id(projectId)}/renders`),
   renderResult: (jobId: string) => request<RenderResult>('GET', `/api/renders/${id(jobId)}`),
   startRender: (projectId: string, outputs: string[]) => request<{ jobs: { id: string; output: string; version: number }[] }>('POST', `/api/projects/${id(projectId)}/render`, { outputs }),
+  setSelection: (projectId: string, selection: Selection | null) => request<{ selection: Selection | null; updated_at: string | null }>('PUT', `/api/projects/${id(projectId)}/selection`, { selection }),
   importSrt: (projectId: string, body: { lang: string; srt: string; slot?: string; base_version: number }) => request<BatchResult & { cues: number }>('POST', `/api/projects/${id(projectId)}/texts/import_srt`, body),
 };
 

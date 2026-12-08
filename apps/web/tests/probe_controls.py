@@ -2,7 +2,7 @@ from probe_audio import clip_of, panel_of
 from probe_cells import STACKED, pick_cell
 from probe_editor import doc, open_editor, select_cut, settle
 from probe_inspector import INSPECTOR_FIT_JS, LAYER_JS, OVERFLOW_JS, SLIP_ROW_JS
-from probe_shorts import open_shorts
+from probe_shorts import cut as short_cut, open_shorts, wait_server
 from probe_shorts_seed import Shorts
 from probe_sound import GAIN_SPY_JS, SAVE_FAILED, heard, sound_project, sounding
 from probe_support import check, json_route
@@ -11,6 +11,9 @@ FOCUSED_JS = 'el => el === document.activeElement'
 SLIDERS_JS = '''() => [...document.querySelectorAll('.insp [role=slider]')].map(el => ({name: el.getAttribute('aria-label'), width: el.getBoundingClientRect().width}))'''
 CLIPPED_JS = '''() => [...document.querySelectorAll('.insp input[type=text]')].filter(el => el.scrollWidth > el.clientWidth).map(el => `${el.getAttribute('aria-label')}=${el.value}`)'''
 RIGHT_EDGES_JS = '''() => [...document.querySelectorAll('.slide > .input, .time-field .stepper')].filter(el => el.offsetParent).map(el => el.getBoundingClientRect().right)'''
+ALIGN_JS = '''(panel) => [...panel.querySelectorAll('input[type=text]')].map(el => [el.getAttribute('aria-label'), getComputedStyle(el).textAlign])'''
+STAGE_JS = '''() => { const stage = document.querySelector('.vstage'), knob = stage.querySelector('.knob'), line = stage.querySelector('.center-h');
+  return {ox: stage.style.getPropertyValue('--ox'), oy: stage.style.getPropertyValue('--oy'), left: knob.style.left, top: knob.style.top, line: line.style.left}; }'''
 PANEL_HEIGHT = {1440: 1200, 360: 1600}
 FRAME = 1001 / 60000
 
@@ -323,7 +326,92 @@ def narrow_16(env, page, ctx):
     page.locator('.insp').screenshot(path=str(ctx['out'] / f'controls-narrow-cell-{ctx["width"]}.png'))
     clip_of(page, 'a_sync').click()
     fits(page, '소리 속성')
+    box(panel_of(page), '끝').fill('1918')
+    fits(page, '소리 속성의 긴 프레임 값')
     page.locator('.insp').screenshot(path=str(ctx['out'] / f'controls-narrow-sound-{ctx["width"]}.png'))
+    box(panel_of(page), '끝').press('Escape')
+
+
+def aligned(panel, what):
+    panel.wait_for()
+    found = panel.evaluate(ALIGN_JS)
+    check(found and {align for _, align in found} == {'right'}, f'{what}: 숫자 칸 정렬이 서로 다릅니다: {found}')
+
+
+def number_align(env, page, ctx):
+    target = opened(env, page, '숫자 정렬', ctx=ctx)
+    aligned(cut_panel(page), '컷 속성')
+    pick_cell(page, 'cl_empty')
+    aligned(cell_panel(page), '빈 칸 속성')
+    clip_of(page, 'a_sync').click()
+    aligned(panel_of(page), '소리 속성')
+    page.route('**/api/me', json_route(200, {'actor': 'invite:probe', 'role': 'worker', 'inviteId': 'probe'}))
+    open_editor(env, page, target)
+    clip_of(page, 'a_sync').click()
+    aligned(panel_of(page), '작업자 소리 속성')
+    page.unroute('**/api/me')
+    open_shorts(env, page, Shorts(env).project(ctx, '숫자 정렬 숏츠'))
+    aligned(page.get_by_role('complementary', name='고치기'), '숏츠 속성')
+
+
+def stage_is(page, pos, what):
+    want = {'ox': pos[0], 'oy': pos[1], 'left': pos[0], 'top': pos[1], 'line': pos[0]}
+    now = page.evaluate(STAGE_JS)
+    check(all(abs(float(now[key].rstrip('%')) - value * 100) < 0.01 for key, value in want.items()), f'{what}: 미리보기가 {pos}를 따라가지 않습니다: {now}')
+
+
+def grab(page, target, at, to):
+    target.scroll_into_view_if_needed()
+    rect = target.bounding_box()
+    point = lambda ratio: (rect['x'] + rect['width'] * ratio[0], rect['y'] + rect['height'] * ratio[1])
+    page.mouse.move(*point(at))
+    page.mouse.down()
+    page.mouse.move(*point(to), steps=8)
+
+
+def shorts_drag(env, page, ctx):
+    seed = Shorts(env)
+    short = seed.project(ctx, '숏츠 중심 끌기')
+    open_shorts(env, page, short)
+    panel = page.get_by_role('complementary', name='고치기')
+    saved_pos = lambda: short_cut(seed, short, 'c_seed0')['motion']['pos']
+    sent = []
+    page.on('request', lambda request: sent.append(request.url) if request.url.endswith('/batch') else None)
+    before = saved_pos()
+    for axis, name, to in ((0, '가로', (0.92, 0.5)), (1, '세로', (0.2, 0.5))):
+        knob = slider(panel, f'중심 {name}')
+        number = box(panel, f'중심 {name}')
+        grab(page, knob, (0.5, 0.5), to)
+        pos = list(before)
+        pos[axis] = float(number.input_value())
+        check(pos[axis] != before[axis], f'{name}: 끌어도 숫자가 그대로입니다')
+        stage_is(page, pos, f'{name} 슬라이더 끄는 중')
+        check(not sent and saved_pos() == before, f'{name}: 끄는 중에 저장했습니다')
+        page.mouse.up()
+        wait_server(saved_pos, pos, f'{name} 놓기')
+        stage_is(page, pos, f'{name} 놓은 뒤')
+        check(len(sent) == 1, f'{name}: 끌기 한 번이 {len(sent)}번 저장됐습니다')
+        page.keyboard.press('Control+z')
+        wait_server(saved_pos, before, f'{name} 되돌리기 한 번')
+        page.wait_for_function('([name, value]) => document.querySelector(`input[aria-label="${name}"]`).value === value', arg=[f'중심 {name}', f'{before[axis]:.2f}'])
+        sent.clear()
+        grab(page, knob, (0.5, 0.5), to)
+        knob.dispatch_event('pointercancel', {'pointerId': 1, 'bubbles': True})
+        page.mouse.up()
+        page.wait_for_timeout(400)
+        stage_is(page, before, f'{name} pointercancel 뒤')
+        check(number.input_value() == f'{before[axis]:.2f}' and not sent, f'{name}: 취소한 끌기가 남았습니다: {number.input_value()} {sent}')
+    handle = page.locator('.vstage .knob')
+    stage = page.locator('.vstage')
+    stage.scroll_into_view_if_needed()
+    rect, start = stage.bounding_box(), handle.bounding_box()
+    page.mouse.move(start['x'] + start['width'] / 2, start['y'] + start['height'] / 2)
+    page.mouse.down()
+    page.mouse.move(rect['x'] + rect['width'] * 0.7, rect['y'] + rect['height'] * 0.3, steps=8)
+    followed = [box(panel, '중심 가로').input_value(), box(panel, '중심 세로').input_value()]
+    check(followed == ['0.70', '0.30'], f'화면 손잡이를 끄는 동안 숫자 칸이 따라오지 않습니다: {followed}')
+    page.mouse.up()
+    wait_server(saved_pos, [0.7, 0.3], '화면 손잡이 놓기')
 
 
 def error_17(env, page, ctx):
@@ -359,6 +447,8 @@ STATES = [
     ('controls-number-keys', number_keys, [1440], STACKED),
     ('controls-slider-undo', slider_undo, [1440, 360], STACKED),
     ('controls-time-steppers', time_steppers, [1440, 360], STACKED),
+    ('controls-number-align', number_align, [1440, 360], STACKED),
+    ('controls-shorts-drag', shorts_drag, [1440, 360], ()),
     ('controls-focus-14', focus_14, [1440], STACKED), ('controls-tab-15', tab_15, [1440], STACKED),
     ('controls-narrow-16', narrow_16, [1440, 360], STACKED), ('controls-error-17', error_17, [1440], (*SAVE_FAILED, *STACKED)),
     ('controls-resize-18', resize_18, [1440], STACKED),

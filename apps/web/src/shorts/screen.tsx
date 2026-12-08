@@ -28,7 +28,7 @@ import { Dock, markClass, type DockTab } from './dock';
 import { Inspector, type InspectorTab } from './inspector';
 import { Lanes } from './lanes';
 import { cuesOf, langsOf, type Cue } from './local-ops';
-import { Monitor } from './monitor';
+import { Monitor, type Centering } from './monitor';
 import { ShortsStore, type ShortsState } from './store';
 import './shorts.css';
 
@@ -84,6 +84,7 @@ function Shorts({ me, store, categoryId, kind }: { me: Me; store: ShortsStore; c
   const [playing, setPlaying] = useState(false);
   const preview = useRef<PreviewControls>(null);
   const [mask, setMask] = useState(false);
+  const [centering, setCentering] = useState<Centering>(null);
   const [snap, setSnap] = useState(true);
   const [changedOnly, setChangedOnly] = useState(false);
   const [dragged, setDragged] = useState<Piece | null>(null);
@@ -206,12 +207,12 @@ function Shorts({ me, store, categoryId, kind }: { me: Me; store: ShortsStore; c
           doc={doc} geo={geo} frame={frame} playing={playing} sources={sources} refreshDetail={refreshDetail} lang={lang} langs={langs} onLang={setLang} mask={mask} onMask={setMask} label={label}
           details={details}
           onFrame={setFrame} onStop={() => setPlaying(false)} onPlay={() => { if (!playing && frame >= geo.docEnd()) setFrame(0); togglePlayback(); }} onJump={jump}
-          onPos={(target, pos) => edit([{ op: 'cut.set_motion', target_id: target.id, args: { pos } }], `motion:${target.id}`)} canEdit={canEdit} />
+          onPos={(target, pos) => edit([{ op: 'cut.set_motion', target_id: target.id, args: { pos } }], `motion:${target.id}`)} canEdit={canEdit} centering={centering} onCentering={setCentering} />
         <Splitter screen="shorts" name="right" label="숏츠 속성 크기" target=".short-insp" neighbor=".mon" variable="--split-right" edge="start" min={300} neighborMin={440} />
         {inSource && bin.picked ? (
           <SourcePanel className="short-insp" file={bin.picked} views={views.get(bin.picked.id)} scenes={fileScenes(scenes, bin.picked.id)} detecting={detecting.has(bin.picked.id)} picked={bin.source.pick!.scene} current={bin.current} used={used}
             fileUsed={(bin.fileUsed.get(bin.picked.id) ?? 0) > 0} fit={null} canEdit={canEdit} onPick={bin.source.pickScene} onPut={place} onDrag={setDragged} onRemove={() => void bin.remove()} />
-        ) : <Inspector tab={tab} onTab={setTab} doc={doc} cut={cut} media={mediaById} edit={edit} canEdit={canEdit}
+        ) : <Inspector tab={tab} onTab={setTab} doc={doc} cut={cut} media={mediaById} edit={edit} canEdit={canEdit} centering={centering} onCentering={setCentering}
           captions={<CaptionPanel doc={doc} projectId={doc.project.id} version={state.version} lang={lang} langs={langs} onLang={setLang} pick={selectedCue}
             onSelect={(cue) => pickCue(lang, cue, true)} edit={edit} reload={() => store.load()} write={(send) => store.barrier(send)} canEdit={canEdit} marks={mark} frame={frame} />} />}
       </div>

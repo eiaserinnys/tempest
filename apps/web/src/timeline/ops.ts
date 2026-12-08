@@ -2,6 +2,7 @@ import { checkRange } from '../../../../packages/edit-doc/src/range';
 import type { LibraryItem } from '../api';
 import { addT, frameT, fromSec, probeOf, rat, sec, subT } from '../doc/time';
 import type { AudioClip, Cell, Cut, CutAudio, EditDoc, Op, Rational, Scene, Slot } from '../doc/types';
+import { cuesOf, type Cue } from '../shorts/local-ops';
 import { fpsValue, type Bar, type Geometry } from './layout';
 
 export const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
@@ -154,6 +155,7 @@ export function trimClipStart(clip: AudioClip, seqIn: number, fps: Rational): Op
   const from = addT(clip.src_in_t, frameT(seqIn - clip.seq_in, fps, clip.atempo));
   return updateClip(clip, { seq_in: seqIn, src_in_t: sec(from) < 0 ? rat(0) : from });
 }
+export const timeCue = (cue: Cue, seqIn: number, seqOut: number): Op => edit('text.update', cue, { seq_in: seqIn, seq_out: seqOut });
 export const songFrames = (duration: number, fps: Rational) => Math.max(1, Math.round(duration * fpsValue(fps)));
 export function addClip(track: string, media: string, start: number, frames: number): { id: string; ops: Op[] } {
   const id = newId('a');
@@ -167,6 +169,7 @@ function onTarget<T extends { id: string }>(list: (doc: EditDoc) => T[]) {
 }
 export const onCut = onTarget((doc) => doc.cuts);
 export const onClip = onTarget((doc) => doc.audio.clips);
+export const onText = onTarget((doc) => Object.values(cuesOf(doc)).flat());
 export const onCell = onTarget((doc) => doc.cells);
 export const onSlate = onTarget((doc) => doc.slates);
 export const removeItem = (kind: 'cut' | 'slate', target: { id: string; rev: number }): Op => edit(kind === 'cut' ? 'cut.remove' : 'slate.remove', target);

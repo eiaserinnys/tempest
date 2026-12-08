@@ -1,6 +1,7 @@
 import { videoTrackCount } from '../../../../packages/edit-doc/src/tracks';
 import { sec } from '../doc/time';
-import type { AudioClip, Cell, Cut, Slot } from '../doc/types';
+import type { Cell, Cut, Slot } from '../doc/types';
+import { cuesOf } from '../shorts/local-ops';
 import { clampCell } from './cells';
 import { fpsValue, trackKind, type Geometry } from './layout';
 import { dockOf } from './replace';
@@ -30,12 +31,26 @@ export function snapSpan(start: number, length: number, targets: number[], reach
   return best ? { start: start + best.shift, at: best.at } : { start, at: null };
 }
 
-export function slideTarget(geo: Geometry, clip: AudioClip, dx: number, playhead: number) {
-  const length = clip.seq_out - clip.seq_in;
-  const free = Math.max(0, clip.seq_in + Math.round(dx / geo.pxPerFrame()));
-  const { start, at } = snapSpan(free, length, snapTargets(geo, clip.id, playhead), GRAB_PX / geo.pxPerFrame());
+export type Span = { id: string; seq_in: number; seq_out: number };
+
+function spanTargets(geo: Geometry, span: Span, playhead: number, lang?: string) {
+  const neighbors = lang === undefined ? [] : (cuesOf(geo.doc)[lang] ?? []).filter((cue) => cue.id !== span.id);
+  return [...snapTargets(geo, span.id, playhead), ...neighbors.flatMap((cue) => [cue.seq_in, cue.seq_out])];
+}
+
+export function slideTarget(geo: Geometry, span: Span, dx: number, playhead: number, lang?: string) {
+  const length = span.seq_out - span.seq_in;
+  const free = Math.max(0, span.seq_in + Math.round(dx / geo.pxPerFrame()));
+  const { start, at } = snapSpan(free, length, spanTargets(geo, span, playhead, lang), GRAB_PX / geo.pxPerFrame());
   const seqIn = Math.max(0, start);
   return { seqIn, end: seqIn + length, snapFrame: at };
+}
+
+export function spanEdgeTarget(geo: Geometry, span: Span, edge: 'in' | 'out', dx: number, playhead: number, lang?: string) {
+  const from = edge === 'in' ? span.seq_in : span.seq_out;
+  const snapped = snapSpan(from + Math.round(dx / geo.pxPerFrame()), 0, spanTargets(geo, span, playhead, lang), GRAB_PX / geo.pxPerFrame());
+  const next = edge === 'in' ? Math.min(Math.max(snapped.start, 0), span.seq_out - 1) : Math.max(snapped.start, span.seq_in + 1);
+  return { seqIn: edge === 'in' ? next : span.seq_in, end: edge === 'out' ? next : span.seq_out, snapFrame: next === snapped.at ? next : null };
 }
 
 export function dragTarget({ geo, cut, dx, frame, over, shift, playhead, room, roomOf }: DragSpec): DragTarget {

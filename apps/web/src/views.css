@@ -290,8 +290,7 @@ span.bfield { padding-right: var(--sp-1); }
 .tl-head.t > span { min-width: 0; line-height: var(--lh-tight); white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
 .tl-lane.t.split, .tl-head.t.split { height: calc(var(--sp-12) + var(--sp-3)); }
 .tl-lane .clip.cue { display: flex; align-items: center; background: var(--surface-3); font-size: var(--type-meta); text-align: left; cursor: grab; }
-.tl-lane .clip.cue > .ell { min-width: 0; padding: 0 var(--sp-1); }
-.tl-lane .clip.cue:has(> .edge) > .ell { padding: 0 var(--sp-2); }
+.tl-lane .clip.cue > .ell { min-width: 0; padding: 0 calc(var(--sp-2) + var(--sp-1)); }
 .tl-lane.split .clip.cue { bottom: auto; height: var(--sp-6); }
 .tl-lane.split .clip.cue.row1 { top: var(--sp-8); }
 .slot-empty { position: absolute; top: var(--sp-1); bottom: var(--sp-1); border: 1.5px dashed var(--line-strong); border-radius: var(--r-12); display: grid; place-items: center; justify-content: center; overflow: hidden; container-type: inline-size; }

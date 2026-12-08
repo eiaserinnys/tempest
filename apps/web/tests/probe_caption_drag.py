@@ -11,6 +11,10 @@ TOAST = ({'rule': 'overlap', 'selector': ':not(.toast, .toast *)', 'why': '떠 �
          {'rule': 'contrast', 'selector': ':not(.toast, .toast *)', 'why': '떠 있는 알림의 그림자가 덮은 아래 판 글자'})
 FOCUSED_JS = '() => document.activeElement?.matches(".clip.cue") ? document.activeElement.dataset.cue : document.activeElement?.tagName'
 FRAME_JS = '() => +document.querySelector(".pv-stage").dataset.frame'
+TEXT_JS = '''(el) => { const text = el.querySelector(".ell"); const range = document.createRange(); range.setStart(text.firstChild, 0); range.setEnd(text.firstChild, 1);
+  const glyph = range.getBoundingClientRect(); const into = el.querySelector(".edge.in")?.getBoundingClientRect(); const out = el.querySelector(".edge.out")?.getBoundingClientRect();
+  return {start: glyph.left - el.getBoundingClientRect().left, before: into ? glyph.left - into.right : null,
+    after: out ? out.left - (text.getBoundingClientRect().right - parseFloat(getComputedStyle(text).paddingRight)) : null}; }'''
 
 
 def span(env, target, cue_id):
@@ -52,6 +56,27 @@ def drawn_start(page, cue_id):
 
 def pressed(page, cue_id):
     return timeline_cue(page, cue_id).get_attribute('aria-pressed') == 'true'
+
+
+def clear_of_handles(page, cue_id):
+    cue = timeline_cue(page, cue_id)
+    cue.scroll_into_view_if_needed()
+    resting = cue.evaluate(TEXT_JS)['start']
+    cue.click()
+    handle(page, cue_id, 'in').wait_for()
+    picked = cue.evaluate(TEXT_JS)
+    check(picked['before'] >= 3.5 and picked['after'] >= 3.5, f'{cue_id}: 글자와 손잡이 사이가 좁습니다: 앞 {picked["before"]}, 뒤 {picked["after"]}')
+    check(abs(picked['start'] - resting) <= 0.5, f'{cue_id}: 고를 때 글자가 밀립니다: {resting} -> {picked["start"]}')
+
+
+def text_gap(env, page, ctx):
+    start(env, page, ctx, '손잡이 글 간격')
+    clear_of_handles(page, 't_KO1')
+    rows = {'KO': [(30, 200, '첫 눈이 내리던 밤'), (120, 330, '창문을 열었다'), (360, 410, '짧은 자막')], 'EN': CUES['EN']}
+    start(env, page, ctx, '겹친 줄 손잡이 간격', rows)
+    check('row1' in timeline_cue(page, 't_KO1').get_attribute('class'), '겹친 자막이 둘째 줄에 놓이지 않았습니다')
+    for cue_id in ('t_KO0', 't_KO1', 't_KO2'):
+        clear_of_handles(page, cue_id)
 
 
 def move(env, page, ctx):
@@ -235,13 +260,8 @@ def narrow_16(env, page, ctx):
     rows = {'KO': [(30, 150, LONG * 2), (180, 330, 'https://tempest.example/' + 'a' * 80)], 'EN': CUES['EN']}
     target = start(env, page, ctx, '좁은 폭 끌기', rows)
     ppf = per_frame(page, env, target, 't_KO0')
-    timeline_cue(page, 't_KO0').scroll_into_view_if_needed()
-    timeline_cue(page, 't_KO0').click()
-    handle(page, 't_KO0', 'out').wait_for()
-    under = timeline_cue(page, 't_KO0').evaluate('''(el) => { const text = el.querySelector(".ell"); const pad = parseFloat(getComputedStyle(text).paddingLeft);
-      const box = text.getBoundingClientRect(); const left = el.querySelector(".edge.in").getBoundingClientRect(); const right = el.querySelector(".edge.out").getBoundingClientRect();
-      return [box.left + pad - left.right, right.left - (box.right - pad)]; }''')
-    check(min(under) >= -0.5, f'손잡이가 자막 글을 덮습니다: {under}')
+    clear_of_handles(page, 't_KO1')
+    clear_of_handles(page, 't_KO0')
     drag(page, timeline_cue(page, 't_KO0'), 90)
     seq_in, seq_out = wait_span(env, target, 't_KO0', lambda a, b: a != 30, '좁은 폭 끌기')
     check(seq_out - seq_in == 120 and abs(seq_in - 30 - 90 / ppf) <= 7, f'좁은 폭에서 끈 만큼 옮겨지지 않았습니다: {seq_in}~{seq_out}')
@@ -273,6 +293,7 @@ STATES = [
     ('cue-drag-focus-14', focus_14, [1440], ()),
     ('cue-drag-esc-tab-15', esc_tab_15, [1440], ()),
     ('cue-drag-narrow-16', narrow_16, [360], ()),
+    ('cue-drag-text-gap', text_gap, [1440, 360], ()),
     ('cue-drag-error-17', error_17, [1440], (FAILED, *TOAST)),
     ('cue-drag-resize-18', resize_18, [1440], ()),
     ('cue-drag-nudge', nudge, [1440], ()),

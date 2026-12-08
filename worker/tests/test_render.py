@@ -196,6 +196,24 @@ def test_upper_track_alpha_shows_lower_track(render, tmp_path):
     assert near(frame[180, 480], (0, 255, 0), 50), frame[180, 480]
 
 
+def test_placed_prores_4444_overlay_shows_lower_track(render, tmp_path):
+    lower = tmp_path / 'lower.mp4'
+    ffmpeg('-f', 'lavfi', '-i', 'color=blue:s=640x360:r=25:d=1', '-pix_fmt', 'yuv420p', lower)
+    half = Image.new('RGBA', (640, 360), (0, 0, 0, 0))
+    half.paste((0, 255, 0, 255), (320, 0, 640, 360))
+    half.save(tmp_path / 'half.png')
+    upper = tmp_path / 'upper.mov'
+    ffmpeg('-loop', '1', '-framerate', '25', '-t', '1', '-i', tmp_path / 'half.png',
+           '-c:v', 'prores_ks', '-profile:v', '4444', '-pix_fmt', 'yuva444p12le', upper)
+    placed = {'scale': 0.5, 'pos': [0.75, 0.75]}
+    doc = document(640, 360, cuts=[cut('top', 'over', 0, 20, track=2, motion=placed), cut('low', 'base', 0, 20)])
+    _, output = render(doc, {'base': (lower, 'video'), 'over': (upper, 'video')})
+    frame = picture(output, 10)
+    for x, y in ((160, 90), (400, 270)):
+        assert near(frame[y, x], (0, 0, 255), 50), ((x, y), frame[y, x])
+    assert near(frame[270, 560], (0, 255, 0), 50), frame[270, 560]
+
+
 def test_upper_layout_without_background_keeps_lower_track(render, tmp_path):
     for name, color in (('lower', 'blue'), ('upper', 'red')):
         ffmpeg('-f', 'lavfi', '-i', f'color={color}:s=640x360:r=25:d=1', '-pix_fmt', 'yuv420p', tmp_path / f'{name}.mp4')

@@ -30,7 +30,7 @@ import { pieceOfDrag } from './drag';
 import { clampFrame, fieldKey, frameKey, nudgePress, slipPress } from './keys';
 import { useLiveDoc } from './live-doc';
 import { slipEdit } from './sync-sound';
-import { clampZoom, fpsValue, Geometry, type Bar } from './layout';
+import { clampZoom, fpsValue, Geometry, markAlpha, type Bar } from './layout';
 import { SoundMenu, UndoConfirm } from './menus';
 import { langsOf, revOf, type Cue } from '../shorts/local-ops';
 import { addClip, choicePiece, dropPiece, insertPiece, leaveCell, moveClip, moveCut, onClip, onCut, onSlate, onText, removeClip, removeItem, SHORT, songFrames, timeCue, trimFree, trimSlot, updateClip, updateSlate, withSound, type Piece } from './ops';
@@ -128,7 +128,8 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
   const heard = [...doc.audio.clips, ...doc.cuts.filter((cut) => cut.audio && voiced.has(cut.media))];
   const peaks = usePeaks(doc.project.id, heard, (id) => (mediaById.get(id) ?? details.get(id))?.project_id);
   const views = useMemo(() => new Map<string, MediaViews>([...details].map(([id, d]) => [id, d.views])), [details]);
-  const sources = useMemo(() => new Map<string, Source>([...details].map(([id, d]) => [id, { url: d.views.proxy_url, fps: fpsOf(probeOf(d.probe), proxyOf(d.proxy)), still: d.kind === 'image' ? d.url : null }])), [details]);
+  const sources = useMemo(() => new Map<string, Source & { alpha: boolean }>([...details].map(([id, d]) => [id, { url: d.views.proxy_url, fps: fpsOf(probeOf(d.probe), proxyOf(d.proxy)), still: d.kind === 'image' ? d.url : null, alpha: probeOf(d.probe)?.has_alpha === true }])), [details]);
+  const layered = useMemo(() => markAlpha(geo.all, sources), [geo, sources]);
   const used = useMemo(() => new Map(doc.cuts.filter((c) => c.scene).map((c) => [c.scene!, (c.slot?.from_marker ?? -1) + 1])), [doc]);
   const thumbOf = (cut: Cut) => cutThumb(cut, details.get(cut.media), scenes ?? []);
   const nameOf = (id: string) => mediaById.get(id)?.name ?? details.get(id)?.name ?? id;
@@ -378,7 +379,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
           </div>
           {!stacked && notice}
           <div className="pv-hold" hidden={inSource}>
-          <Preview ref={preview} items={geo.all} sequence={doc.sequence} frame={previewFrame} playing={playing} fps={fps} sources={sources} lang={previewLang} end={Math.max(geo.docEnd(), 1)}
+          <Preview ref={preview} items={layered} sequence={doc.sequence} frame={previewFrame} playing={playing} fps={fps} sources={sources} lang={previewLang} end={Math.max(geo.docEnd(), 1)}
             audio={doc.audio} details={details}
             refreshDetail={refreshDetail} onFrame={setFrame} onStop={() => setPlaying(false)}>
             <TextLayer doc={doc} lang={previewLang} frame={previewFrame} media={media} />

@@ -1,18 +1,18 @@
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
+import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
 import { clock } from '../doc/time';
 import type { Cut, EditDoc, MediaDetail } from '../doc/types';
 import { PauseGlyph, PlayGlyph, SkipBackIcon, SkipNextIcon, VideoIcon } from '../icons';
 import { useRadioGroup } from '../screens/radio';
-import { fpsValue, type Geometry } from '../timeline/layout';
+import { fpsValue, markAlpha, type Geometry } from '../timeline/layout';
 import { Preview, type PreviewControls, type Source } from '../timeline/preview';
-import { layoutOf, panelBoxes } from './layouts';
+import { panelBoxes } from './layouts';
 import { cuesOf, isTitle } from './local-ops';
 
 type Point = [number, number];
 export type Centering = { id: string; pos: Point } | null;
 type Props = {
   previewRef: Ref<PreviewControls>; notice: ReactNode; head: ReactNode; sourceView: ((clockSlot: HTMLElement | null) => ReactNode) | null;
-  doc: EditDoc; geo: Geometry; frame: number; playing: boolean; sources: Map<string, Source>; details: Map<string, MediaDetail>;
+  doc: EditDoc; geo: Geometry; frame: number; playing: boolean; sources: Map<string, Source & { alpha: boolean }>; details: Map<string, MediaDetail>;
   refreshDetail: (id: string) => Promise<MediaDetail | null>;
   lang: string; langs: string[]; onLang: (lang: string) => void; mask: boolean; onMask: (on: boolean) => void; label: (cut: Cut) => string;
   onFrame: (frame: number) => void; onStop: () => void; onPlay: () => void; onJump: (dir: 1 | -1) => void; onPos: (cut: Cut, pos: Point) => void; canEdit: boolean;
@@ -26,7 +26,7 @@ export function Monitor(p: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const [clockSlot, setClockSlot] = useState<HTMLElement | null>(null);
   const langRadio = useRadioGroup(p.langs, p.lang, p.onLang);
-  const item = p.geo.itemAt(p.frame);
+  const item = p.geo.mainItemAt(p.frame);
   const cut = item?.kind === 'cut' ? item.cut : null;
   const index = cut ? p.geo.items.filter((i) => i.kind === 'cut').findIndex((i) => i.id === cut.id) + 1 : 0;
   const drag = cut && p.centering?.id === cut.id ? p.centering.pos : null;
@@ -49,6 +49,12 @@ export function Monitor(p: Props) {
     '--px': `${box?.left ?? 0}%`, '--py': `${box?.top ?? 0}%`, '--pw': `${box?.width ?? 100}%`, '--ph': `${box?.height ?? 100}%`, '--ox': `${pos[0] * 100}%`, '--oy': `${pos[1] * 100}%`, '--seq-ratio': p.doc.sequence.w / p.doc.sequence.h,
   } as CSSProperties;
   const end = Math.max(p.geo.docEnd(), 1);
+  const layers = useMemo(() => {
+    const marked = markAlpha(p.geo.all, p.sources);
+    const moving = p.centering;
+    if (!moving) return marked;
+    return marked.map((layer) => (layer.kind === 'cut' && layer.id === moving.id ? { ...layer, cut: { ...layer.cut, motion: { ...layer.cut.motion, pos: moving.pos } } } : layer));
+  }, [p.geo, p.sources, p.centering]);
   return (
     <section className="panel mon" aria-label="미리보기">
       <div className="mon-top">
@@ -67,8 +73,8 @@ export function Monitor(p: Props) {
       {p.notice}
       <div className="mon-hold" hidden={p.sourceView !== null}>
       <div className="vstage-wrap">
-        <div ref={stage} className="vstage" style={style} data-fit={cut && !layoutOf(cut) ? 'contain' : 'cover'} data-flip={box?.flip ? 'true' : undefined}>
-          <Preview ref={p.previewRef} items={p.geo.items} frame={p.frame} playing={p.playing} fps={p.doc.sequence.fps} sources={p.sources} lang={p.lang} end={end} audio={p.doc.audio} details={p.details} refreshDetail={p.refreshDetail} onFrame={p.onFrame} onStop={p.onStop} />
+        <div ref={stage} className="vstage" style={style} data-flip={box?.flip ? 'true' : undefined}>
+          <Preview ref={p.previewRef} items={layers} sequence={p.doc.sequence} frame={p.frame} playing={p.playing} fps={p.doc.sequence.fps} sources={p.sources} lang={p.lang} end={end} audio={p.doc.audio} details={p.details} refreshDetail={p.refreshDetail} onFrame={p.onFrame} onStop={p.onStop} />
           {title && <div className="vcap top"><span>{title.text}</span></div>}
           {caption && <div className="vcap bottom"><span>{caption.text}</span></div>}
           {p.mask && <><span className="ui-hide side" aria-hidden="true" /><span className="ui-hide foot" aria-hidden="true" /></>}
@@ -82,7 +88,7 @@ export function Monitor(p: Props) {
                 onPointerCancel={() => p.onCentering(null)} onKeyDown={keys} />
             </>
           )}
-          {!item && <div className="vempty"><VideoIcon large /></div>}
+          {!p.geo.itemAt(p.frame) && <div className="vempty"><VideoIcon large /></div>}
         </div>
       </div>
       <div className="transport">

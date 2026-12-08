@@ -5,6 +5,8 @@ from pathlib import Path
 
 from .pts import presentation_table
 
+ALPHA_PIXEL_FORMATS = ('yuva', 'argb', 'rgba', 'abgr', 'bgra', 'gbrap', 'ya')
+
 
 def info(ctx, url, count=False):
     args = ['-v', 'error']
@@ -28,6 +30,10 @@ def rate(video):
     raise ValueError('video frame rate unavailable')
 
 
+def has_alpha(video):
+    return bool(video) and video.get('pix_fmt', '').startswith(ALPHA_PIXEL_FORMATS)
+
+
 def dimensions(ctx, path):
     video, _ = streams(info(ctx, str(path)))
     if not video.get('nb_frames'):
@@ -39,6 +45,7 @@ def probe(ctx):
     url = ctx.job['inputs']['source']
     metadata = info(ctx, url)
     video, audio = streams(metadata)
+    alpha = has_alpha(video)
     format_name = metadata.get('format', {}).get('format_name', '')
     if any(x in format_name for x in ('image2', '_pipe')) and video and video.get('codec_name') in ('png', 'mjpeg', 'webp', 'bmp'):
         video = None
@@ -47,7 +54,8 @@ def probe(ctx):
               'width': None, 'height': None, 'fps_num': None, 'fps_den': None,
               'vfr': None, 'frames': None, 'codec': None, 'has_audio': audio is not None,
               'audio_codec': audio.get('codec_name') if audio else None,
-              'sample_rate': int(audio['sample_rate']) if audio and audio.get('sample_rate') else None}
+              'sample_rate': int(audio['sample_rate']) if audio and audio.get('sample_rate') else None,
+              'has_alpha': alpha}
     if video:
         table = presentation_table(url, video, ctx.execute)
         pts = table['pts']
@@ -89,19 +97,25 @@ def proxy(ctx):
     if not video:
         raise ValueError('source has no video')
     num, den = rate(video)
-    output = ctx.directory / 'proxy.mp4'
     height, bitrate, gop = args.get('height', 720), args.get('bitrate', '3M'), args.get('gop', 15)
+    if has_alpha(video):
+        extension = 'webm'
+        encoding = ['-c:v', 'libvpx-vp9', '-deadline', 'good', '-cpu-used', '4', '-row-mt', '1',
+                    '-pix_fmt', 'yuva420p', '-auto-alt-ref', '0', '-c:a', 'libopus']
+    else:
+        extension = 'mp4'
+        encoding = ['-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-profile:v', 'high',
+                    '-c:a', 'aac', '-video_track_timescale', str(num), '-movflags', '+faststart']
+    output = ctx.directory / f'proxy.{extension}'
     ctx.execute(['-hide_banner', '-loglevel', 'error', '-y', '-i', url,
                  '-map', '0:v:0', '-map', '0:a:0?', '-vf',
                  f'scale=-2:{height},settb={den}/{num},setpts=N',
-                 '-vsync', '0', '-enc_time_base', f'{den}:{num}', '-c:v', 'libx264', '-preset', 'veryfast',
-                 '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-b:v', bitrate, '-g', str(gop),
-                 '-c:a', 'aac', '-video_track_timescale', str(num),
-                 '-movflags', '+faststart', output])
+                 '-vsync', '0', '-enc_time_base', f'{den}:{num}', *encoding,
+                 '-b:v', bitrate, '-g', str(gop), output])
     output_video = dimensions(ctx, output)
     frames = int(output_video.get('nb_read_frames') or output_video['nb_frames'])
     ctx.progress = 0.9
-    key = ctx.upload(f"proxy/{ctx.job['media_id']}.{ctx.job['id']}.mp4", output, 'video/mp4')
+    key = ctx.upload(f"proxy/{ctx.job['media_id']}.{ctx.job['id']}.{extension}", output, f'video/{extension}')
     return {'key': key, 'width': output_video['width'], 'height': output_video['height'],
             'fps_num': num, 'fps_den': den, 'frames': frames}
 

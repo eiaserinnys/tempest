@@ -101,7 +101,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
   const [clockSlot, setClockSlot] = useState<HTMLElement | null>(null);
   const inSource = bin.source.view === 'source' && bin.picked !== null;
   const [selected, setSelected] = useState<string | null>(null);
-  const [frame, setFrame] = useState(() => new Geometry(doc).all[0]?.start ?? 0);
+  const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(false);
   const preview = useRef<PreviewControls>(null);
   const [fit, setFit] = useState<number | null>(null);

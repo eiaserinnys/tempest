@@ -80,7 +80,7 @@ function Shorts({ me, store, categoryId, kind }: { me: Me; store: ShortsStore; c
   const [selectedCue, setSelectedCue] = useState<CuePick | null>(null);
   const [dockTab, setDockTab] = useState<DockTab>('cuts');
   const [tab, setTab] = useState<InspectorTab>('layout');
-  const [frame, setFrame] = useState(() => geo.items[0]?.start ?? 0);
+  const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(false);
   const preview = useRef<PreviewControls>(null);
   const [mask, setMask] = useState(false);

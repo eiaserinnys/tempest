@@ -117,7 +117,9 @@ it('고른 해상도, fps, 최대 비트레이트를 출력 화면비대로 작�
   const app = setup(); const p = await twoShapes(app);
   const settings = { short_side: 720, fps: t(30000, 1001), max_bitrate_kbps: 6000 };
   expect((await call(app, 'POST', `/api/projects/${p.id}/render`, { outputs: ['wide', 'tall'], settings })).statusCode).toBe(200);
-  const jobs = [await claim(app, ['render']), await claim(app, ['render'])];
+  const wide = await claim(app, ['render']);
+  expect((await complete(app, wide, renderResult(wide.args.key))).statusCode).toBe(200);
+  const jobs = [wide, await claim(app, ['render'])];
   expect(jobs[0].args.output).toMatchObject({ name: 'wide', w: 1280, h: 720, preset: 'final', fps: t(30000, 1001), max_bitrate_kbps: 6000 });
   expect(jobs[1].args.output).toMatchObject({ name: 'tall', w: 720, h: 1280, preset: 'final', fps: t(30000, 1001), max_bitrate_kbps: 6000 });
   expect(await listed(app, p.id)).toEqual({ wide: { w: 1280, h: 720, fps: t(30000, 1001), max_bitrate_kbps: 6000 }, tall: { w: 720, h: 1280, fps: t(30000, 1001), max_bitrate_kbps: 6000 } });

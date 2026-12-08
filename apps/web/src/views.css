@@ -129,6 +129,8 @@
 .detail-title .inline-edit { flex: 1 1 auto; }
 .near { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
 .near .scene-tile { width: auto; }
+.near .scene-tile .scrub-time { top: var(--line-w); left: var(--line-w); }
+.near .tile-corner { right: calc(var(--line-w) * 3); bottom: calc(var(--line-w) * 3); }
 
 /* S2-c 원본 */
 .src-page { flex: 1 1 auto; min-height: 0; padding: var(--frame-gap); display: flex; }

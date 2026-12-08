@@ -9,7 +9,7 @@ export type CutAudio = { level_db: number };
 export type Cell = { id: string; rev: number; track: number; seq_in: number; seq_out: number; origin: 'manual' | 'beat' };
 export type Slate = { id: string; rev: number; bg: string; slot: Slot; text: Record<string, string>; preset: string };
 export type BeatGrid = { bpm: number; offset_frame: number; bars: number; source: string | null };
-export type AudioClip = { id: string; rev: number; track: string; media: string; seq_in: number; seq_out: number; src_in_t: Rational; level_db: number | null; fade_in: number; fade_out: number; atempo: number; muted?: boolean };
+export type AudioClip = { id: string; rev: number; track: string; media: string; seq_in: number; seq_out: number; src_in_t: Rational; level_db: number | null; fade_in: number; fade_out: number; atempo: number; muted?: boolean; target_lufs?: number | null };
 export type TextSlot = {
   font: string; size?: number; color: string; pos?: [number, number]; anchor: 'center' | 'top' | 'bottom'; max_width?: number; line_gap: number;
   anim_in: { type: 'none' | 'fade' | 'pop' | 'slide'; dur: number }; anim_out: { type: 'none' | 'fade'; dur: number };

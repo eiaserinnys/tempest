@@ -147,7 +147,7 @@ export const setOpacity = (cut: Cut, opacity: number): Op => edit('cut.set_opaci
 export const setMotion = (cut: Cut, args: { scale: number } | { pos: [number, number] }): Op => edit('cut.set_motion', cut, args);
 export const setSpeed = (cut: Cut, speed: number): Op => edit('cut.set_speed', cut, { speed });
 export const setAudio = (cut: Cut, audio: CutAudio | null): Op => edit('cut.set_audio', cut, { audio });
-export type ClipPatch = Partial<Pick<AudioClip, 'seq_in' | 'seq_out' | 'src_in_t' | 'fade_in' | 'fade_out' | 'level_db' | 'media'>>;
+export type ClipPatch = Partial<Pick<AudioClip, 'seq_in' | 'seq_out' | 'src_in_t' | 'fade_in' | 'fade_out' | 'level_db' | 'target_lufs' | 'media'>>;
 export const updateClip = (clip: AudioClip, patch: ClipPatch): Op => edit('audio.update_clip', clip, patch);
 export const removeClip = (clip: AudioClip): Op => edit('audio.remove_clip', clip);
 export const moveClip = (clip: AudioClip, seqIn: number): Op => updateClip(clip, { seq_in: seqIn, seq_out: seqIn + clip.seq_out - clip.seq_in });

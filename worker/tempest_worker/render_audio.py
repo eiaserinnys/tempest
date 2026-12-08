@@ -1,6 +1,7 @@
 """Mix the sound clips and cut sound of an edit document and master them to its loudness target."""
 from functools import partial
 import json
+import logging
 from math import isfinite
 
 from .parallel import run_parallel
@@ -12,6 +13,7 @@ SILENCE_PEAK = -99.0
 LIMITER_HEADROOM = 0.7
 LOWEST_LIMIT = 0.0625
 ATTEMPTS = 3
+LOG = logging.getLogger(__name__)
 
 
 def measure(ctx, path):
@@ -44,10 +46,21 @@ def extract(ctx, url, clip, frame, path):
                  '-ar', SAMPLE_RATE, '-c:a', 'pcm_f32le', path])
 
 
-def clip_filters(audio, clip, frame):
+def target_gain(ctx, clip, path):
+    target = clip.get('target_lufs')
+    if target is None:
+        return 0
+    loudness, _ = measure(ctx, path)
+    if loudness <= SILENCE_LUFS:
+        LOG.warning('sound clip %s is silent, loudness target %s LUFS not applied', clip['id'], target)
+        return 0
+    return target - loudness
+
+
+def clip_filters(audio, clip, frame, gain):
     samples = round(frame.seconds(clip['seq_out'] - clip['seq_in']) * SAMPLE_RATE)
     steps = [f'apad=whole_len={samples}', f'atrim=end_sample={samples}']
-    level = audio['tracks'].get(clip['track'], {}).get('level_db', 0) + (clip.get('level_db') or 0)
+    level = audio['tracks'].get(clip['track'], {}).get('level_db', 0) + (clip.get('level_db') or 0) + gain
     if level:
         steps.append(f'volume={level:.3f}dB')
     length = frame.seconds(clip['seq_out'] - clip['seq_in'])
@@ -93,7 +106,7 @@ def premix(ctx, doc, assets, frame, total, warnings):
     inputs, filters = [], []
     for index, (clip, path) in enumerate(zip(clips, parts)):
         inputs += ['-i', path]
-        filters.append(f'[{index}:a]{clip_filters(audio, clip, frame)}[a{index}]')
+        filters.append(f'[{index}:a]{clip_filters(audio, clip, frame, target_gain(ctx, clip, path))}[a{index}]')
     ending = f'apad=whole_len={samples},atrim=end_sample={samples}[out]'
     if not clips:
         inputs = ['-f', 'lavfi', '-i', f'anullsrc=r={SAMPLE_RATE}:cl=stereo']

@@ -12,6 +12,7 @@ from probe_sound import SAVE_FAILED
 from probe_support import check, json_route
 
 CELL, SHORT_CELL = 132, 30
+SHORT_ZOOMS = {1440: (1, 1.2, 1.4, 1.6), 360: (1, 0.4)}
 PEAKS = [round(abs(math.sin(i * 0.37)) * (0.9 if (i // 11) % 2 else 0.35) + 0.05, 3) for i in range(round(12 / PEAK_INTERVAL))]
 VOICE = 'voice_take01_boss_arena_dialogue_final_mix.mp4'
 IMPORTED = 'a_prproj_probe'
@@ -33,12 +34,20 @@ MARKS_JS = '''() => [...document.querySelectorAll('.clip.cut')].map((cut) => {
           under: !at || !title || at.top >= title.bottom - 0.5,
           centred: !at || (!!icon && Math.abs((icon.top + icon.bottom) - (at.top + at.bottom)) <= 1),
           cutOff: name.scrollWidth > name.clientWidth,
-          elided: style.display === 'block' && style.textOverflow === 'ellipsis' && style.overflowX === 'hidden',
+          elided: style.display === 'none' || (style.display === 'block' && style.textOverflow === 'ellipsis' && style.overflowX === 'hidden'),
           id: cut.dataset.cut, width: own.width, label: mark?.getAttribute('aria-label') ?? null, seen: !!at, wave: !!box(canvas),
           covers: hit(at, box(cut.querySelector('.clip-t'))) || hit(at, box(cut.querySelector('.clip-d'))),
           inside: !at || (at.left >= own.left - 0.5 && at.right <= own.right + 0.5 && at.top >= own.top - 0.5 && at.bottom <= own.bottom + 0.5),
           low: !box(canvas) || (canvas.getBoundingClientRect().top >= own.top + own.height * 0.4 && canvas.getBoundingClientRect().bottom <= own.bottom + 0.5)};
 })'''
+CHIPS_JS = '''() => { const pen = document.createElement('canvas').getContext('2d');
+  return [...document.querySelectorAll('.clip.cut')].flatMap((cut) => ['.clip-t', '.clip-d'].map((part) => {
+    const chip = cut.querySelector(part); const style = getComputedStyle(chip); pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const inner = chip.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const need = pen.measureText(`${chip.textContent.slice(0, 1)}…`).width;
+    const shown = chip.getClientRects().length > 0;
+    return {id: cut.dataset.cut, part, shown, inner, need, whole: !shown || inner >= need - 0.5};
+  })); }'''
 PAINTED_JS = '''(id) => { const canvas = document.querySelector(`.clip.cut[data-cut="${id}"] canvas`);
   const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
   return data.filter((value, i) => i % 4 === 3 && value > 0).length; }'''
@@ -335,6 +344,19 @@ def long_names(env, target, voice):
     batch(env, target, [{'op': 'scene.label', 'target_id': s['id'], 'expected_rev': s['rev'], 'args': {'label': named[s['id']], 'tags': []}} for s in scenes if s['id'] in named])
 
 
+def short_chips(env, page, ctx, target):
+    for zoom in SHORT_ZOOMS[ctx['width']]:
+        page.evaluate(f'() => localStorage.setItem("tempest.timeline.zoom", "{zoom}")')
+        open_editor(env, page, target)
+        page.locator('.clip.cut .cut-sound').first.wait_for(state='attached')
+        page.wait_for_timeout(600)
+        for chip in page.evaluate(CHIPS_JS):
+            check(chip['whole'], f'배율 {zoom}: 첫 글자와 …가 들어가지 않는 칩에 글자 조각이 남습니다: {chip}')
+            check(chip['shown'] or chip['id'] == 'c_short', f'배율 {zoom}: 말줄임이 들어가는 컷의 칩이 숨었습니다: {chip}')
+        page.locator('.clip.cut[data-cut="c_short"]').scroll_into_view_if_needed()
+        shot(page, ctx, f'short-z{zoom}')
+
+
 def narrow_16(env, page, ctx):
     target, voice = stage(env, ctx, '좁은 폭의 긴 이름 컷')
     long_names(env, target, voice)
@@ -355,6 +377,7 @@ def narrow_16(env, page, ctx):
         check(page.evaluate(OVERFLOW_JS), f'배율 {zoom}: 화면이 가로로 넘칩니다')
     check(marks(page)['c_on']['seen'], '넓게 키운 컷에 표시가 없습니다')
     check(truncated, '표시가 있는 컷에서 이름이 잘리는 경우가 시험되지 않았습니다')
+    short_chips(env, page, ctx, target)
     page.evaluate('() => localStorage.setItem("tempest.timeline.zoom", "1")')
     open_editor(env, page, target)
     body(page, 'c_on').click()

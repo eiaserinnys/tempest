@@ -145,7 +145,8 @@ def numbered(tmp_path):
         if vfr:
             filters += ",settb=1/60000,setpts='N*1000+floor(N/3)*500'"
         ffmpeg('-f', 'lavfi', '-i', 'color=black:s=128x72:r=60:d=1.5', '-vf', filters,
-               '-vsync', '0', '-c:v', 'libx264', '-crf', '0', '-pix_fmt', 'yuv420p', output)
+               '-vsync', '0', '-c:v', 'libx264', '-crf', '0', '-pix_fmt', 'yuv420p',
+               *(['-enc_time_base', '1:60000', '-bsf:v', 'setts=duration=1/60/TB'] if vfr else []), output)
         return output
     return make
 

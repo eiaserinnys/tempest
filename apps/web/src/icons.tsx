@@ -37,6 +37,7 @@ export const FullscreenIcon = (p: Props) => <Icon {...p}><path d="M4 9V4h5M15 4h
 export const ExitFullscreenIcon = (p: Props) => <Icon {...p}><path d="M4 9h5V4M15 4v5h5M20 15h-5v5M9 20v-5H4" /></Icon>;
 export const SplitIcon = (p: Props) => <Icon {...p}><path d="M12 4v16" /><path d="m8 9-3 3 3 3M16 9l3 3-3 3" /></Icon>;
 export const MergeIcon = (p: Props) => <Icon {...p}><path d="M4 12h6M14 12h6" /><path d="m7 9 3 3-3 3M17 9l-3 3 3 3" /></Icon>;
+export const UnlinkIcon = (p: Props) => <Icon {...p}><path d="M15 7h2a5 5 0 0 1 0 10h-2" /><path d="M9 17H7A5 5 0 0 1 7 7" /></Icon>;
 export const UndoIcon = (p: Props) => <Icon {...p}><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></Icon>;
 export const RedoIcon = (p: Props) => <Icon {...p}><path d="m15 14 5-5-5-5" /><path d="M20 9H10a6 6 0 0 0 0 12h3" /></Icon>;
 export const MusicIcon = (p: Props) => <Icon {...p}><path d="M9 18V6l11-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="17.5" cy="16" r="2.5" /></Icon>;

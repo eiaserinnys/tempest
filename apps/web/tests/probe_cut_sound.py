@@ -15,6 +15,7 @@ CELL, SHORT_CELL = 132, 30
 PEAKS = [round(abs(math.sin(i * 0.37)) * (0.9 if (i // 11) % 2 else 0.35) + 0.05, 3) for i in range(round(12 / PEAK_INTERVAL))]
 VOICE = 'voice_take01_boss_arena_dialogue_final_mix.mp4'
 IMPORTED = 'a_prproj_probe'
+LONG_NAME = 'voice_take01_boss_arena_dialogue_final_mix 보스 아레나 돌진 컷'
 LATE_FRAMES = 3
 ON, OFF = '원본 소리 켜짐', '원본 소리 꺼짐'
 TOAST = '저장하지 못해 되돌렸어요'
@@ -26,7 +27,14 @@ MARKS_JS = '''() => [...document.querySelectorAll('.clip.cut')].map((cut) => {
   const hit = (a, b) => !!a && !!b && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
   const own = cut.getBoundingClientRect(); const mark = cut.querySelector('.cut-sound'); const at = box(mark);
   const canvas = cut.querySelector('canvas');
-  return {id: cut.dataset.cut, width: own.width, label: mark?.getAttribute('aria-label') ?? null, seen: !!at, wave: !!box(canvas),
+  const name = cut.querySelector('.clip-t'); const style = getComputedStyle(name);
+  const title = box(name); const length = box(cut.querySelector('.clip-d')); const icon = box(mark?.querySelector('svg'));
+  return {level: !at || (!!length && Math.abs(at.top - length.top) <= 0.5 && Math.abs(at.bottom - length.bottom) <= 0.5),
+          under: !at || !title || at.top >= title.bottom - 0.5,
+          centred: !at || (!!icon && Math.abs((icon.top + icon.bottom) - (at.top + at.bottom)) <= 1),
+          cutOff: name.scrollWidth > name.clientWidth,
+          elided: style.display === 'block' && style.textOverflow === 'ellipsis' && style.overflowX === 'hidden',
+          id: cut.dataset.cut, width: own.width, label: mark?.getAttribute('aria-label') ?? null, seen: !!at, wave: !!box(canvas),
           covers: hit(at, box(cut.querySelector('.clip-t'))) || hit(at, box(cut.querySelector('.clip-d'))),
           inside: !at || (at.left >= own.left - 0.5 && at.right <= own.right + 0.5 && at.top >= own.top - 0.5 && at.bottom <= own.bottom + 0.5),
           low: !box(canvas) || (canvas.getBoundingClientRect().top >= own.top + own.height * 0.4 && canvas.getBoundingClientRect().bottom <= own.bottom + 0.5)};
@@ -321,10 +329,18 @@ def tab_15(env, page, ctx):
     check(len(split_clips(env, target)) == 1, 'Space 한 번에 클립이 둘 생겼습니다')
 
 
+def long_names(env, target, voice):
+    scenes = env.dev.call('GET', f'/api/media/{voice["id"]}/scenes')
+    named = {cut_of(env, target, 'c_on')['scene']: LONG_NAME, cut_of(env, target, 'c_low')['scene']: ''}
+    batch(env, target, [{'op': 'scene.label', 'target_id': s['id'], 'expected_rev': s['rev'], 'args': {'label': named[s['id']], 'tags': []}} for s in scenes if s['id'] in named])
+
+
 def narrow_16(env, page, ctx):
-    target, _ = stage(env, ctx, '좁은 폭의 긴 이름 컷')
+    target, voice = stage(env, ctx, '좁은 폭의 긴 이름 컷')
+    long_names(env, target, voice)
     opened(env, page, target)
-    for zoom in (0.4, 0.7, 1, 1.6, 4):
+    truncated = False
+    for zoom in (0.4, 0.7, 1, 1.6, 4, 8):
         page.evaluate(f'() => localStorage.setItem("tempest.timeline.zoom", "{zoom}")')
         open_editor(env, page, target)
         page.locator('.clip.cut .cut-sound').first.wait_for(state='attached')
@@ -333,11 +349,16 @@ def narrow_16(env, page, ctx):
         for mark in found.values():
             check(not mark['covers'] and mark['inside'], f'배율 {zoom}: 소리 표시가 글자를 가리거나 컷을 벗어납니다: {mark}')
             check(not mark['seen'] or mark['width'] > 80, f'배율 {zoom}: 표시가 들어갈 폭이 안 되는 컷에 표시가 있습니다: {mark}')
+            check(mark['level'] and mark['under'] and mark['centred'], f'배율 {zoom}: 표시 칩이 길이 칩과 나란하지 않거나 이름 칩과 겹칩니다: {mark}')
+            check(mark['elided'], f'배율 {zoom}: 잘린 컷 이름이 말줄임으로 끝나지 않습니다: {mark}')
+        truncated = truncated or any(mark['seen'] and mark['cutOff'] for mark in found.values())
         check(page.evaluate(OVERFLOW_JS), f'배율 {zoom}: 화면이 가로로 넘칩니다')
     check(marks(page)['c_on']['seen'], '넓게 키운 컷에 표시가 없습니다')
+    check(truncated, '표시가 있는 컷에서 이름이 잘리는 경우가 시험되지 않았습니다')
     page.evaluate('() => localStorage.setItem("tempest.timeline.zoom", "1")')
     open_editor(env, page, target)
     body(page, 'c_on').click()
+    waved(page, 'c_on')
     button, switch, _, _ = controls(page)
     if ctx['width'] > 360:
         page.get_by_role('separator', name='편집 속성 크기').focus()
@@ -348,6 +369,7 @@ def narrow_16(env, page, ctx):
     check(abs((one['y'] + one['height'] / 2) - (two['y'] + two['height'] / 2)) <= 1 and one['x'] + one['width'] <= two['x'] and abs(one['width'] - one['height']) <= 1,
           f'좁은 속성창에서 분리 단추와 스위치가 한 줄에 맞지 않습니다: {one}, {two}')
     check(page.evaluate(OVERFLOW_JS) and page.evaluate(INSPECTOR_FIT_JS), '좁은 폭에서 속성창이나 화면이 가로로 넘칩니다')
+    page.wait_for_timeout(600)
     shot(page, ctx, 'inspector')
     page.locator('.tl').scroll_into_view_if_needed()
     shot(page, ctx, 'timeline')

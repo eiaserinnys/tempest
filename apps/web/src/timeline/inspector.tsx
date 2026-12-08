@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { clock, lengthLabel, sec, subT, toFrames } from '../doc/time';
 import type { AudioClip, Cell, Cut, Edit, Op, Outcome, Rational, Scene, Slate } from '../doc/types';
-import { BackIcon, LockIcon, MergeIcon, NextIcon, SplitIcon, TrashIcon, VideoIcon } from '../icons';
+import { BackIcon, LockIcon, MergeIcon, NextIcon, TrashIcon, UnlinkIcon, VideoIcon } from '../icons';
 import { Kbd, Switch } from '../ui/controls';
 import { TimeField } from '../ui/num-field';
 import { SliderField } from '../ui/slider';
@@ -93,7 +93,7 @@ export function CutInspector({ cut, scene, mediaName, thumb, fps, clips, sound, 
         {!linked.length && <>
           <dt>원본 소리</dt>
           <dd className="row insp-sound">
-            {splittable && <button type="button" className="ibtn sm" aria-label="소리 분리" title="소리 분리" disabled={!canEdit} onClick={split}><SplitIcon /></button>}
+            {splittable && <button type="button" className="ibtn sm" aria-label="소리 분리" title="소리 분리" disabled={!canEdit} onClick={split}><UnlinkIcon /></button>}
             <Switch bare label="원본 소리" checked={Boolean(cut.audio)} disabled={!canEdit || (!sound && !cut.audio)} title={sound || cut.audio ? undefined : '원본에 소리가 없어요'} onChange={switchSound} />
           </dd>
         </>}

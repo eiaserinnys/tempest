@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import type { AudioClip } from '../doc/types';
 import { useProjectEvents, type ProjectEvent } from '../hooks';
 import { loudestOf, type PeakMap } from './waveform';
 
 const MAX_AWAY_STREAMS = 2;
 export type Waves = ReadonlyMap<string, PeakMap>;
 
-export function usePeaks(projectId: string, clips: AudioClip[], homeOf: (media: string) => string | undefined) {
+export function usePeaks(projectId: string, sounds: { media: string }[], homeOf: (media: string) => string | undefined) {
   const [waves, setWaves] = useState<Waves>(new Map());
   const [waiting, setWaiting] = useState<ReadonlySet<string>>(new Set());
   const asked = useRef(new Set<string>());
@@ -21,7 +20,7 @@ export function usePeaks(projectId: string, clips: AudioClip[], homeOf: (media: 
       if (answer.status === 'ready' && loudestOf(answer.peaks) > 0) setWaves((old) => new Map(old).set(media, answer));
     }, () => undefined);
   }, []);
-  const key = [...new Set(clips.map((clip) => clip.media))].sort().join(',');
+  const key = [...new Set(sounds.map((sound) => sound.media))].sort().join(',');
   useEffect(() => {
     for (const media of key ? key.split(',') : []) {
       if (asked.current.has(media)) continue;

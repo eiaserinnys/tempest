@@ -62,10 +62,10 @@ export function insertPiece(geo: Geometry, anchor: Cut | null, piece: Piece, dur
 export const SOURCE_SOUND: CutAudio = { level_db: 0 };
 export const decibel = (value: number) => Math.min(12, Math.max(-60, Math.round(value * 10) / 10));
 
-export function withSound(placed: Placement, sound: boolean): Placement {
-  if (placed === SHORT || !sound) return placed;
-  return { id: placed.id, ops: placed.ops.map((op) => (op.args?.id === placed.id ? { ...op, args: { ...op.args, audio: SOURCE_SOUND } } : op)) };
-}
+export const withAudio = (ops: Op[], id: string, audio: CutAudio | null): Op[] =>
+  audio ? ops.map((op) => (op.args?.id === id ? { ...op, args: { ...op.args, audio } } : op)) : ops;
+export const withSound = (placed: Placement, sound: boolean): Placement =>
+  placed === SHORT ? placed : { id: placed.id, ops: withAudio(placed.ops, placed.id, sound ? SOURCE_SOUND : null) };
 
 export function dropPlan(geo: Geometry, frame: number, length: number): { start: number; push: boolean } {
   const hit = geo.lane(1).find((item) => item.start < frame && frame < item.end);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyOps, checkRevs } from '../../../../packages/edit-doc/src/apply';
-import type { Cell, Cut, EditDoc, Op, Scene } from '../doc/types';
+import type { AudioClip, Cell, Cut, EditDoc, Op, Scene } from '../doc/types';
 import { Geometry } from './layout';
 import { filePiece, SHORT, scenePiece, type Piece } from './ops';
 import { replaceCut, swapCuts } from './replace';
@@ -25,7 +25,7 @@ function run(base: EditDoc, ops: Op[]) {
   return applyOps(base as never, ops as never, ctx).doc.cuts as unknown as Cut[];
 }
 function replaced(base: EditDoc, id: string, piece: Piece, sound = false) {
-  const placed = replaceCut(new Geometry(base), base.cuts.find((c) => c.id === id)!, piece, DURATION, sound);
+  const placed = replaceCut(new Geometry(base), base.cuts.find((c) => c.id === id)!, piece, DURATION, sound, false);
   if (placed === SHORT) throw new Error('짧다는 결과가 나왔습니다');
   const cuts = run(base, placed.edit(base)!);
   return { cuts, id: placed.id, made: cuts.find((c) => c.id === placed.id)! };
@@ -42,7 +42,7 @@ describe('찬 칸에 다른 컷 놓기', () => {
 
   it('파일을 찬 칸에 놓고 옛 컷이 기본값이면 지우기와 넣기만 담는다', () => {
     const base = doc([cut('old', 0, 50, { cell_id: 'k' })], [cell('k', 1, 0, 50)]);
-    const placed = replaceCut(new Geometry(base), base.cuts[0], filePiece('m2', DURATION), DURATION, false);
+    const placed = replaceCut(new Geometry(base), base.cuts[0], filePiece('m2', DURATION), DURATION, false, false);
     if (placed === SHORT) throw new Error('짧다는 결과가 나왔습니다');
     const ops = placed.edit(base)!;
     expect(ops.map((op) => op.op)).toEqual(['cut.remove', 'cut.add']);
@@ -61,9 +61,49 @@ describe('찬 칸에 다른 컷 놓기', () => {
     const inCell = doc([cut('old', 0, 100, { cell_id: 'k' })], [cell('k', 1, 0, 100)]);
     const inBar = doc([cut('old', 0, 100, { slot: { from_marker: 0, to_marker: 8 } })], [], true);
     for (const base of [inCell, inBar]) {
-      expect(replaceCut(new Geometry(base), base.cuts[0], scenePiece(added), 12, false)).toBe(SHORT);
-      expect(replaceCut(new Geometry(base), base.cuts[0], filePiece('m2', 3), 3, false)).toBe(SHORT);
+      expect(replaceCut(new Geometry(base), base.cuts[0], scenePiece(added), 12, false, false)).toBe(SHORT);
+      expect(replaceCut(new Geometry(base), base.cuts[0], filePiece('m2', 3), 3, false, false)).toBe(SHORT);
     }
+  });
+});
+
+function sound(id: string, track: string, seqIn: number, seqOut: number, rest: Partial<AudioClip> = {}): AudioClip {
+  return { id, rev: 2, track, media: 'm1', seq_in: seqIn, seq_out: seqOut, src_in_t: t(0), level_db: -6, fade_in: 0, fade_out: 0, atempo: 1, ...rest };
+}
+
+describe('찬 칸의 컷을 바꿀 때 소리', () => {
+  const docked = (rest: Partial<Cut> = {}) => cut('old', 0, 50, { cell_id: 'k', audio: null, ...rest });
+  function swapped(old: Cut, clips: AudioClip[] = [], { others = [] as Cut[], fresh = true, before = true } = {}) {
+    const base = doc([old, ...others], [cell('k', 1, 0, 50)]);
+    base.audio.tracks = { music: { kind: 'music', level_db: 0 }, A1: { kind: 'sfx', level_db: 0 } };
+    base.audio.clips = clips;
+    const placed = replaceCut(new Geometry(base), old, filePiece('m2', DURATION), DURATION, fresh, before);
+    if (placed === SHORT) throw new Error('짧다는 결과가 나왔습니다');
+    const ops = placed.edit(base)!;
+    expect(checkRevs(base as never, ops as never)).toEqual([]);
+    const next = applyOps(base as never, ops as never, ctx).doc as unknown as EditDoc;
+    return { audio: next.cuts.find((c) => c.id === placed.id)!.audio, clips: next.audio.clips.map((clip) => clip.id) };
+  }
+
+  it('가져온 컷을 바꾸면 옛 동기 클립이 없고 새 컷이 그 음량을 잇는다', () => {
+    expect(swapped(docked(), [sound('a_old', 'A1', 0, 50)])).toEqual({ audio: { level_db: -6 }, clips: [] });
+  });
+
+  it('소리가 켜진 옛 컷의 음량을 새 컷이 잇는다', () => {
+    expect(swapped(docked({ audio: { level_db: -3 } })).audio).toEqual({ level_db: -3 });
+  });
+
+  it('사용자가 끈 컷을 바꾸면 새 컷도 꺼져 있다', () => {
+    expect(swapped(docked()).audio).toBeNull();
+  });
+
+  it('이웃 컷과 함께 잡히는 클립과 음악 트랙 클립은 남긴다', () => {
+    const neighbor = cut('next', 50, 100, { src_in_t: t(2), src_out_t: t(4), audio: null });
+    expect(swapped(docked(), [sound('a_shared', 'A1', 0, 100), sound('a_song', 'music', 0, 50)], { others: [neighbor] }).clips).toEqual(['a_shared', 'a_song']);
+  });
+
+  it('새 원본에 소리가 없으면 새 컷은 꺼져 있다', () => {
+    expect(swapped(docked({ audio: { level_db: -3 } }), [], { fresh: false }).audio).toBeNull();
   });
 });
 

@@ -24,6 +24,7 @@ import { FileDrawer, fileScenes } from './drawer';
 import { useCellActions } from './cell-actions';
 import { itemElement, nearestElement, useEditFocus } from './edit-focus';
 import { clampCell, neighborCell } from './cells';
+import { withCover } from './cover-sound';
 import { CellInspector, CutInspector, EmptyInspector, SlateInspector } from './inspector';
 import { pieceOfDrag } from './drag';
 import { clampFrame, fieldKey, frameKey, nudgePress, slipPress } from './keys';
@@ -122,7 +123,10 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
 
   const sceneById = useMemo(() => new Map((scenes ?? []).map((s) => [s.id, s])), [scenes]);
   const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media]);
-  const peaks = usePeaks(doc.project.id, doc.audio.clips, (id) => (mediaById.get(id) ?? details.get(id))?.project_id);
+  const soundOf = (media: string) => hasSound(files?.find((f) => f.id === media) ?? details.get(media));
+  const voiced = useMemo(() => new Set(doc.cuts.map((cut) => cut.media).filter(soundOf)), [doc.cuts, files, details]);
+  const heard = [...doc.audio.clips, ...doc.cuts.filter((cut) => cut.audio && voiced.has(cut.media))];
+  const peaks = usePeaks(doc.project.id, heard, (id) => (mediaById.get(id) ?? details.get(id))?.project_id);
   const views = useMemo(() => new Map<string, MediaViews>([...details].map(([id, d]) => [id, d.views])), [details]);
   const sources = useMemo(() => new Map<string, Source>([...details].map(([id, d]) => [id, { url: d.views.proxy_url, fps: fpsOf(probeOf(d.probe), proxyOf(d.proxy)), still: d.kind === 'image' ? d.url : null }])), [details]);
   const used = useMemo(() => new Map(doc.cuts.filter((c) => c.scene).map((c) => [c.scene!, (c.slot?.from_marker ?? -1) + 1])), [doc]);
@@ -156,7 +160,6 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
     return saved;
   }, [store]);
   const durationOf = (media: string) => probeOf(details.get(media)?.probe ?? null)?.duration ?? null;
-  const soundOf = (media: string) => hasSound(files?.find((f) => f.id === media) ?? details.get(media));
   const roomOf = (cut: Cut) => { const duration = durationOf(cut.media); return duration === null ? null : (duration - sec(cut.src_in_t)) * fpsValue(fps) / cut.speed; };
   const move = (cut: Cut, target: Parameters<typeof moveCut>[1] & { end: number; swap: string | null }) => {
     if (target.swap) void apply(swapCuts(cut.id, target.swap));
@@ -166,10 +169,10 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
   const tellShort = (piece: Piece) => bin.tell(piece.scene ? SHORT_CUT : SHORT_FILE);
   const place = (piece: Piece, spot: Bar | Cell | null) => {
     const placed = withSound(dropPiece(geo, piece, spot, durationOf(piece.media)), soundOf(piece.media));
-    if (placed === SHORT) tellShort(piece); else void apply(placed.ops, placed.id);
+    if (placed === SHORT) tellShort(piece); else void apply(withCover(placed.ops), placed.id);
   };
   const replace = (piece: Piece, cut: Cut) => {
-    const placed = replaceCut(geo, cut, piece, durationOf(piece.media), soundOf(piece.media));
+    const placed = replaceCut(geo, cut, piece, durationOf(piece.media), soundOf(piece.media), soundOf(cut.media));
     if (placed === SHORT) tellShort(piece); else void apply(placed.edit, placed.id);
   };
   const insert = (piece: Piece) => {
@@ -178,7 +181,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
     const chosen = now.cells.find((box) => box.id === anchor.current && box.empty && !box.bound);
     const placed = withSound(chosen ? dropPiece(now, piece, chosen.cell, durationOf(piece.media)) : insertPiece(now, at?.kind === 'cut' ? at.cut : null, piece, durationOf(piece.media)), soundOf(piece.media));
     if (placed === SHORT) { tellShort(piece); return; }
-    void apply(placed.ops, placed.id);
+    void apply(withCover(placed.ops), placed.id);
     anchor.current = placed.id;
   };
   const commit = (id: string) => (field: string, edit: Edit, idle?: boolean) => apply(edit, undefined, { merge: `${field}:${id}`, idle });
@@ -412,7 +415,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
           zoom={{ value: geo.zoom, min: geo.minZoom, zoomIn: () => timeline.current?.zoomTo(geo.zoom * ZOOM_STEP), zoomOut: () => timeline.current?.zoomTo(geo.zoom / ZOOM_STEP), fit: () => timeline.current?.fit() }} />
         {geo.all.length === 0 && <p className="meta tl-empty">{geo.grid ? '씬을 빈 칸에 끌어 놓으세요' : '씬을 여기에 끌어 놓으세요'}</p>}
         <div className="tl-wrap">
-          <Tracks geo={geo} frame={frame} selected={selected} nudged={nudged} selectedCue={captions.picked?.id ?? null} onCue={(cueLang, cue) => pickCue(cueLang, cue, false)} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips} canEdit={canEdit} room={roomOf} handle={timeline} onZoom={setZoom} onView={setView} detail={(id) => details.get(id)} onStrips={wantStrips} waves={peaks.waves}
+          <Tracks geo={geo} frame={frame} selected={selected} nudged={nudged} selectedCue={captions.picked?.id ?? null} onCue={(cueLang, cue) => pickCue(cueLang, cue, false)} playing={playing} thumb={thumbOf} label={labelOf} mediaName={nameOf} clips={doc.audio.clips} canEdit={canEdit} room={roomOf} handle={timeline} onZoom={setZoom} onView={setView} detail={(id) => details.get(id)} onStrips={wantStrips} waves={peaks.waves} voiced={voiced}
             onSelect={(id) => { store.release(); showTimeline(); setSelected(id); const picked = geo.all.find((i) => i.id === id) ?? geo.cells.find((box) => box.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { showTimeline(); setFrame(f); }}
             onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
             onDrop={(item, spot) => { const piece = pieceOfDrag(item, sceneById, files); if (piece && canEdit) place(piece, spot); }}

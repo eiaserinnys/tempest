@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { hasSound, sec } from '../doc/time';
 import type { AudioClip, Cut, EditDoc, MediaDetail, Rational } from '../doc/types';
-import { fadeAt, sourceSecondsAt } from './clip-sound';
+import { cutClip, fadeAt, sourceSecondsAt } from './clip-sound';
 
 type Audio = EditDoc['audio'];
 type Slot = { element: HTMLAudioElement; clip: AudioClip | null; url: string | null; gain: GainNode | null };
@@ -17,8 +17,7 @@ function lanesOf({ audio, cuts, details }: Props): Lane[] {
     key: `track:${track}`, clips: audio.clips.filter((clip) => clip.track === track), level: audio.tracks[track]?.level_db ?? 0, mutes: audio.mutes.filter((mute) => mute.track === track),
   }));
   const sources = cuts.flatMap((cut): AudioClip[] => cut.audio && hasSound(details.get(cut.media)) ? [{
-    id: `cut:${cut.id}`, rev: cut.rev, track: 'cuts', media: cut.media, seq_in: cut.seq_in, seq_out: cut.seq_out, src_in_t: cut.src_in_t,
-    level_db: cut.audio.level_db, fade_in: 0, fade_out: 0, atempo: cut.speed,
+    id: `cut:${cut.id}`, rev: cut.rev, track: 'cuts', ...cutClip(cut, cut.audio.level_db),
   }] : []);
   return [...tracks, { key: 'cuts', clips: sources, level: 0, mutes: [] }].filter((lane) => lane.clips.length);
 }

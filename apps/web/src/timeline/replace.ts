@@ -1,7 +1,8 @@
 import { sec } from '../doc/time';
-import type { Cut, EditDoc, Op } from '../doc/types';
+import type { AudioClip, Cut, CutAudio, EditDoc, Op } from '../doc/types';
 import { fpsValue, trackKind, type Geometry } from './layout';
-import { dropPiece, moveCut, onCut, removeItem, SHORT, withSound, type Piece, type Spot } from './ops';
+import { dropPiece, moveCut, onCut, removeClip, removeItem, SHORT, SOURCE_SOUND, withAudio, type Piece, type Spot } from './ops';
+import { soleSounds, syncSounds } from './sync-sound';
 
 export function dockOf(geo: Geometry, cut: Cut): Spot | null {
   const cell = geo.doc.cells.find((other) => other.id === cut.cell_id);
@@ -14,11 +15,28 @@ const inherited = (old: Cut, id: string): Op[] => [
   ...(old.opacity !== 1 ? [{ op: 'cut.set_opacity', target_id: id, args: { opacity: old.opacity } }] : []),
 ];
 
-export function replaceCut(geo: Geometry, cut: Cut, piece: Piece, duration: number | null, sound: boolean) {
+function inheritedSound(old: Cut, linked: AudioClip[], sound: boolean, oldSound: boolean): CutAudio | null {
+  if (!sound) return null;
+  if (old.audio) return { level_db: old.audio.level_db };
+  const [longest] = linked;
+  if (longest) return longest.muted ? null : { level_db: longest.level_db ?? 0 };
+  return oldSound ? null : SOURCE_SOUND;
+}
+
+export function replaceCut(geo: Geometry, cut: Cut, piece: Piece, duration: number | null, sound: boolean, oldSound: boolean) {
   if (duration !== null && duration - sec(piece.in_t) < (cut.seq_out - cut.seq_in) / fpsValue(geo.fps) - 1e-9) return SHORT;
-  const placed = withSound(dropPiece(geo, piece, dockOf(geo, cut)!, duration), sound);
+  const placed = dropPiece(geo, piece, dockOf(geo, cut)!, duration);
   if (placed === SHORT) return SHORT;
-  return { id: placed.id, edit: onCut(cut.id, (old) => [removeItem('cut', old), ...placed.ops, ...inherited(old, placed.id)]) };
+  const edit = onCut(cut.id, (old, doc) => {
+    const linked = syncSounds(old, doc.audio.clips, doc.sequence.fps);
+    return [
+      removeItem('cut', old),
+      ...soleSounds(doc, [old]).map(removeClip),
+      ...withAudio(placed.ops, placed.id, inheritedSound(old, linked, sound, oldSound)),
+      ...inherited(old, placed.id),
+    ];
+  });
+  return { id: placed.id, edit };
 }
 
 const toCell = (cut: Cut, from: Cut) => moveCut(cut, { track: from.track, slot: null, seqIn: from.seq_in, cellId: from.cell_id });

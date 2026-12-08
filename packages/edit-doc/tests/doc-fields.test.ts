@@ -52,6 +52,15 @@ describe('edit document fields', () => {
     expect(applyInverse(next, inverse)).not.toHaveProperty('kerning');
   });
 
+  it('sets grain with project.set_grain, removes it with 0 and rejects other values', () => {
+    const doc = editDoc.parse(oldDoc) as EditDoc;
+    const { doc: next, inverse } = applyOps(doc, [{ op: 'project.set_grain', args: { grain: 3 } }], ctx);
+    expect(next.grain).toBe(3);
+    expect(applyInverse(next, inverse)).not.toHaveProperty('grain');
+    expect(applyOps(next, [{ op: 'project.set_grain', args: { grain: 0 } }], ctx).doc).not.toHaveProperty('grain');
+    for (const grain of [101, -1, 2.5]) expect(() => applyOps(doc, [{ op: 'project.set_grain', args: { grain } }], ctx)).toThrow(OpError);
+  });
+
   it.each(layoutPresetNames)('builds the %s preset with panels inside the sequence', (preset) => {
     for (const sequence of sequences) {
       const layout = layoutPreset(preset, sequence, { bg_media: 'm2' });

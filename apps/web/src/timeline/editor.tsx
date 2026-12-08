@@ -27,6 +27,7 @@ import { CellInspector, CutInspector, EmptyInspector, SlateInspector } from './i
 import { pieceOfDrag } from './drag';
 import { clampFrame, fieldKey, frameKey, nudgePress, slipPress } from './keys';
 import { useLiveDoc } from './live-doc';
+import { slipEdit } from './sync-sound';
 import { clampZoom, fpsValue, Geometry, type Bar } from './layout';
 import { SoundMenu, UndoConfirm } from './menus';
 import { langsOf, revOf, type Cue } from '../shorts/local-ops';
@@ -36,7 +37,7 @@ import { SourceMonitor, sourceKey, ViewSeg, type SourceMonitorHandle } from './s
 import { SourcePanel } from './source-panel';
 import { TextLayer } from './text-layer';
 import { useTrackMenu } from './track-menu';
-import { Tracks, type TimelineHandle } from './tracks';
+import { Tracks, type SlipDrag, type TimelineHandle } from './tracks';
 import { useStacked } from './use-stacked';
 import { loadZoom, saveZoom, ZOOM_STEP } from './zoom';
 
@@ -129,6 +130,9 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
   const musicClips = doc.audio.clips.filter((clip) => doc.audio.tracks[clip.track]?.kind === 'music');
   const musicClip = [...(musicClips.length ? musicClips : doc.audio.clips)].sort((a, b) => (b.seq_out - b.seq_in) - (a.seq_out - a.seq_in))[0] ?? null;
   const resumeScrub = useRef(false);
+  const [slipping, setSlipping] = useState<string | null>(null);
+  const slipped = geo.all.find((i) => i.id === slipping);
+  const previewFrame = slipped && (frame < slipped.start || frame >= slipped.end) ? slipped.start : frame;
   const item = geo.all.find((i) => i.id === selected) ?? null;
   const cellBox = item ? null : geo.cells.find((box) => box.id === selected && !box.bound) ?? null;
   const sound = item ? null : doc.audio.clips.find((clip) => clip.id === selected) ?? null;
@@ -171,6 +175,12 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
   };
   const commit = (id: string) => (field: string, edit: Edit, idle?: boolean) => apply(edit, undefined, { merge: `${field}:${id}`, idle });
   const slipBy = (frames: number) => { if (item?.kind === 'cut' && canEdit) void store.apply(...slipPress(item.id, frames, fps, durationOf(item.cut.media), store.slipLimited)); };
+  const slipDragged = ({ cut, frames }: SlipDrag) => slipEdit(cut.id, frames, fps, durationOf(cut.media));
+  const dragSlip = (drag: SlipDrag | null) => {
+    if (drag) { store.release(); bin.source.toTimeline(); setPlaying(false); setSelected(drag.cut.id); }
+    setSlipping(drag?.cut.id ?? null);
+    setLive(drag ? slipDragged(drag) : null);
+  };
   const cellActions = useCellActions({
     geo, langs, apply, label: labelOf, room: roomOf, tellShort: () => bin.tell(SHORT_CUT), focus: moveFocus,
     find: (seconds) => { setFit(seconds); search.current?.querySelector<HTMLInputElement>('input')?.focus(); },
@@ -351,7 +361,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
           </div>
           {!stacked && notice}
           <div className="pv-hold" hidden={inSource}>
-          <Preview ref={preview} items={geo.all} sequence={doc.sequence} frame={frame} playing={playing} fps={fps} sources={sources} lang={previewLang} end={Math.max(geo.docEnd(), 1)}
+          <Preview ref={preview} items={geo.all} sequence={doc.sequence} frame={previewFrame} playing={playing} fps={fps} sources={sources} lang={previewLang} end={Math.max(geo.docEnd(), 1)}
             audio={doc.audio} details={details}
             refreshDetail={refreshDetail} onFrame={setFrame} onStop={() => setPlaying(false)}>
             <TextLayer doc={doc} lang={previewLang} frame={frame} media={media} />
@@ -392,7 +402,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
             onSelect={(id) => { store.release(); showTimeline(); setSelected(id); const picked = geo.all.find((i) => i.id === id) ?? geo.cells.find((box) => box.id === id); if (picked && !playing) setFrame(picked.start); }} onSeek={(f) => { showTimeline(); setFrame(f); }}
             onScrubStart={() => { resumeScrub.current = playing; setPlaying(false); }} onScrubEnd={() => { if (resumeScrub.current) { preview.current?.wakeVideos(); setPlaying(true); } resumeScrub.current = false; }}
             onDrop={(item, spot) => { const piece = pieceOfDrag(item, sceneById, files); if (piece && canEdit) place(piece, spot); }}
-            onMove={move} onShort={() => bin.tell(SHORT_CUT)}
+            onMove={move} onShort={() => bin.tell(SHORT_CUT)} onSlipDrag={dragSlip} onSlip={(drag) => void apply(slipDragged(drag))}
             onTrim={(cut, edge, target) => {
               const { slot, delta } = target;
               if (slot && cut.slot) void apply(onCut(cut.id, (now) => (now.slot ? [trimSlot(now, slot, (b) => gridFrame(geo.grid!, b, fps), fps)] : [])), undefined, { merge: `trim:${cut.id}` });

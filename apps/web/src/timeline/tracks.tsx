@@ -22,9 +22,10 @@ type ZoomAnchor = { frame: number; view: number };
 const RULER_CHUNK_PX = 256;
 const FREE_LANE = -1;
 const isMenuKey = (event: { key: string; shiftKey: boolean }) => event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10');
-type Gesture = { kind: 'move' | 'in' | 'out'; item: Item; x0: number; y0: number; dx: number; moved: boolean; frame: number; over: number | 'new'; shift: boolean } | null;
+type Gesture = { kind: 'move' | 'slip' | 'in' | 'out'; item: Item; x0: number; y0: number; dx: number; moved: boolean; frame: number; over: number | 'new'; shift: boolean } | null;
 type Resize = { cell: Cell; edge: 'in' | 'out'; x0: number; dx: number };
 type Slide = { clip: AudioClip; x0: number; dx: number; moved: boolean } | null;
+export type SlipDrag = { cut: Cut; frames: number };
 export type TrackMenuRequest = { anchor: HTMLElement; at?: MenuAt; pressedTop?: number } & ({ cellId: string } | { track: number; frame: number });
 export type TrackActions = {
   onSelect: (id: string | null) => void; onSeek: (frame: number) => void; onDrop: (item: DragItem, spot: Bar | Cell | null) => void;
@@ -32,6 +33,7 @@ export type TrackActions = {
   onMove: (cut: Cut, target: DragTarget) => void; onShort: () => void; onTrim: (cut: Cut, edge: 'in' | 'out', target: { slot: Slot | null; delta: number }) => void;
   onSlotMenu: (bar: Bar, anchor: HTMLElement) => void; onMenu: (request: TrackMenuRequest) => void; onHeadMenu: (request: HeadMenuRequest) => void; onResize: (cell: Cell, next: { seqIn: number; seqOut: number }) => void; onCue: (lang: string, cue: Cue) => void;
   onSlide: (clip: AudioClip, seqIn: number) => void; onAddSound: (track: string, anchor: HTMLElement) => void;
+  onSlipDrag: (slip: SlipDrag | null) => void; onSlip: (slip: SlipDrag) => void;
 };
 type Props = TrackActions & { geo: Geometry; frame: number; selected: string | null; nudged: string | null; selectedCue: string | null; playing: boolean; thumb: (cut: Cut) => string | null; label: (cut: Cut) => string; mediaName: (id: string) => string; clips: AudioClip[]; canEdit: boolean; room: (cut: Cut) => number | null; handle: Ref<TimelineHandle>; onZoom: (zoom: number) => void; onView: (width: number) => void; detail: (media: string) => MediaDetail | undefined; onStrips: (media: string[]) => void };
 
@@ -42,6 +44,7 @@ export function Tracks(props: Props) {
   const [gesture, setGesture] = useState<Gesture>(null);
   const [resizing, setResizing] = useState<Resize | null>(null);
   const [slide, setSlide] = useState<Slide>(null);
+  const pinnedTop = useRef(0);
   const [hover, setHover] = useState<number | string | null>(null);
   const grid = geo.grid;
   const [scrolled, setScrolled] = useState(0);
@@ -120,7 +123,13 @@ export function Tracks(props: Props) {
     node.scrollLeft = Math.min(Math.max(node.scrollLeft, from + keep - view), to - keep);
   }, [nudged, geo]);
 
-  const trimTo = (g: NonNullable<Gesture>) => g.item.kind === 'cut' && g.kind !== 'move'
+  useLayoutEffect(() => {
+    if (gesture?.kind !== 'slip') return;
+    const pushed = scroll.current!.getBoundingClientRect().top - pinnedTop.current;
+    if (pushed) window.scrollBy({ top: pushed, behavior: 'instant' });
+  }, [selected]);
+
+  const trimTo = (g: NonNullable<Gesture>) => g.item.kind === 'cut' && (g.kind === 'in' || g.kind === 'out')
     ? trimTarget({ geo, cut: g.item.cut, edge: g.kind, frame: g.frame, playhead: frame, room: props.room(g.item.cut) }) : null;
   const moveTarget = (g: NonNullable<Gesture>): DragTarget | null => g.item.kind === 'cut'
     ? dragTarget({ geo, cut: g.item.cut, dx: g.dx, frame: g.frame, over: g.over, shift: g.shift, playhead: frame, room: props.room(g.item.cut) }) : null;
@@ -133,11 +142,16 @@ export function Tracks(props: Props) {
     const hit = lanes.find((node) => clientY < node.getBoundingClientRect().bottom) ?? lanes.at(-1)!;
     return Number(hit.dataset.track!.slice(1));
   };
+  const slips = (item: Item) => item.kind === 'cut' && props.detail(item.cut.media)?.kind !== 'image' && props.room(item.cut) !== null;
   const down = (kind: 'move' | 'in' | 'out', item: Item) => (event: PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
     event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); edgeScroll.begin(event);
-    setGesture({ kind, item, x0: event.clientX, y0: event.clientY, dx: 0, moved: kind !== 'move', frame: frameOf(event.clientX), over: item.track, shift: event.shiftKey });
+    const slipping = kind === 'move' && (event.ctrlKey || event.metaKey) && slips(item);
+    pinnedTop.current = scroll.current!.getBoundingClientRect().top;
+    setGesture({ kind: slipping ? 'slip' : kind, item, x0: event.clientX, y0: event.clientY, dx: 0, moved: kind !== 'move', frame: frameOf(event.clientX), over: item.track, shift: event.shiftKey });
   };
+  const slipOf = (g: NonNullable<Gesture>): SlipDrag | null => g.kind === 'slip' && g.moved && g.item.kind === 'cut'
+    ? { cut: g.item.cut, frames: -Math.round(g.dx / geo.pxPerFrame()) } : null;
   const resizeTo = (resize: Resize) => {
     const cell = geo.doc.cells.find((other) => other.id === resize.cell.id);
     if (!cell) return null;
@@ -159,7 +173,7 @@ export function Tracks(props: Props) {
     event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); edgeScroll.begin(event);
     setSlide({ clip, x0: event.clientX, dx: 0, moved: false });
   };
-  const drop = () => { setGesture(null); setResizing(null); setSlide(null); };
+  const drop = () => { if (gesture?.kind === 'slip') props.onSlipDrag(null); setGesture(null); setResizing(null); setSlide(null); };
   const move = (at: DragPointer) => {
     const scrolledBy = edgeScroll.update(at);
     if (resizing) { setResizing({ ...resizing, dx: at.clientX - resizing.x0 + scrolledBy.x }); return; }
@@ -172,7 +186,10 @@ export function Tracks(props: Props) {
     const dy = at.clientY - gesture.y0 + scrolledBy.y;
     const far = Math.abs(dx) > GRAB_PX || Math.abs(dy) > GRAB_PX;
     const moved = gesture.moved || (canEdit && far);
-    setGesture({ ...gesture, frame: frameOf(at.clientX), dx, moved, shift: at.shiftKey, over: gesture.kind === 'move' && Math.abs(dy) > GRAB_PX ? rowAt(at.clientY) : gesture.item.track });
+    const next = { ...gesture, frame: frameOf(at.clientX), dx, moved, shift: at.shiftKey, over: gesture.kind === 'move' && Math.abs(dy) > GRAB_PX ? rowAt(at.clientY) : gesture.item.track };
+    setGesture(next);
+    const slipped = slipOf(next);
+    if (slipped) props.onSlipDrag(slipped);
   };
   const slideTo = (s: NonNullable<Slide>) => slideTarget(geo, s.clip, s.dx, frame);
   const up = () => {
@@ -190,6 +207,8 @@ export function Tracks(props: Props) {
     if (!g) return;
     if (!g.moved) { props.onSelect(g.item.id); return; }
     if (g.item.kind !== 'cut') return;
+    const slipped = slipOf(g);
+    if (slipped) { if (slipped.frames) props.onSlip(slipped); return; }
     if (g.kind === 'move') {
       const target = moveTarget(g);
       if (target?.block === 'short') props.onShort();
@@ -197,10 +216,10 @@ export function Tracks(props: Props) {
       return;
     }
     const target = trimTo(g);
-    if (target) props.onTrim(g.item.cut, g.kind, { slot: target.slot, delta: target.delta });
+    if (target && (g.kind === 'in' || g.kind === 'out')) props.onTrim(g.item.cut, g.kind, { slot: target.slot, delta: target.delta });
   };
   const dragging = gesture !== null || resizing !== null || slide !== null;
-  const edgeScroll = useDragScroll(scroll, canvas, dragging, canEdit, move);
+  const edgeScroll = useDragScroll(scroll, canvas, dragging && gesture?.kind !== 'slip', canEdit, move);
   useEffect(() => {
     if (!dragging) return;
     const cancel = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopImmediatePropagation(); drop(); } };
@@ -211,7 +230,7 @@ export function Tracks(props: Props) {
     const target = resizeTo(resize);
     return target ? { track: resize.cell.track, seqIn: target.seqIn, end: target.seqOut, fresh: false, block: null, snapFrame: target.snapFrame } : null;
   };
-  const ghost: Ghost | null = resizing ? resizeGhost(resizing) : !gesture?.moved ? null
+  const ghost: Ghost | null = resizing ? resizeGhost(resizing) : !gesture?.moved || gesture.kind === 'slip' ? null
     : gesture.kind === 'move' ? moveTarget(gesture)
     : (() => { const target = trimTo(gesture); return target ? { track: gesture.item.track, seqIn: target.seqIn, end: target.end, fresh: false, block: null, snapFrame: target.snapFrame } : null; })();
   const sliding = slide?.moved ? { track: slide.clip.track, ...slideTo(slide) } : null;
@@ -274,7 +293,7 @@ export function Tracks(props: Props) {
   };
   const renderItem = (item: Item) => {
     const left = geo.x(item.start); const width = Math.max(4, geo.x(item.end) - left);
-    const lifted = gesture?.moved && gesture.item.id === item.id;
+    const held = gesture?.moved && gesture.item.id === item.id ? (gesture.kind === 'slip' ? ' slipping' : ' lifted') : '';
     if (item.kind === 'slate') {
       return (
         <button key={item.id} type="button" className={`clip slate${selected === item.id ? ' on' : ''}`} style={{ left, width }} data-slate={item.id} data-start={item.start} aria-pressed={selected === item.id} aria-label={`슬레이트 ${lengthLabel((item.end - item.start) / fpsValue(geo.fps))}`} onClick={() => props.onSelect(item.id)}>
@@ -283,7 +302,7 @@ export function Tracks(props: Props) {
       );
     }
     return (
-      <div key={item.id} className={`clip cut${selected === item.id ? ' on' : ''}${lifted ? ' lifted' : ''}`} style={{ left, width }} data-cut={item.id}>
+      <div key={item.id} className={`clip cut${selected === item.id ? ' on' : ''}${held}`} style={{ left, width }} data-cut={item.id}>
         <CutPictures single={thumb(item.cut)} {...strips(item.cut)} />
         <button type="button" className="clip-body" data-start={item.start} aria-pressed={selected === item.id} aria-label={`${label(item.cut)} ${lengthLabel((item.end - item.start) / fpsValue(geo.fps))}`} onPointerDown={down('move', item)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); props.onSelect(item.id); } }}>
           <span className="clip-t ell">{label(item.cut)}</span><span className="clip-d">{lengthLabel((item.end - item.start) / fpsValue(geo.fps))}</span>

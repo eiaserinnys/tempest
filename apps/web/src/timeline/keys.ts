@@ -2,7 +2,8 @@ import type { EditOptions } from '../doc/editor-store';
 import type { Merged } from '../doc/pending';
 import type { Cut, Edit, EditDoc, Rational } from '../doc/types';
 import { Geometry } from './layout';
-import { leaveCell, moveClip, moveCut, slip, slipFit } from './ops';
+import { leaveCell, moveClip, moveCut, slipFit } from './ops';
+import { slipOps, syncSounds } from './sync-sound';
 
 const KEY_BLOCK = 'input, textarea, [role=menu], [role=alertdialog], dialog, [role=radio], [role=slider], [role=separator], .knob';
 
@@ -31,16 +32,17 @@ export type Press = [Edit, EditOptions];
 
 export function slipPress(id: string, frames: number, fps: Rational, duration: number | null, onLimit: () => void): Press {
   const target = (doc: EditDoc) => doc.cuts.find((cut) => cut.id === id);
-  const fitted = (cut: Cut, { amount, presses }: Merged) => (presses > 1 ? slipFit(cut, amount, fps, duration) : amount);
+  const sounds = (doc: EditDoc, cut: Cut) => syncSounds(cut, doc.audio?.clips ?? [], fps);
+  const fitted = (doc: EditDoc, cut: Cut, { amount, presses }: Merged) => (presses > 1 ? slipFit(cut, amount, fps, duration, sounds(doc, cut)) : amount);
   return [
     (doc, merged) => {
       const cut = target(doc);
-      const count = cut && merged.amount ? fitted(cut, merged) : 0;
-      return count ? [slip(cut!, count, fps)] : null;
+      const count = cut && merged.amount ? fitted(doc, cut, merged) : 0;
+      return count ? slipOps(cut!, count, fps, sounds(doc, cut!)) : null;
     },
     {
       merge: `slip:${id}`, amount: frames, idle: true,
-      sending: (doc, merged) => { const cut = target(doc); if (cut && merged.amount && fitted(cut, merged) !== merged.amount) onLimit(); },
+      sending: (doc, merged) => { const cut = target(doc); if (cut && merged.amount && fitted(doc, cut, merged) !== merged.amount) onLimit(); },
     },
   ];
 }

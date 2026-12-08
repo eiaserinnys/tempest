@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { hasSound, sec } from '../doc/time';
 import type { AudioClip, Cut, EditDoc, MediaDetail, Rational } from '../doc/types';
-import { fpsValue } from './layout';
+import { fadeAt, sourceSecondsAt } from './clip-sound';
 
 type Audio = EditDoc['audio'];
 type Slot = { element: HTMLAudioElement; clip: AudioClip | null; url: string | null; gain: GainNode | null };
@@ -90,13 +90,11 @@ export function usePreviewAudio(props: Props) {
         } else slot.clip = clip;
         const active = playing && current.some((item) => item.id === clip.id) && Boolean(url) && !refreshing.current.has(clip.id);
         const muted = lane.mutes.some((mute) => mute.from <= frame && frame < mute.to);
-        const fadeIn = clip.fade_in ? Math.min(1, (frame - clip.seq_in) / clip.fade_in) : 1;
-        const fadeOut = clip.fade_out ? Math.min(1, (clip.seq_out - frame) / clip.fade_out) : 1;
         const level = lane.level + (clip.level_db ?? 0);
-        if (slot.gain) slot.gain.gain.value = muted ? 0 : Math.pow(10, level / 20) * Math.max(0, fadeIn) * Math.max(0, fadeOut);
+        if (slot.gain) slot.gain.gain.value = muted ? 0 : Math.pow(10, level / 20) * fadeAt(clip, frame);
         if (!active) { slot.element.pause(); continue; }
         slot.element.playbackRate = clip.atempo;
-        const time = sec(clip.src_in_t) + (frame - clip.seq_in) / fpsValue(p.fps) * clip.atempo;
+        const time = sourceSecondsAt(clip, frame, p.fps);
         if (slot.element.paused || Math.abs(slot.element.currentTime - time) > 0.2) slot.element.currentTime = Math.max(0, time);
         if (slot.element.paused) void slot.element.play().catch(() => undefined);
       }

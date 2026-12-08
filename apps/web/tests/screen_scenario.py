@@ -40,6 +40,7 @@ import probe_timeline_u13 as timeline_u13  # noqa: E402
 import probe_tracks as tracks  # noqa: E402
 import probe_trash as trash  # noqa: E402
 import probe_upload as upload  # noqa: E402
+import probe_waveform as waveform  # noqa: E402
 import probe_zoom as zoom  # noqa: E402
 from probe_media import Seed  # noqa: E402
 from probe_support import (LINES_JS, LONG_TITLE, ServerProcess, category_button, check, check_chips, check_inside_window,  # noqa: E402
@@ -417,7 +418,7 @@ def scenario(probe):
                                      ({'rule': 'console-error', 'selector': 'console', 'why': '대상 밖 기존 결함: 시험 서버의 의도된 500 응답을 브라우저가 콘솔에 기록'},)),
                                     ('split-resize-18', split.resize_18, 1440, ())]:
         probe.state(name, with_env(fn), widths=[width], themes=THEMES, allow=allow)
-    for name, fn, widths, allow in [*cut_move.STATES, *trailer_text.STATES, *captions.STATES, *caption_reveal.STATES, *inspector.STATES, *keys.STATES, *trash.STATES, *zoom.STATES, *cells.STATES, *cells_ui.STATES, *cells_menu.STATES, *sound.STATES, *audio.STATES, *audio_ops.STATES, *tracks.STATES, *timeline_u13.STATES, *optimistic.STATES, *strip_scroll.STATES, *controls.STATES, *slip_drag.STATES]:
+    for name, fn, widths, allow in [*cut_move.STATES, *trailer_text.STATES, *captions.STATES, *caption_reveal.STATES, *inspector.STATES, *keys.STATES, *trash.STATES, *zoom.STATES, *cells.STATES, *cells_ui.STATES, *cells_menu.STATES, *sound.STATES, *audio.STATES, *audio_ops.STATES, *tracks.STATES, *timeline_u13.STATES, *optimistic.STATES, *strip_scroll.STATES, *controls.STATES, *slip_drag.STATES, *waveform.STATES]:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=allow)
     for name, fn, widths, tags in cut_edit.STATES:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))

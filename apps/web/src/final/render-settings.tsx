@@ -47,7 +47,6 @@ function SettingsForm({ view, only, recorded, onClose, onStart }: Props & { view
   const initial = recorded ? { side: Math.min(recorded.w, recorded.h), fps: recorded.fps, kbps: recorded.max_bitrate_kbps ?? own.kbps } : own;
   const [picked, setPicked] = useState(initial);
   const top = useRef<HTMLDivElement>(null);
-  const foot = useRef<HTMLDivElement>(null);
   useEffect(() => { top.current?.querySelector('button')?.focus(); }, []);
 
   const sides = [...new Set([...SIDES, own.side, initial.side])].sort((a, b) => b - a);
@@ -59,7 +58,7 @@ function SettingsForm({ view, only, recorded, onClose, onStart }: Props & { view
   const row = (label: string, value: string, spoken: string, options: { id: string; content: ReactNode }[], onChange: (id: string) => void) => (
     <div ref={label === SIZE ? top : undefined} className="set-row">
       <span className="section-label" aria-hidden="true">{label}</span>
-      <Picker className="render-pick" listLabel={label} buttonLabel={`${label} ${spoken}`} icon={null} value={value} options={options} onChange={onChange} floatAbove={foot} />
+      <Picker listLabel={label} buttonLabel={`${label} ${spoken}`} icon={null} value={value} options={options} onChange={onChange} floatBelow />
     </div>
   );
   const start = () => {
@@ -85,7 +84,7 @@ function SettingsForm({ view, only, recorded, onClose, onStart }: Props & { view
         (id) => setPicked({ ...picked, fps: rates.find((rate) => rateLabel(rate) === id)! }))}
       {row(CAP, String(picked.kbps), mbps(picked.kbps), caps.map((kbps) => ({ id: String(kbps), content: named(mbps(kbps)) })),
         (id) => setPicked({ ...picked, kbps: Number(id) }))}
-      <div ref={foot} className="modal-foot">
+      <div className="modal-foot">
         <button type="button" className="btn ghost" onClick={onClose}>취소</button>
         <button type="button" className="btn primary" onClick={start}>렌더</button>
       </div>

@@ -10,7 +10,23 @@ RENDER_POST = '**/api/projects/*/render'
 DOC = '**/api/projects/*/doc'
 IS_ACTIVE_JS = 'el => el === document.activeElement'
 CLIPPED_JS = '''(el) => [el, ...el.querySelectorAll('*')].filter((node) => { const b = node.getBoundingClientRect(); const row = el.getBoundingClientRect();
-  return b.width > 0 && (b.left < row.left - 0.5 || b.right > row.right + 0.5 || (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== 'visible' && getComputedStyle(node).textOverflow !== 'ellipsis')); }).map((node) => node.className + ' ' + node.textContent)'''
+  const set = node.closest('.orow-set'); const seen = set ? Math.max(b.left, set.getBoundingClientRect().left + parseFloat(getComputedStyle(set).clipPath.split(' ')[3])) : b.left;
+  return b.width > 0 && (seen < row.left - 0.5 || b.right > row.right + 0.5 || (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== 'visible' && getComputedStyle(node).textOverflow !== 'ellipsis')); }).map((node) => node.className + ' ' + node.textContent)'''
+
+
+LINES_JS = '''(set) => { const items = [...set.children].filter((node) => !node.classList.contains('sep'));
+  const seps = [...set.children].filter((node) => node.classList.contains('sep') && getComputedStyle(node).display !== 'none');
+  const top = (node) => Math.round(node.getBoundingClientRect().top);
+  const apart = seps.filter((sep) => { const next = sep.nextElementSibling; return Math.abs(sep.getBoundingClientRect().top + sep.getBoundingClientRect().height / 2 - next.getBoundingClientRect().top - next.getBoundingClientRect().height / 2) > next.getBoundingClientRect().height / 2; }).map((sep) => sep.nextElementSibling.textContent);
+  const title = set.previousElementSibling.getBoundingClientRect().left;
+  const lines = [...new Set(items.map(top))];
+  const offLine = lines.map((line) => { const head = items.find((node) => top(node) === line); const range = document.createRange(); range.selectNodeContents(head); return range.getBoundingClientRect().left - title; }).filter((gap) => Math.abs(gap) > 1);
+  const clip = /inset\\(\\S+ \\S+ \\S+ ([\\d.]+)px\\)/.exec(getComputedStyle(set).clipPath);
+  const dotted = items.some((node) => getComputedStyle(node, '::before').content !== 'none');
+  const headDots = dotted && (!clip || Math.abs(set.getBoundingClientRect().left + Number(clip[1]) - title) > 1);
+  return { lines: lines.length, apart, offLine, headDots, text: set.innerText.replace(/\\s+/g, ' ') }; }'''
+HIDDEN_OPTIONS_JS = '''(list) => { const box = list.getBoundingClientRect(); return [...list.querySelectorAll('[role=option]')].filter((option) => { const b = option.getBoundingClientRect(); return b.top < box.top - 0.5 || b.bottom > box.bottom + 0.5; }).map((option) => option.innerText); }'''
+WINDOWS = ((1440, 1000), (1280, 720), (360, 740))
 
 
 def renders(env, target):
@@ -235,7 +251,7 @@ def settings_render(env, page, ctx):
     pending.wait_for()
     check(page.locator('.ptop .render-link').evaluate(IS_ACTIVE_JS), '렌더를 건 뒤 초점이 사라졌습니다')
     text = pending.locator('.orow-set').inner_text()
-    check(all(part in text for part in ('720×1280', '50 fps', '최대 6 Mbps')), f'거는 중 행의 설정이 {text!r}입니다')
+    check(all(part in text for part in ('720p', '50 fps', '최대 6 Mbps')), f'거는 중 행의 설정이 {text!r}입니다')
     check(pending.locator('.badge', has_text='거는 중').count() == 1, '거는 중 표시가 없습니다')
     shot(page, ctx, 'final-settings-pending')
     wait_server(lambda: len(held), 1, '렌더 요청')
@@ -248,7 +264,7 @@ def settings_render(env, page, ctx):
     check((output['w'], output['h'], output['fps'], output['max_bitrate_kbps']) == (720, 1280, {'num': 50, 'den': 1}, 6000), f'워커가 받은 출력 설정이 {output}입니다')
     finish_render(env.google, job, render_fixture(env.dev.temp))
     row.locator('.badge', has_text='완료').wait_for()
-    check(all(part in row.inner_text() for part in ('720×1280', '50 fps', '최대 6 Mbps')), f'완료 행에 설정이 없습니다: {row.inner_text()!r}')
+    check(all(part in row.inner_text() for part in ('720p', '50 fps', '최대 6 Mbps')), f'완료 행에 설정이 없습니다: {row.inner_text()!r}')
     page.locator('.mrow', has_text='파일').get_by_text('평균 129.3 Mbps').wait_for()
     clipped = row.evaluate(CLIPPED_JS)
     check(not clipped and page.evaluate(NO_OVERFLOW_JS), f'설정이 적힌 행이 넘칩니다: {clipped}')
@@ -324,6 +340,76 @@ def settings_long_resize(env, page, ctx):
     page.locator('.olist.past .orow .orow-set').wait_for()
 
 
+def check_lines(row, what, count=None):
+    found = row.locator('.orow-set').evaluate(LINES_JS)
+    check(count is None or found['lines'] == count, f'{what}: 설정 줄이 {found["lines"]}줄입니다 ({found["text"]})')
+    check(not found['apart'] and not found['headDots'], f'{what}: 구분점이 다음 항목과 다른 줄이거나 줄 머리에 남습니다 {found}')
+    check(not found['offLine'], f'{what}: 설정 줄의 글이 제목 줄과 다른 선에서 시작합니다 {found}')
+    return found
+
+
+def settings_rows(env, page, ctx):
+    s = Shorts(env)
+    target = s.project(ctx, '행 설정 줄')
+    start(s, target, ['KO', 'EN'])
+    finish_render(env.google, claim_for(env.google, target['id']), render_fixture(env.dev.temp))
+    fail_render(env.google, claim_for(env.google, target['id']), 'ffmpeg가 세그먼트 3에서 멈췄어요')
+    env.dev.call('POST', f'/api/projects/{target["id"]}/render', {'outputs': ['KO'], 'settings': {'short_side': 2160, 'max_bitrate_kbps': 40000}})
+    heartbeat(env.google, claim_for(env.google, target['id']), 0.3)
+    open_final(env, page, target)
+    rows = page.locator('.orow:has(.orow-set)')
+    page.locator('.orow .badge', has_text='렌더 중').wait_for()
+    for at, row in enumerate(rows.all()):
+        check_lines(row, f'폭 {ctx["width"]}의 {at}번 행', 1)
+    shot(page, ctx, 'final-settings-rows-wide')
+    if ctx['width'] < 1200:
+        return
+    page.locator('.final').evaluate("el => el.style.setProperty('--split-left', '300px')")
+    page.wait_for_timeout(200)
+    wrapped = [check_lines(row, f'칸 300의 {at}번 행') for at, row in enumerate(rows.all())]
+    check(any(found['lines'] > 1 for found in wrapped), f'칸 300에서 꺾인 줄이 없어 꺾임을 보지 못했습니다: {wrapped}')
+    shot(page, ctx, 'final-settings-rows-narrow')
+
+
+def settings_lists(env, page, ctx):
+    target = Shorts(env).project(ctx, '목록 전부 보기')
+    open_final(env, page, target)
+    page.locator('.ptop .render-link').click()
+    dialog = dialog_of(page)
+    for width, height in WINDOWS:
+        page.set_viewport_size({'width': width, 'height': height})
+        page.wait_for_timeout(200)
+        placed = dialog.bounding_box()
+        for label in ('해상도', '프레임레이트', '최대 비트레이트'):
+            button = field(dialog, label)
+            button.click()
+            listbox = dialog.get_by_role('listbox', name=label)
+            listbox.wait_for()
+            what = f'{width}x{height}의 {label} 목록'
+            hidden = listbox.evaluate(HIDDEN_OPTIONS_JS)
+            check(not hidden, f'{what}에서 가려진 항목: {hidden}')
+            box, under = listbox.bounding_box(), button.bounding_box()
+            check(box['y'] >= placed['y'], f'{what} 위 끝 {box["y"]}이 창 위 끝 {placed["y"]}보다 위입니다')
+            check(0 <= box['y'] - under['y'] - under['height'] <= 8, f'{what}이 단추 바로 아래가 아닙니다: {box} / {under}')
+            check_inside_window(page, listbox, what)
+            check(dialog.bounding_box() == placed, f'{what}을 열자 창이 움직였습니다')
+            if label == '해상도':
+                shot(page, ctx, f'final-settings-list-{height}')
+            page.keyboard.press('Escape')
+            listbox.wait_for(state='detached')
+            check(button.evaluate(IS_ACTIVE_JS), f'{what}을 닫은 뒤 초점이 단추에 없습니다')
+    page.set_viewport_size({'width': ctx['width'], 'height': 360})
+    page.wait_for_timeout(200)
+    field(dialog, '해상도').click()
+    listbox = dialog.get_by_role('listbox', name='해상도')
+    listbox.wait_for()
+    check_inside_window(page, listbox, '낮은 화면의 해상도 목록')
+    check(listbox.evaluate("el => el.scrollHeight > el.clientHeight && (el.hasAttribute('data-up') || el.hasAttribute('data-down'))"), '낮은 화면에서 가려진 항목을 흐림으로 알리지 않습니다')
+    shot(page, ctx, 'final-settings-list-short')
+    page.keyboard.press('Escape')
+    listbox.wait_for(state='detached')
+
+
 def settings_doc_error(env, page, ctx):
     target = Shorts(env).project(ctx, '설정 불러오기 실패')
     held = []
@@ -339,7 +425,7 @@ def settings_doc_error(env, page, ctx):
         route.fulfill(status=500, content_type='application/json', body='{}')
     dialog.get_by_text('프로젝트 설정을 불러오지 못했어요').wait_for()
     check_fits(page, dialog, '불러오기 실패 창')
-    shot(page, ctx, 'final-settings-doc-error')
+    shot(page, ctx, 'final-settings-doc-failed')
     page.unroute(DOC)
     dialog.get_by_role('button', name='다시 시도').click()
     dialog_of(page)
@@ -349,7 +435,7 @@ def settings_doc_error(env, page, ctx):
 
 SETTINGS_STATES = [
     ('final-settings-open', settings_open, ('modal',)), ('final-settings-render', settings_render, ()), ('final-settings-failed-start', settings_failed_start, ('failed',)),
-    ('final-settings-long', settings_long_resize, ()), ('final-settings-doc-error', settings_doc_error, ('failed', 'modal')),
+    ('final-settings-long', settings_long_resize, ()), ('final-settings-rows', settings_rows, ()), ('final-settings-lists', settings_lists, ('modal',)), ('final-settings-doc-error', settings_doc_error, ('failed', 'modal')),
 ]
 
 STATES = [

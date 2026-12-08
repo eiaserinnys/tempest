@@ -139,7 +139,8 @@ svg.i.lg { width: var(--icon-lg); height: var(--icon-lg); }
 .grow { flex: 1 1 auto; min-width: 0; }
 .sp { flex: 1 1 auto; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.sep { display: inline-block; width: 3px; height: 3px; margin: 0 6px; border-radius: var(--r-pill); background: currentColor; opacity: 0.6; vertical-align: middle; flex: none; }
+:root { --sep-size: 3px; --sep-gap: 6px; --sep-slot: calc(var(--sep-size) + var(--sep-gap) * 2); }
+.sep, .orow-set > span::before { display: inline-block; width: var(--sep-size); height: var(--sep-size); margin: 0 var(--sep-gap); border-radius: var(--r-pill); background: currentColor; opacity: 0.6; vertical-align: middle; flex: none; }
 .badge > .sep, .row > .sep { margin: 0 2px; }
 .err-text { color: var(--err); }
 

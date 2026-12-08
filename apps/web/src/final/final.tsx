@@ -34,8 +34,8 @@ export function FinalSkeleton() {
 function SettingsLine({ settings: { w, h, fps, max_bitrate_kbps: cap } }: { settings: RenderSettingsView }) {
   return (
     <span className="meta orow-set">
-      <span>{w}×{h}</span><span className="sep" aria-hidden="true" /><span>{rateLabel(fps)} fps</span>
-      {cap !== null && <><span className="sep" aria-hidden="true" /><span>최대 {mbps(cap)}</span></>}
+      <span>{Math.min(w, h)}p</span><span>{rateLabel(fps)} fps</span>
+      {cap !== null && <span>최대 {mbps(cap)}</span>}
     </span>
   );
 }

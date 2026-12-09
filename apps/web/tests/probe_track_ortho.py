@@ -4,8 +4,13 @@ from probe_cut_move import center
 from probe_drag import hold, release
 from probe_editor import open_editor, settle
 from probe_support import check, check_inside_window
-from probe_track_ortho_support import (FPS, EMPTY_CELL, OPEN_MENU, version, stage, until, one, now, source, beat, sound, cut_body, lane, middle, per_frame,
-                                         grip, drag_by, tall, opened, shot, inspector, track_picker, right_click, focused, choose)
+from probe_track_ortho_support import (FPS, FOCUSED_JS, EMPTY_CELL, OPEN_MENU, version, stage, until, one, now, source, beat, sound, cut_body, lane, middle, per_frame,
+                                         grip, drag_by, tall, opened, shot, inspector, track_picker, right_click, focused, choose, bound_cut, entries)
+
+SLATE_LABELS_JS = '''(el) => { const [left, right] = [...el.querySelectorAll('.edge')].map((edge) => edge.getBoundingClientRect());
+  return [...el.querySelectorAll('.clip-t, .clip-d')].map((label) => { const box = label.getBoundingClientRect(), style = getComputedStyle(label);
+    return { text: label.textContent, cut: label.scrollWidth > label.clientWidth, ellipsis: style.display === 'block' && style.textOverflow === 'ellipsis' && style.overflowX === 'hidden',
+      clear: box.left >= left.right - 0.5 && box.right <= right.left + 0.5 }; }); }'''
 
 
 def audio_track(env, page, ctx):
@@ -137,6 +142,10 @@ def slate_cell(env, page, ctx):
     drag_by(page, slate.locator('.edge.out'), -span(6, 8))
     until(env, page, target, lambda d: one(d, 'slate', 'sl_1')['slot'] == {'from_marker': 4, 'to_marker': 6}, '슬레이트 뒤 트림')
     settle(page)
+    shot(page, ctx, 'short')
+    name, length = slate.evaluate(SLATE_LABELS_JS)
+    check(name['cut'] and name['ellipsis'], f'짧은 슬레이트 이름표가 말줄임 없이 글자 중간에서 잘립니다: {name}')
+    check(not length['cut'] and name['clear'] and length['clear'], f'짧은 슬레이트의 길이 글이 잘리거나 손잡이 밑으로 들어갑니다: {name} / {length}')
     slate.focus()
     page.keyboard.press('Control+ArrowRight')
     until(env, page, target, lambda d: one(d, 'slate', 'sl_1')['slot'] == {'from_marker': 5, 'to_marker': 7}, '슬레이트 키보드 이동')
@@ -238,12 +247,16 @@ def inspect(env, page, ctx):
     lib = env.library()
     target = stage(env, ctx, '속성창 트랙', extra=[
         {'op': 'cut.add', 'args': {'id': 'c_high', 'media': lib['scenes'][3]['media'], 'src_in_t': lib['scenes'][3]['in_t'], 'src_out_t': lib['scenes'][3]['out_t'], 'seq_in': 960, 'track': 3}},
+        bound_cut(env),
     ])
     opened(env, page, target)
-    cut_body(page, 'c_a').click()
     panel = inspector(page, '고른 컷')
-    panel.wait_for()
-    shot(page, ctx, 'open')
+    for cut_id, label, frames, what in (('c_bound', '칸', '720–840', 'bound'), ('c_a', '길이', '480–600', 'open')):
+        cut_body(page, cut_id).click()
+        panel.wait_for()
+        shot(page, ctx, what)
+        first = panel.evaluate('(el) => { const dt = el.querySelector(".facts > dt"); return [dt.textContent, dt.nextElementSibling.textContent]; }')
+        check(first == [label, '2.0초'] and frames not in panel.inner_text(), f'{cut_id}: 첫 행이 「{label}」에 길이만이 아니라 프레임 범위를 되풀이합니다: {first}')
     check(track_picker(panel).count() == 1 and track_picker(panel).inner_text().strip() == 'V1', '컷 속성창에 지금 트랙을 보이는 「트랙」 행이 없습니다')
     track_picker(panel).click()
     options = page.get_by_role('listbox', name='트랙').get_by_role('option')
@@ -284,8 +297,19 @@ def inspect(env, page, ctx):
 
 
 def menu(env, page, ctx):
-    target = stage(env, ctx, '요소 우클릭 메뉴')
+    target = stage(env, ctx, '요소 우클릭 메뉴', extra=[bound_cut(env)])
     opened(env, page, target)
+    found, items = right_click(page, cut_body(page, 'c_bound'), '칸')
+    names = [name for name, _ in items]
+    shot(page, ctx, 'bound')
+    check('칸 지우기' in names and '컷 지우기' in names and '지우기' not in names, f'칸에 묶인 컷 메뉴의 지우기 이름이 대상을 말하지 않습니다: {names}')
+    page.keyboard.press('Escape')
+    sound(page, 'a_music').focus()
+    page.keyboard.press('Shift+F10')
+    found, items = entries(page, '소리')
+    check(items == [('위 트랙으로', True), ('아래 트랙으로', False), ('지우기', False)], f'맨 위 줄 소리 메뉴의 위 트랙이 잠기지 않았습니다: {items}')
+    check(found.get_by_role('menuitem', name='아래 트랙으로').evaluate(FOCUSED_JS), '키보드로 연 메뉴의 첫 초점이 잠기지 않은 첫 항목이 아닙니다')
+    page.keyboard.press('Escape')
     found, items = right_click(page, sound(page, 'a_hit'), '소리')
     check(items == [('위 트랙으로', False), ('아래 트랙으로', False), ('지우기', False)], f'소리 메뉴 항목이 다릅니다: {items}')
     check_inside_window(page, found, '소리 메뉴')
@@ -294,11 +318,12 @@ def menu(env, page, ctx):
     until(env, page, target, lambda d: one(d, 'clip', 'a_hit')['track'] == 'A1', '메뉴로 아래 트랙')
     settle(page)
     _, items = right_click(page, sound(page, 'a_hit'), '소리')
-    check(items == [('위 트랙으로', False), ('지우기', False)], f'맨 아래 줄 소리 메뉴에 아래 트랙이 있습니다: {items}')
+    shot(page, ctx, 'sound-last-row')
+    check(items == [('위 트랙으로', False), ('아래 트랙으로', True), ('지우기', False)], f'맨 아래 줄 소리 메뉴의 아래 트랙이 잠기지 않았습니다: {items}')
     page.keyboard.press('Escape')
 
     found, items = right_click(page, cut_body(page, 'c_a'), '컷')
-    check(items == [('위 트랙으로', False), ('지우기', False)], f'컷 메뉴 항목이 다릅니다: {items}')
+    check(items == [('위 트랙으로', False), ('아래 트랙으로', True), ('지우기', False)], f'컷 메뉴 항목이 다릅니다: {items}')
     page.keyboard.press('Escape')
 
     found, items = right_click(page, page.locator('[data-slate="sl_1"]'), '슬레이트')

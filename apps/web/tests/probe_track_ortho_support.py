@@ -45,6 +45,10 @@ def stage(env, ctx, name, extra=()):
     return target
 
 
+def bound_cut(env):
+    return {'op': 'cut.add_from_scene', 'args': {'id': 'c_bound', 'scene_id': env.library()['scenes'][0]['id'], 'cell_id': 'k_1'}}
+
+
 def until(env, page, target, ok, what):
     for _ in range(40):
         current = doc(env, target)

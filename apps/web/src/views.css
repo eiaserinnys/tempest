@@ -326,7 +326,8 @@ span.bfield { padding-right: var(--sp-1); }
 .clip-d { font-size: var(--type-meta); position: relative; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .clip.cut .clip-t, .clip.cut .clip-d, .cut-sound { background: var(--scrim); border-radius: var(--r-mark); padding: 0 var(--sp-1); }
 .clip.cut { container-type: inline-size; }
-.clip.cut .clip-t { display: block; }
+.clip.cut .clip-t, .clip.slate .clip-t { display: block; }
+.clip.slate .clip-t > .i { vertical-align: text-top; margin-inline-end: var(--sp-1); }
 .clip.cut > canvas { position: absolute; bottom: 0; height: 50%; background: var(--scrim); color: var(--ok); pointer-events: none; }
 .cut-sound { position: absolute; right: var(--sp-2); bottom: var(--sp-1); height: min(1lh, (100% - 2 * var(--sp-1)) / 2); display: flex; align-items: center; font-size: var(--type-meta); }
 @container (max-width: 6.5em) { .cut-sound { display: none; } }

@@ -79,8 +79,8 @@ export function useCellActions({ geo, langs, apply, label, room, tellShort, focu
     if ('elementId' in menu && menu.elementId !== undefined) {
       const element = elementOf(geo.doc, menu.elementId);
       if (!element) return null;
-      const own = elementEntries(geo.doc, element.id, { moveToTrack, removeElement }, close);
       const box = geo.cells.find((other) => other.id === menu.cellId);
+      const own = elementEntries(geo.doc, element.id, { moveToTrack, removeElement }, close, box ? `${element.name} 지우기` : undefined);
       return box ? { label: '칸', entries: [...cellEntries(box), ...own] } : { label: element.name, entries: [...(menu.create ? [createEntry(menu.create)] : []), ...own] };
     }
     if ('cellId' in menu) {

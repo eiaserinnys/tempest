@@ -90,7 +90,7 @@ export function CutInspector({ cut, scene, mediaName, thumb, fps, clips, sound, 
         <SourceFile key={cut.id} cut={cut} mediaName={mediaName} />
       </div>
       <dl className="facts">
-        <dt>칸</dt><dd className="row">{slotLabel(cut.slot) ?? `${cut.seq_in}–${cut.seq_out}f`}<span className="sep" aria-hidden="true" />{lengthLabel(frames / rate)}{cut.slot && <LockIcon />}</dd>
+        <dt>{cut.slot || cut.cell_id ? '칸' : '길이'}</dt><dd className="row">{cut.slot && <>{slotLabel(cut.slot)}<span className="sep" aria-hidden="true" /></>}{lengthLabel(frames / rate)}{cut.slot && <LockIcon />}</dd>
         <dt>트랙</dt><dd>{track}</dd>
         <dt>시작</dt><dd>{edgeField('시작', 'start', 'in', cut.seq_in)}</dd>
         <dt>끝</dt><dd>{edgeField('끝', 'end', 'out', cut.seq_out)}</dd>

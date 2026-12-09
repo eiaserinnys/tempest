@@ -5,6 +5,7 @@ import type { MediaViews, Scene } from '../doc/types';
 import { CloseIcon, PauseGlyph, PencilIcon, PlayGlyph, PlusIcon, VideoIcon } from '../icons';
 import { followLink, sourcePath } from '../router';
 import { InlineEdit, useRestoringFocus } from '../screens/inline-edit';
+import { usePlayerSound } from '../source/sound';
 import { Person, SoundButton } from '../ui/controls';
 import { sceneClip, sceneThumb, type Use } from './data';
 import { SceneTile } from './scene-tile';
@@ -17,16 +18,16 @@ type Props = {
 export function ClipPlayer({ url, poster, length, fps, action }: { url: string | null; poster?: string | null; length: number; fps: number | null; action?: ReactNode }) {
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(true);
+  const { muted, choose, play } = usePlayerSound(video);
   const [time, setTime] = useState(0);
   useEffect(() => { setPlaying(false); setTime(0); }, [url]);
-  const toggle = () => { const v = video.current; if (!v) return; if (v.paused) void v.play(); else v.pause(); };
+  const toggle = () => { const v = video.current; if (!v) return; if (v.paused) play(); else v.pause(); };
   return (
     <div className="clip-player">
       <div className="clip-stage">
         {url ? <video ref={video} src={url} poster={poster ?? undefined} muted={muted} playsInline preload="auto" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)} />
           : poster ? <img src={poster} alt="" /> : <span className="thumb-blank"><VideoIcon large /></span>}
-        {url && <SoundButton muted={muted} onChange={setMuted} />}
+        {url && <SoundButton muted={muted} onChange={choose} />}
       </div>
       <div className="clip-bar">
         <button type="button" className="ibtn" disabled={!url} aria-label={playing ? '멈춤' : '재생'} title={playing ? '멈춤' : '재생'} onClick={toggle}>{playing ? <PauseGlyph /> : <PlayGlyph />}</button>

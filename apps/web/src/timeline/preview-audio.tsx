@@ -49,6 +49,8 @@ export function usePreviewAudio(props: Props) {
   };
   const pause = () => slots.current.forEach((slot) => slot.element.pause());
   const wake = () => {
+    failed.current.forEach((id) => attempted.current.delete(id));
+    failed.current.clear();
     const ctx = context.current ?? new AudioContext(); context.current = ctx;
     void ctx.resume();
     slots.current.forEach((slot) => {
@@ -56,6 +58,10 @@ export function usePreviewAudio(props: Props) {
       slot.gain!.gain.value = 0;
       if (slot.element.src) { void slot.element.play().catch(() => undefined); slot.element.pause(); }
     });
+  };
+  const loaded = (key: string) => {
+    const clip = slots.current.get(key)?.clip;
+    if (clip) attempted.current.delete(clip.id);
   };
   const error = (key: string) => {
     const slot = slots.current.get(key); const clip = slot?.clip;
@@ -107,7 +113,7 @@ export function usePreviewAudio(props: Props) {
       slots.current.set(key, { element, clip: null, url: null, gain: null });
       if (context.current) connect(slots.current.get(key)!, context.current);
     });
-    return <audio key={key} crossOrigin="anonymous" preload="auto" ref={refs.current.get(key)} onError={() => error(key)} />;
+    return <audio key={key} crossOrigin="anonymous" preload="auto" ref={refs.current.get(key)} onLoadedData={() => loaded(key)} onError={() => error(key)} />;
   }));
   return { elements, sync, wake, pause };
 }

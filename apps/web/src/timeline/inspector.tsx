@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { clock, lengthLabel, sec, subT, toFrames } from '../doc/time';
+import { lengthLabel, subT, toFrames } from '../doc/time';
 import type { AudioClip, Cell, Cut, Edit, Op, Outcome, Rational, Scene, Slate } from '../doc/types';
-import { BackIcon, LockIcon, MergeIcon, NextIcon, TrashIcon, UnlinkIcon, VideoIcon } from '../icons';
+import { BackIcon, CheckIcon, CopyIcon, LockIcon, MergeIcon, NextIcon, TrashIcon, UnlinkIcon, VideoIcon, WarnIcon } from '../icons';
 import { Kbd, Switch } from '../ui/controls';
 import { TimeField } from '../ui/num-field';
 import { SliderField } from '../ui/slider';
+import { useCopy } from '../ui/use-copy';
 import { fpsValue, slotLabel } from './layout';
 import { decibel, onCut, setAudio, setDissolve, setMotion, setOpacity, setSpeed, SOURCE_SOUND } from './ops';
+import { sourceRangeLabel, sourceRangeText } from './source-range';
 import { splitSound } from './split-sound';
 import { setSyncLevel, syncSounds } from './sync-sound';
 
@@ -22,6 +24,20 @@ export function slipLabel(srcIn: Rational, scene: Pick<Scene, 'in_t'> | undefine
   if (!scene) return `${toFrames(srcIn, fps)}f`;
   const offset = toFrames(subT(srcIn, scene.in_t), fps);
   return `${offset > 0 ? '+' : ''}${offset}f`;
+}
+
+function SourceFile({ cut, mediaName }: Pick<CutProps, 'cut' | 'mediaName'>) {
+  const { copied, failed, copy } = useCopy();
+  return (
+    <span className="insp-file">
+      <span className="meta ell selectable">{mediaName}</span>
+      <span className="row">
+        <span className="meta selectable">원본 구간 {sourceRangeLabel(cut)}</span>
+        <button type="button" className="ibtn sm" aria-label="원본 구간 복사" title="원본 구간 복사" onClick={() => copy(sourceRangeText(mediaName, cut))}>{copied ? <CheckIcon /> : failed ? <WarnIcon /> : <CopyIcon />}</button>
+      </span>
+      <span className="sr-only" role="status" aria-live="polite">{copied ? '복사했어요' : failed ? '복사 못 했어요' : ''}</span>
+    </span>
+  );
 }
 
 export function CutInspector({ cut, scene, mediaName, thumb, fps, clips, sound, canEdit, onSlip, onEdit, onLive, onRemove }: CutProps) {
@@ -67,10 +83,7 @@ export function CutInspector({ cut, scene, mediaName, thumb, fps, clips, sound, 
       </div>
       <div className="insp-src">
         {thumb ? <img src={thumb} alt="" /> : <span className="thumb-blank"><VideoIcon /></span>}
-        <span className="insp-file">
-          <span className="meta ell selectable">{mediaName}</span>
-          <span className="meta selectable">소스 창 {clock(sec(cut.src_in_t), 2)} → {clock(sec(cut.src_out_t), 2)}</span>
-        </span>
+        <SourceFile key={cut.id} cut={cut} mediaName={mediaName} />
       </div>
       <dl className="facts">
         <dt>칸</dt><dd className="row">{slotLabel(cut.slot) ?? `${cut.seq_in}–${cut.seq_out}f`}<span className="sep" aria-hidden="true" />{lengthLabel(frames / rate)}{cut.slot && <LockIcon />}</dd>

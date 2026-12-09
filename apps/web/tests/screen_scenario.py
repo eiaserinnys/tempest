@@ -23,6 +23,7 @@ import probe_drag as drag  # noqa: E402
 import probe_editor as editor  # noqa: E402
 import probe_intake as intake  # noqa: E402
 import probe_inspector as inspector  # noqa: E402
+import probe_inspector_source as inspector_source  # noqa: E402
 import probe_invite as invite  # noqa: E402
 import probe_keys as keys  # noqa: E402
 import probe_like as like  # noqa: E402
@@ -113,7 +114,7 @@ def scenario(probe):
     google = ServerProcess('google', server)
     probe.servers.extend([google, server])
     env = library.Env(server, google, Seed(server, google), probe.servers)
-    probe.context_options(locale='ko-KR', reduced_motion='reduce')
+    probe.context_options(locale='ko-KR', reduced_motion='reduce', permissions=['clipboard-read', 'clipboard-write'])
     seeded = {}
 
     def seed():
@@ -424,7 +425,7 @@ def scenario(probe):
                                      ({'rule': 'console-error', 'selector': 'console', 'why': '대상 밖 기존 결함: 시험 서버의 의도된 500 응답을 브라우저가 콘솔에 기록'},)),
                                     ('split-resize-18', split.resize_18, 1440, ())]:
         probe.state(name, with_env(fn), widths=[width], themes=THEMES, allow=allow)
-    for name, fn, widths, allow in [*cut_move.STATES, *trailer_text.STATES, *captions.STATES, *caption_reveal.STATES, *caption_drag.STATES, *inspector.STATES, *keys.STATES, *trash.STATES, *zoom.STATES, *cells.STATES, *cells_ui.STATES, *cells_menu.STATES, *cell_remove.STATES, *sound.STATES, *audio.STATES, *audio_ops.STATES, *tracks.STATES, *timeline_u13.STATES, *optimistic.STATES, *like.STATES, *like_near.STATES, *strip_scroll.STATES, *controls.STATES, *slip_drag.STATES, *waveform.STATES, *cut_sound.STATES]:
+    for name, fn, widths, allow in [*cut_move.STATES, *trailer_text.STATES, *captions.STATES, *caption_reveal.STATES, *caption_drag.STATES, *inspector.STATES, *inspector_source.STATES, *keys.STATES, *trash.STATES, *zoom.STATES, *cells.STATES, *cells_ui.STATES, *cells_menu.STATES, *cell_remove.STATES, *sound.STATES, *audio.STATES, *audio_ops.STATES, *tracks.STATES, *timeline_u13.STATES, *optimistic.STATES, *like.STATES, *like_near.STATES, *strip_scroll.STATES, *controls.STATES, *slip_drag.STATES, *waveform.STATES, *cut_sound.STATES]:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=allow)
     for name, fn, widths, tags in cut_edit.STATES:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))

@@ -1,4 +1,5 @@
 import io
+import re
 import time
 
 from PIL import Image
@@ -381,6 +382,86 @@ def resize_18(env, page, ctx):
     check(page.get_by_role('complementary', name='고른 컷').count() == 1, '폭을 바꾸자 고른 컷이 풀렸습니다')
 
 
+CLIPBOARD_JS = '() => navigator.clipboard.readText()'
+RANGE_TEXT = re.compile(r'^원본 구간 (\S+) → (\S+)$')
+REAL_NAME = 'S0102_Combo_A3DG_H_v2.mp4'
+LAYOUT_JS = '''() => { const panel = document.querySelector('.insp').getBoundingClientRect();
+  return [...document.querySelectorAll('.insp-file .selectable, .insp-file button, .insp .facts > dt, .insp .facts > dd')]
+    .flatMap(el => { const r = el.getBoundingClientRect(); return [r.x - panel.x, r.y - panel.y, r.width, r.height, el.scrollWidth, el.clientWidth]; }); }'''
+NAME_JS = '() => { const el = document.querySelector(".insp-file .selectable"); return [el.clientWidth, el.scrollWidth]; }'
+
+
+def named_project(env, ctx, name):
+    target = project(env, ctx, '원본 구간 이름', grid=False)
+    media = env.seed.media(target, name)
+    version = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['version']
+    env.dev.call('POST', f'/api/projects/{target["id"]}/batch', {'base_version': version, 'batch_id': f'named-{time.time_ns()}', 'ops': [
+        {'op': 'cut.add', 'args': {'id': 'c_named', 'media': media['id'], 'src_in_t': {'num': 7913, 'den': 1000}, 'src_out_t': {'num': 10371, 'den': 1000}, 'seq_in': 0}}]})
+    return target
+
+
+def status_text(page, text):
+    return page.locator('.insp-file [aria-live=polite]').get_by_text(text, exact=True)
+
+
+def rest_layout(page):
+    copy_button(page).scroll_into_view_if_needed()
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(200)
+    return page.evaluate(LAYOUT_JS), page.evaluate(NAME_JS)
+
+
+def check_same_layout(page, rest, what):
+    layout, name = rest
+    now = page.evaluate(LAYOUT_JS)
+    check(len(now) == len(layout) and all(abs(a - b) <= 1 for a, b in zip(layout, now)),
+          f'{what}: 속성창 자리가 평소와 다릅니다. 이름 [보이는 폭, 전체 폭] {name} → {page.evaluate(NAME_JS)}')
+
+
+def check_whole_name(page, what):
+    client, scroll = page.evaluate(NAME_JS)
+    check(scroll <= client, f'{what}: {REAL_NAME}이 잘립니다. 보이는 폭 {client}, 전체 폭 {scroll}')
+
+
+def range_line(page):
+    return page.get_by_role('complementary', name='고른 컷').get_by_text(RANGE_TEXT)
+
+
+def copy_button(page):
+    return page.get_by_role('button', name='원본 구간 복사')
+
+
+def copied_line(env, page, target):
+    cut = the_cut(env, target)
+    seconds = [cut[key]['num'] / cut[key]['den'] for key in ('src_in_t', 'src_out_t')]
+    shown = RANGE_TEXT.match(range_line(page).inner_text().strip()).groups()
+    name = page.locator('.insp-file .selectable').first.inner_text()
+    return f'{name} {seconds[0]:.3f}초 ~ {seconds[1]:.3f}초 ({shown[0]} → {shown[1]})'
+
+
+def source_copy(env, page, ctx):
+    target = named_project(env, ctx, REAL_NAME)
+    opened(env, page, target)
+    before, was = range_line(page).inner_text(), the_cut(env, target)['src_in_t']
+    page.get_by_role('button', name='1프레임 뒤로 슬립').click(modifiers=['Shift'])
+    check(range_line(page).inner_text() != before, f'슬립 직후 원본 구간 글이 그대로입니다: {before}')
+    wait_cut(env, page, target, lambda c: c['src_in_t'] != was, '슬립')
+    rest, icon = rest_layout(page), copy_button(page).inner_html()
+    check_whole_name(page, f'{ctx["width"]} 평소')
+    copy_button(page).click()
+    status_text(page, '복사했어요').wait_for()
+    page.mouse.move(0, 0)
+    check_same_layout(page, rest, f'{ctx["width"]} 복사 성공')
+    check_whole_name(page, f'{ctx["width"]} 복사 성공')
+    check(copy_button(page).inner_html() != icon and copy_button(page).bounding_box()['width'] == 28, '복사 성공에 단추 아이콘이 안 바뀌거나 단추 크기가 28이 아닙니다')
+    check(page.locator('.insp-file [role=status].sr-only').inner_text() == '복사했어요', '복사 알림이 화면에서 숨긴 상태 영역에 없습니다')
+    expected = copied_line(env, page, target)
+    check(page.evaluate(CLIPBOARD_JS) == expected, f'복사한 글이 화면 값과 다릅니다: {page.evaluate(CLIPBOARD_JS)} / {expected}')
+    check(page.evaluate(OVERFLOW_JS) and page.evaluate(INSPECTOR_FIT_JS), f'{ctx["width"]}에서 복사 표시가 속성창을 넘칩니다')
+    status_text(page, '복사했어요').wait_for(state='detached', timeout=4000)
+    check(copy_button(page).inner_html() == icon, '2초 뒤 복사 아이콘으로 돌아오지 않았습니다')
+
+
 STEPS = [
     ('위치 가로', ['ArrowUp', 'ArrowDown'], ['0.51', '0.50']), ('위치 세로', ['ArrowDown'], ['0.49']),
     ('디졸브 인', ['ArrowUp', 'ArrowUp', 'ArrowDown'], ['0.02', '0.03', '0.02']), ('디졸브 아웃', ['ArrowUp'], ['0.02']),
@@ -394,4 +475,5 @@ STATES = [
     ('inspector-wheel', wheel, [1440], ()), ('inspector-step', step, [1440], ()), ('inspector-plain', plain, [1440, 360], ()),
     ('inspector-invalid', invalid, [1440], ()), ('inspector-hint', hint, [1440, 1100, 360], ()),
     ('inspector-worker-shorts', worker_shorts, [1440, 360], ()), ('inspector-worker-slate', worker_slate, [1440, 360], ()),
+    ('inspector-source-copy', source_copy, [1440, 1100, 360], ()),
 ]

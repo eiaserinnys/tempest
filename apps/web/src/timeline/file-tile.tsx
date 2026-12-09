@@ -28,7 +28,7 @@ export function FileTile({ file, views, scenes, used, selected, canDrag, onPick,
       <button type="button" className="thumb" aria-label={duration === null ? file.name : `${file.name} ${lengthLabel(duration)}`} aria-pressed={selected}
         draggable={piece !== null} onDragStart={piece ? (event) => { startDrag(event, { kind: 'media', id: file.id }); onDrag?.(piece); } : undefined} onDragEnd={piece ? () => onDrag?.(null) : undefined}
         onClick={onPick} onPointerEnter={() => { if (file.thumbs) ensureStrip(file.id); }} onPointerMove={duration !== null ? move : undefined} onPointerLeave={() => setScrub(null)}>
-        {frame ? <img src={frame.url} alt="" draggable={false} /> : file.poster_url ? <img src={file.poster_url} alt="" draggable={false} /> : <span className="thumb-blank"><VideoIcon /></span>}
+        {frame ? <img loading="lazy" decoding="async" src={frame.url} alt="" draggable={false} /> : file.poster_url ? <img loading="lazy" decoding="async" src={file.poster_url} alt="" draggable={false} /> : <span className="thumb-blank"><VideoIcon /></span>}
         {used > 0 && !scrubbing && <span className="badge on-scrim used-badge">씀 {used}</span>}
         {scrubbing && <><span className="badge on-scrim scrub-time">{clock(at)}</span><i className="scrub-line" style={{ left: `${(scrub ?? 0) * 100}%` }} /></>}
         {file.status === 'failed' && <span className="badge on-scrim state-badge"><span className="dot err" />실패</span>}

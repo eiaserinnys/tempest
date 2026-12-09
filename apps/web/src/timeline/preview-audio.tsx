@@ -2,15 +2,11 @@ import { useEffect, useRef } from 'react';
 import { hasSound, sec } from '../doc/time';
 import type { AudioClip, Cut, EditDoc, MediaDetail, Rational } from '../doc/types';
 import { cutClip, fadeAt, sourceSecondsAt } from './clip-sound';
-import { fpsValue } from './layout';
 
 type Audio = EditDoc['audio'];
 type Slot = { element: HTMLAudioElement; clip: AudioClip | null; url: string | null; gain: GainNode | null };
 type Lane = { key: string; clips: AudioClip[]; level: number; mutes: Audio['mutes'] };
 type Props = { audio: Audio; cuts: Cut[]; details: Map<string, MediaDetail>; fps: Rational; refreshDetail: (id: string) => Promise<MediaDetail | null> };
-
-const AHEAD_CLIPS = 3;
-const AHEAD_SECONDS = 10;
 
 export const urlOf = (detail: MediaDetail | undefined | null) => detail?.kind === 'video' ? detail.views.proxy_url : detail?.views.audio_proxy_url ?? detail?.url ?? null;
 
@@ -31,7 +27,7 @@ function poolSize(clips: AudioClip[]) {
   edges.sort((a, b) => a.frame - b.frame || a.change - b.change);
   let active = 0; let max = 0;
   for (const edge of edges) { active += edge.change; max = Math.max(max, active); }
-  return max + AHEAD_CLIPS;
+  return max + 1;
 }
 
 export function usePreviewAudio(props: Props) {
@@ -85,9 +81,8 @@ export function usePreviewAudio(props: Props) {
     for (const lane of lanesOf(p)) {
       const clips = lane.clips.filter((clip) => !clip.muted && !failed.current.has(clip.id)).sort((a, b) => a.seq_in - b.seq_in);
       const current = clips.filter((clip) => clip.seq_in <= frame && frame < clip.seq_out);
-      const horizon = frame + AHEAD_SECONDS * fpsValue(p.fps);
-      const upcoming = clips.filter((clip) => clip.seq_in > frame && clip.seq_in <= horizon).slice(0, AHEAD_CLIPS);
-      const wanted = [...current, ...upcoming];
+      const next = clips.find((clip) => clip.seq_in > frame);
+      const wanted = next ? [...current, next] : current;
       const pool = [...slots.current.entries()].filter(([key]) => laneOf(key) === lane.key).map(([, slot]) => slot);
       for (const slot of pool) if (slot.clip && !wanted.some((clip) => clip.id === slot.clip!.id)) { slot.element.pause(); slot.clip = null; }
       for (const clip of wanted) {

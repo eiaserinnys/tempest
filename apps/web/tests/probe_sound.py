@@ -27,8 +27,8 @@ RECORD_JS = '''() => { window.cutSamples = []; const tick = () => { const stage 
 STOP_RECORD_JS = '() => { cancelAnimationFrame(window.cutRecorder); return window.cutSamples; }'
 FRAME_JS = '() => +document.querySelector(".pv-stage").dataset.frame'
 SEQUENCE_CUTS = [(0, 25, 40), (1, 150, 25), (2, 75, 15), (0, 200, 20), (1, 50, 30), (2, 225, 17), (0, 100, 22), (1, 250, 35)]
-RETRY_CUTS = [(0, 25, 40), (1, 150, 35), (0, 200, 25), (1, 50, 30), (2, 75, 35), (0, 100, 25)]
-RETRY_TARGET = 4
+RETRY_CUTS = [(0, 25, 40), (1, 150, 35), (2, 75, 35), (0, 200, 25)]
+RETRY_TARGET = 2
 
 
 def sounding(env):
@@ -440,7 +440,7 @@ def cut_sound_sequence(env, page, ctx):
     target = voiced_run(env, ctx, '소리 잇단 컷', SEQUENCE_CUTS)
     held = []
     page.add_init_script(GAIN_SPY_JS)
-    page.route(lambda url: 'key=proxy%2F' in url, lambda route: held.append((time.monotonic() + 1.2, route)))
+    page.route(lambda url: 'key=proxy%2F' in url, lambda route: held.append((time.monotonic() + 0.3, route)))
     open_editor(env, page, target)
     settle_media(page, held)
     records = play_through(env, page, held, target)

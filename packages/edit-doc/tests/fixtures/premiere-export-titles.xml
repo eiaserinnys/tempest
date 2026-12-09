@@ -743,8 +743,8 @@
         <track>
           <clipitem id="clipitem-17">
             <masterclipid>masterclip-8</masterclipid>
-            <name>Hello</name>
-            <enabled>TRUE</enabled>
+            <name>참고 EN: Hello</name>
+            <enabled>FALSE</enabled>
             <duration>90</duration>
             <rate>
               <timebase>60</timebase>
@@ -794,8 +794,8 @@
           </clipitem>
           <clipitem id="clipitem-19">
             <masterclipid>masterclip-10</masterclipid>
-            <name>Fading</name>
-            <enabled>TRUE</enabled>
+            <name>참고 EN: Fading</name>
+            <enabled>FALSE</enabled>
             <duration>80</duration>
             <rate>
               <timebase>60</timebase>
@@ -842,37 +842,6 @@
                 </video>
               </media>
             </file>
-            <filter>
-              <effect>
-                <name>Opacity</name>
-                <effectid>opacity</effectid>
-                <effectcategory>motion</effectcategory>
-                <effecttype>motion</effecttype>
-                <mediatype>video</mediatype>
-                <parameter authoringApp="PremierePro">
-                  <parameterid>opacity</parameterid>
-                  <name>opacity</name>
-                  <valuemin>0</valuemin>
-                  <valuemax>100</valuemax>
-                  <keyframe>
-                    <when>0</when>
-                    <value>0</value>
-                  </keyframe>
-                  <keyframe>
-                    <when>18</when>
-                    <value>100</value>
-                  </keyframe>
-                  <keyframe>
-                    <when>50</when>
-                    <value>100</value>
-                  </keyframe>
-                  <keyframe>
-                    <when>80</when>
-                    <value>0</value>
-                  </keyframe>
-                </parameter>
-              </effect>
-            </filter>
           </clipitem>
           <enabled>TRUE</enabled>
           <locked>FALSE</locked>
@@ -880,8 +849,8 @@
         <track>
           <clipitem id="clipitem-18">
             <masterclipid>masterclip-9</masterclipid>
-            <name>Over</name>
-            <enabled>TRUE</enabled>
+            <name>참고 EN: Over</name>
+            <enabled>FALSE</enabled>
             <duration>40</duration>
             <rate>
               <timebase>60</timebase>
@@ -935,7 +904,7 @@
         <track>
           <clipitem id="clipitem-20">
             <masterclipid>masterclip-11</masterclipid>
-            <name>안녕</name>
+            <name>참고 KO: 안녕</name>
             <enabled>FALSE</enabled>
             <duration>90</duration>
             <rate>
@@ -983,6 +952,1013 @@
                 </video>
               </media>
             </file>
+          </clipitem>
+          <enabled>TRUE</enabled>
+          <locked>FALSE</locked>
+        </track>
+        <track>
+          <clipitem id="clipitem-21">
+            <masterclipid>masterclip-12</masterclipid>
+            <name>Hello</name>
+            <enabled>TRUE</enabled>
+            <duration>90</duration>
+            <rate>
+              <timebase>60</timebase>
+              <ntsc>TRUE</ntsc>
+            </rate>
+            <start>10</start>
+            <end>100</end>
+            <in>0</in>
+            <out>90</out>
+            <pproTicksIn>0</pproTicksIn>
+            <pproTicksOut>381405024000</pproTicksOut>
+            <alphatype>straight</alphatype>
+            <pixelaspectratio>square</pixelaspectratio>
+            <anamorphic>FALSE</anamorphic>
+            <file id="file-12">
+              <name>Graphic</name>
+              <mediaSource>GraphicAndType</mediaSource>
+              <rate>
+                <timebase>60</timebase>
+                <ntsc>TRUE</ntsc>
+              </rate>
+              <timecode>
+                <rate>
+                  <timebase>60</timebase>
+                  <ntsc>TRUE</ntsc>
+                </rate>
+                <string>00:00:00;00</string>
+                <frame>0</frame>
+                <displayformat>DF</displayformat>
+              </timecode>
+              <media>
+                <video>
+                  <samplecharacteristics>
+                    <rate>
+                      <timebase>60</timebase>
+                      <ntsc>TRUE</ntsc>
+                    </rate>
+                    <width>1080</width>
+                    <height>1920</height>
+                    <anamorphic>FALSE</anamorphic>
+                    <pixelaspectratio>square</pixelaspectratio>
+                    <fielddominance>none</fielddominance>
+                  </samplecharacteristics>
+                </video>
+              </media>
+            </file>
+            <filter>
+              <effect>
+                <name>Hello&#13;World</name>
+                <effectid>GraphicAndType</effectid>
+                <effectcategory>graphic</effectcategory>
+                <effecttype>filter</effecttype>
+                <mediatype>video</mediatype>
+                <pproBypass>false</pproBypass>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>1</parameterid>
+                  <name>Source Text</name>
+                  <hash>c0272bff-4c78-dced-7d46-b45300003ba6</hash>
+                  <value>hA8AAAAAAAB7ACIAbQBTAGgAYQBkAG8AdwBGAG8AbgB0AE0AYQBwAEgAYQBzAGgAIgA6ACIAYwA5AGIAOQBhAGEAMgBhAC0ANABiADIANAAtADkAYwA0AGEALQBhAGIAMgBkAC0ANQA2AGIAOQAwADAAMAAwADAAZABkADkAIgAsACIAbQBUAGUAeAB0AFAAYQByAGEAbQAiADoAewAiAG0AQQBsAGkAZwBuAG0AZQBuAHQAIgA6ADIALAAiAG0AQgBhAGMAawBGAGkAbABsAEMAbwBsAG8AcgAiADoAMAAsACIAbQBCAGEAYwBrAEYAaQBsAGwATwBwAGEAYwBpAHQAeQAiADoAMQAwADAALAAiAG0AQgBhAGMAawBGAGkAbABsAFMAaQB6AGUAIgA6ADAALAAiAG0AQgBhAGMAawBGAGkAbABsAFYAaQBzAGkAYgBsAGUAIgA6AGYAYQBsAHMAZQAsACIAbQBEAGUAZgBhAHUAbAB0AFIAdQBuACIAOgBbAF0ALAAiAG0ASABlAGkAZwBoAHQAIgA6ADAALAAiAG0ASABpAG4AZABpAEQAaQBnAGkAdABzACIAOgBmAGEAbABzAGUALAAiAG0ASQBuAGQAaQBjACIAOgBmAGEAbABzAGUALAAiAG0ASQBzAE0AYQBzAGsAIgA6AGYAYQBsAHMAZQAsACIAbQBJAHMATQBhAHMAawBJAG4AdgBlAHIAdABlAGQAIgA6AGYAYQBsAHMAZQAsACIAbQBJAHMAVgBlAHIAdABpAGMAYQBsAFQAZQB4AHQAIgA6AGYAYQBsAHMAZQAsACIAbQBMAGUAYQBkAGkAbgBnACIAOgAwACwAIgBtAEwAaQBnAGEAdAB1AHIAZQBzACIAOgBmAGEAbABzAGUALAAiAG0ATABpAG4AZQBDAGEAcABUAHkAcABlACIAOgAwACwAIgBtAEwAaQBuAGUASgBvAGkAbgBUAHkAcABlACIAOgAwACwAIgBtAE0AaQB0AGUAcgBMAGkAbQBpAHQAIgA6ADIALgA1ACwAIgBtAE4AdQBtAFMAdAByAG8AawBlAHMAIgA6ADEALAAiAG0AUgBUAEwAIgA6AGYAYQBsAHMAZQAsACIAbQBTAGgAYQBkAG8AdwBBAG4AZwBsAGUAIgA6ADEAMwA1ACwAIgBtAFMAaABhAGQAbwB3AEIAbAB1AHIAIgA6ADAALAAiAG0AUwBoAGEAZABvAHcAQwBvAGwAbwByACIAOgAwACwAIgBtAFMAaABhAGQAbwB3AE8AZgBmAHMAZQB0ACIAOgAyACwAIgBtAFMAaABhAGQAbwB3AE8AcABhAGMAaQB0AHkAIgA6ADEAMAAwACwAIgBtAFMAaABhAGQAbwB3AFMAaQB6AGUAIgA6ADAALAAiAG0AUwBoAGEAZABvAHcAVgBpAHMAaQBiAGwAZQAiADoAdAByAHUAZQAsACIAbQBTAHQAeQBsAGUAUwBoAGUAZQB0ACIAOgB7ACIAbQBBAGQAZABpAHQAaQBvAG4AYQBsAFMAdAByAG8AawBlAEMAbwBsAG8AcgAiADoAWwBdACwAIgBtAEEAZABkAGkAdABpAG8AbgBhAGwAUwB0AHIAbwBrAGUAVgBpAHMAaQBiAGwAZQAiADoAWwBdACwAIgBtAEEAZABkAGkAdABpAG8AbgBhAGwAUwB0AHIAbwBrAGUAVwBpAGQAdABoACIAOgBbAF0ALAAiAG0AQgBhAHMAZQBsAGkAbgBlAE8AcAB0AGkAbwBuACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdAF0AfQAsACIAbQBCAGEAcwBlAGwAaQBuAGUAUwBoAGkAZgB0ACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdAF0AfQAsACIAbQBDAGEAcABzAE8AcAB0AGkAbwBuACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdAF0AfQAsACIAbQBGAGEAdQB4AEIAbwBsAGQAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALABmAGEAbABzAGUAXQBdAH0ALAAiAG0ARgBhAHUAeABJAHQAYQBsAGkAYwAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsAGYAYQBsAHMAZQBdAF0AfQAsACIAbQBGAGkAbABsAEMAbwBsAG8AcgAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsADEANgA3ADEAMQA2ADgAMABdACwAWwAxACwAMQA2ADcAMQAxADYAOAAwAF0ALABbADIALAAxADYANwAxADEANgA4ADAAXQAsAFsAMwAsADEANgA3ADEAMQA2ADgAMABdACwAWwA0ACwAMQA2ADcAMQAxADYAOAAwAF0ALABbADUALAAxADYANwAxADEANgA4ADAAXQAsAFsANgAsADEANgA3ADEAMQA2ADgAMABdACwAWwA3ACwAMQA2ADcAMQAxADYAOAAwAF0ALABbADgALAAxADYANwAxADEANgA4ADAAXQAsAFsAOQAsADEANgA3ADEAMQA2ADgAMABdACwAWwAxADAALAAxADYANwAxADEANgA4ADAAXQBdAH0ALAAiAG0ARgBpAGwAbABPAHYAZQByAFMAdAByAG8AawBlACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAdAByAHUAZQBdAF0AfQAsACIAbQBGAGkAbABsAFYAaQBzAGkAYgBsAGUAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALAB0AHIAdQBlAF0AXQB9ACwAIgBtAEYAbwBuAHQATgBhAG0AZQAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsACIAUAByAGUAdABlAG4AZABhAHIAZAAtAEIAbABhAGMAawAiAF0ALABbADEALAAiAFAAcgBlAHQAZQBuAGQAYQByAGQALQBCAGwAYQBjAGsAIgBdACwAWwAyACwAIgBQAHIAZQB0AGUAbgBkAGEAcgBkAC0AQgBsAGEAYwBrACIAXQAsAFsAMwAsACIAUAByAGUAdABlAG4AZABhAHIAZAAtAEIAbABhAGMAawAiAF0ALABbADQALAAiAFAAcgBlAHQAZQBuAGQAYQByAGQALQBCAGwAYQBjAGsAIgBdACwAWwA1ACwAIgBQAHIAZQB0AGUAbgBkAGEAcgBkAC0AQgBsAGEAYwBrACIAXQAsAFsANgAsACIAUAByAGUAdABlAG4AZABhAHIAZAAtAEIAbABhAGMAawAiAF0ALABbADcALAAiAFAAcgBlAHQAZQBuAGQAYQByAGQALQBCAGwAYQBjAGsAIgBdACwAWwA4ACwAIgBQAHIAZQB0AGUAbgBkAGEAcgBkAC0AQgBsAGEAYwBrACIAXQAsAFsAOQAsACIAUAByAGUAdABlAG4AZABhAHIAZAAtAEIAbABhAGMAawAiAF0ALABbADEAMAAsACIAUAByAGUAdABlAG4AZABhAHIAZAAtAEIAbABhAGMAawAiAF0AXQB9ACwAIgBtAEYAbwBuAHQAUwBpAHoAZQAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsADgAMwAuADgAXQBdAH0ALAAiAG0ASwBlAHIAbgBpAG4AZwAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsADAAXQBdAH0ALAAiAG0AUwB0AHIAbwBrAGUAQwBvAGwAbwByACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdACwAWwAxACwAMABdACwAWwAyACwAMABdACwAWwAzACwAMABdACwAWwA0ACwAMABdACwAWwA1ACwAMABdACwAWwA2ACwAMABdACwAWwA3ACwAMABdACwAWwA4ACwAMABdACwAWwA5ACwAMABdACwAWwAxADAALAAwAF0AXQB9ACwAIgBtAFMAdAByAG8AawBlAFYAaQBzAGkAYgBsAGUAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALAB0AHIAdQBlAF0ALABbADEALAB0AHIAdQBlAF0ALABbADIALAB0AHIAdQBlAF0ALABbADMALAB0AHIAdQBlAF0ALABbADQALAB0AHIAdQBlAF0ALABbADUALAB0AHIAdQBlAF0ALABbADYALAB0AHIAdQBlAF0ALABbADcALAB0AHIAdQBlAF0ALABbADgALAB0AHIAdQBlAF0ALABbADkALAB0AHIAdQBlAF0ALABbADEAMAAsAHQAcgB1AGUAXQBdAH0ALAAiAG0AUwB0AHIAbwBrAGUAVwBpAGQAdABoACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwANgBdAF0AfQAsACIAbQBUAGUAeAB0ACIAOgAiAEgAZQBsAGwAbwBcAHIAVwBvAHIAbABkACIALAAiAG0AVAByAGEAYwBrAGkAbgBnACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdAF0AfQAsACIAbQBUAHMAdQBtAGkAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALAAwAF0AXQB9ACwAIgBtAFUAbgBkAGUAcgBsAGkAbgBlACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAZgBhAGwAcwBlAF0AXQB9AH0ALAAiAG0AVABhAGIAVwBpAGQAdABoACIAOgA0ADAAMAAsACIAbQBWAGUAcgB0AGkAYwBhAGwAQQBsAGkAZwBuAG0AZQBuAHQAIgA6ADAALAAiAG0AVwBpAGQAdABoACIAOgAwAH0ALAAiAG0AVQBzAGUATABlAGcAYQBjAHkAVABlAHgAdABCAG8AeAAiADoAZgBhAGwAcwBlACwAIgBtAFYAZQByAHMAaQBvAG4AIgA6ADEAfQA=</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>2</parameterid>
+                  <name>Transform</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>11</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>false</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>3</parameterid>
+                  <name>Position</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <value>-91445760000000000,0.5:0.463285,0,0,0,0,0,0,5,4,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>4</parameterid>
+                  <name>Scale</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>4000</UpperBound>
+                  <value>-91445760000000000,100.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>5</parameterid>
+                  <name>Horizontal Scale</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>4000</UpperBound>
+                  <value>-91445760000000000,100.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>6</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,true,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>7</parameterid>
+                  <name>Rotation</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>3</ParameterControlType>
+                  <LowerBound>-32768</LowerBound>
+                  <UpperBound>32767</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>8</parameterid>
+                  <name>Opacity</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>100</UpperBound>
+                  <value>-91445760000000000,100.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>9</parameterid>
+                  <name>Anchor Point</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <value>-91445760000000000,0:0,0,0,0,0,0,0,5,4,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>10</parameterid>
+                  <name></name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>12</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>false</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>11</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>8</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>32768</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>12</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>8</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>32768</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>13</parameterid>
+                  <name>start</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>8</ParameterControlType>
+                  <LowerBound>-100</LowerBound>
+                  <UpperBound>1000000000</UpperBound>
+                  <value>-91445760000000000,69.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>14</parameterid>
+                  <name>end</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>8</ParameterControlType>
+                  <LowerBound>-100</LowerBound>
+                  <UpperBound>1000000000</UpperBound>
+                  <value>-91445760000000000,69.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>15</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>16</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>17</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>18</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>19</parameterid>
+                  <name>Parent Width</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>20000</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>20</parameterid>
+                  <name>Parent Height</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>20000</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>21</parameterid>
+                  <name>Parent Rotation</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>3</ParameterControlType>
+                  <LowerBound>-32768</LowerBound>
+                  <UpperBound>32767</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+              </effect>
+            </filter>
+          </clipitem>
+          <clipitem id="clipitem-23">
+            <masterclipid>masterclip-14</masterclipid>
+            <name>Fading</name>
+            <enabled>TRUE</enabled>
+            <duration>80</duration>
+            <rate>
+              <timebase>60</timebase>
+              <ntsc>TRUE</ntsc>
+            </rate>
+            <start>120</start>
+            <end>200</end>
+            <in>0</in>
+            <out>80</out>
+            <pproTicksIn>0</pproTicksIn>
+            <pproTicksOut>339026688000</pproTicksOut>
+            <alphatype>straight</alphatype>
+            <pixelaspectratio>square</pixelaspectratio>
+            <anamorphic>FALSE</anamorphic>
+            <file id="file-14">
+              <name>Graphic</name>
+              <mediaSource>GraphicAndType</mediaSource>
+              <rate>
+                <timebase>60</timebase>
+                <ntsc>TRUE</ntsc>
+              </rate>
+              <timecode>
+                <rate>
+                  <timebase>60</timebase>
+                  <ntsc>TRUE</ntsc>
+                </rate>
+                <string>00:00:00;00</string>
+                <frame>0</frame>
+                <displayformat>DF</displayformat>
+              </timecode>
+              <media>
+                <video>
+                  <samplecharacteristics>
+                    <rate>
+                      <timebase>60</timebase>
+                      <ntsc>TRUE</ntsc>
+                    </rate>
+                    <width>1080</width>
+                    <height>1920</height>
+                    <anamorphic>FALSE</anamorphic>
+                    <pixelaspectratio>square</pixelaspectratio>
+                    <fielddominance>none</fielddominance>
+                  </samplecharacteristics>
+                </video>
+              </media>
+            </file>
+            <filter>
+              <effect>
+                <name>Fading</name>
+                <effectid>GraphicAndType</effectid>
+                <effectcategory>graphic</effectcategory>
+                <effecttype>filter</effecttype>
+                <mediatype>video</mediatype>
+                <pproBypass>false</pproBypass>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>1</parameterid>
+                  <name>Source Text</name>
+                  <hash>c0272bff-4c78-dced-7d46-b45300003ba6</hash>
+                  <value>cg0AAAAAAAB7ACIAbQBTAGgAYQBkAG8AdwBGAG8AbgB0AE0AYQBwAEgAYQBzAGgAIgA6ACIAYwA5AGIAOQBhAGEAMgBhAC0ANABiADIANAAtADkAYwA0AGEALQBhAGIAMgBkAC0ANQA2AGIAOQAwADAAMAAwADAAZABkADkAIgAsACIAbQBUAGUAeAB0AFAAYQByAGEAbQAiADoAewAiAG0AQQBsAGkAZwBuAG0AZQBuAHQAIgA6ADIALAAiAG0AQgBhAGMAawBGAGkAbABsAEMAbwBsAG8AcgAiADoAMAAsACIAbQBCAGEAYwBrAEYAaQBsAGwATwBwAGEAYwBpAHQAeQAiADoAMQAwADAALAAiAG0AQgBhAGMAawBGAGkAbABsAFMAaQB6AGUAIgA6ADAALAAiAG0AQgBhAGMAawBGAGkAbABsAFYAaQBzAGkAYgBsAGUAIgA6AGYAYQBsAHMAZQAsACIAbQBEAGUAZgBhAHUAbAB0AFIAdQBuACIAOgBbAF0ALAAiAG0ASABlAGkAZwBoAHQAIgA6ADAALAAiAG0ASABpAG4AZABpAEQAaQBnAGkAdABzACIAOgBmAGEAbABzAGUALAAiAG0ASQBuAGQAaQBjACIAOgBmAGEAbABzAGUALAAiAG0ASQBzAE0AYQBzAGsAIgA6AGYAYQBsAHMAZQAsACIAbQBJAHMATQBhAHMAawBJAG4AdgBlAHIAdABlAGQAIgA6AGYAYQBsAHMAZQAsACIAbQBJAHMAVgBlAHIAdABpAGMAYQBsAFQAZQB4AHQAIgA6AGYAYQBsAHMAZQAsACIAbQBMAGUAYQBkAGkAbgBnACIAOgAwACwAIgBtAEwAaQBnAGEAdAB1AHIAZQBzACIAOgBmAGEAbABzAGUALAAiAG0ATABpAG4AZQBDAGEAcABUAHkAcABlACIAOgAwACwAIgBtAEwAaQBuAGUASgBvAGkAbgBUAHkAcABlACIAOgAwACwAIgBtAE0AaQB0AGUAcgBMAGkAbQBpAHQAIgA6ADIALgA1ACwAIgBtAE4AdQBtAFMAdAByAG8AawBlAHMAIgA6ADEALAAiAG0AUgBUAEwAIgA6AGYAYQBsAHMAZQAsACIAbQBTAGgAYQBkAG8AdwBBAG4AZwBsAGUAIgA6ADEAMwA1ACwAIgBtAFMAaABhAGQAbwB3AEIAbAB1AHIAIgA6ADAALAAiAG0AUwBoAGEAZABvAHcAQwBvAGwAbwByACIAOgAwACwAIgBtAFMAaABhAGQAbwB3AE8AZgBmAHMAZQB0ACIAOgAyACwAIgBtAFMAaABhAGQAbwB3AE8AcABhAGMAaQB0AHkAIgA6ADEAMAAwACwAIgBtAFMAaABhAGQAbwB3AFMAaQB6AGUAIgA6ADAALAAiAG0AUwBoAGEAZABvAHcAVgBpAHMAaQBiAGwAZQAiADoAdAByAHUAZQAsACIAbQBTAHQAeQBsAGUAUwBoAGUAZQB0ACIAOgB7ACIAbQBBAGQAZABpAHQAaQBvAG4AYQBsAFMAdAByAG8AawBlAEMAbwBsAG8AcgAiADoAWwBdACwAIgBtAEEAZABkAGkAdABpAG8AbgBhAGwAUwB0AHIAbwBrAGUAVgBpAHMAaQBiAGwAZQAiADoAWwBdACwAIgBtAEEAZABkAGkAdABpAG8AbgBhAGwAUwB0AHIAbwBrAGUAVwBpAGQAdABoACIAOgBbAF0ALAAiAG0AQgBhAHMAZQBsAGkAbgBlAE8AcAB0AGkAbwBuACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdAF0AfQAsACIAbQBCAGEAcwBlAGwAaQBuAGUAUwBoAGkAZgB0ACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdAF0AfQAsACIAbQBDAGEAcABzAE8AcAB0AGkAbwBuACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdAF0AfQAsACIAbQBGAGEAdQB4AEIAbwBsAGQAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALABmAGEAbABzAGUAXQBdAH0ALAAiAG0ARgBhAHUAeABJAHQAYQBsAGkAYwAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsAGYAYQBsAHMAZQBdAF0AfQAsACIAbQBGAGkAbABsAEMAbwBsAG8AcgAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsADEANgA3ADEAMQA2ADgAMABdACwAWwAxACwAMQA2ADcAMQAxADYAOAAwAF0ALABbADIALAAxADYANwAxADEANgA4ADAAXQAsAFsAMwAsADEANgA3ADEAMQA2ADgAMABdACwAWwA0ACwAMQA2ADcAMQAxADYAOAAwAF0ALABbADUALAAxADYANwAxADEANgA4ADAAXQBdAH0ALAAiAG0ARgBpAGwAbABPAHYAZQByAFMAdAByAG8AawBlACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAdAByAHUAZQBdAF0AfQAsACIAbQBGAGkAbABsAFYAaQBzAGkAYgBsAGUAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALAB0AHIAdQBlAF0AXQB9ACwAIgBtAEYAbwBuAHQATgBhAG0AZQAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsACIAUAByAGUAdABlAG4AZABhAHIAZAAtAEIAbABhAGMAawAiAF0ALABbADEALAAiAFAAcgBlAHQAZQBuAGQAYQByAGQALQBCAGwAYQBjAGsAIgBdACwAWwAyACwAIgBQAHIAZQB0AGUAbgBkAGEAcgBkAC0AQgBsAGEAYwBrACIAXQAsAFsAMwAsACIAUAByAGUAdABlAG4AZABhAHIAZAAtAEIAbABhAGMAawAiAF0ALABbADQALAAiAFAAcgBlAHQAZQBuAGQAYQByAGQALQBCAGwAYQBjAGsAIgBdACwAWwA1ACwAIgBQAHIAZQB0AGUAbgBkAGEAcgBkAC0AQgBsAGEAYwBrACIAXQBdAH0ALAAiAG0ARgBvAG4AdABTAGkAegBlACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAOAAzAC4AOABdAF0AfQAsACIAbQBLAGUAcgBuAGkAbgBnACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdAF0AfQAsACIAbQBTAHQAcgBvAGsAZQBDAG8AbABvAHIAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALAAwAF0ALABbADEALAAwAF0ALABbADIALAAwAF0ALABbADMALAAwAF0ALABbADQALAAwAF0ALABbADUALAAwAF0AXQB9ACwAIgBtAFMAdAByAG8AawBlAFYAaQBzAGkAYgBsAGUAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALAB0AHIAdQBlAF0ALABbADEALAB0AHIAdQBlAF0ALABbADIALAB0AHIAdQBlAF0ALABbADMALAB0AHIAdQBlAF0ALABbADQALAB0AHIAdQBlAF0ALABbADUALAB0AHIAdQBlAF0AXQB9ACwAIgBtAFMAdAByAG8AawBlAFcAaQBkAHQAaAAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsADYAXQBdAH0ALAAiAG0AVABlAHgAdAAiADoAIgBGAGEAZABpAG4AZwAiACwAIgBtAFQAcgBhAGMAawBpAG4AZwAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsADAAXQBdAH0ALAAiAG0AVABzAHUAbQBpACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdAF0AfQAsACIAbQBVAG4AZABlAHIAbABpAG4AZQAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsAGYAYQBsAHMAZQBdAF0AfQB9ACwAIgBtAFQAYQBiAFcAaQBkAHQAaAAiADoANAAwADAALAAiAG0AVgBlAHIAdABpAGMAYQBsAEEAbABpAGcAbgBtAGUAbgB0ACIAOgAwACwAIgBtAFcAaQBkAHQAaAAiADoAMAB9ACwAIgBtAFUAcwBlAEwAZQBnAGEAYwB5AFQAZQB4AHQAQgBvAHgAIgA6AGYAYQBsAHMAZQAsACIAbQBWAGUAcgBzAGkAbwBuACIAOgAxAH0A</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>2</parameterid>
+                  <name>Transform</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>11</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>false</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>3</parameterid>
+                  <name>Position</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <value>-91445760000000000,0.5:0.489472,0,0,0,0,0,0,5,4,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>4</parameterid>
+                  <name>Scale</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>4000</UpperBound>
+                  <value>-91445760000000000,100.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>5</parameterid>
+                  <name>Horizontal Scale</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>4000</UpperBound>
+                  <value>-91445760000000000,100.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>6</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,true,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>7</parameterid>
+                  <name>Rotation</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>3</ParameterControlType>
+                  <LowerBound>-32768</LowerBound>
+                  <UpperBound>32767</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>8</parameterid>
+                  <name>Opacity</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>100</UpperBound>
+                  <value>-91445760000000000,100.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>9</parameterid>
+                  <name>Anchor Point</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <value>-91445760000000000,0:0,0,0,0,0,0,0,5,4,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>10</parameterid>
+                  <name></name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>12</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>false</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>11</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>8</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>32768</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>12</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>8</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>32768</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>13</parameterid>
+                  <name>start</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>8</ParameterControlType>
+                  <LowerBound>-100</LowerBound>
+                  <UpperBound>1000000000</UpperBound>
+                  <value>-91445760000000000,69.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>14</parameterid>
+                  <name>end</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>8</ParameterControlType>
+                  <LowerBound>-100</LowerBound>
+                  <UpperBound>1000000000</UpperBound>
+                  <value>-91445760000000000,69.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>15</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>16</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>17</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>18</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>19</parameterid>
+                  <name>Parent Width</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>20000</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>20</parameterid>
+                  <name>Parent Height</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>20000</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>21</parameterid>
+                  <name>Parent Rotation</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>3</ParameterControlType>
+                  <LowerBound>-32768</LowerBound>
+                  <UpperBound>32767</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+              </effect>
+            </filter>
+            <filter>
+              <effect>
+                <name>Opacity</name>
+                <effectid>opacity</effectid>
+                <effectcategory>motion</effectcategory>
+                <effecttype>motion</effecttype>
+                <mediatype>video</mediatype>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>opacity</parameterid>
+                  <name>opacity</name>
+                  <valuemin>0</valuemin>
+                  <valuemax>100</valuemax>
+                  <keyframe>
+                    <when>0</when>
+                    <value>0</value>
+                  </keyframe>
+                  <keyframe>
+                    <when>18</when>
+                    <value>100</value>
+                  </keyframe>
+                  <keyframe>
+                    <when>50</when>
+                    <value>100</value>
+                  </keyframe>
+                  <keyframe>
+                    <when>80</when>
+                    <value>0</value>
+                  </keyframe>
+                </parameter>
+              </effect>
+            </filter>
+          </clipitem>
+          <enabled>TRUE</enabled>
+          <locked>FALSE</locked>
+        </track>
+        <track>
+          <clipitem id="clipitem-22">
+            <masterclipid>masterclip-13</masterclipid>
+            <name>Over</name>
+            <enabled>TRUE</enabled>
+            <duration>40</duration>
+            <rate>
+              <timebase>60</timebase>
+              <ntsc>TRUE</ntsc>
+            </rate>
+            <start>40</start>
+            <end>80</end>
+            <in>0</in>
+            <out>40</out>
+            <pproTicksIn>0</pproTicksIn>
+            <pproTicksOut>169513344000</pproTicksOut>
+            <alphatype>straight</alphatype>
+            <pixelaspectratio>square</pixelaspectratio>
+            <anamorphic>FALSE</anamorphic>
+            <file id="file-13">
+              <name>Graphic</name>
+              <mediaSource>GraphicAndType</mediaSource>
+              <rate>
+                <timebase>60</timebase>
+                <ntsc>TRUE</ntsc>
+              </rate>
+              <timecode>
+                <rate>
+                  <timebase>60</timebase>
+                  <ntsc>TRUE</ntsc>
+                </rate>
+                <string>00:00:00;00</string>
+                <frame>0</frame>
+                <displayformat>DF</displayformat>
+              </timecode>
+              <media>
+                <video>
+                  <samplecharacteristics>
+                    <rate>
+                      <timebase>60</timebase>
+                      <ntsc>TRUE</ntsc>
+                    </rate>
+                    <width>1080</width>
+                    <height>1920</height>
+                    <anamorphic>FALSE</anamorphic>
+                    <pixelaspectratio>square</pixelaspectratio>
+                    <fielddominance>none</fielddominance>
+                  </samplecharacteristics>
+                </video>
+              </media>
+            </file>
+            <filter>
+              <effect>
+                <name>Over</name>
+                <effectid>GraphicAndType</effectid>
+                <effectcategory>graphic</effectcategory>
+                <effecttype>filter</effecttype>
+                <mediatype>video</mediatype>
+                <pproBypass>false</pproBypass>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>1</parameterid>
+                  <name>Source Text</name>
+                  <hash>c0272bff-4c78-dced-7d46-b45300003ba6</hash>
+                  <value>ogwAAAAAAAB7ACIAbQBTAGgAYQBkAG8AdwBGAG8AbgB0AE0AYQBwAEgAYQBzAGgAIgA6ACIAYwA5AGIAOQBhAGEAMgBhAC0ANABiADIANAAtADkAYwA0AGEALQBhAGIAMgBkAC0ANQA2AGIAOQAwADAAMAAwADAAZABkADkAIgAsACIAbQBUAGUAeAB0AFAAYQByAGEAbQAiADoAewAiAG0AQQBsAGkAZwBuAG0AZQBuAHQAIgA6ADIALAAiAG0AQgBhAGMAawBGAGkAbABsAEMAbwBsAG8AcgAiADoAMAAsACIAbQBCAGEAYwBrAEYAaQBsAGwATwBwAGEAYwBpAHQAeQAiADoAMQAwADAALAAiAG0AQgBhAGMAawBGAGkAbABsAFMAaQB6AGUAIgA6ADAALAAiAG0AQgBhAGMAawBGAGkAbABsAFYAaQBzAGkAYgBsAGUAIgA6AGYAYQBsAHMAZQAsACIAbQBEAGUAZgBhAHUAbAB0AFIAdQBuACIAOgBbAF0ALAAiAG0ASABlAGkAZwBoAHQAIgA6ADAALAAiAG0ASABpAG4AZABpAEQAaQBnAGkAdABzACIAOgBmAGEAbABzAGUALAAiAG0ASQBuAGQAaQBjACIAOgBmAGEAbABzAGUALAAiAG0ASQBzAE0AYQBzAGsAIgA6AGYAYQBsAHMAZQAsACIAbQBJAHMATQBhAHMAawBJAG4AdgBlAHIAdABlAGQAIgA6AGYAYQBsAHMAZQAsACIAbQBJAHMAVgBlAHIAdABpAGMAYQBsAFQAZQB4AHQAIgA6AGYAYQBsAHMAZQAsACIAbQBMAGUAYQBkAGkAbgBnACIAOgAwACwAIgBtAEwAaQBnAGEAdAB1AHIAZQBzACIAOgBmAGEAbABzAGUALAAiAG0ATABpAG4AZQBDAGEAcABUAHkAcABlACIAOgAwACwAIgBtAEwAaQBuAGUASgBvAGkAbgBUAHkAcABlACIAOgAwACwAIgBtAE0AaQB0AGUAcgBMAGkAbQBpAHQAIgA6ADIALgA1ACwAIgBtAE4AdQBtAFMAdAByAG8AawBlAHMAIgA6ADEALAAiAG0AUgBUAEwAIgA6AGYAYQBsAHMAZQAsACIAbQBTAGgAYQBkAG8AdwBBAG4AZwBsAGUAIgA6ADEAMwA1ACwAIgBtAFMAaABhAGQAbwB3AEIAbAB1AHIAIgA6ADAALAAiAG0AUwBoAGEAZABvAHcAQwBvAGwAbwByACIAOgAwACwAIgBtAFMAaABhAGQAbwB3AE8AZgBmAHMAZQB0ACIAOgAyACwAIgBtAFMAaABhAGQAbwB3AE8AcABhAGMAaQB0AHkAIgA6ADEAMAAwACwAIgBtAFMAaABhAGQAbwB3AFMAaQB6AGUAIgA6ADAALAAiAG0AUwBoAGEAZABvAHcAVgBpAHMAaQBiAGwAZQAiADoAdAByAHUAZQAsACIAbQBTAHQAeQBsAGUAUwBoAGUAZQB0ACIAOgB7ACIAbQBBAGQAZABpAHQAaQBvAG4AYQBsAFMAdAByAG8AawBlAEMAbwBsAG8AcgAiADoAWwBdACwAIgBtAEEAZABkAGkAdABpAG8AbgBhAGwAUwB0AHIAbwBrAGUAVgBpAHMAaQBiAGwAZQAiADoAWwBdACwAIgBtAEEAZABkAGkAdABpAG8AbgBhAGwAUwB0AHIAbwBrAGUAVwBpAGQAdABoACIAOgBbAF0ALAAiAG0AQgBhAHMAZQBsAGkAbgBlAE8AcAB0AGkAbwBuACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdAF0AfQAsACIAbQBCAGEAcwBlAGwAaQBuAGUAUwBoAGkAZgB0ACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdAF0AfQAsACIAbQBDAGEAcABzAE8AcAB0AGkAbwBuACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdAF0AfQAsACIAbQBGAGEAdQB4AEIAbwBsAGQAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALABmAGEAbABzAGUAXQBdAH0ALAAiAG0ARgBhAHUAeABJAHQAYQBsAGkAYwAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsAGYAYQBsAHMAZQBdAF0AfQAsACIAbQBGAGkAbABsAEMAbwBsAG8AcgAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsADEANgA3ADEAMQA2ADgAMABdACwAWwAxACwAMQA2ADcAMQAxADYAOAAwAF0ALABbADIALAAxADYANwAxADEANgA4ADAAXQAsAFsAMwAsADEANgA3ADEAMQA2ADgAMABdAF0AfQAsACIAbQBGAGkAbABsAE8AdgBlAHIAUwB0AHIAbwBrAGUAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALAB0AHIAdQBlAF0AXQB9ACwAIgBtAEYAaQBsAGwAVgBpAHMAaQBiAGwAZQAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsAHQAcgB1AGUAXQBdAH0ALAAiAG0ARgBvAG4AdABOAGEAbQBlACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAIgBQAHIAZQB0AGUAbgBkAGEAcgBkAC0AQgBsAGEAYwBrACIAXQAsAFsAMQAsACIAUAByAGUAdABlAG4AZABhAHIAZAAtAEIAbABhAGMAawAiAF0ALABbADIALAAiAFAAcgBlAHQAZQBuAGQAYQByAGQALQBCAGwAYQBjAGsAIgBdACwAWwAzACwAIgBQAHIAZQB0AGUAbgBkAGEAcgBkAC0AQgBsAGEAYwBrACIAXQBdAH0ALAAiAG0ARgBvAG4AdABTAGkAegBlACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAOAAzAC4AOABdAF0AfQAsACIAbQBLAGUAcgBuAGkAbgBnACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdAF0AfQAsACIAbQBTAHQAcgBvAGsAZQBDAG8AbABvAHIAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALAAwAF0ALABbADEALAAwAF0ALABbADIALAAwAF0ALABbADMALAAwAF0AXQB9ACwAIgBtAFMAdAByAG8AawBlAFYAaQBzAGkAYgBsAGUAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALAB0AHIAdQBlAF0ALABbADEALAB0AHIAdQBlAF0ALABbADIALAB0AHIAdQBlAF0ALABbADMALAB0AHIAdQBlAF0AXQB9ACwAIgBtAFMAdAByAG8AawBlAFcAaQBkAHQAaAAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsADYAXQBdAH0ALAAiAG0AVABlAHgAdAAiADoAIgBPAHYAZQByACIALAAiAG0AVAByAGEAYwBrAGkAbgBnACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdAF0AfQAsACIAbQBUAHMAdQBtAGkAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALAAwAF0AXQB9ACwAIgBtAFUAbgBkAGUAcgBsAGkAbgBlACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAZgBhAGwAcwBlAF0AXQB9AH0ALAAiAG0AVABhAGIAVwBpAGQAdABoACIAOgA0ADAAMAAsACIAbQBWAGUAcgB0AGkAYwBhAGwAQQBsAGkAZwBuAG0AZQBuAHQAIgA6ADAALAAiAG0AVwBpAGQAdABoACIAOgAwAH0ALAAiAG0AVQBzAGUATABlAGcAYQBjAHkAVABlAHgAdABCAG8AeAAiADoAZgBhAGwAcwBlACwAIgBtAFYAZQByAHMAaQBvAG4AIgA6ADEAfQA=</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>2</parameterid>
+                  <name>Transform</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>11</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>false</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>3</parameterid>
+                  <name>Position</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <value>-91445760000000000,0.5:0.489472,0,0,0,0,0,0,5,4,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>4</parameterid>
+                  <name>Scale</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>4000</UpperBound>
+                  <value>-91445760000000000,100.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>5</parameterid>
+                  <name>Horizontal Scale</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>4000</UpperBound>
+                  <value>-91445760000000000,100.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>6</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,true,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>7</parameterid>
+                  <name>Rotation</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>3</ParameterControlType>
+                  <LowerBound>-32768</LowerBound>
+                  <UpperBound>32767</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>8</parameterid>
+                  <name>Opacity</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>100</UpperBound>
+                  <value>-91445760000000000,100.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>9</parameterid>
+                  <name>Anchor Point</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <value>-91445760000000000,0:0,0,0,0,0,0,0,5,4,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>10</parameterid>
+                  <name></name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>12</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>false</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>11</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>8</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>32768</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>12</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>8</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>32768</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>13</parameterid>
+                  <name>start</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>8</ParameterControlType>
+                  <LowerBound>-100</LowerBound>
+                  <UpperBound>1000000000</UpperBound>
+                  <value>-91445760000000000,69.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>14</parameterid>
+                  <name>end</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>8</ParameterControlType>
+                  <LowerBound>-100</LowerBound>
+                  <UpperBound>1000000000</UpperBound>
+                  <value>-91445760000000000,69.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>15</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>16</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>17</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>18</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>19</parameterid>
+                  <name>Parent Width</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>20000</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>20</parameterid>
+                  <name>Parent Height</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>20000</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>21</parameterid>
+                  <name>Parent Rotation</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>3</ParameterControlType>
+                  <LowerBound>-32768</LowerBound>
+                  <UpperBound>32767</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+              </effect>
+            </filter>
+          </clipitem>
+          <enabled>TRUE</enabled>
+          <locked>FALSE</locked>
+        </track>
+        <track>
+          <clipitem id="clipitem-24">
+            <masterclipid>masterclip-15</masterclipid>
+            <name>안녕</name>
+            <enabled>FALSE</enabled>
+            <duration>90</duration>
+            <rate>
+              <timebase>60</timebase>
+              <ntsc>TRUE</ntsc>
+            </rate>
+            <start>10</start>
+            <end>100</end>
+            <in>0</in>
+            <out>90</out>
+            <pproTicksIn>0</pproTicksIn>
+            <pproTicksOut>381405024000</pproTicksOut>
+            <alphatype>straight</alphatype>
+            <pixelaspectratio>square</pixelaspectratio>
+            <anamorphic>FALSE</anamorphic>
+            <file id="file-15">
+              <name>Graphic</name>
+              <mediaSource>GraphicAndType</mediaSource>
+              <rate>
+                <timebase>60</timebase>
+                <ntsc>TRUE</ntsc>
+              </rate>
+              <timecode>
+                <rate>
+                  <timebase>60</timebase>
+                  <ntsc>TRUE</ntsc>
+                </rate>
+                <string>00:00:00;00</string>
+                <frame>0</frame>
+                <displayformat>DF</displayformat>
+              </timecode>
+              <media>
+                <video>
+                  <samplecharacteristics>
+                    <rate>
+                      <timebase>60</timebase>
+                      <ntsc>TRUE</ntsc>
+                    </rate>
+                    <width>1080</width>
+                    <height>1920</height>
+                    <anamorphic>FALSE</anamorphic>
+                    <pixelaspectratio>square</pixelaspectratio>
+                    <fielddominance>none</fielddominance>
+                  </samplecharacteristics>
+                </video>
+              </media>
+            </file>
+            <filter>
+              <effect>
+                <name>안녕</name>
+                <effectid>GraphicAndType</effectid>
+                <effectcategory>graphic</effectcategory>
+                <effecttype>filter</effecttype>
+                <mediatype>video</mediatype>
+                <pproBypass>false</pproBypass>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>1</parameterid>
+                  <name>Source Text</name>
+                  <hash>c0272bff-4c78-dced-7d46-b45300003ba6</hash>
+                  <value>0gsAAAAAAAB7ACIAbQBTAGgAYQBkAG8AdwBGAG8AbgB0AE0AYQBwAEgAYQBzAGgAIgA6ACIAYwA5AGIAOQBhAGEAMgBhAC0ANABiADIANAAtADkAYwA0AGEALQBhAGIAMgBkAC0ANQA2AGIAOQAwADAAMAAwADAAZABkADkAIgAsACIAbQBUAGUAeAB0AFAAYQByAGEAbQAiADoAewAiAG0AQQBsAGkAZwBuAG0AZQBuAHQAIgA6ADIALAAiAG0AQgBhAGMAawBGAGkAbABsAEMAbwBsAG8AcgAiADoAMAAsACIAbQBCAGEAYwBrAEYAaQBsAGwATwBwAGEAYwBpAHQAeQAiADoAMQAwADAALAAiAG0AQgBhAGMAawBGAGkAbABsAFMAaQB6AGUAIgA6ADAALAAiAG0AQgBhAGMAawBGAGkAbABsAFYAaQBzAGkAYgBsAGUAIgA6AGYAYQBsAHMAZQAsACIAbQBEAGUAZgBhAHUAbAB0AFIAdQBuACIAOgBbAF0ALAAiAG0ASABlAGkAZwBoAHQAIgA6ADAALAAiAG0ASABpAG4AZABpAEQAaQBnAGkAdABzACIAOgBmAGEAbABzAGUALAAiAG0ASQBuAGQAaQBjACIAOgBmAGEAbABzAGUALAAiAG0ASQBzAE0AYQBzAGsAIgA6AGYAYQBsAHMAZQAsACIAbQBJAHMATQBhAHMAawBJAG4AdgBlAHIAdABlAGQAIgA6AGYAYQBsAHMAZQAsACIAbQBJAHMAVgBlAHIAdABpAGMAYQBsAFQAZQB4AHQAIgA6AGYAYQBsAHMAZQAsACIAbQBMAGUAYQBkAGkAbgBnACIAOgAwACwAIgBtAEwAaQBnAGEAdAB1AHIAZQBzACIAOgBmAGEAbABzAGUALAAiAG0ATABpAG4AZQBDAGEAcABUAHkAcABlACIAOgAwACwAIgBtAEwAaQBuAGUASgBvAGkAbgBUAHkAcABlACIAOgAwACwAIgBtAE0AaQB0AGUAcgBMAGkAbQBpAHQAIgA6ADIALgA1ACwAIgBtAE4AdQBtAFMAdAByAG8AawBlAHMAIgA6ADEALAAiAG0AUgBUAEwAIgA6AGYAYQBsAHMAZQAsACIAbQBTAGgAYQBkAG8AdwBBAG4AZwBsAGUAIgA6ADEAMwA1ACwAIgBtAFMAaABhAGQAbwB3AEIAbAB1AHIAIgA6ADAALAAiAG0AUwBoAGEAZABvAHcAQwBvAGwAbwByACIAOgAwACwAIgBtAFMAaABhAGQAbwB3AE8AZgBmAHMAZQB0ACIAOgAyACwAIgBtAFMAaABhAGQAbwB3AE8AcABhAGMAaQB0AHkAIgA6ADEAMAAwACwAIgBtAFMAaABhAGQAbwB3AFMAaQB6AGUAIgA6ADAALAAiAG0AUwBoAGEAZABvAHcAVgBpAHMAaQBiAGwAZQAiADoAdAByAHUAZQAsACIAbQBTAHQAeQBsAGUAUwBoAGUAZQB0ACIAOgB7ACIAbQBBAGQAZABpAHQAaQBvAG4AYQBsAFMAdAByAG8AawBlAEMAbwBsAG8AcgAiADoAWwBdACwAIgBtAEEAZABkAGkAdABpAG8AbgBhAGwAUwB0AHIAbwBrAGUAVgBpAHMAaQBiAGwAZQAiADoAWwBdACwAIgBtAEEAZABkAGkAdABpAG8AbgBhAGwAUwB0AHIAbwBrAGUAVwBpAGQAdABoACIAOgBbAF0ALAAiAG0AQgBhAHMAZQBsAGkAbgBlAE8AcAB0AGkAbwBuACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdAF0AfQAsACIAbQBCAGEAcwBlAGwAaQBuAGUAUwBoAGkAZgB0ACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdAF0AfQAsACIAbQBDAGEAcABzAE8AcAB0AGkAbwBuACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdAF0AfQAsACIAbQBGAGEAdQB4AEIAbwBsAGQAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALABmAGEAbABzAGUAXQBdAH0ALAAiAG0ARgBhAHUAeABJAHQAYQBsAGkAYwAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsAGYAYQBsAHMAZQBdAF0AfQAsACIAbQBGAGkAbABsAEMAbwBsAG8AcgAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsADEANgA3ADEAMQA2ADgAMABdACwAWwAxACwAMQA2ADcAMQAxADYAOAAwAF0AXQB9ACwAIgBtAEYAaQBsAGwATwB2AGUAcgBTAHQAcgBvAGsAZQAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsAHQAcgB1AGUAXQBdAH0ALAAiAG0ARgBpAGwAbABWAGkAcwBpAGIAbABlACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAdAByAHUAZQBdAF0AfQAsACIAbQBGAG8AbgB0AE4AYQBtAGUAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALAAiAFAAcgBlAHQAZQBuAGQAYQByAGQALQBCAGwAYQBjAGsAIgBdACwAWwAxACwAIgBQAHIAZQB0AGUAbgBkAGEAcgBkAC0AQgBsAGEAYwBrACIAXQBdAH0ALAAiAG0ARgBvAG4AdABTAGkAegBlACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAOAAzAC4AOABdAF0AfQAsACIAbQBLAGUAcgBuAGkAbgBnACIAOgB7ACIAbQBQAGEAcgBhAG0AVgBhAGwAdQBlAHMAIgA6AFsAWwAwACwAMABdAF0AfQAsACIAbQBTAHQAcgBvAGsAZQBDAG8AbABvAHIAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALAAwAF0ALABbADEALAAwAF0AXQB9ACwAIgBtAFMAdAByAG8AawBlAFYAaQBzAGkAYgBsAGUAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALAB0AHIAdQBlAF0ALABbADEALAB0AHIAdQBlAF0AXQB9ACwAIgBtAFMAdAByAG8AawBlAFcAaQBkAHQAaAAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsADYAXQBdAH0ALAAiAG0AVABlAHgAdAAiADoAIgBIxVWxIgAsACIAbQBUAHIAYQBjAGsAaQBuAGcAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALAAwAF0AXQB9ACwAIgBtAFQAcwB1AG0AaQAiADoAewAiAG0AUABhAHIAYQBtAFYAYQBsAHUAZQBzACIAOgBbAFsAMAAsADAAXQBdAH0ALAAiAG0AVQBuAGQAZQByAGwAaQBuAGUAIgA6AHsAIgBtAFAAYQByAGEAbQBWAGEAbAB1AGUAcwAiADoAWwBbADAALABmAGEAbABzAGUAXQBdAH0AfQAsACIAbQBUAGEAYgBXAGkAZAB0AGgAIgA6ADQAMAAwACwAIgBtAFYAZQByAHQAaQBjAGEAbABBAGwAaQBnAG4AbQBlAG4AdAAiADoAMAAsACIAbQBXAGkAZAB0AGgAIgA6ADAAfQAsACIAbQBVAHMAZQBMAGUAZwBhAGMAeQBUAGUAeAB0AEIAbwB4ACIAOgBmAGEAbABzAGUALAAiAG0AVgBlAHIAcwBpAG8AbgAiADoAMQB9AA==</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>2</parameterid>
+                  <name>Transform</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>11</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>false</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>3</parameterid>
+                  <name>Position</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <value>-91445760000000000,0.5:0.489472,0,0,0,0,0,0,5,4,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>4</parameterid>
+                  <name>Scale</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>4000</UpperBound>
+                  <value>-91445760000000000,100.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>5</parameterid>
+                  <name>Horizontal Scale</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>4000</UpperBound>
+                  <value>-91445760000000000,100.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>6</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,true,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>7</parameterid>
+                  <name>Rotation</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>3</ParameterControlType>
+                  <LowerBound>-32768</LowerBound>
+                  <UpperBound>32767</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>8</parameterid>
+                  <name>Opacity</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>100</UpperBound>
+                  <value>-91445760000000000,100.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>9</parameterid>
+                  <name>Anchor Point</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <value>-91445760000000000,0:0,0,0,0,0,0,0,5,4,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>10</parameterid>
+                  <name></name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>12</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>false</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>11</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>8</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>32768</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>12</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>8</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>32768</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>13</parameterid>
+                  <name>start</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>8</ParameterControlType>
+                  <LowerBound>-100</LowerBound>
+                  <UpperBound>1000000000</UpperBound>
+                  <value>-91445760000000000,69.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>14</parameterid>
+                  <name>end</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>8</ParameterControlType>
+                  <LowerBound>-100</LowerBound>
+                  <UpperBound>1000000000</UpperBound>
+                  <value>-91445760000000000,69.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>15</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>16</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>17</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>18</parameterid>
+                  <name> </name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>4</ParameterControlType>
+                  <LowerBound>false</LowerBound>
+                  <UpperBound>true</UpperBound>
+                  <value>-91445760000000000,false,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>19</parameterid>
+                  <name>Parent Width</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>20000</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>20</parameterid>
+                  <name>Parent Height</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>2</ParameterControlType>
+                  <LowerBound>0</LowerBound>
+                  <UpperBound>20000</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+                <parameter authoringApp="PremierePro">
+                  <parameterid>21</parameterid>
+                  <name>Parent Rotation</name>
+                  <IsTimeVarying>false</IsTimeVarying>
+                  <ParameterControlType>3</ParameterControlType>
+                  <LowerBound>-32768</LowerBound>
+                  <UpperBound>32767</UpperBound>
+                  <value>-91445760000000000,0.,0,0,0,0,0,0</value>
+                </parameter>
+              </effect>
+            </filter>
           </clipitem>
           <enabled>TRUE</enabled>
           <locked>FALSE</locked>

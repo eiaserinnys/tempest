@@ -1,6 +1,7 @@
 import { pipeline } from 'node:stream/promises';
 import type { Readable } from 'node:stream';
-import { slateImages, titleImages, writeSrt, writeXmeml, type XmemlSource } from '@tempest/edit-doc';
+import { textSlot, type EditDoc } from '@tempest/contracts';
+import { slateImages, titleImages, writeSrt, writeXmeml, type FontMetrics, type XmemlSource } from '@tempest/edit-doc';
 import type { FastifyInstance } from 'fastify';
 import { ZipFile } from 'yazl';
 import { z } from 'zod';
@@ -9,6 +10,7 @@ import { attachment } from '../store/content-type.js';
 import { openObject } from '../store/open-object.js';
 import { HttpError, readers, type Services } from './context.js';
 import { loadDoc } from './doc-store.js';
+import { findFont, projectFonts } from './fonts.js';
 import { ok, operation } from './operation.js';
 import { numbered, readableProject, usedMediaIds, type UsedRow } from './project-media.js';
 import { bakeSlates } from './slate-image.js';
@@ -54,6 +56,14 @@ const summaryOperation = operation({
 });
 export const premiereExportOperations = [summaryOperation];
 
+function fontMetrics(services: Services, projectId: string, doc: EditDoc) {
+  const fonts = projectFonts(services.db, projectId); const metrics: Record<string, FontMetrics> = {};
+  for (const name of new Set([textSlot.parse({}).font, ...Object.values(doc.text_slots).map((slot) => slot.font)])) {
+    const found = findFont(fonts, name); if (found) metrics[name] = found.info;
+  }
+  return metrics;
+}
+
 const sourceOf = (row: MediaRow, name: string): XmemlSource => {
   const probe = (row.probe ? JSON.parse(row.probe) : {}) as Partial<Probe>;
   return { kind: row.kind, name, duration: probe.duration ?? null, width: probe.width ?? null, height: probe.height ?? null, fps_num: probe.fps_num ?? null, fps_den: probe.fps_den ?? null, has_audio: probe.has_audio ?? false, sample_rate: probe.sample_rate ?? null };
@@ -71,7 +81,7 @@ async function buildZip(services: Services, principal: Principal, projectId: str
   const names = numbered(usable.map((row) => windowsSafe(row.name)), [...images, ...titles].map((image) => image.file));
   const sources = Object.fromEntries(usable.map((row, index) => [row.id, sourceOf(row, names[index])]));
   const [slates, pictures] = await Promise.all([bakeSlates(services, project.id, doc, images), bakeTitles(services, project.id, doc, titles)]);
-  const xml = writeXmeml(doc, { name: project.title, sources });
+  const xml = writeXmeml(doc, { name: project.title, sources, fonts: fontMetrics(services, project.id, doc) });
   const mtime = new Date(services.now());
   const zip = new ZipFile();
   const store = { compress: false, mtime } as const;

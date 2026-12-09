@@ -1,8 +1,8 @@
 export type Rate = { timebase: number; ntsc: boolean };
 export type Param = { id: string; name: string; value: string | number | { horiz: number; vert: number }; min?: number; max?: number; keys?: { when: number; value: number }[] };
 
-const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
-export const escapeXml = (value: string) => value.replace(/[&<>"']/g, (char) => entities[char]);
+const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;', '\r': '&#13;' };
+export const escapeXml = (value: string) => value.replace(/[&<>"'\r]/g, (char) => entities[char]);
 export const fmt = (value: number) => String(Number(value.toFixed(6)));
 export const rateOf = (fps: { num: number; den: number }): Rate => ({ timebase: Math.round(fps.num / fps.den), ntsc: fps.den === 1001 });
 export const bool = (value: boolean) => (value ? 'TRUE' : 'FALSE');

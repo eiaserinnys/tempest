@@ -129,6 +129,7 @@ describe('Premiere 내보내기', () => {
     expect(solidIn(top, 300, 1400, 780, 1600)).toBe(0);
     expect(solidIn(low, 300, 1400, 780, 1600)).toBeGreaterThan(200);
     expect(solidIn(low, 300, 300, 780, 500)).toBe(0);
+    expect(byName.get(`${root}/${root}.xml`)!.toString('utf8')).toContain('<effectid>GraphicAndType</effectid>');
     expect(byName.get(`${root}/subtitles/EN.srt`)!.toString('utf8')).toContain('TOP');
     expect(byName.get(`${root}/subtitles/KO.srt`)!.toString('utf8')).toContain('안녕');
   });

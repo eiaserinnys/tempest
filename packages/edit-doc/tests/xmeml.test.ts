@@ -1,9 +1,9 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { XMLParser } from 'fast-xml-parser';
 import { describe, expect, it } from 'vitest';
 import { editDoc, type EditDoc } from '@tempest/contracts';
-import { gridFrame, layoutPreset, slateImages, titleImages, writeXmeml, type XmemlSource } from '../src/index.js';
+import { decodeSourceText, encodeSourceText, gridFrame, layoutPreset, slateImages, titleImages, writeXmeml, type XmemlSource } from '../src/index.js';
 
 const t = (num: number, den = 1) => ({ num, den });
 const FPS = { num: 60000, den: 1001 };
@@ -183,7 +183,7 @@ describe('Premiere xmeml 작성', () => {
 });
 
 describe('Premiere xmeml 글자 트랙', () => {
-  const cue = (id: string, seqIn: number, seqOut: number, text: string, extra: object = {}) => ({ id, rev: 0, seq_in: seqIn, seq_out: seqOut, text, slot: null, ...extra });
+  const cue = (id: string, seqIn: number, seqOut: number, text: string, extra: object = {}) => ({ id, rev: 0, seq_in: seqIn, seq_out: seqOut, text, slot: null, pos: [540, 960], size: 100, color: '#FF0000', ...extra });
   const titled = () => editDoc.parse({
     ...compose(),
     texts: {
@@ -199,37 +199,72 @@ describe('Premiere xmeml 글자 트랙', () => {
   const doc = titled();
   const xml = writeXmeml(doc, { name: '글자', sources });
   const tracks: Node[] = (parser.parse(xml).xmeml as Node).sequence.media.video.track;
-  const index = (file: string) => tracks.findIndex((track) => track.clipitem?.some((item: Node) => item.file.name === file));
-  const clipOf = (file: string) => tracks[index(file)].clipitem.find((item: Node) => item.file.name === file);
+  const items = (kind: 'graphic' | 'picture') => tracks.flatMap((track, index) => (track.clipitem ?? []).map((item: Node) => ({ item, index })))
+    .filter(({ item }) => (kind === 'graphic' ? item.file.mediaSource === 'GraphicAndType' : /^(title|slate)-/.test(item.file.name ?? '')));
+  const graphic = (name: string) => items('graphic').find(({ item }) => item.name === name)!;
+  const picture = (file: string) => items('picture').find(({ item }) => item.file.name === file)!;
+  const sourceText = (item: Node) => decodeSourceText((item.filter as Node[]).map((f) => f.effect).find((e: Node) => e.effectid === 'GraphicAndType').parameter.find((p: Node) => p.parameterid === '1').value);
 
-  it('글자 큐 하나가 클립 하나이고 시작과 끝은 큐의 프레임이며 켜는 언어는 final 출력의 언어다', () => {
-    expect(titleImages(doc).map((image) => image.file)).toEqual(['title-01-EN.png', 'title-02-EN.png', 'title-03-EN.png', 'title-01-KO.png']);
-    const c1 = clipOf('title-01-EN.png');
-    expect([c1.start, c1.end, c1.enabled, c1.name]).toEqual(['10', '100', 'TRUE', 'Hello']);
-    expect(clipOf('title-03-EN.png')).toMatchObject({ start: '120', end: '200' });
-    expect(clipOf('title-01-KO.png').enabled).toBe('FALSE');
+  it('글자 큐 하나가 Premiere 그래픽 글자 클립 하나이고 Source Text를 풀면 큐의 글, 글꼴, 크기, 색이다', () => {
+    const { item } = graphic('Hello');
+    expect([item.start, item.end, item.enabled]).toEqual(['10', '100', 'TRUE']);
+    expect(item.file.mediaSource).toBe('GraphicAndType');
+    const effect = (item.filter as Node[]).map((f) => f.effect).find((e: Node) => e.effectid === 'GraphicAndType');
+    expect([effect.effectcategory, effect.effecttype]).toEqual(['graphic', 'filter']);
+    const text = sourceText(item).mTextParam;
+    const sheet = text.mStyleSheet;
+    expect(sheet.mText).toBe('Hello\rWorld');
+    expect(new Set(sheet.mFontName.mParamValues.map((entry: unknown[]) => entry[1]))).toEqual(new Set(['Pretendard-Black']));
+    expect(sheet.mFontSize.mParamValues).toEqual([[0, Math.round(100 * 2048 / 2444 * 100) / 100]]);
+    expect(sheet.mFillColor.mParamValues[0][1]).toBe(0xff0000);
+    expect(text.mAlignment).toBe(2);
+    const position = (effect.parameter as Node[]).find((p) => p.parameterid === '3')!.value.split(',')[1].split(':').map(Number);
+    expect(position[0]).toBeCloseTo(0.5, 4);
+    expect(position[1]).toBeCloseTo(0.4633, 3);
   });
 
-  it('슬레이트도 같은 언어를 켜고 글자 트랙은 슬레이트 트랙 위에 쌓인다', () => {
-    expect(tracks[index('slate-01-EN.png')].clipitem[0].enabled).toBe('TRUE');
-    expect(tracks[index('slate-01-KO.png')].clipitem[0].enabled).toBe('FALSE');
-    const slateTop = Math.max(index('slate-01-EN.png'), index('slate-01-KO.png'));
-    expect(Math.min(index('title-01-EN.png'), index('title-02-EN.png'), index('title-01-KO.png'))).toBeGreaterThan(slateTop);
+  it('예제 Source Text를 풀고 mText만 바꿔 다시 싸면 나머지는 그대로다', () => {
+    const blob = readFileSync(resolve('tests/fixtures/premiere_generators.xml'), 'utf8').match(/<value>(k[A-Za-z0-9+/=\s]+)<\/value>/)![1].replace(/\s+/g, "");
+    const original = decodeSourceText(blob as string);
+    expect(encodeSourceText(original)).toBe(blob);
+    const length = Buffer.from(blob as string, 'base64').readUInt32LE(0);
+    expect(length).toBe(Buffer.from(blob as string, 'base64').length - 8);
+    const changed = structuredClone(original); changed.mTextParam.mStyleSheet.mText = 'Changed\rText';
+    const again = decodeSourceText(encodeSourceText(changed));
+    expect(again.mTextParam.mStyleSheet.mText).toBe('Changed\rText');
+    again.mTextParam.mStyleSheet.mText = original.mTextParam.mStyleSheet.mText;
+    expect(again).toEqual(original);
+  });
+
+  it('켜는 언어는 final 출력의 언어이고 글자 클립, 슬레이트만 켜지며 참고 그림 클립은 모두 꺼져 있다', () => {
+    expect(titleImages(doc).map((image) => image.file)).toEqual(['title-01-EN.png', 'title-02-EN.png', 'title-03-EN.png', 'title-01-KO.png']);
+    expect(items('graphic').map(({ item }) => [item.name, item.enabled])).toEqual(expect.arrayContaining([['Hello', 'TRUE'], ['Over', 'TRUE'], ['Fading', 'TRUE'], ['안녕', 'FALSE']]));
+    expect(items('picture').filter(({ item }) => item.file.name.startsWith('title-')).map(({ item }) => item.enabled)).toEqual(['FALSE', 'FALSE', 'FALSE', 'FALSE']);
+    expect(items('picture').filter(({ item }) => item.file.name.startsWith('title-')).every(({ item }) => item.name.includes('참고'))).toBe(true);
+    expect(items('picture').find(({ item }) => item.file.name === 'slate-01-EN.png')!.item.enabled).toBe('TRUE');
+    expect(items('picture').find(({ item }) => item.file.name === 'slate-01-KO.png')!.item.enabled).toBe('FALSE');
+  });
+
+  it('트랙은 슬레이트, 참고 그림, 글자 순으로 위로 쌓인다', () => {
+    const slateTop = Math.max(picture('slate-01-EN.png').index, picture('slate-01-KO.png').index);
+    const referenceTop = Math.max(...items('picture').filter(({ item }) => item.file.name.startsWith('title-')).map(({ index }) => index));
+    expect(Math.min(...items('picture').filter(({ item }) => item.file.name.startsWith('title-')).map(({ index }) => index))).toBeGreaterThan(slateTop);
+    expect(Math.min(...items('graphic').map(({ index }) => index))).toBeGreaterThan(referenceTop);
   });
 
   it('시간이 겹치는 큐는 다른 트랙에 두고 layer가 큰 큐가 위에 놓인다', () => {
-    expect(index('title-02-EN.png')).toBeGreaterThan(index('title-01-EN.png'));
-    expect(index('title-03-EN.png')).toBe(index('title-01-EN.png'));
+    expect(graphic('Over').index).toBeGreaterThan(graphic('Hello').index);
+    expect(graphic('Fading').index).toBe(graphic('Hello').index);
   });
 
   it('fad는 Opacity 키프레임으로 옮긴다', () => {
-    const effect = filterOf(clipOf('title-03-EN.png'), 'Opacity');
+    const effect = (graphic('Fading').item.filter as Node[]).map((f) => f.effect).find((e: Node) => e.name === 'Opacity');
     const keys = (effect.parameter as Node[]).find((item) => item.parameterid === 'opacity')!.keyframe as Node[];
     expect(keys.map((key) => [key.when, key.value])).toEqual([['0', '0'], ['18', '100'], ['50', '100'], ['80', '0']]);
-    expect(filterOf(clipOf('title-01-EN.png'), 'Opacity')).toBeUndefined();
+    expect((graphic('Hello').item.filter as Node[]).map((f) => f.effect.name)).not.toContain('Opacity');
   });
 
-  it('글자 PNG를 media 폴더 아래로 가리키고 결과를 스냅샷 파일로 남긴다', () => {
+  it('참고 PNG는 media 폴더 아래를 가리키고 결과를 스냅샷 파일로 남긴다', () => {
     expect(xml).toContain('<pathurl>media/title-01-EN.png</pathurl>');
     mkdirSync(resolve('tests/fixtures'), { recursive: true });
     writeFileSync(resolve('tests/fixtures/premiere-export-titles.xml'), xml);

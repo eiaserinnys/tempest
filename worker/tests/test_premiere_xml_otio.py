@@ -66,9 +66,10 @@ def test_slates_sit_on_their_slots(timeline):
 TITLES = Path(__file__).resolve().parents[2] / 'packages' / 'edit-doc' / 'tests' / 'fixtures' / 'premiere-export-titles.xml'
 
 
-def test_title_clips_point_at_pngs_under_media():
+def test_title_clips_are_read_and_references_point_at_pngs_under_media():
     timeline = otio.adapters.read_from_file(str(TITLES), adapter_name='fcp_xml')
     track, clip = named(timeline, 'Video', 'Hello', 10)
     assert span(track, clip) == ((0, 90), (10, 90))
-    assert clip.media_reference.target_url.endswith('media/title-01-EN.png')
-    assert named(timeline, 'Video', 'Fading', 120)[1].media_reference.target_url.endswith('media/title-03-EN.png')
+    assert named(timeline, 'Video', 'Fading', 120)[1].source_range.duration.value == 80
+    track, reference = named(timeline, 'Video', '참고 EN: Hello', 10)
+    assert reference.media_reference.target_url.endswith('media/title-01-EN.png')

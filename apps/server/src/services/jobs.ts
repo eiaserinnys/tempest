@@ -8,14 +8,14 @@ import { ok, operation } from './operation.js';
 import { claimNext, createChain, enqueue, failChain, findJob, jobView, latestJob, notifyJob, ownedJob, requeueStale, settleMedia, type JobRow } from './jobs-queue.js';
 import { canSeeProject, visibleMedia } from './visibility.js';
 
-type MediaRow = { id: string; project_id: string; kind: string; status: string; uploaded_by: string; storage_key: string; pts_table_key: string | null; proxy: string | null; music: string | null; trashed_at: string | null };
+type MediaRow = { id: string; project_id: string; name: string; kind: string; status: string; uploaded_by: string; storage_key: string; pts_table_key: string | null; proxy: string | null; music: string | null; trashed_at: string | null };
 const runner = { runner: true };
 const COMPLETE_BODY_LIMIT = 16 * 1024 * 1024;
 
 function allowedKey(job: JobRow, key: string) {
   if (key.split('/').some((part) => part === '' || part === '.' || part === '..')) return false;
   const m = job.media_id; const sceneId = (JSON.parse(job.args) as { scene_id?: string }).scene_id;
-  const prefix: Partial<Record<JobKind, string>> = { probe: `pts/${m}`, thumbs: `thumb/${m}/`, proxy: `proxy/${m}`, scene_clip: `scene/${sceneId}`, render: `render/${job.project_id}/` };
+  const prefix: Partial<Record<JobKind, string>> = { probe: `pts/${m}`, thumbs: `thumb/${m}/`, proxy: `proxy/${m}`, audio_proxy: `proxy/${m}`, scene_clip: `scene/${sceneId}`, render: `render/${job.project_id}/` };
   const base = prefix[job.kind];
   if (!base) return false;
   return base.endsWith('/') ? key.startsWith(base) : key === base || key.startsWith(`${base}.`);

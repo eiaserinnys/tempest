@@ -120,6 +120,15 @@ def proxy(ctx):
             'fps_num': num, 'fps_den': den, 'frames': frames}
 
 
+def audio_proxy(ctx):
+    output = ctx.directory / 'audio-proxy.m4a'
+    ctx.execute(['-hide_banner', '-loglevel', 'error', '-y', '-i', ctx.job['inputs']['source'],
+                 '-map', '0:a:0', '-vn', '-c:a', 'aac', '-profile:a', 'aac_low', '-b:a', ctx.job['args'].get('bitrate', '192k'),
+                 '-ar', '48000', '-ac', '2', '-movflags', '+faststart', output])
+    ctx.progress = 0.9
+    return {'key': ctx.upload(f"proxy/{ctx.job['media_id']}.{ctx.job['id']}.m4a", output, 'audio/mp4')}
+
+
 def picture_cuts(ctx, video):
     from .scene_cuts import detect_cuts
 
@@ -236,6 +245,6 @@ def handle(ctx):
     if ctx.job['kind'] == 'peaks':
         from .peaks import peaks_job
         return peaks_job(ctx)
-    handlers = {'probe': probe, 'thumbs': thumbs, 'proxy': proxy,
+    handlers = {'probe': probe, 'thumbs': thumbs, 'proxy': proxy, 'audio_proxy': audio_proxy,
                 'scene_detect': scene_detect, 'scene_clip': scene_clip}
     return handlers[ctx.job['kind']](ctx)

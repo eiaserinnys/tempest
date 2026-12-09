@@ -8,7 +8,7 @@ const peaksOf = (app: App, mediaId: string) => call(app, 'GET', `/api/media/${me
 describe('audio peaks', () => {
   it('chains a peaks job on audio upload and keeps the media ready when that job fails', async () => {
     const app = setup(); const p = await project(app, 'A'); const audio = await upload(app, p.id, 'm.wav', Buffer.alloc(10, 1));
-    expect((await jobsOf(app, audio.id)).map((job) => job.kind)).toEqual(['probe', 'music_analyze', 'peaks']);
+    expect((await jobsOf(app, audio.id)).map((job) => job.kind)).toEqual(['probe', 'music_analyze', 'peaks', 'audio_proxy']);
     await finish(app, audio.id, 'probe', probeResult(audio.id));
     expect((await fail(app, await claim(app, ['peaks']))).statusCode).toBe(200);
     expect((await mediaOf(app, audio.id)).status).toBe('ready');

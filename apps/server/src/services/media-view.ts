@@ -2,7 +2,7 @@ import type { Database } from '../db.js';
 import type { ObjectStore } from '../store/types.js';
 import type { SceneRow } from './scene-store.js';
 
-type ViewableMedia = { id: string; pts_table_key: string | null; proxy: string | null; thumbs: string | null };
+type ViewableMedia = { id: string; pts_table_key: string | null; proxy: string | null; audio_proxy_key: string | null; thumbs: string | null };
 
 export const thumbKey = (prefix: string, second: number) => `${prefix}${String(second).padStart(6, '0')}.jpg`;
 
@@ -32,6 +32,7 @@ export async function mediaViews(db: Database, store: ObjectStore, media: Viewab
     .filter((scene) => scene.clip_key || scene.thumb);
   return {
     proxy_url: await signedUrl(store, proxy?.key ?? null),
+    audio_proxy_url: await signedUrl(store, media.audio_proxy_key),
     pts_url: await signedUrl(store, media.pts_table_key),
     thumbs: strip ? await thumbStrip(store, media) : [],
     scenes: await Promise.all(scenes.map(async (scene) => ({ id: scene.id, clip_url: await signedUrl(store, scene.clip_key), thumb_url: await signedUrl(store, scene.thumb) }))),

@@ -15,7 +15,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-KINDS = ('probe', 'thumbs', 'proxy', 'scene_detect', 'scene_clip', 'music_analyze', 'render', 'prproj_parse', 'font_probe', 'peaks')
+KINDS = ('probe', 'thumbs', 'proxy', 'scene_detect', 'scene_clip', 'music_analyze', 'render', 'prproj_parse', 'font_probe', 'peaks', 'audio_proxy')
 NATIVE_THREAD_VARIABLES = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS')
 LOG = logging.getLogger(__name__)
 

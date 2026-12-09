@@ -13,6 +13,7 @@ const handlers: { [K in JobKind]: Handler<K> } = {
   thumbs: (db, _now, job, result) => { media(db, 'thumbs_prefix', result.prefix, job.media_id); media(db, 'thumbs', JSON.stringify(result), job.media_id); },
   music_analyze: (db, _now, job, result) => { media(db, 'music', JSON.stringify(result), job.media_id); },
   proxy: (db, _now, job, result) => { media(db, 'proxy', JSON.stringify(result), job.media_id); },
+  audio_proxy: (db, _now, job, result) => { media(db, 'audio_proxy_key', result.key, job.media_id); },
   scene_detect: (db, now, job, result) => {
     const timing = sourceTiming(db, job.media_id!);
     if (!timing) throw new Error('scene_detect needs a proxy with fps');

@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
@@ -37,10 +37,18 @@ export async function streamTrimmed(services: Services, prepared: Prepared, zip:
       const duration = row.probe ? (JSON.parse(row.probe) as { duration: number | null }).duration : null;
       const spans = row.kind === 'video' && row.pts_table_key && duration ? usedSpans(ranges[row.id] ?? [], duration) : [];
       const table = worthCutting(spans, duration ?? 0) ? await readTable(services, row.pts_table_key!) : null;
-      const cut = table ? await cutSource(await services.store.readLocation(row.storage_key), table, spans, { dir, ...split(names[index]) }, signal) : null;
-      if (!cut) { await push(await openObject(services.store, row.storage_key), names[index]); continue; }
-      pieces[row.id] = cut.map((piece) => ({ file: piece.file, start: piece.start, end: piece.end, frames: piece.frames }));
-      for (const piece of cut) await push(createReadStream(piece.path), piece.file);
+      const own = join(dir, String(index));
+      let cut = null;
+      if (table) {
+        await mkdir(own);
+        cut = await cutSource(await services.store.readLocation(row.storage_key), table, spans, { dir: own, ...split(names[index]) }, signal);
+      }
+      if (cut) {
+        pieces[row.id] = cut.map((piece) => ({ file: piece.file, start: piece.start, end: piece.end, frames: piece.frames }));
+        for (const piece of cut) await push(createReadStream(piece.path), piece.file);
+      }
+      await rm(own, { recursive: true, force: true });
+      if (!cut) await push(await openObject(services.store, row.storage_key), names[index]);
     }
     if (signal.aborted) return;
     zip.addBuffer(Buffer.from(writeXmeml(prepared.doc, { name: prepared.project.title, sources: prepared.sources, fonts: prepared.fonts, pieces }), 'utf8'), `${root}/${root}.xml`, store);

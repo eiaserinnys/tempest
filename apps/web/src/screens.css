@@ -106,7 +106,15 @@
 .invite-bone.end { width: var(--sp-12); flex: none; }
 .invite .undo-confirm { width: min(var(--pop-w), calc(100vw - var(--sp-8) * 2)); }
 
+@media (max-width: 1200px) {
+  .ptop .pe-button { width: var(--ctl-h); padding: 0; }
+  .ptop .pe-button .hdr-label { display: none; }
+}
+
 @media (max-width: 1024px) {
+  .ed-tabs .tab-full { display: none; }
+  .ed-tabs .tab-short { display: inline; }
+  .ed-tabs > a { padding: 0 var(--sp-2); }
   .ptop.has-tabs .home strong, .ptop.has-tabs .who-name, .ptop.has-tabs .path-part:not(:last-child), .ptop.has-tabs .crumb-sep { display: none; }
   .ptop.has-tabs .top-nav ~ .who-me { flex: none; }
 }
@@ -122,9 +130,7 @@
   .ptop .home strong, .who-name { display: none; }
   .ptop .btn:has(.hdr-label) { width: var(--ctl-h); padding: 0; }
   .ptop .hdr-label { display: none; }
-  .ptop.has-tabs .top-nav, .ptop.has-tabs .path, .ptop.has-tabs > .vsep, .ptop.has-tabs .who-me, .ed-tabs .tab-full { display: none; }
-  .ed-tabs .tab-short { display: inline; }
-  .ed-tabs > a { padding: 0 var(--sp-2); }
+  .ptop.has-tabs .top-nav, .ptop.has-tabs .path, .ptop.has-tabs > .vsep, .ptop.has-tabs .who-me { display: none; }
   .path-part:not(:last-child), .path-part .crumb-sep { display: none; }
   .up-total { flex: 1 1 100%; justify-content: flex-start; }
   .bar.total { flex: 1 1 100%; width: auto; }

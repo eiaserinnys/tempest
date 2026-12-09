@@ -21,6 +21,16 @@ POP_SHADE = {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '열�
 OPEN = (POP_OVER, POP_SHADE)
 FINAL_SKELETON = {'rule': 'console-error', 'selector': 'console', 'why': '완성본 화면이 렌더 목록을 아직 받지 못한 시험 서버의 응답을 기록한 것'}
 CLIPS = ['보스전 컷 01.mp4', '보스전 컷 02.mp4', '보스전 컷 03.mp4', '보스 돌진 클로즈업.mp4', '검기 세 번.mp4', '방패 막기 뒷면.mp4']
+BASE_CRUMBS = {801: [0, 53], 834: [0, 86], 1025: [70, 111]}
+FIT_WIDTHS = [360, 720, 721, 768, 801, 834, 900, 1024, 1025, 1100, 1200, 1280, 1440]
+HEAD_JS = '''() => {
+  const head = document.querySelector('.ptop');
+  const edge = innerWidth - parseFloat(getComputedStyle(head).paddingRight);
+  const shown = (el) => el && el.getBoundingClientRect().width > 0;
+  const crumbs = [...head.querySelectorAll('.path .crumb')].map((el) => ({width: el.getBoundingClientRect().width, full: el.scrollWidth <= el.clientWidth + 1}));
+  const ends = ['.render-link', '.who-me'].map((selector) => document.querySelector(selector)).filter(shown).map((el) => el.getBoundingClientRect().right);
+  return {overflow: document.documentElement.scrollWidth - innerWidth, edge, ends, crumbs};
+}'''
 BIG = {'sources': 23, 'size': 9226378240, 'slates': 6, 'empty': False, 'blocked': []}
 
 
@@ -75,8 +85,8 @@ def scenario(probe):
         seeded[key or title] = target
         return target
 
-    def open_screen(page, target):
-        page.goto(f'{server.url}/p/{target["id"]}/final')
+    def open_screen(page, target, tab='final'):
+        page.goto(f'{server.url}/p/{target["id"]}/{tab}')
         button = page.get_by_role('button', name=BUTTON)
         button.wait_for()
         page.evaluate('() => document.fonts.ready.then(() => true)')
@@ -240,6 +250,47 @@ def scenario(probe):
         page.keyboard.press('Escape')
         check(dialog(page).count() == 0, '초점이 머리 단추에 있을 때 Esc가 팝오버를 닫지 않습니다')
 
+    def header_fit(page, ctx):
+        width = ctx['width']
+        for tab in ('edit', 'final'):
+            button = open_screen(page, project('게임 숏츠 #14 보스전'), tab)
+            page.wait_for_timeout(200)
+            head = page.evaluate(HEAD_JS)
+            page.locator('.ptop').screenshot(path=str(ctx['out'] / f'premiere-header-fit-{tab}-{width}.png'))
+            what = f'{tab} {width}px'
+            check(head['overflow'] <= 0, f'{what}: 머리가 창보다 넓습니다 ({head["overflow"]}px)')
+            check(head['ends'] and all(end <= head['edge'] + 0.5 for end in head['ends']), f'{what}: 렌더 단추나 아바타가 머리 끝선 밖입니다 {head["ends"]} / {head["edge"]}')
+            title = head['crumbs'][-1]
+            if width >= 900 and (width <= 1024 or width >= 1100):
+                check(title['full'] and title['width'] > 0, f'{what}: 대표 제목이 다 보이지 않습니다')
+            for mine, floor in zip(head['crumbs'], BASE_CRUMBS.get(width, [])):
+                least = floor * 0.75 if width == 1025 else floor
+                check(mine['width'] >= least - 0.5, f'{what}: 경로 폭이 기준보다 줄었습니다 {mine["width"]} / 기준 {least}')
+            if width <= 1200:
+                check(button.get_attribute('title') == BUTTON, f'{what}: 아이콘만 남은 Premiere 단추에 title이 없습니다')
+            if width <= 720:
+                check(render_link(page).get_attribute('title') == '렌더', f'{what}: 아이콘만 남은 렌더 단추에 title이 없습니다')
+
+    def zip_fail(page, ctx):
+        page.route('**/premiere_export.zip', json_route(500, {'error': 'ffmpeg failed'}))
+        button = opened(page, project('게임 숏츠 #14 보스전'))
+        pop = dialog(page)
+        pop.get_by_text('원본 7개').wait_for()
+        pop.get_by_role('button', name='받기').click()
+        pop.get_by_role('button', name='다시 시도').wait_for(timeout=1000)
+        check(pop.get_by_text('내려받기에 실패했어요').count() == 1, '받기 실패 안내가 없습니다')
+        check(pop.get_by_role('button', name='다시 시도').evaluate(FOCUSED), '받기 실패 뒤 초점이 다시 시도가 아닙니다')
+        status = page.locator('.ptop [role="status"][aria-live="polite"]')
+        check('시작했어요' not in status.inner_text(), '받기가 실패했는데 시작했다고 알립니다')
+        check(page.locator('iframe').count() == 0, '쓴 iframe이 남아 있습니다')
+        check_dialog_fits(page, '받기 실패')
+        page.screenshot(path=str(ctx['out'] / f'premiere-zip-fail-{ctx["width"]}.png'))
+        page.unroute('**/premiere_export.zip')
+        page.route('**/premiere_export.zip', lambda route: route.fulfill(status=200, body=b'PK' + b'0' * 5000, headers={'content-type': 'application/zip', 'content-disposition': 'attachment; filename="ok.zip"'}))
+        with page.expect_download():
+            pop.get_by_role('button', name='다시 시도').click(no_wait_after=True)
+        check(dialog(page).count() == 0 and button.evaluate(FOCUSED), '다시 시도가 통한 뒤 팝오버가 닫히지 않거나 초점이 돌아오지 않습니다')
+
     def resize_18(page, ctx):
         button = opened(page, project('게임 숏츠 #14 보스전'))
         page.set_viewport_size({'width': 360, 'height': 800})
@@ -304,6 +355,8 @@ def scenario(probe):
         ('premiere-long-title', long_title, WIDTHS, OPEN),
         ('premiere-focus-14', focus_14, [1440], ()),
         ('premiere-keys-15', keys_15, [1440], OPEN),
+        ('premiere-header-fit', header_fit, FIT_WIDTHS, ()),
+        ('premiere-zip-fail', zip_fail, [1440], (*OPEN, FAILED_CONSOLE)),
         ('premiere-resize-18', resize_18, [1440], OPEN),
         ('premiere-download', download, [1440], ()),
         ('premiere-existing-popover', existing_popover, WIDTHS, OPEN),

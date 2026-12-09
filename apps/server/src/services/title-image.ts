@@ -8,7 +8,7 @@ import { fontEnvironment, runFfmpeg, withoutColorConversion } from './slate-imag
 
 const alphaGraph = (ass: string) => [
   `[0]format=gbrp,ass=filename=${ass},split[onBlack][color]`, `[1]format=gbrp,ass=filename=${ass}[onWhite]`,
-  `[onBlack][onWhite]blend=all_expr='255-(B-A)',extractplanes=g,split[alpha][mask]`, '[color][alpha]unpremultiply[straight]', '[straight][mask]alphamerge,format=rgba',
+  `[onBlack][onWhite]blend=all_mode=difference,negate,extractplanes=g,split[alpha][mask]`, '[color][alpha]unpremultiply[straight]', '[straight][mask]alphamerge,format=rgba',
 ].join(';');
 
 export async function bakeTitles(services: Services, projectId: string, doc: EditDoc, images: TitleImage[]) {
@@ -23,7 +23,7 @@ export async function bakeTitles(services: Services, projectId: string, doc: Edi
       const ass = join(dir, `titles-${index}.ass`);
       await writeFile(ass, withoutColorConversion(titleSheet(doc, own)));
       const backdrop = (color: string) => ['-f', 'lavfi', '-i', `color=c=${color}:s=${doc.sequence.w}x${doc.sequence.h}:r=1:d=${own.length}`];
-      await runFfmpeg([...backdrop('black'), ...backdrop('white'), '-filter_complex', alphaGraph(ass), '-frames:v', String(own.length), join(dir, `titles-${index}-%d.png`)], env);
+      await runFfmpeg([...backdrop('black'), ...backdrop('white'), '-filter_complex', alphaGraph(ass), '-compression_level', '1', '-frames:v', String(own.length), join(dir, `titles-${index}-%d.png`)], env);
       for (const [n, image] of own.entries()) baked.set(image.file, await readFile(join(dir, `titles-${index}-${n + 1}.png`)));
     }));
     return baked;

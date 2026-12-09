@@ -228,6 +228,18 @@ def test_upper_layout_without_background_keeps_lower_track(render, tmp_path):
         assert near(frame[y, x], (255, 0, 0), 50), ((x, y), frame[y, x])
 
 
+def test_blur_background_takes_brightness_and_saturation_from_the_document(render, tmp_path):
+    bright = tmp_path / 'bright.mp4'
+    ffmpeg('-f', 'lavfi', '-i', f'color=0xC86450:s=640x360:r={FPS}:d=1', '-pix_fmt', 'yuv420p', bright)
+    panels = [{'rect': [0, 132, 216, 120], 'crop': {'cx': 0.5, 'cy': 0.5, 'h': 1.0}}]
+    plain = {'preset': 'wide', 'bg': {'kind': 'blur'}, 'panels': panels}
+    tuned = {'preset': 'wide', 'bg': {'kind': 'blur', 'brightness': 0, 'saturation': 1}, 'panels': panels}
+    doc = document(216, 384, cuts=[cut('a', 'src', 0, 10, layout=plain), cut('b', 'src', 10, 20, layout=tuned)])
+    _, output = render(doc, {'src': (bright, 'video')})
+    default_band, tuned_band = (picture(output, index)[:100].mean() for index in (5, 15))
+    assert tuned_band > default_band + 20, (default_band, tuned_band)
+
+
 @pytest.mark.parametrize('extra, moving', [({'grain': 3}, True), ({}, False)])
 def test_grain_changes_a_still_picture_every_frame(render, tmp_path, extra, moving):
     flat = tmp_path / 'flat.mp4'

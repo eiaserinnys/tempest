@@ -63,6 +63,13 @@ def test_slates_sit_on_their_slots(timeline):
     assert frames(track.range_of_child(named(timeline, 'Video', '슬레이트 KO: 끝', 180)[1]).duration) == 60
 
 
+def test_beat_markers_are_read_on_the_timeline(timeline):
+    markers = timeline.tracks.markers
+    assert len(markers) == 14
+    assert all(abs(marker.marked_range.start_time.rate - FPS) < 0.001 for marker in markers)
+    assert [(marker.name, frames(marker.marked_range.start_time)) for marker in markers[:5]] == [('1.1', 0), ('1.2', 30), ('1.3', 60), ('1.4', 90), ('2.1', 120)]
+
+
 TITLES = Path(__file__).resolve().parents[2] / 'packages' / 'edit-doc' / 'tests' / 'fixtures' / 'premiere-export-titles.xml'
 
 

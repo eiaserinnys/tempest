@@ -53,7 +53,7 @@ function compose(): EditDoc {
 
 const parser = new XMLParser({
   ignoreAttributes: false, attributeNamePrefix: '@_', parseTagValue: false,
-  isArray: (name) => ['track', 'clipitem', 'transitionitem', 'filter', 'link', 'parameter', 'keyframe'].includes(name),
+  isArray: (name) => ['track', 'clipitem', 'transitionitem', 'filter', 'link', 'parameter', 'keyframe', 'marker'].includes(name),
 });
 type Node = Record<string, any>;
 const build = () => {
@@ -64,6 +64,7 @@ const build = () => {
 const filterOf = (item: Node, name: string) => (item.filter ?? []).map((f: Node) => f.effect).find((e: Node) => e.name === name);
 const param = (effect: Node, id: string) => (effect.parameter as Node[]).find((p) => p.parameterid === id)!.value;
 const num = (value: unknown) => Number(value);
+const markersOf = (xml: string): Node[] => (parser.parse(xml).xmeml as Node).sequence.marker ?? [];
 
 describe('Premiere xmeml 작성', () => {
   const { doc, xml, root } = build();
@@ -172,6 +173,24 @@ describe('Premiere xmeml 작성', () => {
     expect(urls).toContain('media/slate-01-KO.png');
     expect(urls.every((url) => url.startsWith('media/'))).toBe(true);
     expect(new Set(urls).size).toBe(urls.length);
+  });
+
+  it('시퀀스 끝 앞의 박자마다 마디.박 이름의 마커를 gridFrame 자리에 둔다', () => {
+    const markers = markersOf(xml);
+    const beats = Array.from({ length: 14 }, (_, beat) => gridFrame(doc, beat));
+    expect(gridFrame(doc, beats.length)).toBeGreaterThanOrEqual(Number(root.sequence.duration));
+    expect(markers).toHaveLength(beats.length);
+    expect(markers.map((marker) => marker.in)).toEqual(beats.map(String));
+    expect([markers[0].name, markers[4].name]).toEqual(['1.1', '2.1']);
+    expect(markers.every((marker) => marker.out === '-1' && marker.comment === '')).toBe(true);
+  });
+
+  it('offset_frame 자리의 박자가 1.1이고 웹 박자선처럼 그 앞에는 마커가 없다', () => {
+    const shifted = compose();
+    shifted.markers.beat_grid!.offset_frame = 100;
+    const markers = markersOf(writeXmeml(shifted, { name: '오프셋', sources }));
+    expect([markers[0].name, markers[0].in]).toEqual(['1.1', '100']);
+    expect(markers.every((marker) => Number(marker.in) >= 100)).toBe(true);
   });
 
   it('결과를 스냅샷 파일로 남긴다', () => {
@@ -319,6 +338,12 @@ describe('Premiere xmeml 잘린 파일', () => {
     const urls = [...writeXmeml(doc, { name: '잘림', sources, pieces }).matchAll(/<pathurl>([^<]*)<\/pathurl>/g)].map((match) => match[1]);
     expect(urls.filter((url) => url.includes('_part')).sort()).toEqual(['media/boss%20rush_part1.mp4', 'media/boss%20rush_part2.mp4', 'media/portrait%20%ED%95%9C%EA%B8%80_part1.mp4', 'media/portrait%20%ED%95%9C%EA%B8%80_part2.mp4']);
     expect(new Set(urls).size).toBe(urls.length);
+  });
+
+  it('쓴 부분만 XML의 마커는 전체 XML의 마커와 같다', () => {
+    const whole = markersOf(writeXmeml(doc, { name: '잘림', sources }));
+    expect(whole.length).toBeGreaterThan(0);
+    expect(markersOf(writeXmeml(doc, { name: '잘림', sources, pieces }))).toEqual(whole);
   });
 
   it('조각이 없으면 지금과 같은 XML이다', () => {

@@ -1,5 +1,6 @@
 import type { EditDoc, Rational } from '@tempest/contracts';
 import { audioTrackNames, videoTrackCount } from './tracks.js';
+import { gridFrame } from './grid.js';
 import { add, compare, docEnd, framesToTime, seconds, sub } from './time.js';
 import { audioLevels, basicMotion, bool, cropEffect, el, fadeOpacity, indent, leaf, opacityEffect, rateEl, rateOf, timeRemap, transitionItem, type Rate } from './xmeml-xml.js';
 import { panelPlacement, plainPlacement, sizeOf, type Size } from './xmeml-motion.js';
@@ -192,6 +193,16 @@ function mediaDefinition(x: Export, media: Media) {
   return el('file', { id: media.id }, leaf('name', media.name), leaf('pathurl', pathurl(media.name)), rateEl(media.rate), leaf('duration', media.duration), timecode(media.rate), el('media', null, picture, audio));
 }
 
+function beatMarkers(x: Export) {
+  const grid = x.doc.markers.beat_grid; if (!grid) return [];
+  const markers: string[] = [];
+  for (let beat = 0, at = gridFrame(x.doc, beat); at < x.end; at = gridFrame(x.doc, ++beat)) {
+    const label = `${Math.floor(beat / grid.bars) + 1}.${(beat % grid.bars) + 1}`;
+    if (at >= 0) markers.push(el('marker', null, leaf('comment', ''), leaf('name', label), leaf('in', at), leaf('out', -1)));
+  }
+  return markers;
+}
+
 function serialize(x: Export, name: string) {
   const defined = new Set<string>(); const lanes = [...x.video, ...x.audio];
   for (const lane of lanes) lane.clips.sort((a, b) => a.start - b.start);
@@ -221,7 +232,7 @@ function serialize(x: Export, name: string) {
     leaf('pixelaspectratio', 'square'), leaf('fielddominance', 'none'), leaf('colordepth', 24))), x.video.map(laneEl));
   const outputs = el('outputs', null, [0, 1].map((index) => el('group', null, leaf('index', index + 1), leaf('numchannels', 1), leaf('downmix', 0), el('channel', null, leaf('index', index + 1)))));
   const sound = el('audio', null, leaf('numOutputChannels', 2), el('format', null, el('samplecharacteristics', null, leaf('depth', 16), leaf('samplerate', SAMPLE_RATE))), outputs, x.audio.map(laneEl));
-  const sequence = el('sequence', { id: 'sequence-1' }, leaf('duration', x.end), rateEl(x.rate), leaf('name', name), el('media', null, picture, sound), timecode(x.rate));
+  const sequence = el('sequence', { id: 'sequence-1' }, leaf('duration', x.end), rateEl(x.rate), leaf('name', name), el('media', null, picture, sound), timecode(x.rate), beatMarkers(x));
   return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n${indent(el('xmeml', { version: '4' }, sequence))}\n`;
 }
 

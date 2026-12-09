@@ -42,6 +42,7 @@ export function NewProjectPop({ categories, projects, kinds, draft, onDraft, onC
             const info = kindView(kinds, key);
             return (
               <button key={key} type="button" aria-label={info.label} className={key === draft.kind ? 'menu-item on' : 'menu-item'} {...kindRadio(key)}>
+                <span className={key === draft.kind ? 'radio on' : 'radio'} aria-hidden="true" />
                 <span className="kind-dot" style={{ background: info.color }} />
                 <span className="grow stack g1">
                   <strong>{info.label}</strong>

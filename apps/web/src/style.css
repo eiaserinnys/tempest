@@ -176,6 +176,9 @@ svg.i.lg { width: var(--icon-lg); height: var(--icon-lg); }
 .badge .dot { width: 6px; height: 6px; border-radius: var(--r-pill); background: currentColor; }
 .kind-badge { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .kind-dot { width: 8px; height: 8px; border-radius: var(--r-pill); flex: none; }
+.radio { width: calc(var(--sp-4) + 2px); height: calc(var(--sp-4) + 2px); border-radius: var(--r-pill); border: 1.5px solid var(--line-strong); display: inline-block; position: relative; flex: none; }
+.radio.on { border-color: var(--accent); }
+.radio.on::after { content: ""; position: absolute; inset: 3px; border-radius: var(--r-pill); background: var(--accent); }
 
 .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--r-pill); background: var(--surface-2); flex: none; max-width: 100%; }
 .seg > button, .seg > a { height: 26px; padding: 0 var(--sp-3); border: 0; border-radius: var(--r-pill); background: transparent; display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--type-meta); color: var(--text-2); white-space: nowrap; min-width: 0; }

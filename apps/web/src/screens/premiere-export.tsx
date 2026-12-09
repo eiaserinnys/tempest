@@ -1,9 +1,10 @@
-import { api, type PremiereExportSummary } from '../api';
+import { api, type PremiereExportSummary, type PremiereMode } from '../api';
 import { formatBytes } from '../format';
 import { useAsync } from '../hooks';
 import { ExportIcon } from '../icons';
 import { Announce, ConfirmPop, useConfirmPop, type ConfirmPopControl } from '../ui/confirm-pop';
 import { useState } from 'react';
+import { useRadioGroup } from './radio';
 
 const LABEL = 'Premiere로 보내기';
 
@@ -17,12 +18,25 @@ function startDownload(url: string, onFailed: () => void) {
   document.body.append(frame);
 }
 
-function Summary({ summary }: { summary: PremiereExportSummary }) {
+const MODES: readonly PremiereMode[] = ['full', 'trimmed', 'xml'];
+const MODE_LABEL: Record<PremiereMode, string> = { full: '전체', trimmed: '쓴 부분만', xml: 'XML만' };
+const modeSize = (mode: PremiereMode, summary: PremiereExportSummary) => mode === 'full' ? formatBytes(summary.size) : mode === 'trimmed' ? `약 ${formatBytes(summary.trimmed_size)}` : null;
+
+function Summary({ summary, mode, onMode }: { summary: PremiereExportSummary; mode: PremiereMode; onMode: (next: PremiereMode) => void }) {
+  const radio = useRadioGroup(MODES, mode, onMode);
   const problem = summary.blocked.some((item) => item.reason === 'forbidden') ? '볼 수 없는 원본이 있어 받을 수 없어요'
     : summary.blocked.length > 0 ? '아직 준비되지 않은 원본이 있어요' : summary.empty ? '보낼 컷이 없어요' : null;
   return (
     <>
-      <p><strong>원본 {summary.sources}개<span className="sep" aria-hidden="true" />{formatBytes(summary.size)}<span className="sep" aria-hidden="true" />슬레이트 {summary.slates}장</strong></p>
+      <div className="stack g1" role="radiogroup" aria-label="받을 꼴">
+        {MODES.map((key) => (
+          <button key={key} type="button" className={key === mode ? 'menu-item on' : 'menu-item'} {...radio(key)}>
+            <span className={key === mode ? 'radio on' : 'radio'} aria-hidden="true" />
+            <strong className="grow">{MODE_LABEL[key]}</strong>
+            {modeSize(key, summary) && <span className="meta">{modeSize(key, summary)}</span>}
+          </button>
+        ))}
+      </div>
       {problem && <p role="alert">{problem}</p>}
     </>
   );
@@ -30,9 +44,10 @@ function Summary({ summary }: { summary: PremiereExportSummary }) {
 
 function PremiereDialog({ projectId, pop, failed, onStart, onFailed }: { projectId: string; pop: ConfirmPopControl; failed: boolean; onStart: () => void; onFailed: () => void }) {
   const { state, retry } = useAsync(() => api.premiereExport(projectId), [projectId]);
+  const [mode, setMode] = useState<PremiereMode>('full');
   const ready = state.status === 'ready' ? state.value : null;
   const receivable = ready !== null && !ready.empty && ready.blocked.length === 0;
-  const start = () => { startDownload(api.premiereExportUrl(projectId), onFailed); pop.close(); onStart(); };
+  const start = () => { startDownload(api.premiereExportUrl(projectId, mode), onFailed); pop.close(); onStart(); };
   const again = failed || state.status === 'error';
   return (
     <ConfirmPop control={pop} label={LABEL} focusKey={`${state.status}${failed}`}
@@ -41,7 +56,7 @@ function PremiereDialog({ projectId, pop, failed, onStart, onFailed }: { project
         : <button type="button" className="btn primary" disabled={!receivable} onClick={start}>받기</button>}>
       {failed ? <p role="alert">내려받기에 실패했어요</p>
         : state.status === 'error' ? <p role="alert">내보내기 정보를 불러오지 못했어요</p>
-          : ready ? <Summary summary={ready} /> : <span className="skeleton line" />}
+          : ready ? <Summary summary={ready} mode={mode} onMode={setMode} /> : <div className="stack g1 mode-skel" aria-hidden="true">{MODES.map((key) => <span key={key} className="skeleton" />)}</div>}
     </ConfirmPop>
   );
 }

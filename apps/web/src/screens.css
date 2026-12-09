@@ -101,6 +101,8 @@
 .invite-name { font-weight: var(--w-medium); }
 .skeleton-text { height: 1lh; display: flex; align-items: center; }
 .skeleton-text > .skeleton { flex-shrink: 0; }
+.mode-skel { --skel: var(--surface-3); --skel-hi: var(--surface-4); }
+.mode-skel .skeleton { height: var(--ctl-h-lg); border-radius: var(--r-16); }
 .invite-bone { height: var(--ctl-h); }
 .invite-bone.copy { width: calc(var(--sp-12) * 2); flex: none; }
 .invite-bone.end { width: var(--sp-12); flex: none; }

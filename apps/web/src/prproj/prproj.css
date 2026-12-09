@@ -45,9 +45,6 @@
 .cand { display: grid; grid-template-columns: var(--sp-5) minmax(0, auto) minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-12); border: 0; background: transparent; text-align: left; width: 100%; min-width: 0; }
 .cand.on { background: var(--surface-3); }
 .cand-proj { min-width: 0; }
-.radio { width: calc(var(--sp-4) + 2px); height: calc(var(--sp-4) + 2px); border-radius: var(--r-pill); border: 1.5px solid var(--line-strong); display: inline-block; position: relative; }
-.radio.on { border-color: var(--accent); }
-.radio.on::after { content: ""; position: absolute; inset: 3px; border-radius: var(--r-pill); background: var(--accent); }
 
 .mrow { display: grid; grid-template-columns: calc(var(--sp-12) + var(--sp-6)) minmax(0, 1fr); gap: var(--sp-3); align-items: center; min-height: var(--ctl-h-lg); padding: var(--sp-2) 0; border-bottom: var(--line-w) solid var(--line); }
 .mrow:last-child { border-bottom: 0; }

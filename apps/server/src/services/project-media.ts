@@ -32,8 +32,8 @@ async function mediaPosterUrl(db: Database, store: ObjectStore, media: Pictured)
   return signedUrl(store, fallbackThumbKey(media.thumbs, middle));
 }
 
-export function usedMediaIds(doc: EditDoc) {
-  const cuts = doc.cuts.flatMap((cut) => [cut.media, ...(cut.layout?.panels.map((panel) => panel.media) ?? []), cut.layout?.bg.kind === 'media' ? cut.layout.bg.media : null]);
+export function usedMediaIds(doc: EditDoc, background = true) {
+  const cuts = doc.cuts.flatMap((cut) => [cut.media, ...(cut.layout?.panels.map((panel) => panel.media) ?? []), background && cut.layout?.bg.kind === 'media' ? cut.layout.bg.media : null]);
   return [...new Set([...cuts, ...doc.audio.clips.map((clip) => clip.media)].filter((id) => typeof id === 'string'))];
 }
 

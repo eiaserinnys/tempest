@@ -1,6 +1,6 @@
 import type { EditDoc, Rational } from '@tempest/contracts';
 import { audioTrackNames, videoTrackCount } from './tracks.js';
-import { add, docEnd, framesToTime, seconds } from './time.js';
+import { add, compare, docEnd, framesToTime, seconds, sub } from './time.js';
 import { audioLevels, basicMotion, bool, cropEffect, el, fadeOpacity, indent, leaf, opacityEffect, rateEl, rateOf, timeRemap, transitionItem, type Rate } from './xmeml-xml.js';
 import { panelPlacement, plainPlacement, sizeOf, type Size } from './xmeml-motion.js';
 import { slateImages } from './xmeml-slates.js';
@@ -12,7 +12,9 @@ export type XmemlSource = {
   kind: string; name: string; duration: number | null; width: number | null; height: number | null;
   fps_num: number | null; fps_den: number | null; has_audio: boolean; sample_rate: number | null;
 };
-export type XmemlInput = { name: string; sources: Record<string, XmemlSource>; fonts?: Record<string, FontMetrics> };
+export type XmemlPiece = { file: string; start: Rational; end: Rational; frames: number };
+export type SourceRange = { in: Rational; out: Rational };
+export type XmemlInput = { name: string; sources: Record<string, XmemlSource>; fonts?: Record<string, FontMetrics>; pieces?: Record<string, XmemlPiece[]> };
 
 const TICKS_PER_SECOND = 254016000000n;
 const SAMPLE_RATE = 48000;
@@ -27,6 +29,7 @@ const dbOf = (value: number | null | undefined) => value ?? 0;
 class Export {
   readonly fps: { num: number; den: number }; readonly rate: Rate; readonly size: Size; readonly end: number;
   private medias = new Map<string, Media>(); private clipCount = 0; private groupCount = 0;
+  readonly ranges: Record<string, SourceRange[]> = {};
   readonly video: Lane[] = []; readonly audio: Lane[] = [];
   constructor(readonly doc: EditDoc, readonly input: XmemlInput) {
     this.fps = doc.sequence.fps; this.rate = rateOf(this.fps); this.size = { w: doc.sequence.w, h: doc.sequence.h }; this.end = docEnd(doc);
@@ -45,7 +48,18 @@ class Export {
     const rate = kind === 'video' ? rateOf(own) : this.rate; const per = kind === 'video' ? own.num / own.den : this.fps.num / this.fps.den;
     const media: Media = { id: `file-${this.medias.size + 1}`, key: id, name: source.name, kind, rate, size: sizeOf(source), sound: source.has_audio && kind !== 'image',
       duration: kind === 'image' ? this.end : Math.round((source.duration ?? 0) * per) };
+    if (this.input.pieces?.[id]) return media;
     this.medias.set(id, media); return media;
+  }
+  private piece(media: Media, srcIn: Rational): { media: Media; offset: Rational } {
+    const pieces = this.input.pieces?.[media.key];
+    if (!pieces) return { media, offset: { num: 0, den: 1 } };
+    const index = pieces.findIndex((piece) => compare(piece.start, srcIn) <= 0 && compare(srcIn, piece.end) <= 0);
+    if (index < 0) throw new Error(`xmeml: no cut file of ${media.key} holds ${srcIn.num}/${srcIn.den}`);
+    const key = `${media.key}#${index}`; const piece = pieces[index];
+    const known = this.medias.get(key) ?? { ...media, id: `file-${this.medias.size + 1}`, key, name: piece.file, duration: piece.frames };
+    this.medias.set(key, known);
+    return { media: known, offset: piece.start };
   }
   still(file: string, length: number): Media {
     const known = this.medias.get(file); if (known) return known;
@@ -56,12 +70,15 @@ class Export {
     const media: Media = { id: `file-${this.medias.size + 1}`, key: `graphic-${this.medias.size + 1}`, name: 'Graphic', kind: 'graphic', rate: this.rate, size: this.size, sound: false, duration: length };
     this.medias.set(media.key, media); return media;
   }
-  clip(media: Media, fields: { name?: string; enabled?: boolean; start: number; end: number; srcIn: Rational; srcOut?: Rational; speed: number; filters: string[]; channel?: 1 | 2; group?: number | null }): Clip {
-    const length = fields.end - fields.start; const inFrame = this.frames(fields.srcIn);
+  clip(source: Media, fields: { name?: string; enabled?: boolean; start: number; end: number; srcIn: Rational; srcOut?: Rational; speed: number; filters: string[]; channel?: 1 | 2; group?: number | null }): Clip {
+    const length = fields.end - fields.start; const srcOut = fields.srcOut ?? add(fields.srcIn, framesToTime(length, this.fps, fields.speed));
+    if (source.kind === 'video' && this.input.sources[source.key]) (this.ranges[source.key] ??= []).push({ in: fields.srcIn, out: srcOut });
+    const { media, offset } = this.piece(source, fields.srcIn);
+    const inFrame = this.frames(sub(fields.srcIn, offset));
     this.clipCount += 1;
-    return { id: `clipitem-${this.clipCount}`, media, name: fields.name ?? media.name, enabled: fields.enabled ?? true, start: fields.start, end: fields.end,
-      in: inFrame, out: inFrame + Math.round(length * fields.speed), ticksIn: ticksOf(fields.srcIn),
-      ticksOut: ticksOf(fields.srcOut ?? add(fields.srcIn, framesToTime(length, this.fps, fields.speed))), filters: fields.filters, channel: fields.channel, group: fields.group ?? null };
+    return { id: `clipitem-${this.clipCount}`, media, name: fields.name ?? source.name, enabled: fields.enabled ?? true, start: fields.start, end: fields.end,
+      in: inFrame, out: inFrame + Math.round(length * fields.speed), ticksIn: ticksOf(sub(fields.srcIn, offset)),
+      ticksOut: ticksOf(sub(srcOut, offset)), filters: fields.filters, channel: fields.channel, group: fields.group ?? null };
   }
 }
 
@@ -206,6 +223,12 @@ function serialize(x: Export, name: string) {
   const sound = el('audio', null, leaf('numOutputChannels', 2), el('format', null, el('samplecharacteristics', null, leaf('depth', 16), leaf('samplerate', SAMPLE_RATE))), outputs, x.audio.map(laneEl));
   const sequence = el('sequence', { id: 'sequence-1' }, leaf('duration', x.end), rateEl(x.rate), leaf('name', name), el('media', null, picture, sound), timecode(x.rate));
   return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n${indent(el('xmeml', { version: '4' }, sequence))}\n`;
+}
+
+export function usedRanges(doc: EditDoc, sources: Record<string, XmemlSource>) {
+  const x = new Export(doc, { name: '', sources });
+  buildAudio(x); buildCuts(x);
+  return x.ranges;
 }
 
 export function writeXmeml(doc: EditDoc, input: XmemlInput) {

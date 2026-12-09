@@ -71,7 +71,7 @@ def output_frames(total, sequence, out_num, out_den):
     return -(-total * out_num * edit['den'] // (out_den * edit['num']))
 
 
-def compose(ctx, picture, sound, ass, frame, total, video_options, warnings, sequence, grain):
+def compose(ctx, picture, sound, ass, frame, total, video_options, warnings, sequence, grain, rgb_matrix):
     subtitles = ctx.directory / 'captions.ass'
     subtitles.write_text(ass, encoding='utf-8')
     env = font_environment(ctx, ass, warnings, project_font_folders(ctx, ctx.job['args'].get('fonts', [])))
@@ -80,7 +80,8 @@ def compose(ctx, picture, sound, ass, frame, total, video_options, warnings, seq
     count = output_frames(total, sequence, out_num, out_den)
     resample = f',settb={frame.time_base},setpts=N,fps={out_num}/{out_den}:round=up,trim=end_frame={count}' if out_num * frame.den != frame.num * out_den else ''
     noise = f'noise=alls={grain}:allf=t,' if grain else ''
-    filters = f"[0:v]{noise}ass=filename='{name}',trim=end_frame={total}{resample},format=yuv420p[v]"
+    as_bt601 = ('setparams=colorspace=smpte170m,', 'setparams=colorspace=bt709,') if rgb_matrix == 'bt601' else ('', '')
+    filters = f"[0:v]{noise}{as_bt601[0]}ass=filename='{name}',{as_bt601[1]}trim=end_frame={total}{resample},format=yuv420p[v]"
 
     report = ctx.directory / 'progress.txt'
     output = ctx.directory / 'render.mp4'
@@ -106,11 +107,11 @@ def render(ctx):
     video_options, audio_bitrate = video_settings(output['preset'], output.get('max_bitrate_kbps'))
     total = sequence_length(doc)
     warnings = []
-    assets = Assets(ctx, args['media'])
+    assets = Assets(ctx, args['media'], doc.get('rgb_matrix'))
     picture = picture_track(ctx, doc, frame, assets, total)
     sound = master(ctx, doc, assets, frame, total, audio_bitrate, warnings)
     ctx.progress = 0.7
-    result = compose(ctx, picture, sound, args['ass'], frame, total, video_options, warnings, sequence, doc.get('grain'))
+    result = compose(ctx, picture, sound, args['ass'], frame, total, video_options, warnings, sequence, doc.get('grain'), doc.get('rgb_matrix'))
     out_num, out_den = output_rate(output, sequence)
     measured = json.loads(ctx.execute(['-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries',
                                        'stream=nb_read_packets:format=duration', '-of', 'json', result], probe=True))

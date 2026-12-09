@@ -9,6 +9,8 @@ SEEK_MARGIN = 0.5
 BLUR_DEFAULTS = {'blur': 10, 'brightness': -0.18, 'saturation': 0.72}
 IMAGE_SUFFIXES = {'PNG': '.png', 'JPEG': '.jpg', 'WEBP': '.webp', 'BMP': '.bmp'}
 TO_BT709_TV = 'scale=out_color_matrix=bt709:out_range=tv,format=yuva444p'
+RGB_AS_BT601_TV = 'scale=out_color_matrix=bt601:out_range=tv,format=yuva444p,setparams=colorspace=bt709'
+RGB_CODECS = {'qtrle', 'png', 'apng', 'bmp', 'gif', 'tiff'}
 SPAN_COLOUR = 'setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709'
 
 
@@ -46,8 +48,13 @@ def seconds_of(rational):
 
 
 class Assets:
-    def __init__(self, ctx, media):
-        self.ctx, self.media, self.images = ctx, media, {}
+    def __init__(self, ctx, media, rgb_matrix=None):
+        self.ctx, self.media, self.rgb_matrix, self.images = ctx, media, rgb_matrix, {}
+
+    def to_yuv(self, media_id):
+        if self.rgb_matrix == 'bt601' and (self.media[media_id].get('probe') or {}).get('codec') in RGB_CODECS:
+            return RGB_AS_BT601_TV
+        return TO_BT709_TV
 
     def url(self, media_id):
         return self.ctx.job['inputs'][f'src:{media_id}']
@@ -136,7 +143,7 @@ class SpanGraph:
             prepare = (f"settb=AVTB,setpts='(PTS-{(first - seek) * 1e6:.3f})/{speed:.9f}-10',"
                        f'fps={frame.rate}:round=up:start_time=0,tpad=stop_mode=clone:stop={count},'
                        'setparams=colorspace=bt709,')
-        return self.add(f'[{index}:v]', f'{prepare}trim=end_frame={count},settb={frame.time_base},setpts=N,{TO_BT709_TV}')
+        return self.add(f'[{index}:v]', f'{prepare}trim=end_frame={count},settb={frame.time_base},setpts=N,{self.assets.to_yuv(media_id)}')
 
     def cover(self, stream, center):
         w, h = self.frame.w, self.frame.h

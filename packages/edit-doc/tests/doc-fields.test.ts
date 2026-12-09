@@ -68,6 +68,15 @@ describe('edit document fields', () => {
     for (const grain of [101, -1, 2.5]) expect(() => applyOps(doc, [{ op: 'project.set_grain', args: { grain } }], ctx)).toThrow(OpError);
   });
 
+  it('sets rgb_matrix with project.set_rgb_matrix, removes it with bt709, undoes it and rejects other values', () => {
+    const doc = editDoc.parse(oldDoc) as EditDoc;
+    const { doc: next, inverse } = applyOps(doc, [{ op: 'project.set_rgb_matrix', args: { matrix: 'bt601' } }], ctx);
+    expect(next.rgb_matrix).toBe('bt601');
+    expect(applyInverse(next, inverse)).not.toHaveProperty('rgb_matrix');
+    expect(applyOps(next, [{ op: 'project.set_rgb_matrix', args: { matrix: 'bt709' } }], ctx).doc).not.toHaveProperty('rgb_matrix');
+    expect(() => applyOps(doc, [{ op: 'project.set_rgb_matrix', args: { matrix: 'p3' } }], ctx)).toThrow(OpError);
+  });
+
   it.each(layoutPresetNames)('builds the %s preset with panels inside the sequence', (preset) => {
     for (const sequence of sequences) {
       const layout = layoutPreset(preset, sequence, { bg_media: 'm2' });

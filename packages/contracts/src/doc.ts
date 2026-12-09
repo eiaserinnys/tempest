@@ -110,6 +110,7 @@ export const editDoc = z.object({
   wrap_style: z.number().int().min(0).max(3).optional(),
   kerning: z.boolean().optional(),
   grain: z.number().int().min(1).max(100).optional(),
+  rgb_matrix: z.literal('bt601').optional(),
   text_slots: z.record(z.string(), textSlot),
   texts: z.record(z.string(), z.array(textCue)),
   audio: z.object({

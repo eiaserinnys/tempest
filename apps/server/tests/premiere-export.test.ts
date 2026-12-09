@@ -1,0 +1,123 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import { afterEach, describe, expect, it } from 'vitest';
+import { batch, call, director, finish, probeResult, setup, shorts50Project, teardown, upload, type App } from './helpers.js';
+
+afterEach(teardown);
+const t = (num: number, den = 1) => ({ num, den });
+const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
+const skipPictures = !hasFfmpeg && process.env.TEMPEST_REQUIRE_FFMPEG !== '1';
+
+type Entry = { name: string; data: Buffer };
+function readZip(zip: Buffer): Entry[] {
+  const end = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  expect(end).toBeGreaterThan(-1);
+  const count = zip.readUInt16LE(end + 10); let at = zip.readUInt32LE(end + 16);
+  const entries: Entry[] = [];
+  for (let index = 0; index < count; index++) {
+    expect(zip.readUInt32LE(at)).toBe(0x02014b50);
+    const flags = zip.readUInt16LE(at + 8); const method = zip.readUInt16LE(at + 10); const size = zip.readUInt32LE(at + 20);
+    const nameLength = zip.readUInt16LE(at + 28); const extraLength = zip.readUInt16LE(at + 30); const commentLength = zip.readUInt16LE(at + 32); const local = zip.readUInt32LE(at + 42);
+    expect(flags & 0x800).toBe(0x800);
+    expect(method).toBe(0);
+    const name = zip.subarray(at + 46, at + 46 + nameLength).toString('utf8');
+    const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+    entries.push({ name, data: zip.subarray(start, start + size) });
+    at += 46 + nameLength + extraLength + commentLength;
+  }
+  return entries;
+}
+
+const bytes = { boss: Buffer.from('boss-video-'.repeat(5000)), charge: Buffer.from('charge-video-'.repeat(3000)), music: Buffer.from('music-wave-'.repeat(2000)) };
+
+async function seeded(app: App, title = '프리미어: 보스/전투?') {
+  const p = await shorts50Project(app, title);
+  const boss = await upload(app, p.id, 'boss rush.mp4', bytes.boss); await finish(app, boss.id, 'probe', probeResult(boss.id, 10));
+  const charge = await upload(app, p.id, '보스 돌진.mp4', bytes.charge); await finish(app, charge.id, 'probe', probeResult(charge.id, 10));
+  const music = await upload(app, p.id, 'theme.wav', bytes.music); await finish(app, music.id, 'probe', probeResult(music.id, 30));
+  const spare = await upload(app, p.id, 'unused.mp4', Buffer.from('unused')); await finish(app, spare.id, 'probe', probeResult(spare.id, 5));
+  expect((await batch(app, p.id, [
+    { op: 'marker.set_beat_grid', args: { bpm: 120, offset_frame: 0, bars: 4 } },
+    { op: 'cut.add', args: { id: 'c1', media: boss.id, src_in_t: t(0), src_out_t: t(1), seq_in: 0 } },
+    { op: 'cut.add', args: { id: 'c2', media: charge.id, src_in_t: t(2), src_out_t: t(3), seq_in: 50 } },
+    { op: 'cut.slip', target_id: 'c2', args: { delta_t: t(1, 2) } },
+    { op: 'slate.add', args: { id: 's1', bg: '#336699', slot: { from_marker: 0, to_marker: 2 }, text: { KO: '오프닝', EN: 'Opening' } } },
+    { op: 'audio.add_clip', args: { id: 'a1', track: 'music', media: music.id, seq_in: 0, seq_out: 100, level_db: -3 } },
+    { op: 'text.add', args: { id: 'k1', lang: 'KO', seq_in: 0, seq_out: 25, text: '안녕' } },
+    { op: 'output.upsert', args: { name: 'main', lang: 'KO' } },
+  ])).statusCode).toBe(200);
+  return { p, boss, charge, music };
+}
+
+const summaryUrl = (id: string) => `/api/projects/${id}/premiere_export`;
+const zipUrl = (id: string) => `${summaryUrl(id)}.zip`;
+
+describe('Premiere 내보내기', () => {
+  it('요약은 쓴 원본의 수와 총 크기, 슬레이트 수를 돌려준다', async () => {
+    const app = setup(); const { p } = await seeded(app);
+    const summary = await call(app, 'GET', summaryUrl(p.id));
+    expect(summary.statusCode).toBe(200);
+    expect(summary.json()).toMatchObject({ sources: 3, size: bytes.boss.length + bytes.charge.length + bytes.music.length, slates: 2, empty: false, blocked: [] });
+  });
+
+  it.skipIf(skipPictures)('zip은 XML, 원본, 슬레이트 그림, 자막을 압축 없이 담고 Content-Length가 본문과 같다', async () => {
+    const app = setup(); const { p } = await seeded(app);
+    const response = await call(app, 'GET', zipUrl(p.id));
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toBe('application/zip');
+    expect(response.headers['x-accel-buffering']).toBe('no');
+    expect(Number(response.headers['content-length'])).toBe(response.rawPayload.length);
+    const root = '프리미어_ 보스_전투_';
+    expect(decodeURIComponent(String(response.headers['content-disposition']).split("''")[1])).toBe(`${root}.zip`);
+
+    const entries = readZip(response.rawPayload); const byName = new Map(entries.map((entry) => [entry.name, entry.data]));
+    expect([...byName.keys()].sort()).toEqual([
+      `${root}/${root}.xml`, `${root}/media/boss rush.mp4`, `${root}/media/theme.wav`, `${root}/media/slate-01-EN.png`, `${root}/media/slate-01-KO.png`, `${root}/media/보스 돌진.mp4`, `${root}/subtitles/KO.srt`,
+    ].sort());
+    expect(byName.get(`${root}/media/boss rush.mp4`)).toEqual(bytes.boss);
+    expect(byName.get(`${root}/media/보스 돌진.mp4`)).toEqual(bytes.charge);
+    expect(byName.get(`${root}/media/theme.wav`)).toEqual(bytes.music);
+    expect(byName.get(`${root}/subtitles/KO.srt`)!.toString('utf8')).toContain('안녕');
+
+    const xml = byName.get(`${root}/${root}.xml`)!.toString('utf8');
+    const referenced = [...xml.matchAll(/<pathurl>media\/([^<]*)<\/pathurl>/g)].map((match) => decodeURIComponent(match[1])).sort();
+    expect(referenced).toEqual(entries.map((entry) => entry.name).filter((name) => name.includes('/media/')).map((name) => name.split('/media/')[1]).sort());
+    expect(xml).toContain('<pproTicksIn>');
+  });
+
+  it.skipIf(skipPictures)('슬레이트 그림은 시퀀스 크기이고 가장자리는 배경색, 가운데에는 글자 화소가 있다', async () => {
+    const app = setup(); const { p } = await seeded(app);
+    const zip = readZip((await call(app, 'GET', zipUrl(p.id))).rawPayload);
+    const png = zip.find((entry) => entry.name.endsWith('slate-01-KO.png'))!.data;
+    const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { input: png, maxBuffer: 1080 * 1920 * 3 * 2 });
+    expect(raw.length).toBe(1080 * 1920 * 3);
+    const pixel = (x: number, y: number) => [...raw.subarray((y * 1080 + x) * 3, (y * 1080 + x) * 3 + 3)];
+    for (const [x, y] of [[0, 0], [1079, 0], [0, 1919], [1079, 1919], [540, 40]]) {
+      pixel(x, y).forEach((value, index) => expect(Math.abs(value - [0x33, 0x66, 0x99][index])).toBeLessThanOrEqual(2));
+    }
+    let bright = 0;
+    for (let y = 880; y < 1040; y++) for (let x = 400; x < 680; x++) if (pixel(x, y).every((value) => value > 240)) bright += 1;
+    expect(bright).toBeGreaterThan(200);
+  });
+
+  it('쓴 원본을 볼 수 없는 요청자는 까닭과 함께 거절된다', async () => {
+    const app = setup(); const { p, boss } = await seeded(app);
+    const other = await shorts50Project(app, '다른 프로젝트');
+    const hidden = await upload(app, other.id, 'hidden.mp4', Buffer.from('hidden')); await finish(app, hidden.id, 'probe', probeResult(hidden.id, 10));
+    const layout = { preset: 'full', bg: { kind: 'black' }, panels: [{ rect: [0, 0, 1080, 1920], crop: { cx: 0.5, cy: 0.5, h: 1 }, media: hidden.id }] };
+    expect((await batch(app, p.id, [{ op: 'cut.add', args: { id: 'c3', media: boss.id, src_in_t: t(0), src_out_t: t(1), seq_in: 100, layout } }])).statusCode).toBe(200);
+    const invite = (await call(app, 'POST', '/api/invites', { name: 'w', project_ids: [p.id] }, director)).json();
+    const entered = await call(app, 'GET', new URL(invite.url).pathname, undefined, {});
+    const worker = { cookie: String(entered.headers['set-cookie']).split(';')[0] };
+    const blocked = await call(app, 'GET', zipUrl(p.id), undefined, worker);
+    expect(blocked.statusCode).toBe(403);
+    expect(blocked.json()).toMatchObject({ blocked: [{ id: hidden.id, reason: 'forbidden' }] });
+    expect((await call(app, 'GET', summaryUrl(p.id), undefined, worker)).json().blocked).toEqual([{ id: hidden.id, reason: 'forbidden' }]);
+    expect((await call(app, 'GET', zipUrl(p.id), undefined, director)).statusCode).toBe(200);
+  });
+
+  it('보낼 컷이 없는 프로젝트는 받을 수 없다', async () => {
+    const app = setup(); const p = await shorts50Project(app, '빈 프로젝트');
+    expect((await call(app, 'GET', summaryUrl(p.id))).json()).toMatchObject({ sources: 0, empty: true });
+    expect((await call(app, 'GET', zipUrl(p.id))).statusCode).toBe(409);
+  });
+});

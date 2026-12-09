@@ -12,5 +12,8 @@
   },
   "dependencies": {
     "@tempest/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "fast-xml-parser": "^5.12.1"
   }
 }

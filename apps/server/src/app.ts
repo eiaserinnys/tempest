@@ -24,6 +24,7 @@ import { jobOperations, registerJobs } from './services/jobs.js';
 import { mediaOperations } from './services/media.js';
 import { mediaTrashOperations } from './services/media-trash.js';
 import { invalidRequest, registerOperations } from './services/operation.js';
+import { premiereExportOperations, registerPremiereExport } from './services/premiere-export.js';
 import { projectKindOperations } from './services/project-kinds.js';
 import { projectMediaOperations } from './services/project-media.js';
 import { prprojOperations } from './services/prproj.js';
@@ -49,10 +50,10 @@ export function buildApp(env: NodeJS.ProcessEnv = process.env, options: AppOptio
   if (store instanceof FsStore) store.register(app);
   app.register(compress, { encodings: ['br', 'gzip'], globalDecompression: false });
   const services: Services = { db, store, config, events: new Events(), now };
-  const operations = [...projectOperations, ...projectKindOperations, ...categoryLibraryOperations, ...projectMediaOperations, ...mediaOperations, ...mediaTrashOperations, ...jobOperations, ...sceneOperations, ...docOperations, ...editRateOperations, ...historyOperations, ...renderOperations, ...prprojOperations, ...textOperations, ...frameOperations, ...renderSheetOperations, ...bundledFontOperations, ...selectionOperations()];
+  const operations = [...projectOperations, ...projectKindOperations, ...categoryLibraryOperations, ...projectMediaOperations, ...premiereExportOperations, ...mediaOperations, ...mediaTrashOperations, ...jobOperations, ...sceneOperations, ...docOperations, ...editRateOperations, ...historyOperations, ...renderOperations, ...prprojOperations, ...textOperations, ...frameOperations, ...renderSheetOperations, ...bundledFontOperations, ...selectionOperations()];
   app.after(() => {
     registerAuth(app, config, db, webIndex(root));
-    registerOperations(app, services, operations); registerJobs(app, services); registerEvents(app, services); registerMcp(app, services, operations, version);
+    registerOperations(app, services, operations); registerJobs(app, services); registerEvents(app, services); registerPremiereExport(app, services); registerMcp(app, services, operations, version);
     app.addHook('preClose', async () => { services.events.closeAll(); });
     app.addHook('onClose', async () => { db.close(); });
     app.setErrorHandler((error, _request, reply) => {

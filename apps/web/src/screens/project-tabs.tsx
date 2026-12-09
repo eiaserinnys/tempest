@@ -19,5 +19,5 @@ export function ProjectTabs({ projectId, here, canImport }: { projectId: string;
 }
 
 export function RenderLink({ projectId }: { projectId: string }) {
-  return <a className="btn primary render-link" href={finalPath(projectId, true)} onClick={followLink}><VideoIcon />렌더</a>;
+  return <a className="btn primary render-link" href={finalPath(projectId, true)} onClick={followLink} aria-label="렌더"><VideoIcon /><span className="hdr-label">렌더</span></a>;
 }

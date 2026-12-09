@@ -16,6 +16,7 @@ const configSchema = z.object({
   TEMPEST_STORE: z.enum(['fs', 's3']).default('fs'),
   TEMPEST_FS_ROOT: z.string().min(1).default('./data/objects'),
   TEMPEST_PART_SIZE: z.coerce.number().int().positive().default(104857600),
+  TEMPEST_FONT_DIR: z.string().optional(),
   R2_ENDPOINT: z.string().optional(),
   R2_BUCKET: z.string().optional(),
   R2_ACCESS_KEY_ID: z.string().optional(),

@@ -49,6 +49,7 @@ export const LockIcon = (p: Props) => <Icon {...p}><rect x="5" y="11" width="14"
 export const SparkIcon = (p: Props) => <Icon {...p}><path d="M12 4v4M12 16v4M4 12h4M16 12h4M7 7l2 2M15 15l2 2M17 7l-2 2M9 15l-2 2" /></Icon>;
 export const TagIcon = (p: Props) => <Icon {...p}><path d="M4 4h7l9 9-7 7-9-9z" /><circle cx="8.5" cy="8.5" r="1.2" /></Icon>;
 export const DownloadIcon = (p: Props) => <Icon {...p}><path d="M12 4v11" /><path d="m7 10 5 5 5-5" /><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></Icon>;
+export const ExportIcon = (p: Props) => <Icon {...p}><path d="M14 4h6v6" /><path d="M20 4 11 13" /><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" /></Icon>;
 export const FileIcon = (p: Props) => <Icon {...p}><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M8 16V8h3a2.5 2.5 0 0 1 0 5H8" /><path d="M14.5 16v-5" /><path d="M14.5 12.5a2 2 0 0 1 2-1.5" /></Icon>;
 export const SequenceIcon = (p: Props) => <Icon {...p}><rect x="3" y="5" width="18" height="15" rx="2" /><path d="M3 10h18" /><path d="m7 5 3 5" /><path d="m13 5 3 5" /></Icon>;
 export const MinusIcon = (p: Props) => <Icon {...p}><path d="M5 12h14" /></Icon>;

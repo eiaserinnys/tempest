@@ -120,6 +120,8 @@
   :root { --edge: var(--sp-4); --frame-gap: var(--sp-1); --up-rate-w: 104px; }
   .ptop { gap: var(--sp-2); }
   .ptop .home strong, .who-name { display: none; }
+  .ptop .btn:has(.hdr-label) { width: var(--ctl-h); padding: 0; }
+  .ptop .hdr-label { display: none; }
   .ptop.has-tabs .top-nav, .ptop.has-tabs .path, .ptop.has-tabs > .vsep, .ptop.has-tabs .who-me, .ed-tabs .tab-full { display: none; }
   .ed-tabs .tab-short { display: inline; }
   .ed-tabs > a { padding: 0 var(--sp-2); }

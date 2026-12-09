@@ -13,3 +13,5 @@ export { importAss } from './ass-import.js';
 export { writeAss } from './ass-write.js';
 export { defaultTextSlot, type DefaultSlotName } from './text-slot.js';
 export * from './titles.js';
+export { writeXmeml, type XmemlInput, type XmemlSource } from './xmeml.js';
+export { slateImages, type SlateImage } from './xmeml-slates.js';

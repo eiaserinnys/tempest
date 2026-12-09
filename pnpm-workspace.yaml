@@ -1,3 +1,5 @@
 packages:
   - apps/*
   - packages/*
+patchedDependencies:
+  jassub@2.5.38: patches/jassub@2.5.38.patch

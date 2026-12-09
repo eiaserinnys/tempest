@@ -1,18 +1,18 @@
-import json
 import time
 
 from probe_editor import doc, open_editor, select_cut, settle
 from probe_inspector import INSPECTOR_FIT_JS, OVERFLOW_JS, REJECTED
 from probe_media import label_scenes
+from probe_sound_run import SOUNDING_JS, play_through, report, settle_media, unseen_sound
 from probe_source import open_source
 from probe_support import check, json_route
 
 WORKER = {'actor': 'invite:probe', 'role': 'worker', 'inviteId': 'probe'}
-PLAYING = '[...document.querySelectorAll(".pv-stage audio")].filter(a => !a.paused).length'
+PLAYING = f'[...document.querySelectorAll(".pv-stage audio, .pv-stage video")].filter({SOUNDING_JS}).length'
 GAIN_SPY_JS = '''(() => { window.audioGains = new Map(); const create = AudioContext.prototype.createMediaElementSource;
   AudioContext.prototype.createMediaElementSource = function(el) { const source = create.call(this, el); const connect = source.connect;
     source.connect = function(node) { window.audioGains.set(el, node); return connect.call(this, node); }; return source; }; })()'''
-GAIN_JS = '() => [...document.querySelectorAll(".pv-stage audio")].filter(a => !a.paused).map(a => window.audioGains.get(a)?.gain.value)'
+GAIN_JS = f'() => [...document.querySelectorAll(".pv-stage audio, .pv-stage video")].filter({SOUNDING_JS}).map(a => window.audioGains.get(a).gain.value)'
 FOCUSED_JS = 'el => el === document.activeElement'
 LEVEL_JS = 'document.querySelector(\'.insp input[aria-label="원본 소리 음량"]\').value'
 SOURCE_PLAY = ':is(.src-left, .src-mon) .transport .ibtn.big'
@@ -20,15 +20,11 @@ SAVE_FAILED = ({'rule': 'console-error', 'selector': 'console', 'why': '저장 �
 LOAD_FAILED = ({'rule': 'console-error', 'selector': 'console', 'why': '컷 소리 요청을 일부러 두 번 실패시킨 403 응답'},)
 TAG_AUDIO_JS = '''(() => { const src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
   Object.defineProperty(HTMLAudioElement.prototype, 'src', { configurable: true, get() { return src.get.call(this); }, set(value) { src.set.call(this, `${value}&el=audio`); } }); })()'''
-RECORD_JS = '''() => { window.cutSamples = []; const tick = () => { const stage = document.querySelector('.pv-stage');
-  window.cutSamples.push({ frame: +stage.dataset.frame, audios: [...stage.querySelectorAll('audio')].map((a, index) => ({ index, src: a.currentSrc,
-    paused: a.paused, seeking: a.seeking, ready: a.readyState, time: a.currentTime, gain: window.audioGains.get(a)?.gain.value ?? 0 })) });
-  window.cutRecorder = requestAnimationFrame(tick); }; window.cutRecorder = requestAnimationFrame(tick); }'''
-STOP_RECORD_JS = '() => { cancelAnimationFrame(window.cutRecorder); return window.cutSamples; }'
-FRAME_JS = '() => +document.querySelector(".pv-stage").dataset.frame'
 SEQUENCE_CUTS = [(0, 25, 40), (1, 150, 25), (2, 75, 15), (0, 200, 20), (1, 50, 30), (2, 225, 17), (0, 100, 22), (1, 250, 35)]
 RETRY_CUTS = [(0, 25, 40), (1, 150, 35), (2, 75, 35), (0, 200, 25)]
-RETRY_TARGET = 2
+RETRY_COVER = {'op': 'cut.add', 'args': {'id': 'c_cover', 'media': None, 'src_in_t': {'num': 0, 'den': 25}, 'src_out_t': {'num': 70, 'den': 25}, 'seq_in': 96, 'track': 2}}
+COVERED_CUTS = [(0, 25, 40, 1), (1, 150, 40, 2)]
+RETRY_TARGET = 'c_run2'
 
 
 def sounding(env):
@@ -91,6 +87,7 @@ def silent(page):
 def scene_drop_sound(env, page, ctx):
     media, scenes = sounding(env)
     target = sound_project(env, ctx, '소리 씬 넣기', media, [{'op': 'marker.set_beat_grid', 'args': {'bpm': 120}}])
+    page.add_init_script(GAIN_SPY_JS)
     open_editor(env, page, target)
     page.locator('.drawer .file-tile', has_text='voice_take01').locator('.thumb').click()
     page.locator('.src-panel .scene-tile', has_text='보스 돌진').locator('.thumb').drag_to(page.locator('[data-slot="0-4"]'))
@@ -358,100 +355,56 @@ def resize_18(env, page, ctx):
         check(level.input_value() == '-12', f'{width} 폭으로 바꾸자 입력 중이던 음량이 사라졌습니다')
 
 
-def seconds(value):
-    return value['num'] / value['den']
-
-
-def voiced_run(env, ctx, name, layout):
+def voiced_run(env, ctx, name, layout, extra=()):
     media = voices(env)
     ops = [{'op': 'cut.add', 'args': {'id': f'c_run{order}', 'media': media[which]['id'], 'src_in_t': {'num': start, 'den': 25},
-            'src_out_t': {'num': start + length, 'den': 25}, 'audio': {'level_db': 0}}} for order, (which, start, length) in enumerate(layout)]
-    return sound_project(env, ctx, name, media, ops)
+            'src_out_t': {'num': start + length, 'den': 25}, 'audio': {'level_db': 0}, **({'track': track[0], 'seq_in': 0} if track else {})}}
+           for order, (which, start, length, *track) in enumerate(layout)]
+    return sound_project(env, ctx, name, media, [*ops, *extra])
 
 
-def pump(page, held, until, timeout, what):
-    deadline = time.monotonic() + timeout
-    while True:
-        now = time.monotonic()
-        due = [route for at, route in held if at <= now]
-        held[:] = [(at, route) for at, route in held if at > now]
-        for route in due:
-            route.continue_()
-        if until(now):
-            return
-        check(now < deadline, f'{what}: {timeout}초 안에 끝나지 않았습니다')
-        page.wait_for_timeout(20)
+def delayed_run(env, page, ctx, name, layout, delay, extra=()):
+    target = voiced_run(env, ctx, name, layout, extra)
+    held, audio_requests = [], []
 
+    def late(route):
+        if 'el=audio' in route.request.url:
+            audio_requests.append(route.request.url)
+        held.append((time.monotonic() + delay, route))
 
-def settle_media(page, held, wait=3):
-    ready = time.monotonic() + wait
-    pump(page, held, lambda now: now >= ready, wait + 10, '미디어 미리 받기')
-
-
-def play_through(env, page, held, target):
-    cuts = sorted(doc(env, target)['cuts'], key=lambda cut: cut['seq_in'])
-    page.locator('.clip.cut .clip-body').first.click()
-    page.wait_for_function('() => document.querySelector(".pv-stage").dataset.frame === "0"')
-    page.evaluate(RECORD_JS)
-    page.get_by_role('button', name='재생').click()
-    pump(page, held, lambda _: page.evaluate(FRAME_JS) >= cuts[-1]['seq_out'], 40, '끝까지 재생')
-    page.get_by_role('button', name='재생').wait_for()
-    return cut_records(cuts, page.evaluate(STOP_RECORD_JS))
-
-
-def cut_records(cuts, samples):
-    records = []
-    for cut in cuts:
-        start, end = seconds(cut['src_in_t']), seconds(cut['src_out_t'])
-        record = {'cut': cut['id'], 'media': cut['media'][-6:], 'src_in': start, 'length': round(end - start, 2),
-                  'played': 0.0, 'audible': 0, 'seeking': 0, 'paused': 0, 'waiting': 0, 'gain': 0.0}
-        last = {}
-        for sample in samples:
-            if not cut['seq_in'] <= sample['frame'] < cut['seq_out']:
-                continue
-            for audio in sample['audios']:
-                if cut['media'] not in audio['src'] or not start - 0.3 <= audio['time'] <= end + 0.3:
-                    continue
-                record['seeking'] += audio['seeking']
-                record['paused'] += audio['paused']
-                record['waiting'] += audio['ready'] < 3
-                if audio['seeking'] or audio['paused'] or audio['gain'] <= 0:
-                    last.pop(audio['index'], None)
-                    continue
-                step = audio['time'] - last.get(audio['index'], audio['time'])
-                record['played'] += step if 0 < step <= 0.15 else 0
-                record['audible'] += 1
-                record['gain'] = max(record['gain'], round(audio['gain'], 3))
-                last[audio['index']] = audio['time']
-        record['played'] = round(record['played'], 2)
-        record['ok'] = record['played'] >= record['length'] / 2 and record['gain'] > 0
-        records.append(record)
-    return records
-
-
-def report(ctx, name, records):
-    for record in records:
-        print(f'{name} {record["cut"]} 길이 {record["length"]}초 in {record["src_in"]}초 진행 {record["played"]}초 gain {record["gain"]} '
-              f'표본 audible {record["audible"]} seeking {record["seeking"]} paused {record["paused"]} readyState<3 {record["waiting"]} {"통과" if record["ok"] else "무음"}', flush=True)
-    (ctx['out'] / f'{name}.json').write_text(json.dumps(records, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    page.add_init_script(GAIN_SPY_JS)
+    page.add_init_script(TAG_AUDIO_JS)
+    page.route(lambda url: 'key=proxy%2F' in url, late)
+    open_editor(env, page, target)
+    settle_media(page, held)
+    records, samples = play_through(env, page, held, target)
+    report(ctx, name, records)
+    quiet = [record['cut'] for record in records if not record['ok']]
+    check(not quiet, f'{len(records)}컷 중 {len(quiet)}컷이 소리를 내지 못했습니다: {quiet}')
+    return records, samples, audio_requests
 
 
 def cut_sound_sequence(env, page, ctx):
-    target = voiced_run(env, ctx, '소리 잇단 컷', SEQUENCE_CUTS)
-    held = []
-    page.add_init_script(GAIN_SPY_JS)
-    page.route(lambda url: 'key=proxy%2F' in url, lambda route: held.append((time.monotonic() + 0.3, route)))
-    open_editor(env, page, target)
-    settle_media(page, held)
-    records = play_through(env, page, held, target)
-    report(ctx, 'cut-sound-sequence', records)
-    quiet = [record['cut'] for record in records if not record['ok']]
-    check(not quiet, f'{len(records)}컷 중 {len(quiet)}컷이 소리를 내지 못했습니다: {quiet}')
+    delayed_run(env, page, ctx, 'cut-sound-sequence', SEQUENCE_CUTS, 0.3)
+
+
+def cut_sound_slow(env, page, ctx):
+    _, samples, audio_requests = delayed_run(env, page, ctx, 'cut-sound-slow', SEQUENCE_CUTS, 1.2)
+    check(not audio_requests, f'화면에 보이는 컷의 미디어를 <audio>가 다시 받았습니다: {len(audio_requests)}번')
+    check(not unseen_sound(samples), f'보이지 않는 <video> 슬롯이 소리를 냈습니다: {unseen_sound(samples)[:5]}')
+
+
+def cut_sound_covered(env, page, ctx):
+    records, _, _ = delayed_run(env, page, ctx, 'cut-sound-covered', COVERED_CUTS, 0.3)
+    tags = {record['cut']: record['tags'] for record in records}
+    check(tags == {'c_run0': ['AUDIO'], 'c_run1': ['VIDEO']}, f'가려진 아래 층은 <audio>, 위 층은 <video>로 소리 나야 합니다: {tags}')
 
 
 def cut_sound_retry(env, page, ctx):
-    target = voiced_run(env, ctx, '소리 다시 받기', RETRY_CUTS)
-    broken = voices(env)[2]['id']
+    media = voices(env)
+    cover = {**RETRY_COVER, 'args': {**RETRY_COVER['args'], 'media': media[0]['id']}}
+    target = voiced_run(env, ctx, '소리 다시 받기', RETRY_CUTS, [cover])
+    broken = media[2]['id']
     requests = []
 
     def fail_twice(route):
@@ -466,19 +419,20 @@ def cut_sound_retry(env, page, ctx):
     page.route(lambda url: broken in url and 'el=audio' in url, fail_twice)
     open_editor(env, page, target)
     settle_media(page, [])
-    first = play_through(env, page, [], target)
+    first, _ = play_through(env, page, [], target)
     report(ctx, 'cut-sound-retry-first', first)
-    check(len(requests) == 2 and not first[RETRY_TARGET]['ok'], f'두 번 실패한 컷이 첫 재생에서 소리를 냈거나 요청 수가 다릅니다: 요청 {len(requests)}, {first[RETRY_TARGET]}')
-    second = play_through(env, page, [], target)
+    of = lambda records: next(record for record in records if record['cut'] == RETRY_TARGET)
+    check(len(requests) == 2 and not of(first)['ok'], f'두 번 실패한 컷이 첫 재생에서 소리를 냈거나 요청 수가 다릅니다: 요청 {len(requests)}, {of(first)}')
+    second, _ = play_through(env, page, [], target)
     report(ctx, 'cut-sound-retry-second', second)
-    check(second[RETRY_TARGET]['ok'], f'다시 재생해도 그 컷의 소리가 나지 않습니다: 요청 {len(requests)}, {second[RETRY_TARGET]}')
+    check(of(second)['ok'] and of(second)['tags'] == ['AUDIO'], f'다시 재생해도 그 컷의 소리가 나지 않습니다: 요청 {len(requests)}, {of(second)}')
 
 
 STATES = [
     ('scene-drop-sound', scene_drop_sound, [1440], ()),
     ('cut-sound-toggle', cut_sound_toggle, [1440, 360], ()),
     ('player-sound', player_sound, [1440], ()),
-    ('cut-sound-sequence', cut_sound_sequence, [1440], ()), ('cut-sound-retry', cut_sound_retry, [1440], LOAD_FAILED),
+    ('cut-sound-sequence', cut_sound_sequence, [1440], ()), ('cut-sound-slow', cut_sound_slow, [1440], ()), ('cut-sound-covered', cut_sound_covered, [1440], ()), ('cut-sound-retry', cut_sound_retry, [1440], LOAD_FAILED),
     ('sound-focus-14', focus_14, [1440], ()), ('sound-tab-15', tab_15, [1440], ()), ('sound-narrow-16', narrow_16, [1440, 360], ()),
     ('sound-error-17', error_17, [1440], SAVE_FAILED), ('sound-resize-18', resize_18, [1440], ()),
     ('sound-space-source-15', space_source_15, [1440, 360], ()), ('sound-space-monitor-15', space_monitor_15, [1440, 360], ()),

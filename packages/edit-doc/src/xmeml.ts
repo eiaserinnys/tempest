@@ -1,9 +1,10 @@
 import type { EditDoc, Rational } from '@tempest/contracts';
 import { audioTrackNames, videoTrackCount } from './tracks.js';
 import { add, docEnd, framesToTime, seconds } from './time.js';
-import { audioLevels, basicMotion, bool, cropEffect, el, indent, leaf, opacityEffect, rateEl, rateOf, timeRemap, transitionItem, type Rate } from './xmeml-xml.js';
+import { audioLevels, basicMotion, bool, cropEffect, el, fadeOpacity, indent, leaf, opacityEffect, rateEl, rateOf, timeRemap, transitionItem, type Rate } from './xmeml-xml.js';
 import { panelPlacement, plainPlacement, sizeOf, type Size } from './xmeml-motion.js';
 import { slateImages } from './xmeml-slates.js';
+import { titleImages } from './xmeml-titles.js';
 
 export type XmemlSource = {
   kind: string; name: string; duration: number | null; width: number | null; height: number | null;
@@ -137,6 +138,17 @@ function buildSlates(x: Export) {
   }
 }
 
+function buildTitles(x: Export) {
+  const lanes = new Map<string, Lane>(); const frames = (ms: number) => Math.round(ms * x.fps.num / (x.fps.den * 1000));
+  for (const image of titleImages(x.doc)) {
+    const key = `${image.lang}/${image.lane}`;
+    if (!lanes.has(key)) lanes.set(key, x.lane('video'));
+    const length = image.end - image.start; const fades = image.fadeIn > 0 || image.fadeOut > 0;
+    lanes.get(key)!.clips.push(x.clip(x.still(image.file, length), { name: image.name, enabled: image.primary, start: image.start, end: image.end, srcIn: { num: 0, den: 1 }, speed: 1,
+      filters: fades ? [fadeOpacity(length, frames(image.fadeIn), frames(image.fadeOut))] : [] }));
+  }
+}
+
 const timecode = (rate: Rate) => el('timecode', null, rateEl(rate), leaf('string', rate.ntsc ? '00:00:00;00' : '00:00:00:00'), leaf('frame', 0), leaf('displayformat', rate.ntsc ? 'DF' : 'NDF'));
 const pathurl = (name: string) => `media/${encodeURIComponent(name)}`;
 
@@ -182,6 +194,6 @@ function serialize(x: Export, name: string) {
 
 export function writeXmeml(doc: EditDoc, input: XmemlInput) {
   const x = new Export(doc, input);
-  buildAudio(x); buildCuts(x); buildSlates(x);
+  buildAudio(x); buildCuts(x); buildSlates(x); buildTitles(x);
   return serialize(x, input.name);
 }

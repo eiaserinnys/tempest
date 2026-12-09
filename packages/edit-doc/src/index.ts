@@ -15,3 +15,4 @@ export { defaultTextSlot, type DefaultSlotName } from './text-slot.js';
 export * from './titles.js';
 export { writeXmeml, type XmemlInput, type XmemlSource } from './xmeml.js';
 export { slateImages, type SlateImage } from './xmeml-slates.js';
+export { titleImages, titleSheet, type TitleImage } from './xmeml-titles.js';

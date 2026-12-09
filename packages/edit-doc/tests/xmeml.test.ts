@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { XMLParser } from 'fast-xml-parser';
 import { describe, expect, it } from 'vitest';
 import { editDoc, type EditDoc } from '@tempest/contracts';
-import { gridFrame, layoutPreset, slateImages, writeXmeml, type XmemlSource } from '../src/index.js';
+import { gridFrame, layoutPreset, slateImages, titleImages, writeXmeml, type XmemlSource } from '../src/index.js';
 
 const t = (num: number, den = 1) => ({ num, den });
 const FPS = { num: 60000, den: 1001 };
@@ -53,7 +53,7 @@ function compose(): EditDoc {
 
 const parser = new XMLParser({
   ignoreAttributes: false, attributeNamePrefix: '@_', parseTagValue: false,
-  isArray: (name) => ['track', 'clipitem', 'transitionitem', 'filter', 'link', 'parameter'].includes(name),
+  isArray: (name) => ['track', 'clipitem', 'transitionitem', 'filter', 'link', 'parameter', 'keyframe'].includes(name),
 });
 type Node = Record<string, any>;
 const build = () => {
@@ -179,5 +179,59 @@ describe('Premiere xmeml 작성', () => {
     mkdirSync(resolve('tests/fixtures'), { recursive: true });
     writeFileSync(file, xml);
     expect(xml.startsWith('<?xml')).toBe(true);
+  });
+});
+
+describe('Premiere xmeml 글자 트랙', () => {
+  const cue = (id: string, seqIn: number, seqOut: number, text: string, extra: object = {}) => ({ id, rev: 0, seq_in: seqIn, seq_out: seqOut, text, slot: null, ...extra });
+  const titled = () => editDoc.parse({
+    ...compose(),
+    texts: {
+      EN: [
+        cue('c1', 10, 100, 'Hello\nWorld'),
+        cue('c2', 40, 80, 'Over', { layer: 2 }),
+        cue('c3', 120, 200, 'Fading', { ass_overrides: [{ at: 0, tags: [{ name: 'fad', value: [300, 500] }] }] }),
+      ],
+      KO: [cue('k1', 10, 100, '안녕')],
+    },
+    outputs: [{ name: 'ko', rev: 0, lang: 'KO', w: 1080, h: 1920, preset: 'review', for: 'test' }, { name: 'en', rev: 0, lang: 'EN', w: 1080, h: 1920, preset: 'final', for: 'test' }],
+  }) as EditDoc;
+  const doc = titled();
+  const xml = writeXmeml(doc, { name: '글자', sources });
+  const tracks: Node[] = (parser.parse(xml).xmeml as Node).sequence.media.video.track;
+  const index = (file: string) => tracks.findIndex((track) => track.clipitem?.some((item: Node) => item.file.name === file));
+  const clipOf = (file: string) => tracks[index(file)].clipitem.find((item: Node) => item.file.name === file);
+
+  it('글자 큐 하나가 클립 하나이고 시작과 끝은 큐의 프레임이며 켜는 언어는 final 출력의 언어다', () => {
+    expect(titleImages(doc).map((image) => image.file)).toEqual(['title-01-EN.png', 'title-02-EN.png', 'title-03-EN.png', 'title-01-KO.png']);
+    const c1 = clipOf('title-01-EN.png');
+    expect([c1.start, c1.end, c1.enabled, c1.name]).toEqual(['10', '100', 'TRUE', 'Hello']);
+    expect(clipOf('title-03-EN.png')).toMatchObject({ start: '120', end: '200' });
+    expect(clipOf('title-01-KO.png').enabled).toBe('FALSE');
+  });
+
+  it('슬레이트도 같은 언어를 켜고 글자 트랙은 슬레이트 트랙 위에 쌓인다', () => {
+    expect(tracks[index('slate-01-EN.png')].clipitem[0].enabled).toBe('TRUE');
+    expect(tracks[index('slate-01-KO.png')].clipitem[0].enabled).toBe('FALSE');
+    const slateTop = Math.max(index('slate-01-EN.png'), index('slate-01-KO.png'));
+    expect(Math.min(index('title-01-EN.png'), index('title-02-EN.png'), index('title-01-KO.png'))).toBeGreaterThan(slateTop);
+  });
+
+  it('시간이 겹치는 큐는 다른 트랙에 두고 layer가 큰 큐가 위에 놓인다', () => {
+    expect(index('title-02-EN.png')).toBeGreaterThan(index('title-01-EN.png'));
+    expect(index('title-03-EN.png')).toBe(index('title-01-EN.png'));
+  });
+
+  it('fad는 Opacity 키프레임으로 옮긴다', () => {
+    const effect = filterOf(clipOf('title-03-EN.png'), 'Opacity');
+    const keys = (effect.parameter as Node[]).find((item) => item.parameterid === 'opacity')!.keyframe as Node[];
+    expect(keys.map((key) => [key.when, key.value])).toEqual([['0', '0'], ['18', '100'], ['50', '100'], ['80', '0']]);
+    expect(filterOf(clipOf('title-01-EN.png'), 'Opacity')).toBeUndefined();
+  });
+
+  it('글자 PNG를 media 폴더 아래로 가리키고 결과를 스냅샷 파일로 남긴다', () => {
+    expect(xml).toContain('<pathurl>media/title-01-EN.png</pathurl>');
+    mkdirSync(resolve('tests/fixtures'), { recursive: true });
+    writeFileSync(resolve('tests/fixtures/premiere-export-titles.xml'), xml);
   });
 });

@@ -21,6 +21,14 @@ function style(name: string, slot: TextSlot, width: number) {
     pill ? pillBorder : slot.outline?.width ?? 0, slot.shadow_depth ?? (slot.shadow ? 2 : 0), alignment,
     slot.margin_l ?? margin, slot.margin_r ?? margin, slot.margin_v ?? 0, 1].join(',').replace('Style:,', 'Style: ');
 }
+const framesMs = (doc: EditDoc, frames: number, fallback: number) => frames ? Math.round(frames * doc.sequence.fps.den * 1000 / doc.sequence.fps.num) : fallback;
+export function cueFade(cue: TextCue, slot: TextSlot, doc: EditDoc) {
+  const override = cue.ass_overrides?.flatMap((block) => block.tags).find((tag) => tag.name === 'fad' && Array.isArray(tag.value) && tag.value.length === 2);
+  if (override) return { in: (override.value as number[])[0], out: (override.value as number[])[1] };
+  if (cue.ass_overrides) return { in: 0, out: 0 };
+  const enter = slot.anim_in; const leave = slot.anim_out;
+  return { in: enter.type !== 'none' ? framesMs(doc, enter.dur, enter.type === 'pop' ? 80 : 120) : 0, out: leave.type === 'fade' ? framesMs(doc, leave.dur, 180) : 0 };
+}
 type Tag = NonNullable<TextCue['ass_overrides']>[number]['tags'][number];
 function tagString(tag: Tag): string {
   const value = typeof tag.value === 'object' && !Array.isArray(tag.value)
@@ -49,12 +57,11 @@ function body(cue: TextCue, stepIndex: number, count: number, doc: EditDoc, slot
   if (cue.size !== null) tags.push(`\\fs${cue.size}`);
   if (cue.color !== null) tags.push(`\\c${inlineColor(cue.color)}`);
   if (!cue.ass_overrides) {
-    const framesMs = (frames: number, fallback: number) => frames ? Math.round(frames * doc.sequence.fps.den * 1000 / doc.sequence.fps.num) : fallback;
-    const enter = slot.anim_in; const leave = slot.anim_out;
-    const fadeIn = stepIndex === 0 && enter.type !== 'none' ? framesMs(enter.dur, enter.type === 'pop' ? 80 : 120) : 0;
-    const fadeOut = stepIndex === count - 1 && leave.type === 'fade' ? framesMs(leave.dur, 180) : 0;
+    const enter = slot.anim_in; const fade = cueFade(cue, slot, doc);
+    const fadeIn = stepIndex === 0 ? fade.in : 0;
+    const fadeOut = stepIndex === count - 1 ? fade.out : 0;
     if (fadeIn || fadeOut) tags.push(`\\fad(${fadeIn},${fadeOut})`);
-    if (stepIndex === 0 && enter.type === 'pop') tags.push(`\\fscx124\\fscy124\\t(0,${framesMs(enter.dur, 180)},\\fscx100\\fscy100)`);
+    if (stepIndex === 0 && enter.type === 'pop') tags.push(`\\fscx124\\fscy124\\t(0,${framesMs(doc, enter.dur, 180)},\\fscx100\\fscy100)`);
     if (slot.max_width) tags.push('\\q0');
     if (glow && slot.glow) tags.push(`\\c${inlineColor(slot.glow)}\\3c${inlineColor(slot.glow)}\\bord12\\blur12\\shad0`);
   }

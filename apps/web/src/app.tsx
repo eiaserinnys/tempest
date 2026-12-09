@@ -9,6 +9,7 @@ import { PrprojScreen, PrprojSkeleton } from './prproj/screen';
 import { parseRoute, usePathname } from './router';
 import { Header, type Crumb } from './screens/header';
 import { ProjectTabs, RenderLink, type ProjectTab } from './screens/project-tabs';
+import { PremiereExport } from './screens/premiere-export';
 import { ProjectsScreen, ProjectsSkeleton } from './screens/projects';
 import { ProjectSettingsButton } from './screens/project-settings';
 import { KindEditButton, ProjectsBar } from './screens/projects-bar';
@@ -95,10 +96,10 @@ function Workspace({ me }: { me: Me }) {
       {me.role === 'director' && <ProjectSettingsButton key={projectId} projectId={projectId} onChanged={() => setRevision((n) => n + 1)} />}
     </>
   ) : undefined;
-  const renderLink = tab && projectId && canEdit ? <RenderLink projectId={projectId} /> : undefined;
+  const headerActions = tab && projectId && canEdit ? <><PremiereExport key={projectId} projectId={projectId} /><RenderLink projectId={projectId} /></> : undefined;
   return (
     <div className={fill ? 'shell fill' : 'shell'}>
-      <Header me={me} crumbs={crumbs} tabs={screenTabs} action={renderLink} />
+      <Header me={me} crumbs={crumbs} tabs={screenTabs} action={headerActions} />
       {route.name === 'project' && <UploadScreen key={route.projectId} me={me} projectId={route.projectId} catalog={catalog} onRetry={retry} uploader={uploader} items={items} />}
       {route.name === 'editor' && shorts && <ShortsScreen key={`${route.projectId}.${revision}`} me={me} projectId={route.projectId} catalog={catalog} />}
       {route.name === 'final' && <FinalScreen key={`${route.projectId}.${revision}`} projectId={route.projectId} catalog={catalog} onRetry={retry} />}

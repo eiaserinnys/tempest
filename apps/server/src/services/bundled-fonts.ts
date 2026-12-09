@@ -46,8 +46,9 @@ async function readFont(file: string): Promise<BundledFont> {
   } finally { await handle.close(); }
 }
 
+export const bundledFontDirectory = directory;
 let listing: Promise<BundledFont[]> | undefined;
-function bundledFonts() {
+export function bundledFonts() {
   listing ??= readdir(directory).then((files) => Promise.all(files.filter((file) => /\.(ttf|otf)$/i.test(file)).sort().map(readFont)));
   return listing;
 }

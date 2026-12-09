@@ -9,7 +9,7 @@ requires-python = ">=3.10"
 dependencies = ["scenedetect>=0.6", "opencv-python-headless>=4.8", "librosa>=0.10", "numpy>=1.23", "Pillow>=9"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-timeout>=2"]
+dev = ["pytest>=8", "pytest-timeout>=2", "opentimelineio>=0.17", "otio-fcp-adapter>=1.0"]
 
 [tool.setuptools.package-data]
 tempest_worker = ["fonts/*"]

@@ -10,7 +10,7 @@ import { ok, operation } from './operation.js';
 import { actorOf, canSeeMedia, canSeeProject, type MediaVisibility } from './visibility.js';
 
 const DOWNLOAD_TTL_SEC = 12 * 60 * 60;
-type UsedRow = { id: string; project_id: string; uploaded_by: string; name: string; size: number; kind: string; status: string; storage_key: string };
+export type UsedRow = { id: string; project_id: string; uploaded_by: string; name: string; size: number; kind: string; status: string; storage_key: string };
 
 export async function posterUrl(db: Database, store: ObjectStore, projectId: string) {
   const opening = db.prepare(`SELECT m.thumbs FROM edit_docs d, json_each(d.json, '$.cuts') c LEFT JOIN media m ON m.id = json_extract(c.value, '$.media')
@@ -48,14 +48,14 @@ function requireProject(db: Database, projectId: string) {
   return project;
 }
 
-function readableProject(db: Database, principal: Principal, projectId: string) {
+export function readableProject(db: Database, principal: Principal, projectId: string) {
   const project = requireProject(db, projectId);
   if (!canSeeProject(db, principal, project.id)) throw new HttpError(403, { error: 'Forbidden' });
   return project;
 }
 
-function numbered(names: string[]) {
-  const taken = new Set<string>();
+export function numbered(names: string[], reserved: string[] = []) {
+  const taken = new Set(reserved.map((name) => name.toLowerCase()));
   return names.map((name) => {
     const dot = name.lastIndexOf('.');
     const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];

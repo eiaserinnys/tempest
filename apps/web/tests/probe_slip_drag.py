@@ -19,7 +19,7 @@ TILES_JS = '() => [...document.querySelectorAll(".clip.cut img")].every((n) => n
 PREVIEW_JS = '([frame, time]) => { const v = document.querySelector(".pv-video.on"); return document.querySelector(".pv-stage").dataset.frame === frame && v && !v.seeking && v.readyState >= 2 && Math.abs(v.currentTime - time) < 0.021; }'
 FOCUSED_JS = '() => document.activeElement.closest("[data-cut]")?.dataset.cut ?? document.activeElement.tagName'
 NO_OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
-SHOWN_JS = '() => [document.querySelector(".pv-stage").dataset.frame, [...document.querySelectorAll(".pv-text [data-cue]")].map((n) => n.dataset.cue).sort()]'
+SHOWN_JS = '() => [document.querySelector(".pv-stage").dataset.frame, (document.querySelector(".pv-text")?.dataset.cues ?? "").split(" ").filter(Boolean).sort()]'
 SHOWING_JS = f'([frame, cues]) => JSON.stringify(({SHOWN_JS})()) === JSON.stringify([frame, cues])'
 SLIPPED_JS = '(was) => document.querySelector(".insp dd.row .step-v") && document.querySelector(".insp dd.row .step-v").textContent !== was'
 SAVE_FAILED = ({'rule': 'console-error', 'selector': 'console', 'why': '저장 실패 안내를 보이려고 일부러 만든 500 응답'},

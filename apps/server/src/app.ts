@@ -13,6 +13,7 @@ import { openDatabase } from './db.js';
 import { migrateEditRate } from './migrate-edit-rate.js';
 import { registerMcp } from './mcp.js';
 import type { Services } from './services/context.js';
+import { bundledFontOperations } from './services/bundled-fonts.js';
 import { categoryLibraryOperations } from './services/category-library.js';
 import { docOperations } from './services/docs.js';
 import { editRateOperations } from './services/edit-rate.js';
@@ -48,7 +49,7 @@ export function buildApp(env: NodeJS.ProcessEnv = process.env, options: AppOptio
   if (store instanceof FsStore) store.register(app);
   app.register(compress, { encodings: ['br', 'gzip'], globalDecompression: false });
   const services: Services = { db, store, config, events: new Events(), now };
-  const operations = [...projectOperations, ...projectKindOperations, ...categoryLibraryOperations, ...projectMediaOperations, ...mediaOperations, ...mediaTrashOperations, ...jobOperations, ...sceneOperations, ...docOperations, ...editRateOperations, ...historyOperations, ...renderOperations, ...prprojOperations, ...textOperations, ...frameOperations, ...renderSheetOperations, ...selectionOperations()];
+  const operations = [...projectOperations, ...projectKindOperations, ...categoryLibraryOperations, ...projectMediaOperations, ...mediaOperations, ...mediaTrashOperations, ...jobOperations, ...sceneOperations, ...docOperations, ...editRateOperations, ...historyOperations, ...renderOperations, ...prprojOperations, ...textOperations, ...frameOperations, ...renderSheetOperations, ...bundledFontOperations, ...selectionOperations()];
   app.after(() => {
     registerAuth(app, config, db, webIndex(root));
     registerOperations(app, services, operations); registerJobs(app, services); registerEvents(app, services); registerMcp(app, services, operations, version);

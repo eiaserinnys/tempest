@@ -224,12 +224,7 @@
 .composed > :is(.pv-frame, .placed) { --frame-w: min(100cqw, 100cqh * var(--seq-ratio)); --frame-h: calc(var(--frame-w) / var(--seq-ratio)); }
 .composed > .pv-frame { position: absolute; left: calc(50cqw - var(--frame-w) / 2); top: calc(50cqh - var(--frame-h) / 2); width: var(--frame-w); height: var(--frame-h); background: #000; }
 .pv-text { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.pv-text-canvas { position: absolute; left: 50%; top: 50%; }
-.pv-cue { position: absolute; width: max-content; font-style: normal; letter-spacing: normal; font-variant-numeric: normal; overflow-wrap: normal; word-break: keep-all; paint-order: stroke fill; }
-.pv-cue.boxed { display: grid; }
-.pv-cue.boxed > * { grid-area: 1 / 1; }
-.pv-cue-boxes { color: transparent; }
-.pv-cue-line { box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.pv-ass { position: absolute; }
 .pv-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; visibility: hidden; }
 .pv-video.on { visibility: visible; }
 .pv-feedback { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); color: var(--text); background: var(--scrim); }

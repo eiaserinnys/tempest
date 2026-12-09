@@ -4,7 +4,7 @@ import { z, ZodError } from 'zod';
 import { authorize, type Principal, type Role } from '../auth.js';
 import { HttpError, type Services } from './context.js';
 
-export type Outcome = { status: number; body: unknown; type?: string; images?: { data: Buffer; mimeType: string }[] };
+export type Outcome = { status: number; body: unknown; type?: string; headers?: Record<string, string>; images?: { data: Buffer; mimeType: string }[] };
 type Input = z.ZodObject;
 type Route = { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; url: string };
 export type Operation<S extends Input = Input> = {
@@ -42,6 +42,7 @@ export function registerOperations(app: FastifyInstance, services: Services, ope
       handler: async (request, reply) => {
         const outcome = await perform(op, services, request.principal, { ...fields(request.query), ...fields(request.body), ...fields(request.params) });
         if (outcome.type) reply.type(outcome.type);
+        if (outcome.headers) reply.headers(outcome.headers);
         return reply.code(outcome.status).send(outcome.body);
       },
     });

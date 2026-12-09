@@ -12,6 +12,8 @@ export function useAssCanvas(host: RefObject<HTMLElement | null>, loaded: AssWit
   const [applied, setApplied] = useState('');
   const [drawn, setDrawn] = useState<number | null>(null);
   const latest = useRef(loaded);
+  const swapping = useRef(false);
+  const generation = useRef(0);
   latest.current = loaded;
   const present = loaded !== null;
   const { w, h } = sequence;
@@ -47,6 +49,8 @@ export function useAssCanvas(host: RefObject<HTMLElement | null>, loaded: AssWit
   useEffect(() => {
     if (!view || !loaded || loaded.ass === view.applied) return;
     let cancelled = false;
+    swapping.current = true;
+    generation.current += 1;
     setDrawn(null);
     (async () => {
       const fresh = loaded.fonts.filter((font) => !view.fonts.has(font.key));
@@ -54,16 +58,18 @@ export function useAssCanvas(host: RefObject<HTMLElement | null>, loaded: AssWit
       if (fresh.length) await view.jassub.renderer.addFonts(fresh.map((font) => font.data));
       await view.jassub.renderer.setTrack(loaded.ass);
       view.applied = loaded.ass;
+      swapping.current = false;
       if (!cancelled) setApplied(loaded.ass);
-    })().catch((error: unknown) => console.warn(error));
+    })().catch((error: unknown) => { swapping.current = false; console.warn(error); });
     return () => { cancelled = true; };
   }, [view, loaded]);
 
   useEffect(() => {
-    if (!view || !applied) return;
+    if (!view || !applied || swapping.current) return;
     let cancelled = false;
+    const mine = generation.current;
     view.jassub.manualRender({ mediaTime: frame * den / num + HALF_MS, expectedDisplayTime: 0, width: w, height: h }, true)
-      .then(() => { if (!cancelled) setDrawn(frame); }, (error: unknown) => console.warn(error));
+      .then(() => { if (!cancelled && generation.current === mine) setDrawn(frame); }, (error: unknown) => console.warn(error));
     return () => { cancelled = true; };
   }, [view, applied, frame, w, h, num, den]);
 

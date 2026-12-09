@@ -1,6 +1,11 @@
 export type VideoState = Pick<HTMLVideoElement, 'readyState' | 'seeking' | 'ended' | 'paused' | 'currentTime' | 'duration'>;
 export type SeekTarget = { item: string; media: string; url: string; time: number };
 
+export const SOUND_LAG_SECONDS = 0.5;
+
+export const lagsBehindSound = (video: Pick<VideoState, 'currentTime'>, time: number, sounding: boolean) =>
+  sounding && time - video.currentTime >= 0 && time - video.currentTime < SOUND_LAG_SECONDS;
+
 export const within = (video: Pick<VideoState, 'duration'>, time: number) => Math.max(0, Math.min(time, Number.isFinite(video.duration) ? video.duration : time));
 
 const atEnd = (video: VideoState, time: number, tolerance: number) => Number.isFinite(video.duration) && time >= video.duration - tolerance * 2;

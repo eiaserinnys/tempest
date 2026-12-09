@@ -6,7 +6,7 @@ from probe_support import check
 
 SOUNDING_JS = 'a => !a.paused && (window.audioGains?.get(a)?.gain.value ?? 0) > 0'
 RECORD_JS = '''() => { window.cutSamples = []; const tick = () => { const stage = document.querySelector('.pv-stage');
-  window.cutSamples.push({ frame: +stage.dataset.frame, audios: [...stage.querySelectorAll('audio, video')].map((a, index) => ({ index, tag: a.tagName, shown: a.classList.contains('on'), src: a.currentSrc,
+  window.cutSamples.push({ at: performance.now(), frame: +stage.dataset.frame, audios: [...stage.querySelectorAll('audio, video')].map((a, index) => ({ index, tag: a.tagName, shown: a.classList.contains('on'), src: a.currentSrc,
     paused: a.paused, seeking: a.seeking, ready: a.readyState, time: a.currentTime, gain: window.audioGains.get(a)?.gain.value ?? 0 })) });
   window.cutRecorder = requestAnimationFrame(tick); }; window.cutRecorder = requestAnimationFrame(tick); }'''
 STOP_RECORD_JS = '() => { cancelAnimationFrame(window.cutRecorder); return window.cutSamples; }'
@@ -36,12 +36,14 @@ def settle_media(page, held, wait=3):
     pump(page, held, lambda now: now >= ready, wait + 10, '미디어 미리 받기')
 
 
-def play_through(env, page, held, target):
+def play_through(env, page, held, target, late_ms=0):
     cuts = sorted(doc(env, target)['cuts'], key=lambda cut: cut['seq_in'])
     page.locator(f'.clip.cut[data-cut="{cuts[0]["id"]}"] .clip-body').click()
     page.wait_for_function('() => document.querySelector(".pv-stage").dataset.frame === "0"')
     page.evaluate(RECORD_JS)
     page.get_by_role('button', name='재생').click()
+    if late_ms:
+        page.evaluate('ms => { window.lateStart = ms; }', late_ms)
     pump(page, held, lambda _: page.evaluate(FRAME_JS) >= cuts[-1]['seq_out'], 40, '끝까지 재생')
     page.get_by_role('button', name='재생').wait_for()
     samples = page.evaluate(STOP_RECORD_JS)

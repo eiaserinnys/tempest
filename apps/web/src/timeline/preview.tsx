@@ -6,7 +6,7 @@ import { fpsValue, layerAlpha, layerEdges, layersAhead, layersAt, type Item } fr
 import { cutGain } from './clip-sound';
 import { audioLaneCuts, usePreviewAudio } from './preview-audio';
 import { FullscreenButton } from './preview-fullscreen';
-import { arrived, loadStep, needsBuffering, videoReady, within } from './preview-seek';
+import { arrived, lagsBehindSound, loadStep, needsBuffering, videoReady, within } from './preview-seek';
 import { assignSlots } from './preview-slots';
 
 export type Source = { url: string | null; fps: Rational | null; still: string | null };
@@ -123,7 +123,8 @@ export function Preview(props: Props) {
     const old = slots.current[index];
     const tolerance = toleranceOf(item.cut.media);
     if (shownVideos.current.has(index) && old?.item === item.id) {
-      if (playing && !arrived(video, time, tolerance, DRIFT_SECONDS)) video.currentTime = within(video, time);
+      const sounding = (gains.current[index]?.gain.value ?? 0) > 0;
+      if (playing && !lagsBehindSound(video, time, sounding) && !arrived(video, time, tolerance, DRIFT_SECONDS)) video.currentTime = within(video, time);
     } else {
       const want = { item: item.id, media: item.cut.media, time, url };
       const step = loadStep(old, want, video, tolerance, playing && !video.paused ? DRIFT_SECONDS : tolerance);

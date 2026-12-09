@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PendingEdits } from '../doc/pending';
 import type { AudioClip, Cut, Edit, EditDoc, Op } from '../doc/types';
 import { slipPress } from './keys';
-import { slipEdit } from './sync-sound';
+import { slipEdit } from './element-kinds';
 
 const fps = { num: 60, den: 1 };
 const seconds = (num: number, den = 1) => ({ num, den });

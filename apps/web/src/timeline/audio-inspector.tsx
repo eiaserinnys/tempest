@@ -1,13 +1,14 @@
-import { lengthLabel, sec } from '../doc/time';
+import type { ReactNode } from 'react';
+import { lengthLabel } from '../doc/time';
 import type { AudioClip, Edit, Op, Outcome, Rational } from '../doc/types';
 import { TrashIcon } from '../icons';
 import { Switch } from '../ui/controls';
 import { TimeField } from '../ui/num-field';
 import { SliderField } from '../ui/slider';
 import { fpsValue } from './layout';
-import { decibel, onClip, trimClipStart, updateClip } from './ops';
+import { clipLimits, decibel, onClip, trimClipStart, updateClip } from './ops';
 
-type Props = { clip: AudioClip; name: string; fps: Rational; duration: number | null; canEdit: boolean; onEdit: (field: string, edit: Edit, idle?: boolean) => Promise<Outcome>; onLive: (edit: Edit | null) => void; onRemove: () => void };
+type Props = { clip: AudioClip; name: string; fps: Rational; duration: number | null; canEdit: boolean; track: ReactNode; onEdit: (field: string, edit: Edit, idle?: boolean) => Promise<Outcome>; onLive: (edit: Edit | null) => void; onRemove: () => void };
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const tidy = (value: number) => String(Math.round(value * 100) / 100);
@@ -16,12 +17,10 @@ const FIRST_TARGET = -16;
 const loudness = (value: number) => clamp(Math.round(value * 10) / 10, QUIETEST_TARGET, 0);
 const unset = () => '–';
 
-export function AudioInspector({ clip, name, fps, duration, canEdit, onEdit, onLive, onRemove }: Props) {
+export function AudioInspector({ clip, name, fps, duration, canEdit, track, onEdit, onLive, onRemove }: Props) {
   const rate = fpsValue(fps);
   const length = clip.seq_out - clip.seq_in;
-  const framesIn = (seconds: number) => Math.floor(seconds * rate / clip.atempo + 1e-6);
-  const earliest = Math.max(0, clip.seq_in - framesIn(sec(clip.src_in_t)));
-  const latest = duration === null ? Infinity : Math.max(clip.seq_out, clip.seq_in + framesIn(duration - sec(clip.src_in_t)));
+  const { earliest, latest } = clipLimits(clip, fps, duration);
   const seconds = (count: number) => tidy(count / rate);
   const start = (frame: number) => clamp(Math.round(frame), earliest, clip.seq_out - 1);
   const end = (frame: number) => clamp(Math.round(frame), clip.seq_in + 1, latest);
@@ -47,6 +46,7 @@ export function AudioInspector({ clip, name, fps, duration, canEdit, onEdit, onL
       </div>
       <dl className="facts">
         <dt>길이</dt><dd>{lengthLabel(length / rate)}</dd>
+        <dt>트랙</dt><dd>{track}</dd>
         <dt>시작</dt><dd><TimeField label="시작" value={clip.seq_in} show={String} parse={start} fit={start} unit="f" disabled={!canEdit} onCommit={(value, idle) => onEdit('start', onClip(clip.id, (now) => trimClipStart(now, value, fps)), idle)} /></dd>
         <dt>끝</dt><dd><TimeField label="끝" value={clip.seq_out} show={String} parse={end} fit={end} unit="f" disabled={!canEdit} onCommit={(value, idle) => onEdit('end', onClip(clip.id, (now) => updateClip(now, { seq_out: value })), idle)} /></dd>
         <dt>페이드 인</dt><dd>{fadeField('페이드 인', 'fade-in', 'fade_in')}</dd>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { lengthLabel, subT, toFrames } from '../doc/time';
 import type { AudioClip, Cell, Cut, Edit, Op, Outcome, Rational, Scene, Slate } from '../doc/types';
 import { BackIcon, CheckIcon, CopyIcon, LockIcon, MergeIcon, NextIcon, TrashIcon, UnlinkIcon, VideoIcon, WarnIcon } from '../icons';
@@ -6,6 +6,7 @@ import { Kbd, Switch } from '../ui/controls';
 import { TimeField } from '../ui/num-field';
 import { SliderField } from '../ui/slider';
 import { useCopy } from '../ui/use-copy';
+import type { cutEdges } from './element-kinds';
 import { fpsValue, slotLabel } from './layout';
 import { decibel, onCut, setAudio, setDissolve, setMotion, setOpacity, setSpeed, SOURCE_SOUND } from './ops';
 import { sourceRangeLabel, sourceRangeText } from './source-range';
@@ -13,7 +14,7 @@ import { splitSound } from './split-sound';
 import { setSyncLevel, syncSounds } from './sync-sound';
 
 type Commit = (field: string, edit: Edit, idle?: boolean) => Promise<Outcome>;
-type CutProps = { cut: Cut; scene: Scene | undefined; mediaName: string; thumb: string | null; fps: Rational; clips: AudioClip[]; sound: boolean; canEdit: boolean; onSlip: (frames: number) => void; onEdit: Commit; onLive: (edit: Edit | null) => void; onRemove: () => void };
+type CutProps = { cut: Cut; scene: Scene | undefined; mediaName: string; thumb: string | null; fps: Rational; clips: AudioClip[]; sound: boolean; canEdit: boolean; track: ReactNode; edges: ReturnType<typeof cutEdges>; onSlip: (frames: number) => void; onEdit: Commit; onLive: (edit: Edit | null) => void; onRemove: () => void };
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const tidy = (value: number) => String(Math.round(value * 100) / 100);
@@ -40,7 +41,7 @@ function SourceFile({ cut, mediaName }: Pick<CutProps, 'cut' | 'mediaName'>) {
   );
 }
 
-export function CutInspector({ cut, scene, mediaName, thumb, fps, clips, sound, canEdit, onSlip, onEdit, onLive, onRemove }: CutProps) {
+export function CutInspector({ cut, scene, mediaName, thumb, fps, clips, sound, canEdit, track, edges, onSlip, onEdit, onLive, onRemove }: CutProps) {
   const rate = fpsValue(fps);
   const frames = cut.seq_out - cut.seq_in;
   const seconds = (count: number) => tidy(count / rate);
@@ -63,6 +64,9 @@ export function CutInspector({ cut, scene, mediaName, thumb, fps, clips, sound, 
   const volume = linked.length
     ? bind('sync-level', (value) => setSyncLevel(cut.id, value, fps))
     : bind('audio', own((now, value) => setAudio(now, { level_db: value })));
+  const edgeField = (label: string, field: string, edge: 'in' | 'out', value: number) => (
+    <TimeField label={label} value={value} show={String} parse={edges.fit(edge)} fit={edges.fit(edge)} unit="f" disabled={!canEdit} onCommit={(next, idle) => onEdit(field, edges.edit(edge, next), idle)} />
+  );
   const volumeKnob = useRef<HTMLDivElement>(null);
   const switching = useRef(false);
   const switchSound = (on: boolean) => {
@@ -87,6 +91,9 @@ export function CutInspector({ cut, scene, mediaName, thumb, fps, clips, sound, 
       </div>
       <dl className="facts">
         <dt>칸</dt><dd className="row">{slotLabel(cut.slot) ?? `${cut.seq_in}–${cut.seq_out}f`}<span className="sep" aria-hidden="true" />{lengthLabel(frames / rate)}{cut.slot && <LockIcon />}</dd>
+        <dt>트랙</dt><dd>{track}</dd>
+        <dt>시작</dt><dd>{edgeField('시작', 'start', 'in', cut.seq_in)}</dd>
+        <dt>끝</dt><dd>{edgeField('끝', 'end', 'out', cut.seq_out)}</dd>
         <dt>슬립</dt>
         <dd className="row">
           <span className="stepper">

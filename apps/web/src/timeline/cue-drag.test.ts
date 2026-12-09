@@ -22,8 +22,8 @@ const geo = new Geometry(doc({ KO: [moving, cue('k1', 300, 360)], EN: [cue('e0',
 const ppf = geo.pxPerFrame();
 const reach = Math.floor(GRAB_PX / ppf);
 
-const slide = (frames: number) => slideTarget(geo, moving, frames * ppf, PLAY_FAR, 'KO');
-const edge = (side: 'in' | 'out', frames: number) => spanEdgeTarget(geo, moving, side, frames * ppf, PLAY_FAR, 'KO');
+const slide = (frames: number) => slideTarget(geo, moving, frames * ppf, PLAY_FAR);
+const edge = (side: 'in' | 'out', frames: number) => spanEdgeTarget(geo, moving, side, frames * ppf, PLAY_FAR);
 
 describe('자막 끌기 스냅', () => {
   it('이동은 같은 언어 다른 자막의 시작이나 끝에 시작과 끝이 붙는다', () => {
@@ -36,16 +36,16 @@ describe('자막 끌기 스냅', () => {
     expect(edge('out', 360 + reach - 150)).toEqual({ seqIn: 100, end: 360, snapFrame: 360 });
     const late = cue('k2', 400, 450);
     const lateGeo = new Geometry(doc({ KO: [late, cue('k1', 300, 360)] }));
-    expect(spanEdgeTarget(lateGeo, late, 'in', (360 + reach - 400) * lateGeo.pxPerFrame(), PLAY_FAR, 'KO')).toEqual({ seqIn: 360, end: 450, snapFrame: 360 });
+    expect(spanEdgeTarget(lateGeo, late, 'in', (360 + reach - 400) * lateGeo.pxPerFrame(), PLAY_FAR)).toEqual({ seqIn: 360, end: 450, snapFrame: 360 });
   });
 
-  it('다른 언어 자막에는 붙지 않는다', () => {
-    expect(slide(600 + reach - 100)).toEqual({ seqIn: 600 + reach, end: 650 + reach, snapFrame: null });
-    expect(edge('out', 660 + reach - 150)).toEqual({ seqIn: 100, end: 660 + reach, snapFrame: null });
+  it('다른 언어 자막의 시작이나 끝에도 붙는다', () => {
+    expect(slide(600 + reach - 100)).toEqual({ seqIn: 600, end: 650, snapFrame: 600 });
+    expect(edge('out', 660 + reach - 150)).toEqual({ seqIn: 100, end: 660, snapFrame: 660 });
   });
 
-  it('언어를 주지 않은 소리 끌기는 자막에 붙지 않는다', () => {
-    expect(slideTarget(geo, moving, (360 + reach - 100) * ppf, PLAY_FAR)).toEqual({ seqIn: 360 + reach, end: 410 + reach, snapFrame: null });
+  it('자기 자신의 경계에는 붙지 않는다', () => {
+    expect(slide(reach)).toEqual({ seqIn: 100 + reach, end: 150 + reach, snapFrame: null });
   });
 });
 

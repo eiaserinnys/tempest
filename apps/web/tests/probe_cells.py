@@ -104,7 +104,10 @@ def create(env, page, ctx):
     now = wait_doc(env, page, target, lambda d: len(d['cells']) == 2, '좁은 틈에 칸 만들기')
     check((30, 60) in spans(now, 2), f'1초보다 좁은 틈이 틈 길이로 줄지 않았습니다: {spans(now, 2)}')
     right_click(page, x_of(page, now, 'c_a', 40), lane_y(page, 1))
-    check(page.get_by_role('menu').count() == 0, '컷 위 우클릭에 메뉴가 떴습니다')
+    over_cut = page.get_by_role('menu', name='컷', exact=True)
+    over_cut.wait_for()
+    check(over_cut.get_by_role('menuitem', name='칸 만들기').count() == 0, '컷 위 우클릭에 칸 만들기가 떴습니다')
+    page.keyboard.press('Escape')
     check(page.evaluate(OVERFLOW_JS), '화면이 가로로 넘칩니다')
     shot(page, ctx, 'made')
 

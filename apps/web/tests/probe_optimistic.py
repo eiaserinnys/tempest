@@ -88,7 +88,7 @@ def slip_burst(env, page, ctx):
     sent, refused = [], []
     page.on('request', lambda request: sent.append(request) if request.url.endswith('/batch') else None)
     page.on('response', lambda response: refused.append(response.status) if response.status >= 400 else None)
-    step = page.locator('.step-v')
+    step = page.locator('.insp dd.row .step-v')
     before = step.inner_text()
     for _ in range(10):
         page.keyboard.press('Period')
@@ -166,7 +166,7 @@ def narrow_16(env, page, ctx):
     page.locator('.toast', has_text=REVERTED).wait_for()
     saved(page)
     page.unroute('**/batch')
-    check(page.locator('.step-v').inner_text() == '0f', f'16: 실패한 슬립이 되돌려지지 않았습니다: {page.locator(".step-v").inner_text()}')
+    check(page.locator('.insp dd.row .step-v').inner_text() == '0f', f'16: 실패한 슬립이 되돌려지지 않았습니다: {page.locator(".insp dd.row .step-v").inner_text()}')
     check(page.evaluate(NO_OVERFLOW_JS), '16: 되돌림 알림에서 가로 넘침이 있습니다')
     check_toast_clear(page, ['.transport button'], '16')
 

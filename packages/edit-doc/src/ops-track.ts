@@ -1,7 +1,7 @@
 import type { DocOpArgs } from '@tempest/contracts';
 import { slateSpans } from './cells.js';
 import { OpError, type Handler } from './context.js';
-import { audioTrackNames, videoTrackCount } from './tracks.js';
+import { audioTrackNames, freeAudioTrackName, videoTrackCount } from './tracks.js';
 
 export type TrackOpName = 'track.add_video' | 'track.move_video' | 'audio.add_track' | 'audio.move_track';
 
@@ -26,9 +26,7 @@ export const trackHandlers: { [N in TrackOpName]: Handler<DocOpArgs<N>> } = {
   'audio.add_track': (doc, args) => {
     const names = audioTrackNames(doc);
     if (args.track !== undefined && names.includes(args.track)) throw new OpError(`audio track already exists: ${args.track}`);
-    let number = 1;
-    while (names.includes(`A${number}`)) number += 1;
-    const track = args.track ?? `A${number}`;
+    const track = args.track ?? freeAudioTrackName(names);
     if (!Object.keys(doc.audio.tracks).length && !doc.audio.clips.length) doc.audio.tracks.music = { kind: 'music', level_db: 0 };
     doc.audio.tracks[track] = { kind: args.kind ?? 'sfx', level_db: 0 };
     doc.audio.order = [...names, track];

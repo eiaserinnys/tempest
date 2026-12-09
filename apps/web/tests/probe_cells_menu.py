@@ -100,12 +100,13 @@ def menu_keys(env, page, ctx):
     stage(env, page, ctx)
     cases = [
         (box_of(page, 'k_v2').locator('.cell-body'), '칸', 2), (box_of(page, 'k_v1').locator('.cell-body'), '칸', 1),
-        (page.locator('[data-cut="c_a"] .clip-body'), '빈 공간', 1), (page.locator('[data-cut="c_b"] .clip-body'), '빈 공간', 2),
+        (page.locator('[data-cut="c_a"] .clip-body'), '컷', 1), (page.locator('[data-cut="c_b"] .clip-body'), '컷', 2),
     ]
     for opener, name, track in cases:
         opener.focus()
         page.keyboard.press('Shift+F10')
         menu = opened(page, name)
+        check(name != '컷' or menu.get_by_role('menuitem', name='칸 만들기').count() == 1, f'V{track} 컷 키보드 메뉴에서 칸 만들기가 사라졌습니다')
         lane = page.locator(f'.tl-lane[data-track="V{track}"]')
         check(not overlaps(rect(menu), rect(lane)), f'V{track} {name}: 메뉴가 트랙 줄을 덮습니다: 메뉴 {rect(menu)}, 줄 {rect(lane)}')
         dismiss(page, menu)

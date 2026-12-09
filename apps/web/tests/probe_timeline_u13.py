@@ -93,7 +93,7 @@ def pick(page, cut_id):
 
 
 def wait_step(page, value):
-    page.wait_for_function('(value) => document.querySelector(".step-v").textContent === value', arg=value, timeout=5000)
+    page.wait_for_function('(value) => document.querySelector(".insp dd.row .step-v").textContent === value', arg=value, timeout=5000)
 
 
 def settled(page, what):
@@ -120,7 +120,7 @@ def slip_label(env, page, ctx):
     target, _ = short_project(env, ctx, '씬 없는 컷 슬립')
     open_editor(env, page, target)
     pick(page, 'c_short')
-    step = page.locator('.step-v')
+    step = page.locator('.insp dd.row .step-v')
     check(step.inner_text() == '60f', f'씬 없는 컷의 슬립 칸이 원본 시작 프레임이 아닙니다: {step.inner_text()}')
     page.get_by_role('button', name=FORTH).click()
     wait_step(page, '61f')

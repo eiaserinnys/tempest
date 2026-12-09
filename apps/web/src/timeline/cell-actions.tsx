@@ -5,6 +5,8 @@ import { MergeIcon, PlusIcon, SearchIcon, SplitIcon, TextIcon, TrashIcon } from 
 import { Modal } from '../ui/modal';
 import { cellBounds, mergeLines, mergePlan, neighborCell, type MergePlan } from './cells';
 import { focusKeepingTrack, itemElement, nearestElement, type Find } from './edit-focus';
+import { elementOf } from './element-kinds';
+import { elementEntries, type ElementActions } from './element-menu';
 import { fpsValue, type Bar, type CellBox, type Geometry, type Item } from './layout';
 import { TimelineMenu, type MenuEntry } from './menus';
 import { addCell, addSlate, fillBeat, mergeCells, onCell, removeCell, resizeCell, splitCell } from './ops';
@@ -12,13 +14,13 @@ import type { TrackMenuRequest } from './tracks';
 
 type Menu = { key: number } & (TrackMenuRequest | { bar: Bar; anchor: HTMLElement; at?: undefined; pressedTop?: undefined });
 
-type Options = {
+type Options = ElementActions & {
   geo: Geometry; langs: string[]; apply: (edit: Edit, select?: string | null, options?: EditOptions) => Promise<Outcome>;
   label: (cut: Cut) => string; room: (cut: Cut) => number | null; tellShort: () => void;
   focus: (to: Find, saved?: Promise<Outcome>, back?: Find) => void; find: (seconds: number) => void;
 };
 
-export function useCellActions({ geo, langs, apply, label, room, tellShort, focus, find }: Options) {
+export function useCellActions({ geo, langs, apply, label, room, tellShort, focus, find, moveToTrack, removeElement }: Options) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [merging, setMerging] = useState<MergePlan | null>(null);
   const opened = useRef(0);
@@ -67,17 +69,25 @@ export function useCellActions({ geo, langs, apply, label, room, tellShort, focu
         { label: '슬레이트 넣기', icon: <TextIcon />, onPick: () => { const { id, ops } = addSlate(menu.bar.slot, langs); setMenu(null); void apply(ops, id); } },
       ] };
     }
+    const cellEntries = (box: CellBox): MenuEntry[] => [
+      ...(box.empty && !box.bound ? [findEntry(box.end - box.start)] : []),
+      ...([2, 3, 4] as const).map((parts) => ({ label: `${parts}칸으로 나누기`, icon: <SplitIcon />, disabled: box.end - box.start < parts, onPick: run(() => split(box, parts)) })),
+      ...(neighborCell(geo, box) ? [{ label: '옆 칸과 합치기', icon: <MergeIcon />, onPick: run(() => merge(box)) }] : []),
+      { label: '칸 지우기', icon: <TrashIcon />, onPick: run(() => remove(box)) },
+    ];
+    const createEntry = ({ track, frame }: { track: number; frame: number }): MenuEntry => ({ label: '칸 만들기', icon: <PlusIcon />, disabled: !cellBounds(geo.doc, track, frame), onPick: run(() => create(track, frame)) });
+    if ('elementId' in menu && menu.elementId !== undefined) {
+      const element = elementOf(geo.doc, menu.elementId);
+      if (!element) return null;
+      const own = elementEntries(geo.doc, element.id, { moveToTrack, removeElement }, close);
+      const box = geo.cells.find((other) => other.id === menu.cellId);
+      return box ? { label: '칸', entries: [...cellEntries(box), ...own] } : { label: element.name, entries: [...(menu.create ? [createEntry(menu.create)] : []), ...own] };
+    }
     if ('cellId' in menu) {
       const box = geo.cells.find((other) => other.id === menu.cellId);
-      if (!box) return null;
-      return { label: '칸', entries: [
-        ...(box.empty && !box.bound ? [findEntry(box.end - box.start)] : []),
-        ...([2, 3, 4] as const).map((parts) => ({ label: `${parts}칸으로 나누기`, icon: <SplitIcon />, disabled: box.end - box.start < parts, onPick: run(() => split(box, parts)) })),
-        ...(neighborCell(geo, box) ? [{ label: '옆 칸과 합치기', icon: <MergeIcon />, onPick: run(() => merge(box)) }] : []),
-        { label: '칸 지우기', icon: <TrashIcon />, onPick: run(() => remove(box)) },
-      ] };
+      return box ? { label: '칸', entries: cellEntries(box) } : null;
     }
-    return { label: '빈 공간', entries: [{ label: '칸 만들기', icon: <PlusIcon />, disabled: !cellBounds(geo.doc, menu.track, menu.frame), onPick: run(() => create(menu.track, menu.frame)) }] };
+    return { label: '빈 공간', entries: [createEntry(menu)] };
   };
   const shown = content();
   const itemName = (item: Item) => (item.kind === 'cut' ? label(item.cut) : '슬레이트');

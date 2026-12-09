@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyOps } from '../../../../packages/edit-doc/src/apply';
 import type { Cut, EditDoc } from '../doc/types';
 import { sourceRangeText } from './source-range';
-import { slipEdit } from './sync-sound';
+import { slipEdit } from './element-kinds';
 
 const t = (num: number, den = 1) => ({ num, den });
 const fps = t(60);

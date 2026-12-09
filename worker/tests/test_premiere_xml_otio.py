@@ -61,3 +61,15 @@ def test_slates_sit_on_their_slots(timeline):
     track, clip = named(timeline, 'Video', '슬레이트 KO: 오프닝', 0)
     assert span(track, clip) == ((0, 60), (0, 60))
     assert frames(track.range_of_child(named(timeline, 'Video', '슬레이트 KO: 끝', 180)[1]).duration) == 60
+
+
+TITLES = Path(__file__).resolve().parents[2] / 'packages' / 'edit-doc' / 'tests' / 'fixtures' / 'premiere-export-titles.xml'
+
+
+def test_title_clips_are_read_and_references_point_at_pngs_under_media():
+    timeline = otio.adapters.read_from_file(str(TITLES), adapter_name='fcp_xml')
+    track, clip = named(timeline, 'Video', 'Hello', 10)
+    assert span(track, clip) == ((0, 90), (10, 90))
+    assert named(timeline, 'Video', 'Fading', 120)[1].source_range.duration.value == 80
+    track, reference = named(timeline, 'Video', '참고 EN: Hello', 10)
+    assert reference.media_reference.target_url.endswith('media/title-01-EN.png')

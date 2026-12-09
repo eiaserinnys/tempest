@@ -32,7 +32,7 @@ async function copyObject(store: ObjectStore, key: string, target: string) {
   await pipeline(await openObject(store, key), createWriteStream(target));
 }
 
-async function fontEnvironment(services: Services, projectId: string, doc: EditDoc, dir: string) {
+export async function fontEnvironment(services: Services, projectId: string, doc: EditDoc, dir: string) {
   const own = join(dir, 'project-fonts'); await mkdir(own);
   const names: FontNames[] = [];
   for (const font of projectFonts(services.db, projectId)) {
@@ -52,7 +52,13 @@ async function fontEnvironment(services: Services, projectId: string, doc: EditD
   return { ...process.env, FONTCONFIG_FILE: conf };
 }
 
-const withoutColorConversion = (ass: string) => ass.replace('ScriptType: v4.00+', 'ScriptType: v4.00+\nYCbCr Matrix: None');
+export const withoutColorConversion = (ass: string) => ass.replace('ScriptType: v4.00+', 'ScriptType: v4.00+\nYCbCr Matrix: None');
+
+async function runFfmpeg(args: string[], env: NodeJS.ProcessEnv) {
+  try { await execute('ffmpeg', ['-hide_banner', '-v', 'error', '-y', ...args], { env }); } catch (error) {
+    throw new HttpError(500, { error: 'ffmpeg failed', detail: String((error as { stderr?: string }).stderr ?? error).slice(-500) });
+  }
+}
 
 const startSeconds = (frame: number, fps: { num: number; den: number }) => Math.floor((frame * fps.den * 100) / fps.num + 1e-8) / 100;
 
@@ -70,12 +76,8 @@ export async function bakeSlates(services: Services, projectId: string, doc: Edi
         const slate = doc.slates.find((item) => item.id === image.slate)!;
         await writeFile(ass, withoutColorConversion(writeAss({ ...doc, slates: [slate], texts: {} }, image.lang)));
         const at = Math.round((startSeconds(image.start, doc.sequence.fps) + 0.005) * 1000);
-        try {
-          await execute('ffmpeg', ['-hide_banner', '-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=black:s=${doc.sequence.w}x${doc.sequence.h}:r=1000:d=0.01`,
-            '-vf', `format=rgb24,setpts=PTS+${at},ass=filename=${ass}`, '-frames:v', '1', '-update', '1', png], { env });
-        } catch (error) {
-          throw new HttpError(500, { error: 'ffmpeg failed', detail: String((error as { stderr?: string }).stderr ?? error).slice(-500) });
-        }
+        await runFfmpeg(['-f', 'lavfi', '-i', `color=c=black:s=${doc.sequence.w}x${doc.sequence.h}:r=1000:d=0.01`,
+          '-vf', `format=rgb24,setpts=PTS+${at},ass=filename=${ass}`, '-frames:v', '1', '-update', '1', png], env);
         baked.set(image.file, await readFile(png));
       }
     };

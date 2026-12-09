@@ -7,7 +7,8 @@ export const PRPROJ_SLOT_PREFIX = 'prproj_';
 export const PRPROJ_CUE_PREFIX = 't_prproj_';
 export const PRPROJ_AUDIO_PREFIX = 'a_prproj_';
 
-const LINE_SPACING = 1.2;
+export const LINE_SPACING = 1.2;
+export const BUNDLED_FALLBACK_FONT: FontMetrics = { units_per_em: 2048, win_ascent: 1950, win_descent: 494 };
 const BOTTOM_ALIGNMENT = { 0: 1, 1: 3, 2: 2 } as const;
 const round = (value: number) => Math.round(value * 100) / 100;
 

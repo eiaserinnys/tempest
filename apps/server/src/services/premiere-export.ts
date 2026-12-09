@@ -1,6 +1,7 @@
 import { pipeline } from 'node:stream/promises';
 import type { Readable } from 'node:stream';
-import { slateImages, writeSrt, writeXmeml, type XmemlSource } from '@tempest/edit-doc';
+import { textSlot, type EditDoc } from '@tempest/contracts';
+import { slateImages, titleImages, writeSrt, writeXmeml, type FontMetrics, type XmemlSource } from '@tempest/edit-doc';
 import type { FastifyInstance } from 'fastify';
 import { ZipFile } from 'yazl';
 import { z } from 'zod';
@@ -9,9 +10,11 @@ import { attachment } from '../store/content-type.js';
 import { openObject } from '../store/open-object.js';
 import { HttpError, readers, type Services } from './context.js';
 import { loadDoc } from './doc-store.js';
+import { findFont, projectFonts } from './fonts.js';
 import { ok, operation } from './operation.js';
 import { numbered, readableProject, usedMediaIds, type UsedRow } from './project-media.js';
 import { bakeSlates } from './slate-image.js';
+import { bakeTitles } from './title-image.js';
 import { canSeeMedia } from './visibility.js';
 
 type Reason = 'missing' | 'forbidden' | 'not_ready' | 'not_probed';
@@ -39,8 +42,9 @@ async function plan(services: Services, principal: Principal, projectId: string)
     if (reason) blocked.push({ id, reason }); else usable.push(row!);
   }
   const images = slateImages(doc);
+  const titles = titleImages(doc);
   const empty = doc.cuts.length === 0 && doc.audio.clips.length === 0;
-  return { project, doc, usable, blocked, images, empty, size: usable.reduce((sum, row) => sum + row.size, 0) };
+  return { project, doc, usable, blocked, images, titles, empty, size: usable.reduce((sum, row) => sum + row.size, 0) };
 }
 
 const summaryOperation = operation({
@@ -52,6 +56,14 @@ const summaryOperation = operation({
 });
 export const premiereExportOperations = [summaryOperation];
 
+function fontMetrics(services: Services, projectId: string, doc: EditDoc) {
+  const fonts = projectFonts(services.db, projectId); const metrics: Record<string, FontMetrics> = {};
+  for (const name of new Set([textSlot.parse({}).font, ...Object.values(doc.text_slots).map((slot) => slot.font)])) {
+    const found = findFont(fonts, name); if (found) metrics[name] = found.info;
+  }
+  return metrics;
+}
+
 const sourceOf = (row: MediaRow, name: string): XmemlSource => {
   const probe = (row.probe ? JSON.parse(row.probe) : {}) as Partial<Probe>;
   return { kind: row.kind, name, duration: probe.duration ?? null, width: probe.width ?? null, height: probe.height ?? null, fps_num: probe.fps_num ?? null, fps_den: probe.fps_den ?? null, has_audio: probe.has_audio ?? false, sample_rate: probe.sample_rate ?? null };
@@ -62,14 +74,14 @@ const finalSize = (zip: ZipFile) => new Promise<number>((resolve) => (zip.end as
 
 async function buildZip(services: Services, principal: Principal, projectId: string) {
   const exported = await plan(services, principal, projectId);
-  const { project, doc, usable, blocked, images, empty } = exported;
+  const { project, doc, usable, blocked, images, titles, empty } = exported;
   if (blocked.length) throw new HttpError(blocked.some((item) => item.reason === 'forbidden') ? 403 : 409, { error: blocked.some((item) => item.reason === 'forbidden') ? 'Forbidden' : 'Media not ready', blocked });
   if (empty) throw new HttpError(409, { error: 'Nothing to export' });
   const root = windowsSafe(project.title, 'project');
-  const names = numbered(usable.map((row) => windowsSafe(row.name)), images.map((image) => image.file));
+  const names = numbered(usable.map((row) => windowsSafe(row.name)), [...images, ...titles].map((image) => image.file));
   const sources = Object.fromEntries(usable.map((row, index) => [row.id, sourceOf(row, names[index])]));
-  const slates = await bakeSlates(services, project.id, doc, images);
-  const xml = writeXmeml(doc, { name: project.title, sources });
+  const [slates, pictures] = await Promise.all([bakeSlates(services, project.id, doc, images), bakeTitles(services, project.id, doc, titles)]);
+  const xml = writeXmeml(doc, { name: project.title, sources, fonts: fontMetrics(services, project.id, doc) });
   const mtime = new Date(services.now());
   const zip = new ZipFile();
   const store = { compress: false, mtime } as const;
@@ -77,7 +89,7 @@ async function buildZip(services: Services, principal: Principal, projectId: str
   for (const [lang, cues] of Object.entries(doc.texts)) {
     if (cues.length) zip.addBuffer(Buffer.from(writeSrt(cues, doc.sequence.fps), 'utf8'), `${root}/subtitles/${windowsSafe(lang, 'lang')}.srt`, store);
   }
-  for (const [file, data] of slates) zip.addBuffer(data, `${root}/media/${file}`, store);
+  for (const [file, data] of [...slates, ...pictures]) zip.addBuffer(data, `${root}/media/${file}`, store);
   usable.forEach((row, index) => zip.addReadStreamLazy(`${root}/media/${names[index]}`, { ...store, size: row.size }, (done) => {
     openObject(services.store, row.storage_key).then((stream) => done(null, stream), (error) => done(error, undefined as never));
   }));

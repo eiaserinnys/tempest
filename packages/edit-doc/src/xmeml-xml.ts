@@ -1,8 +1,8 @@
 export type Rate = { timebase: number; ntsc: boolean };
-export type Param = { id: string; name: string; value: string | number | { horiz: number; vert: number }; min?: number; max?: number };
+export type Param = { id: string; name: string; value: string | number | { horiz: number; vert: number }; min?: number; max?: number; keys?: { when: number; value: number }[] };
 
-const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
-export const escapeXml = (value: string) => value.replace(/[&<>"']/g, (char) => entities[char]);
+const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;', '\r': '&#13;' };
+export const escapeXml = (value: string) => value.replace(/[&<>"'\r]/g, (char) => entities[char]);
 export const fmt = (value: number) => String(Number(value.toFixed(6)));
 export const rateOf = (fps: { num: number; den: number }): Rate => ({ timebase: Math.round(fps.num / fps.den), ntsc: fps.den === 1001 });
 export const bool = (value: boolean) => (value ? 'TRUE' : 'FALSE');
@@ -33,7 +33,8 @@ export function filter(name: string, effectid: string, kind: EffectKind, mediaty
     : leaf('value', typeof value === 'number' ? fmt(value) : value));
   return el('filter', null, el('effect', null, leaf('name', name), leaf('effectid', effectid), leaf('effectcategory', kind), leaf('effecttype', kind), leaf('mediatype', mediatype),
     params.map((param) => el('parameter', { authoringApp: 'PremierePro' }, leaf('parameterid', param.id), leaf('name', param.name),
-      param.min !== undefined && leaf('valuemin', fmt(param.min)), param.max !== undefined && leaf('valuemax', fmt(param.max)), valueOf(param.value)))));
+      param.min !== undefined && leaf('valuemin', fmt(param.min)), param.max !== undefined && leaf('valuemax', fmt(param.max)),
+      param.keys ? param.keys.map((key) => el('keyframe', null, leaf('when', key.when), leaf('value', fmt(key.value)))) : valueOf(param.value)))));
 }
 
 export const basicMotion = (scalePercent: number, horiz: number, vert: number) => filter('Basic Motion', 'basic', 'motion', 'video', [
@@ -44,6 +45,11 @@ export const basicMotion = (scalePercent: number, horiz: number, vert: number) =
 export const cropEffect = (box: { left: number; right: number; top: number; bottom: number }) => filter('Crop', 'crop', 'motion', 'video',
   (['left', 'right', 'top', 'bottom'] as const).map((side) => ({ id: side, name: side[0].toUpperCase() + side.slice(1), value: box[side], min: 0, max: 100 })));
 export const opacityEffect = (opacity: number) => filter('Opacity', 'opacity', 'motion', 'video', [{ id: 'opacity', name: 'opacity', value: opacity * 100, min: 0, max: 100 }]);
+export function fadeOpacity(length: number, fadeIn: number, fadeOut: number) {
+  const inEnd = Math.min(fadeIn, length); const outStart = Math.max(inEnd, length - fadeOut);
+  const keys = [...(inEnd > 0 ? [{ when: 0, value: 0 }] : []), { when: inEnd, value: 100 }, { when: outStart, value: 100 }, ...(outStart < length ? [{ when: length, value: 0 }] : [])];
+  return filter('Opacity', 'opacity', 'motion', 'video', [{ id: 'opacity', name: 'opacity', value: 100, min: 0, max: 100, keys }]);
+}
 export const timeRemap = (speed: number, mediatype: 'video' | 'audio') => filter('Time Remap', 'timeremap', 'motion', mediatype, [
   { id: 'variablespeed', name: 'variablespeed', value: 0, min: 0, max: 1 },
   { id: 'speed', name: 'speed', value: speed * 100, min: -100000, max: 100000 },

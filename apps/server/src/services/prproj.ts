@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { PRPROJ_PARSER_VERSION, type EditDoc, type JobResult, type Op } from '@tempest/contracts';
-import { PRPROJ_AUDIO_PREFIX, PRPROJ_CUE_PREFIX, rat, titleCues, type FontMetrics } from '@tempest/edit-doc';
+import { BUNDLED_FALLBACK_FONT, PRPROJ_AUDIO_PREFIX, PRPROJ_CUE_PREFIX, rat, titleCues } from '@tempest/edit-doc';
 import { z } from 'zod';
 import type { Principal } from '../auth.js';
 import type { Database } from '../db.js';
@@ -27,7 +27,6 @@ const TRIM_LIMIT_SECONDS = 1;
 const MEASURE_EPSILON = 1e-9;
 const SHAPE_EPSILON = 1e-4;
 const LAYERS_PER_TRACK = 100;
-const BUNDLED_FALLBACK_FONT: FontMetrics = { units_per_em: 2048, win_ascent: 1950, win_descent: 494 };
 const floorTime = (value: number) => rat(Math.floor(value * 1_000_000), 1_000_000);
 
 function* importedClips(sequence: Sequence, exclude: Set<string>) {

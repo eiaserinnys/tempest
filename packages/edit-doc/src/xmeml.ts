@@ -1,19 +1,22 @@
 import type { EditDoc, Rational } from '@tempest/contracts';
 import { audioTrackNames, videoTrackCount } from './tracks.js';
 import { add, docEnd, framesToTime, seconds } from './time.js';
-import { audioLevels, basicMotion, bool, cropEffect, el, indent, leaf, opacityEffect, rateEl, rateOf, timeRemap, transitionItem, type Rate } from './xmeml-xml.js';
+import { audioLevels, basicMotion, bool, cropEffect, el, fadeOpacity, indent, leaf, opacityEffect, rateEl, rateOf, timeRemap, transitionItem, type Rate } from './xmeml-xml.js';
 import { panelPlacement, plainPlacement, sizeOf, type Size } from './xmeml-motion.js';
 import { slateImages } from './xmeml-slates.js';
+import { graphicEffect, graphicText } from './xmeml-graphic.js';
+import { titleImages } from './xmeml-titles.js';
+import type { FontMetrics } from './titles.js';
 
 export type XmemlSource = {
   kind: string; name: string; duration: number | null; width: number | null; height: number | null;
   fps_num: number | null; fps_den: number | null; has_audio: boolean; sample_rate: number | null;
 };
-export type XmemlInput = { name: string; sources: Record<string, XmemlSource> };
+export type XmemlInput = { name: string; sources: Record<string, XmemlSource>; fonts?: Record<string, FontMetrics> };
 
 const TICKS_PER_SECOND = 254016000000n;
 const SAMPLE_RATE = 48000;
-type Media = { id: string; key: string; name: string; kind: 'video' | 'audio' | 'image'; rate: Rate; duration: number; size: Size | null; sound: boolean };
+type Media = { id: string; key: string; name: string; kind: 'video' | 'audio' | 'image' | 'graphic'; rate: Rate; duration: number; size: Size | null; sound: boolean };
 type Clip = { id: string; media: Media; name: string; enabled: boolean; start: number; end: number; in: number; out: number; ticksIn: bigint; ticksOut: bigint; filters: string[]; channel?: 1 | 2; group: number | null };
 type Fade = { start: number; end: number; alignment: string };
 type Lane = { type: 'video' | 'audio'; clips: Clip[]; fades: Fade[]; attrs: Record<string, string> };
@@ -48,6 +51,10 @@ class Export {
     const known = this.medias.get(file); if (known) return known;
     const media: Media = { id: `file-${this.medias.size + 1}`, key: file, name: file, kind: 'image', rate: this.rate, size: this.size, sound: false, duration: length };
     this.medias.set(file, media); return media;
+  }
+  graphic(length: number): Media {
+    const media: Media = { id: `file-${this.medias.size + 1}`, key: `graphic-${this.medias.size + 1}`, name: 'Graphic', kind: 'graphic', rate: this.rate, size: this.size, sound: false, duration: length };
+    this.medias.set(media.key, media); return media;
   }
   clip(media: Media, fields: { name?: string; enabled?: boolean; start: number; end: number; srcIn: Rational; srcOut?: Rational; speed: number; filters: string[]; channel?: 1 | 2; group?: number | null }): Clip {
     const length = fields.end - fields.start; const inFrame = this.frames(fields.srcIn);
@@ -137,10 +144,31 @@ function buildSlates(x: Export) {
   }
 }
 
+function buildTitles(x: Export) {
+  const images = titleImages(x.doc); const frames = (ms: number) => Math.round(ms * x.fps.num / (x.fps.den * 1000));
+  const reference = new Map<string, Lane>(); const written = new Map<string, Lane>();
+  const laneOf = (lanes: Map<string, Lane>, key: string) => lanes.get(key) ?? lanes.set(key, x.lane('video')).get(key)!;
+  for (const image of images) {
+    laneOf(reference, `${image.lang}/${image.lane}`).clips.push(x.clip(x.still(image.file, image.end - image.start),
+      { name: `참고 ${image.lang}: ${image.name}`, enabled: false, start: image.start, end: image.end, srcIn: { num: 0, den: 1 }, speed: 1, filters: [] }));
+  }
+  for (const image of images) {
+    const length = image.end - image.start; const fades = image.fadeIn > 0 || image.fadeOut > 0;
+    const text = graphicText(x.doc, x.doc.texts[image.lang][image.cue], x.input.fonts);
+    laneOf(written, `${image.lang}/${image.lane}`).clips.push(x.clip(x.graphic(length), { name: image.name, enabled: image.primary, start: image.start, end: image.end, srcIn: { num: 0, den: 1 }, speed: 1,
+      filters: [graphicEffect(text, x.size), ...(fades ? [fadeOpacity(length, frames(image.fadeIn), frames(image.fadeOut))] : [])] }));
+  }
+}
+
 const timecode = (rate: Rate) => el('timecode', null, rateEl(rate), leaf('string', rate.ntsc ? '00:00:00;00' : '00:00:00:00'), leaf('frame', 0), leaf('displayformat', rate.ntsc ? 'DF' : 'NDF'));
 const pathurl = (name: string) => `media/${encodeURIComponent(name)}`;
 
 function mediaDefinition(x: Export, media: Media) {
+  if (media.kind === 'graphic') {
+    return el('file', { id: media.id }, leaf('name', media.name), leaf('mediaSource', 'GraphicAndType'), rateEl(media.rate), timecode(media.rate),
+      el('media', null, el('video', null, el('samplecharacteristics', null, rateEl(media.rate), leaf('width', x.size.w), leaf('height', x.size.h), leaf('anamorphic', 'FALSE'),
+        leaf('pixelaspectratio', 'square'), leaf('fielddominance', 'none')))));
+  }
   const picture = media.kind !== 'audio' && el('video', null, el('samplecharacteristics', null, rateEl(media.rate), leaf('width', media.size?.w ?? x.size.w), leaf('height', media.size?.h ?? x.size.h),
     leaf('anamorphic', 'FALSE'), leaf('pixelaspectratio', 'square'), leaf('fielddominance', 'none')));
   const audio = media.sound && el('audio', null, el('samplecharacteristics', null, leaf('depth', 16), leaf('samplerate', SAMPLE_RATE)), leaf('channelcount', 2));
@@ -164,7 +192,7 @@ function serialize(x: Export, name: string) {
     return el('clipitem', lane.type === 'audio' ? { id: clip.id, premiereChannelType: 'stereo' } : { id: clip.id },
       leaf('masterclipid', `masterclip-${clip.media.id.slice(5)}`), leaf('name', clip.name), leaf('enabled', bool(clip.enabled)), leaf('duration', clip.media.duration), rateEl(x.rate),
       leaf('start', clip.start), leaf('end', clip.end), leaf('in', clip.in), leaf('out', clip.out), leaf('pproTicksIn', clip.ticksIn.toString()), leaf('pproTicksOut', clip.ticksOut.toString()),
-      lane.type === 'video' && [leaf('pixelaspectratio', 'square'), leaf('anamorphic', 'FALSE')], file,
+      lane.type === 'video' && [...(clip.media.kind === 'graphic' ? [leaf('alphatype', 'straight')] : []), leaf('pixelaspectratio', 'square'), leaf('anamorphic', 'FALSE')], file,
       clip.channel && el('sourcetrack', null, leaf('mediatype', 'audio'), leaf('trackindex', clip.channel)), clip.filters, links(clip));
   };
   const laneEl = (lane: Lane) => {
@@ -182,6 +210,6 @@ function serialize(x: Export, name: string) {
 
 export function writeXmeml(doc: EditDoc, input: XmemlInput) {
   const x = new Export(doc, input);
-  buildAudio(x); buildCuts(x); buildSlates(x);
+  buildAudio(x); buildCuts(x); buildSlates(x); buildTitles(x);
   return serialize(x, input.name);
 }

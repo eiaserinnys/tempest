@@ -71,7 +71,7 @@ describe('Premiere 내보내기', () => {
 
     const entries = readZip(response.rawPayload); const byName = new Map(entries.map((entry) => [entry.name, entry.data]));
     expect([...byName.keys()].sort()).toEqual([
-      `${root}/${root}.xml`, `${root}/media/boss rush.mp4`, `${root}/media/theme.wav`, `${root}/media/slate-01-EN.png`, `${root}/media/slate-01-KO.png`, `${root}/media/보스 돌진.mp4`, `${root}/subtitles/KO.srt`,
+      `${root}/${root}.xml`, `${root}/media/boss rush.mp4`, `${root}/media/theme.wav`, `${root}/media/slate-01-EN.png`, `${root}/media/slate-01-KO.png`, `${root}/media/title-01-KO.png`, `${root}/media/보스 돌진.mp4`, `${root}/subtitles/KO.srt`,
     ].sort());
     expect(byName.get(`${root}/media/boss rush.mp4`)).toEqual(bytes.boss);
     expect(byName.get(`${root}/media/보스 돌진.mp4`)).toEqual(bytes.charge);
@@ -97,6 +97,53 @@ describe('Premiere 내보내기', () => {
     let bright = 0;
     for (let y = 880; y < 1040; y++) for (let x = 400; x < 680; x++) if (pixel(x, y).every((value) => value > 240)) bright += 1;
     expect(bright).toBeGreaterThan(200);
+  });
+
+  const pngSize = (png: Buffer) => ({ w: png.readUInt32BE(16), h: png.readUInt32BE(20), colorType: png[25] });
+  const alphaOf = (png: Buffer) => execFileSync('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'], { input: png, maxBuffer: 1080 * 1920 * 4 * 2 });
+  const alphaAt = (raw: Buffer, x: number, y: number) => raw[(y * 1080 + x) * 4 + 3];
+  const solidIn = (raw: Buffer, x0: number, y0: number, x1: number, y1: number) => {
+    let count = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (alphaAt(raw, x, y) >= 200) count += 1;
+    return count;
+  };
+
+  it.skipIf(skipPictures)('글자 큐마다 투명 바탕 RGBA PNG가 하나씩 있고 자막 SRT는 그대로 있다', async () => {
+    const app = setup(); const { p } = await seeded(app);
+    expect((await batch(app, p.id, [
+      { op: 'text.add', args: { id: 'e1', lang: 'EN', seq_in: 0, seq_out: 30, text: 'TOP', pos: [540, 400], size: 200, ass_overrides: [{ at: 0, tags: [{ name: 'fad', value: [300, 500] }] }] } },
+      { op: 'text.add', args: { id: 'e2', lang: 'EN', seq_in: 10, seq_out: 40, text: 'LOW', pos: [540, 1500], size: 200 } },
+      { op: 'output.upsert', args: { name: 'en', lang: 'EN', preset: 'final' } },
+    ])).statusCode).toBe(200);
+    const response = await call(app, 'GET', zipUrl(p.id));
+    expect(response.statusCode).toBe(200);
+    expect(Number(response.headers['content-length'])).toBe(response.rawPayload.length);
+    const entries = readZip(response.rawPayload); const byName = new Map(entries.map((entry) => [entry.name, entry.data]));
+    const root = '프리미어_ 보스_전투_';
+    const pictures = [...byName.keys()].filter((name) => name.includes('/media/title-')).sort();
+    expect(pictures).toEqual([`${root}/media/title-01-EN.png`, `${root}/media/title-01-KO.png`, `${root}/media/title-02-EN.png`]);
+    for (const name of pictures) expect(pngSize(byName.get(name)!)).toEqual({ w: 1080, h: 1920, colorType: 6 });
+    const top = alphaOf(byName.get(`${root}/media/title-01-EN.png`)!); const low = alphaOf(byName.get(`${root}/media/title-02-EN.png`)!);
+    for (const raw of [top, low]) for (const [x, y] of [[0, 0], [1079, 0], [0, 1919], [1079, 1919]]) expect(alphaAt(raw, x, y)).toBe(0);
+    expect(solidIn(top, 300, 300, 780, 500)).toBeGreaterThan(200);
+    expect(solidIn(top, 300, 1400, 780, 1600)).toBe(0);
+    expect(solidIn(low, 300, 1400, 780, 1600)).toBeGreaterThan(200);
+    expect(solidIn(low, 300, 300, 780, 500)).toBe(0);
+    expect(byName.get(`${root}/${root}.xml`)!.toString('utf8')).toContain('<effectid>GraphicAndType</effectid>');
+    expect(byName.get(`${root}/subtitles/EN.srt`)!.toString('utf8')).toContain('TOP');
+    expect(byName.get(`${root}/subtitles/KO.srt`)!.toString('utf8')).toContain('안녕');
+  });
+
+  it.skipIf(skipPictures)('글자 큐가 150개여도 zip 응답 머리가 15초 안에 나온다', async () => {
+    const app = setup(); const { p } = await seeded(app);
+    const cues = Array.from({ length: 150 }, (_, n) => ({ op: 'text.add', args: { id: `t${n}`, lang: 'EN', seq_in: n * 4, seq_out: n * 4 + 30, text: `cue ${n}`, pos: [540, 300 + (n % 10) * 120], size: 90 } }));
+    expect((await batch(app, p.id, cues)).statusCode).toBe(200);
+    const started = Date.now();
+    const response = await call(app, 'GET', zipUrl(p.id));
+    expect(Date.now() - started).toBeLessThan(15000);
+    expect(response.statusCode).toBe(200);
+    expect(Number(response.headers['content-length'])).toBe(response.rawPayload.length);
+    expect(readZip(response.rawPayload).filter((entry) => entry.name.includes('/media/title-')).length).toBe(151);
   });
 
   it('쓴 원본을 볼 수 없는 요청자는 까닭과 함께 거절된다', async () => {

@@ -25,7 +25,8 @@ COVER_JS = '''(id) => {
   let reach = from; for (const tile of tiles) if (tile.left <= reach + 1) reach = Math.max(reach, tile.right);
   return {tiles: tiles.length, gap: Math.max(0, to - reach), view: right - left, frame: tiles[0]?.width ?? 0};
 }'''
-LOADED_JS = '() => [...document.querySelectorAll(".clip.cut img")].every((image) => image.complete && image.naturalWidth > 0)'
+LOADED_JS = '''() => [...document.querySelectorAll(".clip.cut img")].filter((image) => { const box = image.getBoundingClientRect();
+  return image.loading !== "lazy" || (box.right > 0 && box.left < innerWidth && box.bottom > 0 && box.top < innerHeight); }).every((image) => image.complete && image.naturalWidth > 0)'''
 TILED_JS = '() => document.querySelectorAll(\'[data-cut="c_long"] img[data-tile]\').length > 1'
 
 

@@ -1,9 +1,10 @@
-import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
-import { proxyFrame, proxyFrameTime, sec } from '../doc/time';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { hasSound, proxyFrame, proxyFrameTime, sec } from '../doc/time';
 import type { Cut, EditDoc, MediaDetail, Rational } from '../doc/types';
 import { WarnIcon } from '../icons';
 import { fpsValue, layerAlpha, layerEdges, layersAhead, layersAt, type Item } from './layout';
-import { usePreviewAudio } from './preview-audio';
+import { cutGain } from './clip-sound';
+import { audioLaneCuts, usePreviewAudio } from './preview-audio';
 import { FullscreenButton } from './preview-fullscreen';
 import { arrived, loadStep, needsBuffering, videoReady, within } from './preview-seek';
 import { assignSlots } from './preview-slots';
@@ -38,8 +39,10 @@ export function Preview(props: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const videos = useRef<(HTMLVideoElement | null)[]>([]);
   const stills = useRef<(HTMLImageElement | null)[]>([]);
-  const cuts = props.items.flatMap((item) => item.kind === 'cut' ? [item.cut] : []);
+  const cuts = useMemo(() => audioLaneCuts(props.items, props.sources), [props.items, props.sources]);
   const audio = usePreviewAudio({ audio: props.audio, cuts, details: props.details, fps: props.fps, refreshDetail: props.refreshDetail });
+  const gains = useRef<(GainNode | null)[]>(VIDEOS.map(() => null));
+  const voiced = useRef<ReadonlySet<string>>(new Set());
   const slots = useRef<(Slot | null)[]>(VIDEOS.map(() => null));
   const stillSlots = useRef<(StillSlot | null)[]>(STILLS.map(() => null));
   const shownVideos = useRef(new Set<number>());
@@ -72,9 +75,10 @@ export function Preview(props: Props) {
   const pauseAll = () => { pauseVideos(); audio.pause(); };
   useImperativeHandle(props.ref, () => ({
     wakeVideos: () => {
-      audio.wake();
+      const ctx = audio.wake();
       videos.current.forEach((video, index) => {
         if (!video) return;
+        connectVideo(video, index, ctx);
         void video.play().catch(() => undefined);
         video.pause();
         const slot = slots.current[index];
@@ -82,6 +86,27 @@ export function Preview(props: Props) {
       });
     },
   }), []);
+  const connectVideo = (video: HTMLVideoElement, index: number, ctx: AudioContext) => {
+    if (gains.current[index]) return;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    ctx.createMediaElementSource(video).connect(gain);
+    gain.connect(ctx.destination);
+    gains.current[index] = gain;
+    video.muted = false;
+  };
+  const silence = () => gains.current.forEach((gain) => { if (gain) gain.gain.value = 0; });
+  const voice = (layers: Layer[], frame: number, audible: boolean) => {
+    const levels = new Map<number, number>();
+    const own = new Set<string>();
+    for (const { item, still, index } of layers) {
+      if (item.kind !== 'cut' || still || index === null || !gains.current[index] || !hasSound(latest.current.details.get(item.cut.media))) continue;
+      levels.set(index, cutGain(item.cut));
+      own.add(`cut:${item.cut.id}`);
+    }
+    gains.current.forEach((gain, index) => { if (gain) gain.gain.value = audible ? levels.get(index) ?? 0 : 0; });
+    voiced.current = own;
+  };
   const targetTime = (item: CutItem, frame: number, source: Source) => {
     const time = sourceTime(item.cut, frame, latest.current.fps);
     return source.fps ? proxyFrameTime(proxyFrame(time, source.fps), source.fps) : time;
@@ -253,6 +278,7 @@ export function Preview(props: Props) {
     const assigned = arrange(frame, playing);
     if (items.some((item) => item.kind === 'cut' && failed.current.has(item.cut.media))) {
       waitingSince.current = null;
+      silence();
       pauseVideos();
       setStatusOnce('error');
       return true;
@@ -275,6 +301,7 @@ export function Preview(props: Props) {
           void video.play().catch(() => undefined);
         }
       }
+      silence();
       pauseVideos(loading);
       audio.pause();
       return false;
@@ -290,6 +317,7 @@ export function Preview(props: Props) {
       stage.current.dataset.switchMs = String(Math.max(ms, Number(stage.current.dataset.switchMs ?? 0)));
     }
     setStatusOnce(null);
+    voice(layers, frame, playing);
     for (const index of shownVideos.current) {
       const video = videos.current[index];
       if (!video) continue;
@@ -310,7 +338,7 @@ export function Preview(props: Props) {
         else if (pausedTarget.current !== null && pausedTarget.current !== targetKey(p.frame)) pausedTarget.current = null;
         c.running = false; c.frame = p.frame; c.time = now;
         c.waiting = !sync(p.frame, false, now);
-        audio.sync(p.frame, false);
+        audio.sync(p.frame, false, voiced.current);
       } else {
         pausedTarget.current = null;
         if (!c.running) { c.running = true; c.frame = p.frame; c.time = now; c.switchStarted = now; c.waiting = true; }
@@ -322,7 +350,7 @@ export function Preview(props: Props) {
           const ready = sync(frame, true, now);
           if (frame !== p.frame) p.onFrame(frame);
           if (!ready || c.waiting || frame !== c.frame && frame === edge) { c.frame = frame; c.time = now; }
-          audio.sync(frame, ready);
+          audio.sync(frame, ready, voiced.current);
           c.waiting = !ready;
         }
       }
@@ -355,7 +383,7 @@ export function Preview(props: Props) {
     <div ref={stage} className="pv-stage" data-item={top?.id ?? ''} data-frame={props.frame}>
       <div className={composed ? 'pv-layers composed' : 'pv-layers'} style={composed}>
         {composed && display.cuts && <div className="pv-frame" />}
-        {VIDEOS.map((index) => <video key={index} ref={(node) => { videos.current[index] = node; }} className="pv-video" muted playsInline preload="auto" onError={() => onError(index)} />)}
+        {VIDEOS.map((index) => <video key={index} ref={(node) => { videos.current[index] = node; }} className="pv-video" crossOrigin="anonymous" muted playsInline preload="auto" onError={() => onError(index)} />)}
         {slate && <div className="pv-slate" style={{ zIndex: display.depth }}><span className="selectable">{text}</span></div>}
         {STILLS.map((index) => <img key={index} ref={(node) => { stills.current[index] = node; }} className="pv-still" alt="" />)}
       </div>

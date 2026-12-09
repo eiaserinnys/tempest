@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { hasSound, sec } from '../doc/time';
 import type { AudioClip, Cut, EditDoc, MediaDetail, Rational } from '../doc/types';
 import { cutClip, fadeAt, sourceSecondsAt } from './clip-sound';
+import { layerEdges, layersAt, type Item } from './layout';
 
 type Audio = EditDoc['audio'];
 type Slot = { element: HTMLAudioElement; clip: AudioClip | null; url: string | null; gain: GainNode | null };
@@ -9,6 +10,16 @@ type Lane = { key: string; clips: AudioClip[]; level: number; mutes: Audio['mute
 type Props = { audio: Audio; cuts: Cut[]; details: Map<string, MediaDetail>; fps: Rational; refreshDetail: (id: string) => Promise<MediaDetail | null> };
 
 export const urlOf = (detail: MediaDetail | undefined | null) => detail?.kind === 'video' ? detail.views.proxy_url : detail?.views.audio_proxy_url ?? detail?.url ?? null;
+
+export function audioLaneCuts(items: Item[], sources: Map<string, { url: string | null }>) {
+  const edges = layerEdges(items);
+  return items.flatMap((item) => {
+    if (item.kind !== 'cut') return [];
+    if (!sources.get(item.cut.media)?.url) return [item.cut];
+    const frames = [item.start, ...edges.filter((edge) => edge > item.start && edge < item.end)];
+    return frames.some((frame) => !layersAt(items, frame).some((layer) => layer.id === item.id)) ? [item.cut] : [];
+  });
+}
 
 const laneOf = (key: string) => key.slice(0, key.lastIndexOf(':'));
 
@@ -58,6 +69,7 @@ export function usePreviewAudio(props: Props) {
       slot.gain!.gain.value = 0;
       if (slot.element.src) { void slot.element.play().catch(() => undefined); slot.element.pause(); }
     });
+    return ctx;
   };
   const loaded = (key: string) => {
     const clip = slots.current.get(key)?.clip;
@@ -76,10 +88,10 @@ export function usePreviewAudio(props: Props) {
       slot.url = url; slot.element.src = url; slot.element.load();
     }, () => { refreshing.current.delete(clip.id); failed.current.add(clip.id); });
   };
-  const sync = (frame: number, playing: boolean) => {
+  const sync = (frame: number, playing: boolean, voiced: ReadonlySet<string>) => {
     const p = latest.current;
     for (const lane of lanesOf(p)) {
-      const clips = lane.clips.filter((clip) => !clip.muted && !failed.current.has(clip.id)).sort((a, b) => a.seq_in - b.seq_in);
+      const clips = lane.clips.filter((clip) => !clip.muted && !failed.current.has(clip.id) && !voiced.has(clip.id)).sort((a, b) => a.seq_in - b.seq_in);
       const current = clips.filter((clip) => clip.seq_in <= frame && frame < clip.seq_out);
       const next = clips.find((clip) => clip.seq_in > frame);
       const wanted = next ? [...current, next] : current;

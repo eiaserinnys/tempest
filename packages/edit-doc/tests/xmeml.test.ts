@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { XMLParser } from 'fast-xml-parser';
 import { describe, expect, it } from 'vitest';
 import { editDoc, type EditDoc } from '@tempest/contracts';
-import { decodeSourceText, encodeSourceText, gridFrame, layoutPreset, slateImages, titleImages, writeXmeml, type XmemlSource } from '../src/index.js';
+import { decodeSourceText, encodeSourceText, gridFrame, layoutPreset, seconds, slateImages, titleImages, usedRanges, writeXmeml, type XmemlPiece, type XmemlSource } from '../src/index.js';
 
 const t = (num: number, den = 1) => ({ num, den });
 const FPS = { num: 60000, den: 1001 };
@@ -268,5 +268,60 @@ describe('Premiere xmeml 글자 트랙', () => {
     expect(xml).toContain('<pathurl>media/title-01-EN.png</pathurl>');
     mkdirSync(resolve('tests/fixtures'), { recursive: true });
     writeFileSync(resolve('tests/fixtures/premiere-export-titles.xml'), xml);
+  });
+});
+
+describe('Premiere xmeml 잘린 파일', () => {
+  const doc = compose();
+  doc.audio.clips.push({ id: 'a3', rev: 0, track: 'A1', media: 'm4', seq_in: 400, seq_out: 460, src_in_t: frame(900), level_db: null, fade_in: 0, fade_out: 0, atempo: 1, muted: false });
+  const pieces: Record<string, XmemlPiece[]> = {
+    m1: [
+      { file: 'boss rush_part1.mp4', start: frame(0), end: frame(200), frames: 210 },
+      { file: 'boss rush_part2.mp4', start: frame(240), end: frame(500), frames: 275 },
+    ],
+    m4: [{ file: 'portrait 한글_part1.mp4', start: frame(0), end: frame(100), frames: 111 }, { file: 'portrait 한글_part2.mp4', start: frame(850), end: frame(1000), frames: 160 }],
+  };
+  const root = parser.parse(writeXmeml(doc, { name: '잘림', sources, pieces })).xmeml as Node;
+  const video: Node[] = root.sequence.media.video.track;
+  const audio: Node[] = root.sequence.media.audio.track;
+  const frames = (value: number) => String(Math.round((value * 1001) / 60000 * TICKS));
+
+  it('컷, 레이아웃 패널, 소리, 오디오 트랙 클립의 쓴 구간이 원본별로 모인다', () => {
+    const ranges = usedRanges(doc, sources);
+    expect(Object.keys(ranges).sort()).toEqual(['m1', 'm4']);
+    const spans = (id: string) => ranges[id].map((range) => [seconds(range.in), seconds(range.out)]);
+    expect(spans('m1')).toContainEqual([seconds(frame(300)), seconds(frame(420))]);
+    expect(spans('m1')).toContainEqual([seconds(frame(0)), seconds(frame(120))]);
+    expect(spans('m1')).toContainEqual([seconds(frame(0)), seconds(frame(60))]);
+    expect(spans('m4')).toContainEqual([seconds(frame(0)), seconds(frame(60))]);
+    expect(spans('m4')).toContainEqual([seconds(frame(900)), seconds(frame(960))]);
+  });
+
+  it('각 클립은 자기 구간을 품은 파일을 가리키고 인, 아웃, 틱은 원본 값에서 오프셋을 뺀 값이다', () => {
+    const slipped = video[0].clipitem.find((item: Node) => item.start === '120');
+    expect(slipped.file.pathurl).toBe('media/boss%20rush_part2.mp4');
+    expect([slipped.in, slipped.out]).toEqual(['60', '180']);
+    expect(slipped.pproTicksIn).toBe(frames(60));
+    expect(slipped.pproTicksOut).toBe(frames(180));
+    expect(slipped.file.duration).toBe('275');
+    expect(slipped.name).toBe('boss rush.mp4');
+    const plain = video[0].clipitem[0];
+    expect([plain.file.pathurl, plain.in, plain.out, plain.pproTicksIn, plain.file.duration]).toEqual(['media/boss%20rush_part1.mp4', '0', '120', '0', '210']);
+  });
+
+  it('같은 원본을 멀리 떨어져 두 번 쓰면 파일이 둘이고 레이아웃 패널과 오디오 트랙 클립도 구간의 파일을 가리킨다', () => {
+    const second = video[1].clipitem[0];
+    expect(second.file.pathurl).toBe('media/portrait%20%ED%95%9C%EA%B8%80_part1.mp4');
+    expect([second.in, second.out]).toEqual(['0', '60']);
+    const track = audio.flatMap((lane) => lane.clipitem as Node[]).find((item: Node) => item.start === '400');
+    expect(track.file.pathurl).toBe('media/portrait%20%ED%95%9C%EA%B8%80_part2.mp4');
+    expect([track.in, track.out, track.pproTicksIn]).toEqual(['50', '110', frames(50)]);
+    const urls = [...writeXmeml(doc, { name: '잘림', sources, pieces }).matchAll(/<pathurl>([^<]*)<\/pathurl>/g)].map((match) => match[1]);
+    expect(urls.filter((url) => url.includes('_part')).sort()).toEqual(['media/boss%20rush_part1.mp4', 'media/boss%20rush_part2.mp4', 'media/portrait%20%ED%95%9C%EA%B8%80_part1.mp4', 'media/portrait%20%ED%95%9C%EA%B8%80_part2.mp4']);
+    expect(new Set(urls).size).toBe(urls.length);
+  });
+
+  it('조각이 없으면 지금과 같은 XML이다', () => {
+    expect(writeXmeml(doc, { name: '잘림', sources, pieces: {} })).toBe(writeXmeml(doc, { name: '잘림', sources }));
   });
 });

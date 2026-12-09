@@ -1,31 +1,12 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { afterEach, describe, expect, it } from 'vitest';
+import { readZip } from './zip.js';
 import { batch, call, director, finish, probeResult, setup, shorts50Project, teardown, upload, type App } from './helpers.js';
 
 afterEach(teardown);
 const t = (num: number, den = 1) => ({ num, den });
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 const skipPictures = !hasFfmpeg && process.env.TEMPEST_REQUIRE_FFMPEG !== '1';
-
-type Entry = { name: string; data: Buffer };
-function readZip(zip: Buffer): Entry[] {
-  const end = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
-  expect(end).toBeGreaterThan(-1);
-  const count = zip.readUInt16LE(end + 10); let at = zip.readUInt32LE(end + 16);
-  const entries: Entry[] = [];
-  for (let index = 0; index < count; index++) {
-    expect(zip.readUInt32LE(at)).toBe(0x02014b50);
-    const flags = zip.readUInt16LE(at + 8); const method = zip.readUInt16LE(at + 10); const size = zip.readUInt32LE(at + 20);
-    const nameLength = zip.readUInt16LE(at + 28); const extraLength = zip.readUInt16LE(at + 30); const commentLength = zip.readUInt16LE(at + 32); const local = zip.readUInt32LE(at + 42);
-    expect(flags & 0x800).toBe(0x800);
-    expect(method).toBe(0);
-    const name = zip.subarray(at + 46, at + 46 + nameLength).toString('utf8');
-    const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
-    entries.push({ name, data: zip.subarray(start, start + size) });
-    at += 46 + nameLength + extraLength + commentLength;
-  }
-  return entries;
-}
 
 const bytes = { boss: Buffer.from('boss-video-'.repeat(5000)), charge: Buffer.from('charge-video-'.repeat(3000)), music: Buffer.from('music-wave-'.repeat(2000)) };
 
@@ -82,6 +63,41 @@ describe('Premiere 내보내기', () => {
     const referenced = [...xml.matchAll(/<pathurl>media\/([^<]*)<\/pathurl>/g)].map((match) => decodeURIComponent(match[1])).sort();
     expect(referenced).toEqual(entries.map((entry) => entry.name).filter((name) => name.includes('/media/')).map((name) => name.split('/media/')[1]).sort());
     expect(xml).toContain('<pproTicksIn>');
+  });
+
+  it.skipIf(skipPictures)('전체와 XML만은 Content-Length가 본문 길이와 같고 XML만에는 원본이 없으며 XML은 전체와 같다', async () => {
+    const app = setup(); const { p } = await seeded(app);
+    const root = '프리미어_ 보스_전투_';
+    const [full, only] = await Promise.all(['full', 'xml'].map((mode) => call(app, 'GET', `${zipUrl(p.id)}?mode=${mode}`)));
+    for (const response of [full, only]) {
+      expect(response.statusCode).toBe(200);
+      expect(Number(response.headers['content-length'])).toBe(response.rawPayload.length);
+    }
+    expect(decodeURIComponent(String(only.headers['content-disposition']).split("''")[1])).toBe(`${root} (XML).zip`);
+    expect(decodeURIComponent(String(full.headers['content-disposition']).split("''")[1])).toBe(`${root}.zip`);
+    const names = readZip(only.rawPayload).map((entry) => entry.name).sort();
+    expect(names).toEqual([`${root}/${root}.xml`, `${root}/media/slate-01-EN.png`, `${root}/media/slate-01-KO.png`, `${root}/media/title-01-KO.png`, `${root}/subtitles/KO.srt`].sort());
+    const xmlOf = (response: typeof full) => readZip(response.rawPayload).find((entry) => entry.name === `${root}/${root}.xml`)!.data;
+    expect(xmlOf(only).equals(xmlOf(full))).toBe(true);
+    expect((await call(app, 'GET', `${zipUrl(p.id)}?mode=nonsense`)).statusCode).toBe(400);
+    expect(readZip((await call(app, 'GET', zipUrl(p.id))).rawPayload).some((entry) => entry.name.endsWith('/boss rush.mp4'))).toBe(true);
+  });
+
+  it('레이아웃 배경으로만 쓴 원본은 요약과 zip 어디에도 들지 않는다', async () => {
+    const app = setup(); const { p, boss } = await seeded(app);
+    const backdrop = await upload(app, p.id, 'backdrop.mp4', Buffer.from('backdrop-'.repeat(1000))); await finish(app, backdrop.id, 'probe', probeResult(backdrop.id, 10));
+    const layout = { preset: 'full', bg: { kind: 'media', media: backdrop.id }, panels: [{ rect: [0, 0, 1080, 1920], crop: { cx: 0.5, cy: 0.5, h: 1 } }] };
+    expect((await batch(app, p.id, [{ op: 'cut.add', args: { id: 'c9', media: boss.id, src_in_t: t(0), src_out_t: t(1), seq_in: 200, layout } }])).statusCode).toBe(200);
+    expect((await call(app, 'GET', summaryUrl(p.id))).json()).toMatchObject({ sources: 3, size: bytes.boss.length + bytes.charge.length + bytes.music.length });
+    expect(readZip((await call(app, 'GET', zipUrl(p.id))).rawPayload).some((entry) => entry.name.endsWith('/backdrop.mp4'))).toBe(false);
+  });
+
+  it('요약의 쓴 부분만 예상 크기는 자를 원본만 줄고 통째로 담을 원본은 실제 크기다', async () => {
+    const app = setup(); const { p } = await seeded(app);
+    const summary = (await call(app, 'GET', summaryUrl(p.id))).json();
+    expect(summary.size).toBe(bytes.boss.length + bytes.charge.length + bytes.music.length);
+    expect(summary.trimmed_size).toBeLessThan(summary.size);
+    expect(summary.trimmed_size).toBe(Math.round(bytes.boss.length * (6 + 2) / 10) + bytes.charge.length + bytes.music.length);
   });
 
   it.skipIf(skipPictures)('슬레이트 그림은 시퀀스 크기이고 가장자리는 배경색, 가운데에는 글자 화소가 있다', async () => {

@@ -253,7 +253,6 @@
 .insp-src { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
 .insp-file { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
 .insp-file > .row { justify-content: space-between; }
-.insp-note { flex: none; }
 .insp-sound { justify-content: flex-end; }
 .insp-src img, .insp-src .thumb-blank { width: 64px; aspect-ratio: 16 / 9; border-radius: var(--r-mark); object-fit: cover; flex: none; }
 .stepper { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 2px; border-radius: var(--r-pill); border: var(--line-w) solid var(--line-strong); }

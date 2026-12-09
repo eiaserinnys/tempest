@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { lengthLabel, subT, toFrames } from '../doc/time';
 import type { AudioClip, Cell, Cut, Edit, Op, Outcome, Rational, Scene, Slate } from '../doc/types';
-import { BackIcon, CheckIcon, CopyIcon, LockIcon, MergeIcon, NextIcon, TrashIcon, UnlinkIcon, VideoIcon } from '../icons';
+import { BackIcon, CheckIcon, CopyIcon, LockIcon, MergeIcon, NextIcon, TrashIcon, UnlinkIcon, VideoIcon, WarnIcon } from '../icons';
 import { Kbd, Switch } from '../ui/controls';
 import { TimeField } from '../ui/num-field';
 import { SliderField } from '../ui/slider';
@@ -30,14 +30,12 @@ function SourceFile({ cut, mediaName }: Pick<CutProps, 'cut' | 'mediaName'>) {
   const { copied, failed, copy } = useCopy();
   return (
     <span className="insp-file">
-      <span className="row">
-        <span className="meta ell selectable">{mediaName}</span>
-        <span className="meta insp-note" aria-live="polite">{copied ? '복사했어요' : failed ? '복사 못 했어요' : ''}</span>
-      </span>
+      <span className="meta ell selectable">{mediaName}</span>
       <span className="row">
         <span className="meta selectable">원본 구간 {sourceRangeLabel(cut)}</span>
-        <button type="button" className="ibtn sm" aria-label="원본 구간 복사" title="원본 구간 복사" onClick={() => copy(sourceRangeText(mediaName, cut))}>{copied ? <CheckIcon /> : <CopyIcon />}</button>
+        <button type="button" className="ibtn sm" aria-label="원본 구간 복사" title="원본 구간 복사" onClick={() => copy(sourceRangeText(mediaName, cut))}>{copied ? <CheckIcon /> : failed ? <WarnIcon /> : <CopyIcon />}</button>
       </span>
+      <span className="sr-only" role="status" aria-live="polite">{copied ? '복사했어요' : failed ? '복사 못 했어요' : ''}</span>
     </span>
   );
 }

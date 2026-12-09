@@ -22,6 +22,7 @@ def open_source(env, page, media):
     page.goto(f'{env.dev.url}/m/{media["id"]}')
     page.locator('.srow').first.wait_for()
     page.wait_for_function('() => { const v = document.querySelector(".proxy-stage video"); return v && v.readyState >= 2; }', timeout=10000)
+    page.evaluate('() => document.fonts.ready.then(() => true)')
 
 
 def server_scenes(env, media):

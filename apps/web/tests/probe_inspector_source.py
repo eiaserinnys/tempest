@@ -21,7 +21,7 @@ def source_tab_15(env, page, ctx):
     for _ in range(2):
         page.keyboard.press('Tab')
         seen.append(page.evaluate('() => document.activeElement.getAttribute("aria-label")'))
-    check(seen == ['원본 구간 복사', '1프레임 앞으로 슬립'], f'Tab 순서가 화면을 읽는 순서가 아닙니다: {seen}')
+    check(seen == ['원본 구간 복사', '트랙 V1'], f'Tab 순서가 화면을 읽는 순서가 아닙니다: {seen}')
 
 
 def source_narrow_16(env, page, ctx):

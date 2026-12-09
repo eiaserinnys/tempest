@@ -117,7 +117,7 @@ export function trimFree(cut: Cut, edge: 'in' | 'out', delta: number, fps: Ratio
   return [edit('cut.trim', cut, edge === 'in' ? { src_in_t: move(cut.src_in_t) } : { src_out_t: move(cut.src_out_t) }), ...(edge === 'in' ? [edit('cut.move', cut, { seq_in: cut.seq_in + delta })] : [])];
 }
 
-export function slipDelta(cut: Cut, frames: number, fps: Rational): Rational {
+export function slipDelta(cut: Pick<Cut, 'speed'>, frames: number, fps: Rational): Rational {
   const size = frameT(Math.abs(frames), fps, cut.speed);
   return { num: Math.sign(frames) * size.num, den: size.den };
 }
@@ -147,7 +147,7 @@ export const setOpacity = (cut: Cut, opacity: number): Op => edit('cut.set_opaci
 export const setMotion = (cut: Cut, args: { scale: number } | { pos: [number, number] }): Op => edit('cut.set_motion', cut, args);
 export const setSpeed = (cut: Cut, speed: number): Op => edit('cut.set_speed', cut, { speed });
 export const setAudio = (cut: Cut, audio: CutAudio | null): Op => edit('cut.set_audio', cut, { audio });
-export type ClipPatch = Partial<Pick<AudioClip, 'seq_in' | 'seq_out' | 'src_in_t' | 'fade_in' | 'fade_out' | 'level_db' | 'target_lufs' | 'media'>>;
+export type ClipPatch = Partial<Pick<AudioClip, 'seq_in' | 'seq_out' | 'src_in_t' | 'fade_in' | 'fade_out' | 'level_db' | 'target_lufs' | 'media' | 'track'>>;
 export const updateClip = (clip: AudioClip, patch: ClipPatch): Op => edit('audio.update_clip', clip, patch);
 export const removeClip = (clip: AudioClip): Op => edit('audio.remove_clip', clip);
 export const moveClip = (clip: AudioClip, seqIn: number): Op => updateClip(clip, { seq_in: seqIn, seq_out: seqIn + clip.seq_out - clip.seq_in });
@@ -155,6 +155,19 @@ export function trimClipStart(clip: AudioClip, seqIn: number, fps: Rational): Op
   const from = addT(clip.src_in_t, frameT(seqIn - clip.seq_in, fps, clip.atempo));
   return updateClip(clip, { seq_in: seqIn, src_in_t: sec(from) < 0 ? rat(0) : from });
 }
+export function clipLimits(clip: AudioClip, fps: Rational, duration: number | null) {
+  const framesIn = (seconds: number) => Math.floor(seconds * fpsValue(fps) / clip.atempo + 1e-6);
+  const earliest = Math.max(0, clip.seq_in - framesIn(sec(clip.src_in_t)));
+  const latest = duration === null ? Infinity : Math.max(clip.seq_out, clip.seq_in + framesIn(duration - sec(clip.src_in_t)));
+  return { earliest, latest };
+}
+export function clipFit(clip: AudioClip, frames: number, fps: Rational, duration: number | null) {
+  const framesIn = (seconds: number) => Math.floor(seconds * fpsValue(fps) / clip.atempo + 1e-6);
+  const forward = duration === null ? Infinity : Math.max(0, framesIn(duration - sec(clip.src_in_t)) - (clip.seq_out - clip.seq_in));
+  return Math.min(forward, Math.max(-framesIn(sec(clip.src_in_t)), frames));
+}
+export const slipClip = (clip: AudioClip, frames: number, fps: Rational): Op => updateClip(clip, { src_in_t: addT(clip.src_in_t, slipDelta({ speed: clip.atempo }, frames, fps)) });
+export const removeCue = (cue: Cue): Op => edit('text.remove', cue);
 export const timeCue = (cue: Cue, seqIn: number, seqOut: number): Op => edit('text.update', cue, { seq_in: seqIn, seq_out: seqOut });
 export const songFrames = (duration: number, fps: Rational) => Math.max(1, Math.round(duration * fpsValue(fps)));
 export function addClip(track: string, media: string, start: number, frames: number): { id: string; ops: Op[] } {
@@ -177,4 +190,5 @@ export const addSlate = (slot: Slot, langs: string[]): { id: string; ops: Op[] }
   const id = newId('sl');
   return { id, ops: [{ op: 'slate.add', args: { id, bg: 'black', slot, text: Object.fromEntries(langs.map((lang) => [lang, lang === 'EN' ? 'COMING SOON' : ''])) } }] };
 };
+export const moveSlate = (target: { id: string; rev: number }, slot: Slot): Op => edit('slate.update', target, { slot });
 export const updateSlate = (target: { id: string; rev: number }, text: Record<string, string>): Op => edit('slate.update', target, { text });

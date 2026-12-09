@@ -1,6 +1,6 @@
 import { addT, sec } from '../doc/time';
 import type { AudioClip, Cut, Edit, EditDoc, Op, Rational } from '../doc/types';
-import { slip, slipDelta, slipFit, updateClip } from './ops';
+import { slip, slipDelta, updateClip } from './ops';
 
 const SAME_SPEED = 1e-6;
 const SAME_START_SECONDS = 0.1;
@@ -34,11 +34,3 @@ export function slipOps(cut: Cut, frames: number, fps: Rational, sounds: AudioCl
   const delta = slipDelta(cut, frames, fps);
   return [slip(cut, frames, fps), ...sounds.map((clip) => updateClip(clip, { src_in_t: addT(clip.src_in_t, delta) }))];
 }
-
-export const slipEdit = (cutId: string, frames: number, fps: Rational, duration: number | null): Edit => (doc) => {
-  const cut = doc.cuts.find((other) => other.id === cutId);
-  if (!cut) return null;
-  const sounds = syncSounds(cut, doc.audio.clips, fps);
-  const count = slipFit(cut, frames, fps, duration, sounds);
-  return count ? slipOps(cut, count, fps, sounds) : null;
-};

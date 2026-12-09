@@ -27,7 +27,7 @@ STYLE_JS = 'el => [getComputedStyle(el.parentElement).backgroundColor, getComput
 CUT_OFF_JS = '''() => { const insp = document.querySelector('.insp'); const edge = insp.getBoundingClientRect().bottom;
   return [...insp.querySelectorAll('h2, p, dt, dd, .input, .kbd, img')].filter(el => { const r = el.getBoundingClientRect(); return r.top < edge - 0.5 && r.bottom > edge + 0.5 || r.top >= edge; }).map(el => el.textContent.trim() || el.tagName); }'''
 SLIP_ROW_JS = '''() => { const rect = sel => document.querySelector(sel).getBoundingClientRect(); const middle = r => r.top + r.height / 2;
-  const stepper = rect('.insp .stepper'), keys = rect('.insp .facts .keys');
+  const stepper = rect('.insp .facts dd.row .stepper'), keys = rect('.insp .facts .keys');
   return {stepperLeft: stepper.left, stepperWidth: stepper.width, stepperHeight: stepper.height, stepperMiddle: middle(stepper),
     keysMiddle: middle(keys), keysRight: keys.right, controlLeft: rect('.insp .facts [role=slider]').left, panelRight: rect('.insp').right}; }'''
 OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
@@ -309,8 +309,10 @@ def hint(env, page, ctx):
         check(title == f'1프레임 {side}, Shift 10프레임', f'슬립 단추 안내가 title에 없습니다: {title}')
     check(page.locator('.insp').get_by_text('10프레임').count() == 0, '따로 선 Shift 안내 줄이 남아 있습니다')
     if ctx['width'] == 1440:
+        page.locator('.insp').evaluate('el => { el.scrollTop = el.scrollHeight; }')
         cut_off = page.evaluate(CUT_OFF_JS)
-        check(not cut_off, f'1440x900 기본 상태에서 패널 아래 가장자리에 걸린 것이 있습니다: {cut_off}')
+        check(not cut_off, f'1440x900에서 끝까지 내려도 패널 아래 가장자리에 걸린 것이 있습니다: {cut_off}')
+        page.locator('.insp').evaluate('el => { el.scrollTop = 0; }')
     row = page.evaluate(SLIP_ROW_JS)
     check(abs(row['stepperLeft'] - row['controlLeft']) <= 1 and abs(row['stepperMiddle'] - row['keysMiddle']) <= 1 and row['keysRight'] <= row['panelRight'],
           f'{ctx["width"]}에서 슬립 행 모양이 어긋났습니다: {row}')

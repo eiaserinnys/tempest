@@ -18,6 +18,7 @@ export function snapTargets(geo: Geometry, exceptId: string, playhead: number, e
   for (const item of geo.all) if (item.id !== exceptId) { frames.add(item.start); frames.add(item.end); }
   for (const box of geo.cells) if (box.id !== exceptCell) { frames.add(box.start); frames.add(box.end); }
   for (const clip of geo.doc.audio.clips) if (clip.id !== exceptId) { frames.add(clip.seq_in); frames.add(clip.seq_out); }
+  for (const cue of Object.values(cuesOf(geo.doc) ?? {}).flat()) if (cue.id !== exceptId) { frames.add(cue.seq_in); frames.add(cue.seq_out); }
   return [...frames].sort((a, b) => a - b);
 }
 
@@ -33,22 +34,17 @@ export function snapSpan(start: number, length: number, targets: number[], reach
 
 export type Span = { id: string; seq_in: number; seq_out: number };
 
-function spanTargets(geo: Geometry, span: Span, playhead: number, lang?: string) {
-  const neighbors = lang === undefined ? [] : (cuesOf(geo.doc)[lang] ?? []).filter((cue) => cue.id !== span.id);
-  return [...snapTargets(geo, span.id, playhead), ...neighbors.flatMap((cue) => [cue.seq_in, cue.seq_out])];
-}
-
-export function slideTarget(geo: Geometry, span: Span, dx: number, playhead: number, lang?: string) {
+export function slideTarget(geo: Geometry, span: Span, dx: number, playhead: number) {
   const length = span.seq_out - span.seq_in;
   const free = Math.max(0, span.seq_in + Math.round(dx / geo.pxPerFrame()));
-  const { start, at } = snapSpan(free, length, spanTargets(geo, span, playhead, lang), GRAB_PX / geo.pxPerFrame());
+  const { start, at } = snapSpan(free, length, snapTargets(geo, span.id, playhead), GRAB_PX / geo.pxPerFrame());
   const seqIn = Math.max(0, start);
   return { seqIn, end: seqIn + length, snapFrame: at };
 }
 
-export function spanEdgeTarget(geo: Geometry, span: Span, edge: 'in' | 'out', dx: number, playhead: number, lang?: string) {
+export function spanEdgeTarget(geo: Geometry, span: Span, edge: 'in' | 'out', dx: number, playhead: number) {
   const from = edge === 'in' ? span.seq_in : span.seq_out;
-  const snapped = snapSpan(from + Math.round(dx / geo.pxPerFrame()), 0, spanTargets(geo, span, playhead, lang), GRAB_PX / geo.pxPerFrame());
+  const snapped = snapSpan(from + Math.round(dx / geo.pxPerFrame()), 0, snapTargets(geo, span.id, playhead), GRAB_PX / geo.pxPerFrame());
   const next = edge === 'in' ? Math.min(Math.max(snapped.start, 0), span.seq_out - 1) : Math.max(snapped.start, span.seq_in + 1);
   return { seqIn: edge === 'in' ? next : span.seq_in, end: edge === 'out' ? next : span.seq_out, snapFrame: next === snapped.at ? next : null };
 }

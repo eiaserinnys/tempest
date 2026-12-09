@@ -22,7 +22,8 @@ export function useDragScroll(scroll: RefObject<HTMLElement | null>, canvas: Ref
       const by = resolveTimelineAutoScroll({ left: view.left, top: view.top + ruler, right: view.right, bottom: view.bottom }, drag.at.clientX, drag.at.clientY, body.offsetLeft);
       const { scrollLeft, scrollTop } = node;
       node.scrollLeft = advance(scrollLeft, by.x, drag.maxLeft);
-      node.scrollTop = advance(scrollTop, by.y, drag.maxTop);
+      const rows = Math.abs(drag.at.clientY - drag.origin.clientY) > GRAB_PX ? by.y : 0;
+      node.scrollTop = advance(scrollTop, rows, Math.max(drag.maxTop, body.offsetHeight - node.clientHeight));
       if (node.scrollLeft !== scrollLeft || node.scrollTop !== scrollTop) latest.current(drag.at);
     });
     return () => cancelAnimationFrame(frame);

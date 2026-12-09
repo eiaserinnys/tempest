@@ -21,7 +21,7 @@ FOCUSED_JS = '() => document.activeElement.closest("[data-cut]")?.dataset.cut ??
 NO_OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
 SHOWN_JS = '() => [document.querySelector(".pv-stage").dataset.frame, [...document.querySelectorAll(".pv-text [data-cue]")].map((n) => n.dataset.cue).sort()]'
 SHOWING_JS = f'([frame, cues]) => JSON.stringify(({SHOWN_JS})()) === JSON.stringify([frame, cues])'
-SLIPPED_JS = '(was) => document.querySelector(".insp .step-v") && document.querySelector(".insp .step-v").textContent !== was'
+SLIPPED_JS = '(was) => document.querySelector(".insp dd.row .step-v") && document.querySelector(".insp dd.row .step-v").textContent !== was'
 SAVE_FAILED = ({'rule': 'console-error', 'selector': 'console', 'why': '저장 실패 안내를 보이려고 일부러 만든 500 응답'},
                {'rule': 'overlap', 'selector': ':not(.toast, .toast *)', 'why': '떠 있는 알림이 화면 흐름 밖에서 아래 판을 덮는 것은 의도한 겹침'},
                {'rule': 'contrast', 'selector': ':not(.toast, .toast *)', 'why': '떠 있는 알림의 그림자가 덮은 아래 판 글자'})
@@ -84,11 +84,11 @@ def grab(page, env, target, frames, mod='Control'):
 
 
 def value(page):
-    return page.get_by_role('complementary', name=INSPECTOR).locator('.step-v')
+    return page.get_by_role('complementary', name=INSPECTOR).locator('dd.row .step-v')
 
 
 def wait_value(page, frames):
-    page.wait_for_function('(text) => document.querySelector(".insp .step-v")?.textContent === text', arg=f'{frames}f', timeout=5000)
+    page.wait_for_function('(text) => document.querySelector(".insp dd.row .step-v")?.textContent === text', arg=f'{frames}f', timeout=5000)
 
 
 def proxy_time(frames):
@@ -239,7 +239,7 @@ def narrow_16(env, page, ctx):
     before = cut_of(env, target, 'c_slip')
     box = page.locator('[data-cut="c_slip"]').bounding_box()
     grab(page, env, target, STEP)
-    page.wait_for_function('(text) => document.querySelector(".insp .step-v")?.textContent !== text && document.querySelector(".insp .step-v")', arg=f'{START}f')
+    page.wait_for_function('(text) => document.querySelector(".insp dd.row .step-v")?.textContent !== text && document.querySelector(".insp dd.row .step-v")', arg=f'{START}f')
     check(page.evaluate(NO_OVERFLOW_JS), '좁은 폭에서 끄는 동안 가로 넘침이 생깁니다')
     mid = page.locator('[data-cut="c_slip"]').bounding_box()
     check(mid['width'] == box['width'], '좁은 폭에서 끄는 동안 컷 폭이 바뀌었습니다')

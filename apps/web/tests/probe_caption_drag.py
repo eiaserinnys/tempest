@@ -162,7 +162,7 @@ def holding(env, page, ctx):
     ghost = page.locator('.tl-lane.t[data-lang="KO"] .clip-ghost')
     check(ghost.count() == 1 and page.locator('.clip-ghost').count() == 1, '자막 줄에 유령 하나가 아닙니다')
     check('lifted' in timeline_cue(page, 't_KO0').get_attribute('class'), '끄는 자막이 들린 모양이 아닙니다')
-    check(page.locator('.tl-snap-line').count() == 0, '다른 언어 자막의 끝에 붙었습니다')
+    check(page.locator('.tl-snap-line').count() == 1, '다른 언어 자막의 끝에 붙지 않았습니다')
     at = center(timeline_cue(page, 't_KO0'))
     page.mouse.move(at[0] + (480 - 30) * ppf + 3, at[1], steps=6)
     line = page.locator('.tl-snap-line')

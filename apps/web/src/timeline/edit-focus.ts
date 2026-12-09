@@ -6,9 +6,10 @@ export type Find = () => HTMLElement | null | undefined;
 export const itemElement = (id: string): Find => () =>
   document.querySelector<HTMLElement>(`[data-cut="${id}"] .clip-body, [data-cell="${id}"] .cell-body, [data-clip="${id}"], [data-slate="${id}"], .clip.cue[data-cue="${id}"]`);
 
-export const nearestElement = ({ start, track }: { start: number; track: number | string }): Find => () => {
-  const inLane = (lane: string) => [...document.querySelectorAll<HTMLElement>(`.tl-lane[data-track="${CSS.escape(lane)}"] button[data-start]`)]
+export const nearestElement = ({ start, track, lane: kind }: { start: number; track: number | string; lane?: 'video' | 'audio' | 'text' }): Find => () => {
+  const inLane = (lane: string, key = 'track') => [...document.querySelectorAll<HTMLElement>(`.tl-lane[data-${key}="${CSS.escape(lane)}"] button[data-start]`)]
     .sort((a, b) => Math.abs(Number(a.dataset.start) - start) - Math.abs(Number(b.dataset.start) - start))[0];
+  if (kind === 'text') return inLane(String(track), 'lang') ?? document.querySelector<HTMLElement>('.tl-head.ruler-head');
   if (typeof track === 'string') return inLane(track) ?? document.querySelector<HTMLElement>(`.tl-head[data-track="${CSS.escape(track)}"] button`);
   for (let below = track; below >= 1; below -= 1) {
     const found = inLane(`V${below}`);

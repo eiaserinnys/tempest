@@ -37,7 +37,7 @@ function PopMenu({ anchor, at, pressedTop, avoid, framed, label, className, with
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
-    menu.current?.querySelector<HTMLElement>(ITEMS)?.focus();
+    (menu.current?.querySelector<HTMLElement>(`${ITEMS}:not([aria-disabled])`) ?? menu.current?.querySelector<HTMLElement>(ITEMS))?.focus();
     const outside = (event: PointerEvent) => { const target = event.target as Node; if (!menu.current?.contains(target) && !(keepOnAnchor && anchor.contains(target))) close.current(); };
     const resized = () => close.current();
     document.addEventListener('pointerdown', outside);

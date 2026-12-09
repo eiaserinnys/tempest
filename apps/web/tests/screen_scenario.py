@@ -43,6 +43,8 @@ import probe_split as split  # noqa: E402
 import probe_strip_scroll as strip_scroll  # noqa: E402
 import probe_text as trailer_text  # noqa: E402
 import probe_timeline_u13 as timeline_u13  # noqa: E402
+import probe_track_ortho as track_ortho  # noqa: E402
+import probe_track_ortho_ops as track_ortho_ops  # noqa: E402
 import probe_tracks as tracks  # noqa: E402
 import probe_trash as trash  # noqa: E402
 import probe_upload as upload  # noqa: E402
@@ -425,7 +427,7 @@ def scenario(probe):
                                      ({'rule': 'console-error', 'selector': 'console', 'why': '대상 밖 기존 결함: 시험 서버의 의도된 500 응답을 브라우저가 콘솔에 기록'},)),
                                     ('split-resize-18', split.resize_18, 1440, ())]:
         probe.state(name, with_env(fn), widths=[width], themes=THEMES, allow=allow)
-    for name, fn, widths, allow in [*cut_move.STATES, *trailer_text.STATES, *captions.STATES, *caption_reveal.STATES, *caption_drag.STATES, *inspector.STATES, *inspector_source.STATES, *keys.STATES, *trash.STATES, *zoom.STATES, *cells.STATES, *cells_ui.STATES, *cells_menu.STATES, *cell_remove.STATES, *sound.STATES, *audio.STATES, *audio_ops.STATES, *tracks.STATES, *timeline_u13.STATES, *optimistic.STATES, *like.STATES, *like_near.STATES, *strip_scroll.STATES, *controls.STATES, *slip_drag.STATES, *waveform.STATES, *cut_sound.STATES]:
+    for name, fn, widths, allow in [*cut_move.STATES, *trailer_text.STATES, *captions.STATES, *caption_reveal.STATES, *caption_drag.STATES, *inspector.STATES, *inspector_source.STATES, *keys.STATES, *trash.STATES, *zoom.STATES, *cells.STATES, *cells_ui.STATES, *cells_menu.STATES, *cell_remove.STATES, *sound.STATES, *audio.STATES, *audio_ops.STATES, *tracks.STATES, *timeline_u13.STATES, *optimistic.STATES, *like.STATES, *like_near.STATES, *strip_scroll.STATES, *controls.STATES, *slip_drag.STATES, *waveform.STATES, *cut_sound.STATES, *track_ortho.STATES, *track_ortho_ops.STATES]:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=allow)
     for name, fn, widths, tags in cut_edit.STATES:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))

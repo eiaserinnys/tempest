@@ -1,10 +1,7 @@
 import type { EditOptions } from '../doc/editor-store';
 import type { Merged } from '../doc/pending';
-import type { Cut, Edit, EditDoc, Rational } from '../doc/types';
-import { cuesOf } from '../shorts/local-ops';
-import { Geometry } from './layout';
-import { leaveCell, moveClip, moveCut, onText, slipFit, timeCue } from './ops';
-import { slipOps, syncSounds } from './sync-sound';
+import type { Edit, EditDoc, Rational } from '../doc/types';
+import { elementOf, slipperOf, type Slipper } from './element-kinds';
 
 const KEY_BLOCK = 'input, textarea, [role=menu], [role=alertdialog], dialog, [role=radio], [role=slider], [role=separator], .knob';
 
@@ -32,39 +29,19 @@ export const clampFrame = (frame: number, end: number) => Math.min(end, Math.max
 export type Press = [Edit, EditOptions];
 
 export function slipPress(id: string, frames: number, fps: Rational, duration: number | null, onLimit: () => void): Press {
-  const target = (doc: EditDoc) => doc.cuts.find((cut) => cut.id === id);
-  const sounds = (doc: EditDoc, cut: Cut) => syncSounds(cut, doc.audio?.clips ?? [], fps);
-  const fitted = (doc: EditDoc, cut: Cut, { amount, presses }: Merged) => (presses > 1 ? slipFit(cut, amount, fps, duration, sounds(doc, cut)) : amount);
+  const target = (doc: EditDoc) => slipperOf(doc, id, fps, duration);
+  const fitted = (slipper: Slipper, { amount, presses }: Merged) => (presses > 1 || slipper.eager ? slipper.fit(amount) : amount);
   return [
     (doc, merged) => {
-      const cut = target(doc);
-      const count = cut && merged.amount ? fitted(doc, cut, merged) : 0;
-      return count ? slipOps(cut!, count, fps, sounds(doc, cut!)) : null;
+      const slipper = target(doc);
+      const count = slipper && merged.amount ? fitted(slipper, merged) : 0;
+      return count ? slipper!.ops(count) : null;
     },
     {
       merge: `slip:${id}`, amount: frames, idle: true,
-      sending: (doc, merged) => { const cut = target(doc); if (cut && merged.amount && fitted(doc, cut, merged) !== merged.amount) onLimit(); },
+      sending: (doc, merged) => { const slipper = target(doc); if (slipper && merged.amount && fitted(slipper, merged) !== merged.amount) onLimit(); },
     },
   ];
 }
 
-const fits = (doc: EditDoc, cut: Cut, seqIn: number) => new Geometry(doc).free(seqIn, seqIn + cut.seq_out - cut.seq_in, cut.id, cut.track ?? 1);
-
-export function nudgePress(doc: EditDoc, id: string, delta: number): Press | null {
-  const cut = doc.cuts.find((c) => c.id === id);
-  const item = cut ?? doc.audio.clips.find((c) => c.id === id) ?? Object.values(cuesOf(doc)).flat().find((c) => c.id === id);
-  if (!item || item.seq_in + delta < 0 || (cut && !fits(doc, cut, item.seq_in + delta))) return null;
-  return [
-    (base, { amount }) => {
-      if (!amount) return null;
-      const now = base.cuts.find((c) => c.id === id);
-      if (now) {
-        const target = { track: now.track ?? 1, slot: null, seqIn: now.seq_in + amount };
-        return [moveCut(now, target), ...leaveCell(base, now, { ...target, end: now.seq_out + amount })];
-      }
-      const clip = base.audio.clips.find((c) => c.id === id);
-      return clip ? [moveClip(clip, clip.seq_in + amount)] : onText(id, (cue) => timeCue(cue, cue.seq_in + amount, cue.seq_out + amount))(base);
-    },
-    { merge: `nudge:${id}`, amount: delta, idle: true },
-  ];
-}
+export const nudgePress = (doc: EditDoc, id: string, delta: number): Press | null => elementOf(doc, id)?.nudge(delta) ?? null;

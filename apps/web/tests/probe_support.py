@@ -276,3 +276,10 @@ def check_toast_clear(page, selectors, what):
     for button in page.locator('.toast button').all():
         box = button.bounding_box()
         check(box and box['x'] >= 0 and box['x'] + box['width'] <= width + 1, f'{what} 알림 단추가 화면 밖에 있습니다: {box}')
+
+
+def close_menu_without_cell(page, name):
+    menu = page.get_by_role('menu', name=name, exact=True)
+    menu.wait_for()
+    check(menu.get_by_role('menuitem', name='칸 만들기').count() == 0, f'{name} 위 우클릭에 칸 만들기가 떴습니다')
+    page.keyboard.press('Escape')

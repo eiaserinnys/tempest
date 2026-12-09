@@ -3,7 +3,7 @@ import { ChevronIcon } from '../icons';
 import './picker.css';
 
 type Props = {
-  listLabel: string; buttonLabel: string; icon: ReactNode; options: { id: string; content: ReactNode; face?: ReactNode }[]; value: string; onChange: (id: string) => void; className?: string; floatAbove?: RefObject<HTMLElement | null>; floatBelow?: boolean;
+  listLabel: string; buttonLabel: string; icon: ReactNode; options: { id: string; content: ReactNode; face?: ReactNode; disabled?: boolean }[]; value: string; onChange: (id: string) => void; className?: string; floatAbove?: RefObject<HTMLElement | null>; floatBelow?: boolean;
 };
 
 function markHidden(list: HTMLElement) {
@@ -72,7 +72,7 @@ export function Picker({ listLabel, buttonLabel, icon, options, value, onChange,
       {open && (
         <div className={floating ? 'pop picker-list floating' : 'pop picker-list'} role="listbox" aria-label={listLabel} onScroll={(e) => markHidden(e.currentTarget)}>
           {options.map((option) => (
-            <button key={option.id} type="button" role="option" aria-selected={option.id === current.id} tabIndex={-1} className={option.id === current.id ? 'menu-item on' : 'menu-item'} onClick={() => pick(option.id)}>
+            <button key={option.id} type="button" role="option" aria-selected={option.id === current.id} tabIndex={-1} aria-disabled={option.disabled || undefined} className={option.id === current.id ? 'menu-item on' : 'menu-item'} onClick={() => { if (!option.disabled) pick(option.id); }}>
               {option.content}
             </button>
           ))}

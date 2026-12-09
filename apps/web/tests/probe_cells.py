@@ -6,7 +6,7 @@ from PIL import Image, ImageChops
 from probe_cut_move import center
 from probe_drag import build as slotted, hold, lane_y, per_frame, release, shot, version
 from probe_editor import doc, open_editor, project
-from probe_support import check, check_toast_clear
+from probe_support import check, check_toast_clear, close_menu_without_cell
 
 HEIGHTS = {1440: 900, 1100: 800, 360: 1000}
 OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
@@ -104,7 +104,7 @@ def create(env, page, ctx):
     now = wait_doc(env, page, target, lambda d: len(d['cells']) == 2, '좁은 틈에 칸 만들기')
     check((30, 60) in spans(now, 2), f'1초보다 좁은 틈이 틈 길이로 줄지 않았습니다: {spans(now, 2)}')
     right_click(page, x_of(page, now, 'c_a', 40), lane_y(page, 1))
-    check(page.get_by_role('menu').count() == 0, '컷 위 우클릭에 메뉴가 떴습니다')
+    close_menu_without_cell(page, '컷')
     check(page.evaluate(OVERFLOW_JS), '화면이 가로로 넘칩니다')
     shot(page, ctx, 'made')
 

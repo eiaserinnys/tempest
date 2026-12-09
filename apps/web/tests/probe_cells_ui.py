@@ -31,7 +31,7 @@ def keyboard(env, page, ctx):
     open_editor(env, page, target)
     page.locator('[data-cut="c_b"] .clip-body').focus()
     page.keyboard.press('Shift+F10')
-    page.get_by_role('menu', name='빈 공간', exact=True).wait_for()
+    page.get_by_role('menu', name='컷', exact=True).wait_for()
     shot(page, ctx, 'lane')
     page.keyboard.press('Escape')
     check(page.evaluate(FOCUS_JS)['owner'] == 'c_b', f'Esc 뒤 초점이 연 컷으로 오지 않습니다: {page.evaluate(FOCUS_JS)}')

@@ -154,10 +154,10 @@ def slip(env, page, ctx):
     open_editor(env, page, target)
     select_cut(page)
     initial = doc(env, target)['cuts'][0]
-    step = page.locator('.step-v')
+    step = page.locator('.insp dd.row .step-v')
     check(step.inner_text() == '0f', f'슬립 시작 값이 0f가 아닙니다: {step.inner_text()}')
     page.keyboard.press('Period')
-    page.wait_for_function('() => document.querySelector(".step-v").textContent === "+1f"')
+    page.wait_for_function('() => document.querySelector(".insp dd.row .step-v").textContent === "+1f"')
     settle(page)
     before = doc(env, target)['cuts'][0]
     check(before['src_in_t']['num'] * 60000 == before['src_in_t']['den'] * 1001, f'1프레임 슬립이 저장되지 않았습니다: {before["src_in_t"]}')
@@ -227,7 +227,7 @@ def check_slipped(env, page, ctx, target, conflicts, frames, moved, what):
     got = Fraction(cut['src_in_t']['num'], cut['src_in_t']['den']) / Fraction(FRAME['num'], FRAME['den'])
     check(got == frames, f'{what}: 서버 src_in_t가 {got}프레임입니다({frames}프레임이어야 합니다)')
     check(cut['seq_in'] == moved, f'{what}: 서버 seq_in이 {cut["seq_in"]}입니다({moved}이어야 합니다)')
-    value = page.locator('.step-v').inner_text()
+    value = page.locator('.insp dd.row .step-v').inner_text()
     check(value == (f'+{frames}f' if frames > 0 else f'{frames}f'), f'{what}: 화면 슬립 값 {value}이 서버 {frames}프레임과 다릅니다')
     check(page.evaluate(NO_OVERFLOW_JS), f'{what}: 가로 넘침이 있습니다')
 
@@ -351,7 +351,7 @@ def conflict(env, page, ctx):
         {'op': 'cut.slip', 'target_id': cut['id'], 'expected_rev': cut['rev'], 'args': {'delta_t': {'num': 3 * 1001, 'den': 60000}}}]}, headers={'x-tempest-actor': 'agent:blossom'})
     page.keyboard.press('Period')
     page.get_by_text('다른 곳에서 먼저 고쳐서 새로 불러왔어요').wait_for()
-    page.wait_for_function('() => document.querySelector(".step-v").textContent === "+3f"')
+    page.wait_for_function('() => document.querySelector(".insp dd.row .step-v").textContent === "+3f"')
     server = doc(env, target)['cuts']
     check(len(server) == 1 and server[0]['src_in_t']['num'] * 60000 == 3 * 1001 * server[0]['src_in_t']['den'], f'충돌한 슬립이 서버에 들어갔습니다: {server}')
 
@@ -386,7 +386,7 @@ def hold(env, page, ctx):
     check(status == 409, f'보류 중 에이전트 쓰기가 거절되지 않았습니다({status})')
     select_cut(page)
     page.keyboard.press('Period')
-    page.wait_for_function('() => document.querySelector(".step-v").textContent === "+1f"')
+    page.wait_for_function('() => document.querySelector(".insp dd.row .step-v").textContent === "+1f"')
 
 
 def play(env, page, ctx):

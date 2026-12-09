@@ -294,6 +294,8 @@ def test_rgb_matrix_draws_caption_colour_like_an_untagged_ffmpeg_ass_render(rend
     reference = planes(flat, 5, 640, 360, f"ass=filename={captions}:fontsdir={FONTS},")
     region = eroded(reference[0] > 180, 4)
     assert region.sum() > 2000
+    tagged = planes(flat, 5, 640, 360, f"setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,ass=filename={captions}:fontsdir={FONTS},")
+    follows_tag = max(mean_gaps(tagged, reference, region)) >= 3
     gaps = {}
     for name, extra in (('matrix', {'rgb_matrix': 'bt601'}), ('plain', {})):
         doc = document(640, 360, cuts=[cut('low', 'base', 0, 20)], **extra)
@@ -301,7 +303,7 @@ def test_rgb_matrix_draws_caption_colour_like_an_untagged_ffmpeg_ass_render(rend
         gaps[name] = mean_gaps(planes(output, 5, 640, 360), reference, region)
         server.calls.clear()
     assert max(gaps['matrix']) <= 1, gaps
-    assert max(gaps['plain']) >= 3, gaps
+    assert not follows_tag or max(gaps['plain']) >= 3, gaps
 
 
 def test_rgb_matrix_converts_an_rgb_alpha_overlay_like_ffmpeg_overlay(render, server, tmp_path):

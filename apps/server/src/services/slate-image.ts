@@ -54,7 +54,7 @@ export async function fontEnvironment(services: Services, projectId: string, doc
 
 export const withoutColorConversion = (ass: string) => ass.replace('ScriptType: v4.00+', 'ScriptType: v4.00+\nYCbCr Matrix: None');
 
-export async function runFfmpeg(args: string[], env: NodeJS.ProcessEnv) {
+async function runFfmpeg(args: string[], env: NodeJS.ProcessEnv) {
   try { await execute('ffmpeg', ['-hide_banner', '-v', 'error', '-y', ...args], { env }); } catch (error) {
     throw new HttpError(500, { error: 'ffmpeg failed', detail: String((error as { stderr?: string }).stderr ?? error).slice(-500) });
   }

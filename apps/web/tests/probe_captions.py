@@ -4,7 +4,8 @@ import time
 from probe_shorts import open_shorts, radio, wait_server
 from probe_shorts_seed import Shorts
 from probe_support import check, json_route
-from probe_text import FPS, MEASURE_JS, dark_still, open_text, seek
+from probe_ink import wait_changed, wait_cues, wait_ink
+from probe_text import FPS, dark_still, open_text, seek
 
 TOLERANCE = 2.5
 LONG = '눈이 그치지 않아서 소영이는 목도리를 두 번 감고 아주 오래 걸어서 언덕 너머 가로등이 켜질 때까지 돌아오지 않았다'
@@ -130,11 +131,13 @@ def edit(env, page, ctx):
     page.wait_for_function('() => +document.querySelector(".pv-stage").dataset.frame === 240')
     check(timeline_cue(page, 't_EN1').get_attribute('aria-pressed') == 'true', '누른 자막이 타임라인에서 고른 모양이 아닙니다')
     sent = batches(page)
+    wait_cues(page, 't_EN1')
+    before = wait_ink(page)
     box(page).fill('She closed the window')
     box(page).press('Enter')
     box(page).evaluate('el => el.blur()')
     wait_server(lambda: found(env, target, 't_EN1')['text'], 'She closed the window', '자막 글 저장')
-    page.locator('.pv-cue[data-cue="t_EN1"]', has_text='She closed the window').wait_for()
+    wait_changed(page, before, '고친 자막 글')
     page.wait_for_timeout(500)
     check(len(sent) == 1, f'Enter 뒤 초점이 떠나며 저장 묶음이 {len(sent)}번 갔습니다')
     later = panel(page).get_by_role('button', name='시작 1프레임 뒤')
@@ -183,7 +186,8 @@ def add_trailer(env, page, ctx):
     page.keyboard.type('새로 쓴 자막')
     page.keyboard.press('Enter')
     wait_server(lambda: found(env, target, cue['id'])['text'], '새로 쓴 자막', '새 자막 글 저장')
-    page.locator(f'.pv-cue[data-cue="{cue["id"]}"]', has_text='새로 쓴 자막').wait_for()
+    wait_cues(page, cue['id'])
+    wait_ink(page)
     shot(page, ctx, 'text-add-trailer')
 
 
@@ -224,7 +228,8 @@ def srt(env, page, ctx):
     check(page.locator('.tl-lane.t[data-lang="EN"] .clip.cue').count() == 2, 'EN 타임라인 요소가 둘이 아닙니다')
     first = texts_of(env, target, 'EN')[0]
     seek(page, (first['seq_in'] + first['seq_out']) // 2)
-    page.locator(f'.pv-cue[data-cue="{first["id"]}"]', has_text='Snow keeps falling').wait_for()
+    wait_cues(page, first['id'])
+    wait_ink(page)
     shot(page, ctx, 'text-srt')
 
 
@@ -242,7 +247,8 @@ def first_cue(env, page, ctx):
     box(page).fill(LONG)
     box(page).press('Enter')
     wait_server(lambda: found(env, target, cue['id'])['text'], LONG, '첫 자막 글 저장')
-    page.locator(f'.pv-cue[data-cue="{cue["id"]}"]').wait_for()
+    wait_cues(page, cue['id'])
+    wait_ink(page)
     check(page.evaluate(NO_OVERFLOW_JS), '가로 넘침이 생깁니다')
     check(page.evaluate(CUT_OFF_JS, '.insp') == [], f'속성 칸 글이 잘립니다: {page.evaluate(CUT_OFF_JS, ".insp")}')
     shot(page, ctx, 'caption-first-added')
@@ -386,14 +392,14 @@ def resize_18(env, page, ctx):
         page.screenshot(path=str(ctx['out'] / f'caption-size-{width}x{height}.png'))
 
 
-def check_bottom(page, ctx, cue_id, canvas, name):
-    cue = page.locator(f'.pv-cue[data-cue="{cue_id}"]')
-    cue.wait_for()
-    drawn = page.evaluate(MEASURE_JS, [cue_id, *canvas])
+def check_bottom(page, ctx, cue_id, name):
+    wait_cues(page, cue_id)
+    seen = wait_ink(page)
+    drawn = seen.extent
     shot(page, ctx, name)
     check(0.80 <= drawn['bottom'] <= 1, f'{cue_id}: 자막 아래 끝이 화면 하단이 아닙니다(bottom {drawn["bottom"]:.3f})')
-    check(drawn['left'] >= 0 and drawn['right'] <= 1, f'{cue_id}: 자막이 화면 밖으로 넘칩니다(left {drawn["left"]:.3f}, right {drawn["right"]:.3f})')
-    return cue.locator('.pv-cue-line').first.evaluate('el => el.getClientRects().length')
+    check(drawn['left'] > 0.001 and drawn['right'] < 0.999, f'{cue_id}: 자막이 화면 밖으로 넘칩니다(left {drawn["left"]:.3f}, right {drawn["right"]:.3f})')
+    return seen.lines
 
 
 def bottom_import(env, page, ctx):
@@ -408,7 +414,7 @@ def bottom_import(env, page, ctx):
     first = texts_of(env, target, 'KO')[0]
     page.locator('.tl-lane.t[data-lang="KO"] .clip.cue').nth(1).wait_for()
     seek(page, (first['seq_in'] + first['seq_out']) // 2)
-    check_bottom(page, ctx, first['id'], (2560, 1440), 'caption-bottom-import')
+    check_bottom(page, ctx, first['id'], 'caption-bottom-import')
     check(sent == [], f'가져온 뒤 화면이 저장 묶음을 또 보냈습니다: {sent}')
     check(page.locator('.toast').count() == 0, 'SRT 가져오기 뒤 실패나 충돌 알림이 떴습니다')
 
@@ -427,7 +433,7 @@ def bottom_legacy(env, page, ctx):
     open_text(env, page, target)
     for cue_id, frame in (('t_none', 90), ('t_named', 250)):
         seek(page, frame)
-        lines = check_bottom(page, ctx, cue_id, (1920, 1080), f'caption-bottom-{cue_id}')
+        lines = check_bottom(page, ctx, cue_id, f'caption-bottom-{cue_id}')
         check(lines >= 2, f'{cue_id}: 긴 문장이 줄바꿈되지 않았습니다({lines}줄)')
     check(doc_of(env, target)['text_slots'] == {}, '보기만 했는데 자막 자리가 저장되었습니다')
     timeline_cue(page, 't_head').click()

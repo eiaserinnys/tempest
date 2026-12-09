@@ -7,6 +7,7 @@ import probe_library as library
 import probe_prproj as prproj
 import probe_shorts as shorts
 import probe_source as source
+from probe_ink import INSIDE_STAGE_JS
 from probe_media import ffmpeg, label_scenes
 from probe_shorts_seed import Shorts, claim_for, finish_render
 from probe_support import check
@@ -292,7 +293,7 @@ def shorts_ext(env, page, ctx):
     extreme_shot(page, ctx, 'top-min')
     check_top(page, '.mon', ['.mon-top', '.mon .transport'])
     height = page.locator('.vstage').bounding_box()['height']
-    fits = page.locator('.vstage').evaluate('''el => { const p=el.getBoundingClientRect(); return [...el.querySelectorAll('.pv-cue')].every(n => { const r=n.getBoundingClientRect(); return r.left>=p.left && r.right<=p.right && r.top>=p.top && r.bottom<=p.bottom; }); }''')
+    fits = page.evaluate(INSIDE_STAGE_JS)
     check(height >= 300 and fits, f'숏츠 틀 높이 또는 제목과 자막 범위가 부족합니다: {height}px')
 
 

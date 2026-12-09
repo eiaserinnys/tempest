@@ -2,38 +2,12 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 import probe_shorts as shorts
-from probe_shorts_seed import ASS_LEFT, ASS_SOURCE, ASS_SUB, ASS_TITLE, Shorts
+from probe_ink import cue_ids, shown, wait_cues
+from probe_shorts_seed import ASS_SOURCE, ASS_TITLE, Shorts
 from probe_support import LONG_TITLE, check
 
-TEXT_BOXES_JS = '''(needle) => {
-  const stage = document.querySelector('.vstage');
-  const frame = stage.getBoundingClientRect();
-  const walker = document.createTreeWalker(stage, NodeFilter.SHOW_TEXT);
-  const found = [];
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!node.textContent.includes(needle) || node.parentElement.closest('[aria-hidden="true"]')) continue;
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    const box = range.getBoundingClientRect();
-    if (box.width > 0 && getComputedStyle(node.parentElement).visibility === 'visible') {
-      found.push({ top: (box.top - frame.top) / frame.height, bottom: (box.bottom - frame.top) / frame.height,
-                   left: (box.left - frame.left) / frame.width, right: (box.right - frame.left) / frame.width });
-    }
-  }
-  return found;
-}'''
-FONTS_READY_JS = '() => { const cues = [...document.querySelectorAll(".vstage .pv-cue")]; return cues.length > 0 && cues.every((el) => el.style.fontFamily.includes("tempest-font-")); }'
 NO_FOCUS_IN_TEXT_JS = '() => document.querySelectorAll(".vstage .pv-text :is(a, button, input, textarea, [tabindex])").length === 0'
 ON_TOP_JS = '(el) => { const b = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); }'
-
-
-def boxes(page, needle):
-    return page.evaluate(TEXT_BOXES_JS, needle)
-
-
-def shown(page, needle):
-    page.wait_for_function(f'(needle) => ({TEXT_BOXES_JS})(needle).length > 0', arg=needle, timeout=5000)
-    return boxes(page, needle)
 
 
 def shot(page, ctx, name):
@@ -41,36 +15,39 @@ def shot(page, ctx, name):
     target.screenshot(path=str(ctx['out'] / f'{name}-{ctx["width"]}.png'))
 
 
+def split(page):
+    found = shown(page)
+    return [band for band in found if band['top'] < 0.5], [band for band in found if band['top'] >= 0.5]
+
+
 def check_title_top(page, what):
-    title = shown(page, ASS_TITLE)
-    check(all(box['top'] >= 0 and box['bottom'] <= 0.25 for box in title), f'{what}: 제목이 위쪽 4분의 1을 벗어납니다({title})')
-    check(len(title) == 2 and all(abs(title[0][side] - title[1][side]) < 0.005 for side in title[0]), f'{what}: 제목 두 층이 한 자리에 겹치지 않습니다({title})')
+    title, _ = split(page)
+    check(len(title) == 1 and title[0]['top'] >= 0 and title[0]['bottom'] <= 0.25, f'{what}: 제목이 위쪽 4분의 1 안의 한 덩어리가 아닙니다({title})')
 
 
-def check_lower(page, needle, what):
-    found = shown(page, needle)
-    check(all(box['top'] >= 0.5 and box['bottom'] <= 1 and box['left'] >= 0 and box['right'] <= 1 for box in found), f'{what}: {needle!r}이 아래쪽 절반 안에 없습니다({found})')
-    return found
+def check_lower(page, what):
+    _, lower = split(page)
+    check(lower and all(box['top'] >= 0.5 and box['bottom'] <= 1 and box['left'] >= 0 and box['right'] <= 1 for box in lower), f'{what}: 대사가 아래쪽 절반 안에 없습니다({lower})')
+    return lower
 
 
 def ass(env, page, ctx):
     target = Shorts(env).ass_project(ctx, 'ASS 자막 미리보기')
     shorts.open_shorts(env, page, target)
-    shown(page, ASS_TITLE)
+    shown(page)
     shot(page, ctx, 'ass-dialogue')
     check_title_top(page, '첫 시점')
-    left = check_lower(page, ASS_LEFT.split(' 첫')[0], '첫 시점')
+    left = check_lower(page, '첫 시점')
     check(left[0]['right'] < 0.6, f'왼쪽 정렬 대사가 왼쪽에 있지 않습니다({left})')
-    check(not boxes(page, ASS_SOURCE), '걸리지 않은 시점에 출처가 보입니다')
-    page.wait_for_function(FONTS_READY_JS, timeout=10000)
+    check(len(cue_ids(page)) == 3, f'걸리지 않은 시점에 출처가 보입니다({cue_ids(page)})')
     shorts.radio(page, '고칠 것', '자막')
     tags = page.locator('.cue-row', has_text=ASS_TITLE).locator('.tag').all_inner_texts()
     check(tags == ['상단', '상단'], f'위 정렬 자막의 자리 표시가 {tags}입니다')
     lane = page.locator('.stl .lh', has_text='상단 제목').locator('xpath=following-sibling::*[1]')
     check(lane.locator('.clip', has_text=ASS_TITLE).count() == 2, '위 정렬 자막이 타임라인 상단 제목 줄에 없습니다')
     page.locator('.cue-row', has_text=ASS_SOURCE).click()
-    check_lower(page, ASS_SOURCE, '출처 시점')
-    check_lower(page, ASS_SUB, '출처 시점')
+    page.wait_for_function('() => document.querySelector(".pv-text").dataset.cues.split(" ").length === 4')
+    check_lower(page, '출처 시점')
     check_title_top(page, '출처 시점')
     shot(page, ctx, 'ass-source')
 
@@ -81,14 +58,14 @@ def own(env, page, ctx):
     page.locator('.cut-row').nth(0).click()
     shorts.radio(page, '고칠 것', '자막')
     page.locator('.cue-row', has_text='창문을 열자').click()
-    title = shown(page, '소영이의 겨울 아침')
-    caption = shown(page, '창문을 열자')
+    wait_cues(page, 't_title', 't_cap1')
+    title, caption = split(page)
     shot(page, ctx, 'own-captions')
     check(len(title) == 1 and len(caption) == 1, f'자막이 이중으로 보입니다({title}, {caption})')
     check(title[0]['bottom'] <= 0.25 and caption[0]['top'] >= 0.5, f'숏츠 자막이 위와 아래 자리에 있지 않습니다({title}, {caption})')
     page.get_by_role('button', name='재생').click()
-    shown(page, '눈이 그치지 않아서')
-    check(not boxes(page, '창문을 열자'), '재생 중 지난 자막이 남습니다')
+    wait_cues(page, 't_cap2')
+    check('t_cap1' not in cue_ids(page), '재생 중 지난 자막이 남습니다')
     page.get_by_role('button', name='멈춤').click()
 
 
@@ -98,7 +75,7 @@ def number(env, page, ctx):
     for index in (2, 3, 1, 0):
         page.locator('.cut-row').nth(index).click()
         if index == 1:
-            shown(page, ASS_TITLE)
+            shown(page)
             shot(page, ctx, 'pick02')
         listed = page.locator('.cut-row.on .idx').inner_text()
         head = page.locator('.mon-cut').inner_text()
@@ -111,7 +88,7 @@ def knob(env, page, ctx):
     target = s.ass_project(ctx, '자막 위 중심 옮기기')
     shorts.open_shorts(env, page, target)
     page.locator('.cut-row').nth(2).click()
-    shown(page, ASS_TITLE)
+    shown(page)
     handle = page.get_by_role('button', name='중심 옮기기')
     stage = page.locator('.vstage').bounding_box()
     box = handle.bounding_box()
@@ -143,7 +120,7 @@ def knob_overlay(env, page, ctx):
     target = s.ass_project(ctx, '위 트랙 컷 중심 옮기기')
     shorts.open_shorts(env, page, target)
     page.locator('.cut-row').nth(1).click()
-    shown(page, ASS_TITLE)
+    shown(page)
     pos = lambda cut_id: shorts.cut(s, target, cut_id)['motion']['pos']
     drawn = lambda: page.locator('.vstage').evaluate('el => [el.style.getPropertyValue("--ox"), el.style.getPropertyValue("--oy")]')
     inspector = lambda: [page.get_by_role('slider', name=f'중심 {axis} 조절').get_attribute('aria-valuetext') for axis in ('가로', '세로')]
@@ -161,7 +138,7 @@ def knob_overlay(env, page, ctx):
 def tab_order(env, page, ctx):
     target = Shorts(env).ass_project(ctx, '자막 층 탭 순서')
     shorts.open_shorts(env, page, target)
-    shown(page, ASS_TITLE)
+    shown(page)
     check(page.evaluate(NO_FOCUS_IN_TEXT_JS), '자막 층에 초점을 받는 요소가 있습니다')
     page.get_by_role('button', name='중심 옮기기').focus()
     page.keyboard.press('Tab')
@@ -176,8 +153,9 @@ def narrow(env, page, ctx):
     shorts.open_shorts(env, page, target)
     shorts.radio(page, '고칠 것', '자막')
     page.locator('.cue-row', has_text='눈이 그치지 않아서').click()
-    long_cue = shown(page, '눈이 그치지 않아서')
-    check(all(box['left'] >= 0 and box['right'] <= 1 and box['bottom'] <= 1 for box in long_cue), f'긴 자막이 미리보기를 넘칩니다({long_cue})')
+    wait_cues(page, 't_cap2')
+    long_cue = shown(page)
+    check(all(box['left'] > 0.001 and box['right'] < 0.999 and box['bottom'] < 0.999 for box in long_cue), f'긴 자막이 미리보기를 넘칩니다({long_cue})')
     check(page.evaluate(shorts.NO_OVERFLOW_JS), '가로 넘침이 생깁니다')
     number_box = page.locator('.mon-cut').bounding_box()
     check(number_box is not None and number_box['x'] >= 0 and number_box['x'] + number_box['width'] <= ctx['width'], f'머리 줄 컷 번호가 화면을 벗어납니다({number_box})')
@@ -209,12 +187,12 @@ def error(env, page, ctx):
 def resize(env, page, ctx):
     target = Shorts(env).ass_project(ctx, '자막 창 크기')
     shorts.open_shorts(env, page, target)
-    shown(page, ASS_TITLE)
+    shown(page)
     for width in (390, 1440):
         page.set_viewport_size({'width': width, 'height': 1000})
         page.wait_for_timeout(300)
         check_title_top(page, f'창 {width}')
-        check_lower(page, ASS_LEFT.split(' 첫')[0], f'창 {width}')
+        check_lower(page, f'창 {width}')
         check(page.evaluate(shorts.NO_OVERFLOW_JS), f'창 {width}: 가로 넘침이 생깁니다')
 
 

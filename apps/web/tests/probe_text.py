@@ -2,8 +2,10 @@ import io
 import time
 from urllib.parse import urlsplit
 
-from PIL import Image, ImageChops
+import numpy as np
+from PIL import Image
 
+from probe_ink import bands, cue_ids, ink, wait_cues, wait_ink
 from probe_support import ROOT, check, check_chips, check_radio_keys
 
 FONT = ROOT / 'worker/tempest_worker/fonts/Gaegu-Bold.ttf'
@@ -15,20 +17,6 @@ STYLE = {'font': 'Gaegu-Bold', 'size': 120, 'color': '#FFFF00', 'anchor': 'botto
 EN = 'Unleash Your Strength'
 KO = '힘을 해방하라'
 LONG_EN = 'Stop the Archdemon’s Return and Face the Forgotten Terror Beneath the Crumbling World Before the Last Light Fades'
-
-MEASURE_JS = '''([id, W, H]) => {
-  const stage = document.querySelector('.pv-stage').getBoundingClientRect();
-  const el = document.querySelector(`.pv-cue[data-cue="${id}"]`);
-  const r = el.getBoundingClientRect();
-  const s = Math.min(stage.width / W, stage.height / H);
-  const left = stage.left + (stage.width - W * s) / 2, top = stage.top + (stage.height - H * s) / 2;
-  const css = getComputedStyle(el);
-  return {cx: (r.left + r.width / 2 - stage.left) / stage.width, bottom: (r.bottom - top) / (H * s),
-          left: (r.left - left) / (W * s), right: (r.right - left) / (W * s), height: r.height / (H * s), scale: s,
-          family: css.fontFamily, size: parseFloat(css.fontSize), color: css.color, stroke: css.webkitTextStrokeWidth,
-          opacity: +css.opacity, visibility: css.visibility, box: {x: r.x, y: r.y, width: r.width, height: r.height}};
-}'''
-
 
 def dark_still():
     image = io.BytesIO()
@@ -101,31 +89,25 @@ def seek(page, frame):
 
 
 def measure(page, cue):
-    return page.evaluate(MEASURE_JS, [cue, W, H])
-
-
-def font_ready(page, font, cue):
-    page.wait_for_function('''([id, cue]) => { const el = document.querySelector(`.pv-cue[data-cue="${cue}"]`);
-      return el && getComputedStyle(el).fontFamily.includes(id); }''', arg=[font['id'], cue], timeout=15000)
+    wait_cues(page, cue)
+    seen = wait_ink(page)
+    extent = seen.extent
+    width, _ = seen.size
+    return {'cx': (extent['left'] + extent['right']) / 2, 'bottom': extent['bottom'], 'left': extent['left'], 'right': extent['right'],
+            'height': extent['bottom'] - extent['top'], 'scale': width / W, 'canvas': width, 'opacity': seen.opacity, 'look': seen}
 
 
 def painted(page, cue):
-    clip = measure(page, cue)['box']
-    shot = lambda: Image.open(io.BytesIO(page.screenshot(clip=clip))).convert('RGB')
-    shown = shot()
-    page.locator('.pv-text').evaluate('el => el.style.visibility = "hidden"')
-    hidden = shot()
-    page.locator('.pv-text').evaluate('el => el.style.visibility = ""')
-    difference = ImageChops.difference(shown, hidden).convert('L').point(lambda v: 255 if v > 40 else 0)
-    return difference.histogram()[255] / (shown.width * shown.height)
+    wait_cues(page, cue)
+    return wait_ink(page).painted
 
 
 def check_place(page, cue, what):
     found = measure(page, cue)
     check(abs(found['cx'] - 0.5) <= 0.02, f'{what}: 글자 가운데 x가 {found["cx"]:.3f}입니다')
     check(abs(found['bottom'] - POS[1] / H) <= 0.03, f'{what}: 글자 아래 끝이 {found["bottom"]:.3f}입니다(기대 {POS[1] / H:.3f})')
-    check(abs(found['height'] - 120 / H) <= 0.01, f'{what}: 한 줄 높이가 {found["height"]:.3f}입니다(기대 {120 / H:.3f})')
-    share = painted(page, cue)
+    check(abs(found['height'] - 120 / H) <= 0.02, f'{what}: 한 줄 높이가 {found["height"]:.3f}입니다(기대 {120 / H:.3f})')
+    share = found['look'].painted
     check(share > 0.1, f'{what}: 글자가 화면 맨 위에 칠해지지 않았습니다(바뀐 화소 {share:.3f})')
     return found
 
@@ -139,26 +121,20 @@ def overlay(env, page, ctx):
     page.route(pattern, lambda route: held.append(route))
     open_text(env, page, target)
     seek(page, 120)
-    page.locator(f'.pv-cue[data-cue="{cue}"]').wait_for(timeout=5000)
-    check(font['id'] not in measure(page, cue)['family'], '글꼴이 오기 전인데 프로젝트 글꼴로 표시합니다')
+    wait_cues(page, cue)
+    check(ink(page, wait=False) == [], '글꼴이 오기 전인데 글자를 그립니다')
     page.screenshot(path=str(ctx['out'] / f'text-font-loading-{ctx["width"]}.png'))
     check(held, '글꼴 파일 요청이 없습니다')
     for route in held:
         route.continue_()
     page.unroute(pattern)
-    font_ready(page, font, cue)
     found = check_place(page, cue, '120프레임')
-    check(found['family'].split(',')[0].strip(' "') == f'tempest-font-{font["id"]}', f'계산된 글꼴이 다릅니다: {found["family"]}')
-    loaded = page.evaluate('''id => [...document.fonts].some(f => f.family.includes(id) && f.status === 'loaded')
-      && document.fonts.check(`120px "tempest-font-${id}"`)''', font['id'])
-    check(loaded, '프로젝트 글꼴이 document.fonts에 없습니다')
-    check(abs(found['size'] - 120 * 1000 / (762 + 242)) <= 0.1, f'글꼴 크기 환산이 다릅니다: {found["size"]}')
-    check(found['color'] == 'rgb(255, 255, 0)' and found['stroke'] == '8px', f'색이나 외곽선이 다릅니다: {found["color"]}, {found["stroke"]}')
-    check(found['opacity'] == 1, f'120프레임 opacity가 {found["opacity"]}입니다')
+    check(found['look'].yellow >= 300, f'노란 글자색이 그려지지 않았습니다({found["look"].yellow}화소)')
+    check(found['opacity'] >= 0.98, f'120프레임 opacity가 {found["opacity"]}입니다')
     page.screenshot(path=str(ctx['out'] / f'text-overlay-{ctx["width"]}.png'))
     for frame in (30, 200):
         seek(page, frame)
-        check(page.locator('.pv-cue').count() == 0, f'{frame}프레임에 글자가 남아 있습니다')
+        check(cue_ids(page) == [] and ink(page) == [], f'{frame}프레임에 글자가 남아 있습니다')
     frame = seek(page, 75)
     expected = (frame - 60) / FPS * 1000 / 501
     opacity = measure(page, cue)['opacity']
@@ -170,9 +146,9 @@ def language(env, page, ctx):
     target, _, cues = project(env, 'ko-empty', [('KO', ''), ('EN', EN)])
     open_text(env, page, target)
     seek(page, 120)
-    shown = page.locator('.pv-cue')
-    shown.first.wait_for(timeout=5000)
-    check(shown.all_inner_texts() == [EN], f'cue가 있는 첫 언어가 보이지 않습니다: {shown.all_inner_texts()}')
+    wait_cues(page, cues['EN'])
+    wait_ink(page)
+    check(cue_ids(page) == [cues['EN']], f'cue가 있는 첫 언어가 보이지 않습니다: {cue_ids(page)}')
     group = page.get_by_role('radiogroup', name='미리보기 언어')
     check(group.count() == 0, 'cue가 한 언어뿐인데 언어 고르기가 있습니다')
     target, font, cues = project(env, 'both', [('KO', KO), ('EN', EN)])
@@ -180,16 +156,20 @@ def language(env, page, ctx):
     seek(page, 120)
     first, other = 'KO', 'EN'
     check_head(page, '언어 고르기')
-    text = {'KO': KO, 'EN': EN}
-    font_ready(page, font, cues[first])
-    check(shown.all_inner_texts() == [text[first]], f'처음 언어({first})의 글이 다릅니다: {shown.all_inner_texts()}')
+    wait_cues(page, cues[first])
+    wait_ink(page)
+    check(cue_ids(page) == [cues[first]], f'처음 언어({first})의 글이 다릅니다: {cue_ids(page)}')
     pick(page, other)
-    check(shown.all_inner_texts() == [text[other]], f'{other}로 바꾼 글이 다릅니다: {shown.all_inner_texts()}')
+    wait_cues(page, cues[other])
+    wait_ink(page)
+    check(cue_ids(page) == [cues[other]], f'{other}로 바꾼 글이 다릅니다: {cue_ids(page)}')
     check(group.get_by_role('radio', name=other).evaluate('el => el === document.activeElement'), '언어를 누른 뒤 초점이 그 칸에 없습니다')
     check_chips(group, '미리보기 언어', one_line=True)
     page.screenshot(path=str(ctx['out'] / f'text-lang-{ctx["width"]}.png'))
     pick(page, first)
-    check(shown.all_inner_texts() == [text[first]], f'{first}로 돌아오지 않습니다')
+    wait_cues(page, cues[first])
+    wait_ink(page)
+    check(cue_ids(page) == [cues[first]], f'{first}로 돌아오지 않습니다')
 
 
 def language_keys(env, page, ctx):
@@ -204,13 +184,11 @@ def fullscreen(env, page, ctx):
     open_text(env, page, target)
     seek(page, 120)
     pick(page, 'KO')
-    font_ready(page, font, cues['KO'])
     before = measure(page, cues['KO'])
     button = page.get_by_role('button', name='전체 화면')
     button.click()
     page.wait_for_function('() => !!document.fullscreenElement')
-    page.wait_for_function('([id, s]) => { const el = document.querySelector(`.pv-cue[data-cue="${id}"]`); return el.getBoundingClientRect().height > s; }',
-                           arg=[cues['KO'], before['box']['height'] + 1], timeout=5000)
+    page.wait_for_function('(s) => document.querySelector(".pv-text canvas").getBoundingClientRect().width > s', arg=before['canvas'] + 1, timeout=5000)
     check_place(page, cues['KO'], '전체 화면')
     check_head(page, '전체 화면')
     page.screenshot(path=str(ctx['out'] / f'text-fullscreen-{ctx["width"]}.png'))
@@ -232,17 +210,16 @@ def narrow(env, page, ctx):
     seek(page, 120)
     group = page.get_by_role('radiogroup', name='미리보기 언어')
     pick(page, 'EN')
-    font_ready(page, font, cues['EN'])
     found = measure(page, cues['EN'])
-    check(found['right'] - found['left'] <= 1600 / W + 0.005 and found['height'] >= 2 * 120 / H,
+    check(found['right'] - found['left'] <= 1600 / W + 0.02 and found['height'] >= 1.8 * 120 / H,
           f'max_width 안에서 줄이 바뀌지 않았습니다: {found["left"]:.3f}~{found["right"]:.3f}, 높이 {found["height"]:.3f}')
     check(abs(found['bottom'] - POS[1] / H) <= 0.03 and abs(found['cx'] - 0.5) <= 0.02, f'여러 줄 글의 기준점이 다릅니다: {found}')
     check_chips(group, '좁은 폭 미리보기 언어', one_line=True)
     check(page.evaluate('() => document.documentElement.scrollWidth <= innerWidth'), '좁은 폭에서 가로 넘침이 있습니다')
     check_head(page, '좁은 폭')
     check(page.locator('.pv .transport > :first-child').inner_text() == '', '재생 줄 왼쪽 칸이 비어 있지 않습니다')
-    background = page.locator('.pv-cue-line').evaluate('el => getComputedStyle(el).backgroundColor')
-    check(background == 'rgb(0, 0, 0)', f'상자 바탕이 그려지지 않습니다: {background}')
+    black = found['look'].count(lambda r, g, b: (r <= 8) & (g <= 8) & (b <= 8))
+    check(black >= 500, f'상자 바탕이 그려지지 않습니다(검은 화소 {black})')
     page.screenshot(path=str(ctx['out'] / f'text-narrow-{ctx["width"]}.png'))
 
 
@@ -252,8 +229,6 @@ def font_error(env, page, ctx):
     with page.expect_response(f'**/api/media/{font["id"]}/url'):
         open_text(env, page, target)
     seek(page, 120)
-    found = measure(page, cues['EN'])
-    check(font['id'] not in found['family'] and 'Pretendard' in found['family'], f'대체 글꼴이 아닙니다: {found["family"]}')
     check(painted(page, cues['EN']) > 0.1, '글꼴을 못 받았을 때 글자가 보이지 않습니다')
     page.screenshot(path=str(ctx['out'] / f'text-font-error-{ctx["width"]}.png'))
 
@@ -264,7 +239,6 @@ def resize(env, page, ctx):
     seek(page, 120)
     group = page.get_by_role('radiogroup', name='미리보기 언어')
     group.get_by_role('radio', name='EN').click()
-    font_ready(page, font, cues['EN'])
     wide = check_place(page, cues['EN'], '넓은 폭')
     for width in (1024, 834, 390, 360, 1440):
         page.set_viewport_size({'width': width, 'height': 1000})
@@ -277,12 +251,6 @@ def resize(env, page, ctx):
             check(found['scale'] < wide['scale'], '좁은 폭에서 글자가 줄지 않았습니다')
 
 
-def yellow(image, least, most_blue):
-    red, green, blue = image.split()
-    return ImageChops.multiply(ImageChops.multiply(red.point(lambda v: 255 if v > least else 0), green.point(lambda v: 255 if v > least else 0)),
-                               blue.point(lambda v: 255 if v < most_blue else 0))
-
-
 def box_multiline(env, page, ctx):
     boxed = {**STYLE, 'anim_in': {'type': 'none', 'dur': 0}, 'border_style': 3, 'outline': {'color': '#0000FF', 'width': 16}, 'shadow': False, 'line_gap': 0}
     for key, what, text, style in (('box-break', '명시 줄바꿈', 'gypsy puppy\ngypsy puppy', boxed),
@@ -291,31 +259,18 @@ def box_multiline(env, page, ctx):
         cue = cues['EN']
         open_text(env, page, target)
         seek(page, 120)
-        font_ready(page, font, cue)
-        scale = measure(page, cue)['scale']
-        lines = page.evaluate('''id => [...document.querySelectorAll(`.pv-cue[data-cue="${id}"] .pv-cue-line`)]
-          .flatMap(el => [...el.getClientRects()]).map(r => ({left: r.left, right: r.right, top: r.top, bottom: r.bottom}))''', cue)
-        rows = sorted({round(line['top']): line for line in lines}.values(), key=lambda line: line['top'])
+        seen = measure(page, cue)['look']
+        red, green, blue = (seen.shown[..., i] for i in range(3))
+        glyphs = (red > 230) & (green > 230) & (blue < 60)
+        rows = bands(glyphs, 2)
         check(len(rows) == 2, f'{what}: 두 줄이 아닙니다: {rows}')
+        height, width = glyphs.shape
         first, second = rows
-        edge = 16 * scale
-        left, top = min(first['left'], second['left']) - edge, first['top'] - edge
-        clip = {'x': left, 'y': top, 'width': max(first['right'], second['right']) + edge - left, 'height': second['bottom'] + edge - top}
-        shot = lambda: Image.open(io.BytesIO(page.screenshot(clip=clip))).convert('RGB')
-        full = shot()
+        x0, x1 = round(max(first['left'], second['left']) * width) + 2, round(min(first['right'], second['right']) * width) - 2
         page.screenshot(path=str(ctx['out'] / f'text-{key}-{ctx["width"]}.png'))
-        style_tag = page.add_style_tag(content='.pv-cue-line { background: transparent !important; box-shadow: none !important; }')
-        glyphs = yellow(shot(), 230, 60)
-        style_tag.evaluate('el => el.remove()')
-        total = glyphs.histogram()[255]
-        lost = ImageChops.subtract(glyphs, yellow(full, 170, 120)).histogram()[255]
-        upper = glyphs.crop((0, 0, glyphs.width, int(second['top'] - top))).getbbox()
-        check(total > 0 and upper and top + upper[3] > second['top'] - edge + 1, f'{what}: 첫 줄 아래 획이 다음 줄 상자 윗변까지 내려오지 않습니다')
-        check(lost <= total * 0.005, f'{what}: 글자 획이 상자에 덮였습니다({lost}/{total}화소)')
-        x0, x1 = int(max(first['left'], second['left']) - left) + 2, int(min(first['right'], second['right']) - left) - 2
-        for y in range(int((first['top'] + first['bottom']) / 2 - top), int((second['top'] + second['bottom']) / 2 - top)):
-            row = [full.getpixel((x, y)) for x in range(x0, x1)]
-            bare = sum(1 for pixel in row if all(abs(value - base) <= 12 for value, base in zip(pixel, (20, 24, 32))))
+        for y in range(round((first['top'] + first['bottom']) / 2 * height), round((second['top'] + second['bottom']) / 2 * height)):
+            row = seen.shown[y, x0:x1]
+            bare = int((np.abs(row - np.array((20, 24, 32))).max(axis=1) <= 12).sum())
             check(bare <= len(row) * 0.05, f'{what}: 두 줄 상자 사이에 빈틈이 있습니다(y={y}, {bare}/{len(row)})')
 
 

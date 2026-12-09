@@ -12,6 +12,7 @@
   "dependencies": {
     "@tempest/contracts": "workspace:*",
     "@tempest/edit-doc": "workspace:*",
+    "jassub": "2.5.38",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

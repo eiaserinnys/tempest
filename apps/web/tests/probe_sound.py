@@ -1,5 +1,6 @@
 import json
 import time
+from urllib.parse import parse_qs, urlsplit
 
 from probe_editor import doc, open_editor, select_cut, settle
 from probe_inspector import INSPECTOR_FIT_JS, OVERFLOW_JS, REJECTED
@@ -403,7 +404,7 @@ def cut_records(cuts, samples):
     records = []
     for cut in cuts:
         start, end = seconds(cut['src_in_t']), seconds(cut['src_out_t'])
-        record = {'cut': cut['id'], 'media': cut['media'][-6:], 'src_in': start, 'length': round(end - start, 2),
+        record = {'cut': cut['id'], 'media': cut['media'][-6:], 'src_in': start, 'length': round(end - start, 2), 'sources': [],
                   'played': 0.0, 'audible': 0, 'seeking': 0, 'paused': 0, 'waiting': 0, 'gain': 0.0}
         last = {}
         for sample in samples:
@@ -412,6 +413,7 @@ def cut_records(cuts, samples):
             for audio in sample['audios']:
                 if cut['media'] not in audio['src'] or not start - 0.3 <= audio['time'] <= end + 0.3:
                     continue
+                record['sources'] = sorted({*record['sources'], parse_qs(urlsplit(audio['src']).query).get('key', [''])[0].rsplit('.', 1)[-1]})
                 record['seeking'] += audio['seeking']
                 record['paused'] += audio['paused']
                 record['waiting'] += audio['ready'] < 3
@@ -436,17 +438,28 @@ def report(ctx, name, records):
     (ctx['out'] / f'{name}.json').write_text(json.dumps(records, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
 
-def cut_sound_sequence(env, page, ctx):
-    target = voiced_run(env, ctx, '소리 잇단 컷', SEQUENCE_CUTS)
+def delayed_sequence(env, page, ctx, name, delay):
+    target = voiced_run(env, ctx, name, SEQUENCE_CUTS)
     held = []
     page.add_init_script(GAIN_SPY_JS)
-    page.route(lambda url: 'key=proxy%2F' in url, lambda route: held.append((time.monotonic() + 0.3, route)))
+    page.route(lambda url: 'key=proxy%2F' in url, lambda route: held.append((time.monotonic() + delay, route)))
     open_editor(env, page, target)
     settle_media(page, held)
     records = play_through(env, page, held, target)
-    report(ctx, 'cut-sound-sequence', records)
+    report(ctx, name, records)
     quiet = [record['cut'] for record in records if not record['ok']]
     check(not quiet, f'{len(records)}컷 중 {len(quiet)}컷이 소리를 내지 못했습니다: {quiet}')
+    return records
+
+
+def cut_sound_sequence(env, page, ctx):
+    delayed_sequence(env, page, ctx, 'cut-sound-sequence', 0.3)
+
+
+def cut_sound_slow(env, page, ctx):
+    records = delayed_sequence(env, page, ctx, 'cut-sound-slow', 1.2)
+    heard_from = {source for record in records for source in record['sources']}
+    check(heard_from == {'m4a'}, f'컷 소리 요소가 소리 사본이 아닌 주소를 받았습니다: {sorted(heard_from)}')
 
 
 def cut_sound_retry(env, page, ctx):
@@ -478,7 +491,7 @@ STATES = [
     ('scene-drop-sound', scene_drop_sound, [1440], ()),
     ('cut-sound-toggle', cut_sound_toggle, [1440, 360], ()),
     ('player-sound', player_sound, [1440], ()),
-    ('cut-sound-sequence', cut_sound_sequence, [1440], ()), ('cut-sound-retry', cut_sound_retry, [1440], LOAD_FAILED),
+    ('cut-sound-sequence', cut_sound_sequence, [1440], ()), ('cut-sound-slow', cut_sound_slow, [1440], ()), ('cut-sound-retry', cut_sound_retry, [1440], LOAD_FAILED),
     ('sound-focus-14', focus_14, [1440], ()), ('sound-tab-15', tab_15, [1440], ()), ('sound-narrow-16', narrow_16, [1440, 360], ()),
     ('sound-error-17', error_17, [1440], SAVE_FAILED), ('sound-resize-18', resize_18, [1440], ()),
     ('sound-space-source-15', space_source_15, [1440, 360], ()), ('sound-space-monitor-15', space_monitor_15, [1440, 360], ()),

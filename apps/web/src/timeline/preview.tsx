@@ -259,7 +259,7 @@ export function Preview(props: Props) {
     }
     const layers: Layer[] = items.map((item) => ({ item, still: item.kind === 'cut' && Boolean(p.sources.get(item.cut.media)?.still), index: assigned.get(item.id) ?? null }));
     const pending = layers.filter((layer) => !isReady(layer, playing));
-    if (pending.length) {
+    if (pending.length || (playing && !audio.ready(frame, now))) {
       if (!clock.current.waiting) clock.current.switchStarted = now;
       if (waitingSince.current === null) waitingSince.current = now;
       setStatusOnce(now - waitingSince.current >= 300 ? 'loading' : null);
@@ -322,7 +322,7 @@ export function Preview(props: Props) {
           const ready = sync(frame, true, now);
           if (frame !== p.frame) p.onFrame(frame);
           if (!ready || c.waiting || frame !== c.frame && frame === edge) { c.frame = frame; c.time = now; }
-          audio.sync(frame, ready);
+          audio.sync(frame, ready, true);
           c.waiting = !ready;
         }
       }

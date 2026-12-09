@@ -1,4 +1,5 @@
 import io
+import re
 import time
 
 from PIL import Image
@@ -381,6 +382,42 @@ def resize_18(env, page, ctx):
     check(page.get_by_role('complementary', name='고른 컷').count() == 1, '폭을 바꾸자 고른 컷이 풀렸습니다')
 
 
+CLIPBOARD_JS = '() => navigator.clipboard.readText()'
+RANGE_TEXT = re.compile(r'^원본 구간 (\S+) → (\S+)$')
+
+
+def range_line(page):
+    return page.get_by_role('complementary', name='고른 컷').get_by_text(RANGE_TEXT)
+
+
+def copy_button(page):
+    return page.get_by_role('button', name='원본 구간 복사')
+
+
+def copied_line(env, page, target):
+    cut = the_cut(env, target)
+    seconds = [cut[key]['num'] / cut[key]['den'] for key in ('src_in_t', 'src_out_t')]
+    shown = RANGE_TEXT.match(range_line(page).inner_text().strip()).groups()
+    name = page.locator('.insp-file .selectable').first.inner_text()
+    return f'{name} {seconds[0]:.3f}초 ~ {seconds[1]:.3f}초 ({shown[0]} → {shown[1]})'
+
+
+def source_copy(env, page, ctx):
+    target = free_project(env, ctx, '원본 구간 복사')
+    opened(env, page, target)
+    before, was = range_line(page).inner_text(), the_cut(env, target)['src_in_t']
+    page.get_by_role('button', name='1프레임 뒤로 슬립').click(modifiers=['Shift'])
+    check(range_line(page).inner_text() != before, f'슬립 직후 원본 구간 글이 그대로입니다: {before}')
+    wait_cut(env, page, target, lambda c: c['src_in_t'] != was, '슬립')
+    copy_button(page).click()
+    page.get_by_text('복사했어요', exact=True).wait_for()
+    expected = copied_line(env, page, target)
+    check(page.evaluate(CLIPBOARD_JS) == expected, f'복사한 글이 화면 값과 다릅니다: {page.evaluate(CLIPBOARD_JS)} / {expected}')
+    check(page.evaluate(OVERFLOW_JS) and page.evaluate(INSPECTOR_FIT_JS), f'{ctx["width"]}에서 복사 표시가 속성창을 넘칩니다')
+    page.screenshot(path=str(ctx['out'] / f'inspector-source-copied-{ctx["width"]}.png'))
+    page.get_by_text('복사했어요', exact=True).wait_for(state='detached', timeout=4000)
+
+
 STEPS = [
     ('위치 가로', ['ArrowUp', 'ArrowDown'], ['0.51', '0.50']), ('위치 세로', ['ArrowDown'], ['0.49']),
     ('디졸브 인', ['ArrowUp', 'ArrowUp', 'ArrowDown'], ['0.02', '0.03', '0.02']), ('디졸브 아웃', ['ArrowUp'], ['0.02']),
@@ -394,4 +431,5 @@ STATES = [
     ('inspector-wheel', wheel, [1440], ()), ('inspector-step', step, [1440], ()), ('inspector-plain', plain, [1440, 360], ()),
     ('inspector-invalid', invalid, [1440], ()), ('inspector-hint', hint, [1440, 1100, 360], ()),
     ('inspector-worker-shorts', worker_shorts, [1440, 360], ()), ('inspector-worker-slate', worker_slate, [1440, 360], ()),
+    ('inspector-source-copy', source_copy, [1440, 360], ()),
 ]

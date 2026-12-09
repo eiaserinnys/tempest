@@ -6,7 +6,7 @@ from pathlib import Path
 from PIL import Image
 
 SEEK_MARGIN = 0.5
-BLUR_SIGMA = 10
+BLUR_DEFAULTS = {'blur': 10, 'brightness': -0.18, 'saturation': 0.72}
 IMAGE_SUFFIXES = {'PNG': '.png', 'JPEG': '.jpg', 'WEBP': '.webp', 'BMP': '.bmp'}
 TO_BT709_TV = 'scale=out_color_matrix=bt709:out_range=tv,format=yuva444p'
 SPAN_COLOUR = 'setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709'
@@ -188,10 +188,13 @@ class SpanGraph:
             panels[0] = (panel, media_id, stream)
             center = background.get('cx')
             center = panel['crop']['cx'] if center is None else center
-            sigma = BLUR_SIGMA * max(frame.w, frame.h) / 1920
+            tone = {name: default if background.get(name) is None else background[name]
+                    for name, default in BLUR_DEFAULTS.items()}
+            sigma = tone['blur'] * max(frame.w, frame.h) / 1920
             canvas = self.add(self.cover(spare, center),
                               f'scale={max(2, frame.w // 4)}:{max(2, frame.h // 4)},format=yuv444p,gblur=sigma={sigma:.3f},'
-                              f'scale={frame.w}:{frame.h},eq=brightness=-0.18:saturation=0.72,setsar=1,format=yuva444p')
+                              f'scale={frame.w}:{frame.h},eq=brightness={tone["brightness"]}:saturation={tone["saturation"]},'
+                              'setsar=1,format=yuva444p')
         elif kind == 'media':
             src_in = seconds_of(background.get('src_in_t') or {'num': 0, 'den': 1})
             center = background.get('cx')

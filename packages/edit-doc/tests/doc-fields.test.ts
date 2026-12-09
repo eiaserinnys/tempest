@@ -36,6 +36,13 @@ describe('edit document fields', () => {
     expect(() => applyOps(doc, [{ op: 'cut.set_layout', target_id: 'c1', args: { layout: { ...layout, bg: { kind: 'media' } } } }], ctx)).toThrow(OpError);
   });
 
+  it('keeps blur, brightness and saturation of a blur background on cut.set_layout', () => {
+    const doc = editDoc.parse(oldDoc) as EditDoc;
+    const bg = { kind: 'blur' as const, blur: 24, brightness: -0.12, saturation: 1 };
+    const { doc: next } = applyOps(doc, [{ op: 'cut.set_layout', target_id: 'c1', args: { layout: { ...layoutPreset('wide', doc.sequence), bg } } }], ctx);
+    expect(next.cuts[0].layout?.bg).toEqual(bg);
+  });
+
   it('takes pos, size and color on text.add and text.update', () => {
     const doc = editDoc.parse(oldDoc) as EditDoc;
     const { doc: next } = applyOps(doc, [

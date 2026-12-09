@@ -23,7 +23,8 @@ export const layoutPanel = z.object({
   crop_to: crop.nullable().optional(),
   flip: z.boolean().optional(),
 });
-export const layoutBg = z.object({ kind: z.enum(['none', 'black', 'blur', 'media']), media: z.string().min(1).optional(), src_in_t: rational.optional(), cx: unit.optional() })
+export const layoutBg = z.object({ kind: z.enum(['none', 'black', 'blur', 'media']), media: z.string().min(1).optional(), src_in_t: rational.optional(), cx: unit.optional(),
+  blur: z.number().positive().max(200).optional(), brightness: z.number().min(-1).max(1).optional(), saturation: z.number().min(0).max(3).optional() })
   .refine((bg) => bg.kind !== 'media' || bg.media !== undefined, 'bg.media is required when bg.kind is media');
 export const layoutPresetNames = ['full', 'square', 'wide', 'stage', 'split2', 'mirror', 'keyart'] as const;
 export const layoutPresetName = z.enum(layoutPresetNames);

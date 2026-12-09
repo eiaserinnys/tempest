@@ -13,7 +13,7 @@ import { actorOf, canSeeMedia, canUpload, visibleMedia } from './visibility.js';
 const id = z.string().min(1);
 const mediaIds = z.array(id).max(MEDIA_BATCH_LIMIT);
 const partSchema = z.object({ part_number: z.number().int().positive(), etag: z.string().min(1) });
-type Media = { id: string; project_id: string; kind: string; uploaded_by: string; storage_key: string; size: number; status: string; pts_table_key: string | null; proxy: string | null; thumbs: string | null; [key: string]: unknown };
+type Media = { id: string; project_id: string; name: string; kind: string; uploaded_by: string; storage_key: string; size: number; status: string; pts_table_key: string | null; proxy: string | null; audio_proxy_key: string | null; thumbs: string | null; [key: string]: unknown };
 type UploadRow = { upload_id: string; store_upload_id: string; part_size: number; media_id: string };
 const notFound = () => new HttpError(404, { error: 'Not found' });
 const find = ({ db }: Services, mediaId: string) => db.prepare('SELECT * FROM media WHERE id = ?').get(mediaId) as Media | undefined;

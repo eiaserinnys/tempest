@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const jobKinds = ['probe', 'thumbs', 'music_analyze', 'proxy', 'scene_detect', 'scene_clip', 'render', 'prproj_parse', 'font_probe', 'peaks'] as const;
+export const jobKinds = ['probe', 'thumbs', 'music_analyze', 'proxy', 'scene_detect', 'scene_clip', 'render', 'prproj_parse', 'font_probe', 'peaks', 'audio_proxy'] as const;
 export const jobKind = z.enum(jobKinds);
 export type JobKind = z.infer<typeof jobKind>;
 export const jobStatus = z.enum(['queued', 'running', 'done', 'failed']);
@@ -38,6 +38,7 @@ export const peaksResponse = z.discriminatedUnion('status', [
 export type PeaksResponse = z.infer<typeof peaksResponse>;
 export const jobResults = {
   peaks: peakMap,
+  audio_proxy: z.strictObject({ key }),
   font_probe: fontInfo,
   probe: z.object({
     duration: z.number().min(0).nullable(), width: z.number().int().nullable(), height: z.number().int().nullable(), fps_num: z.number().int().nullable(), fps_den: z.number().int().nullable(),

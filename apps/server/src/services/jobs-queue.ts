@@ -16,6 +16,7 @@ const defaults: Record<JobKind, { priority: number; args: object }> = {
   prproj_parse: { priority: 1, args: {} },
   font_probe: { priority: 1, args: {} },
   peaks: { priority: 1, args: {} },
+  audio_proxy: { priority: 2, args: { bitrate: '192k' } },
 };
 const settledBy: Record<string, JobKind[]> = { video: ['probe', 'proxy'], audio: ['probe'], image: ['probe'], prproj: ['prproj_parse'], font: ['font_probe'] };
 
@@ -44,11 +45,14 @@ export function latestJob(db: Database, mediaId: string, kind: JobKind) {
   return db.prepare('SELECT * FROM jobs WHERE media_id = ? AND kind = ? ORDER BY rowid DESC LIMIT 1').get(mediaId, kind) as JobRow | undefined;
 }
 
-export function createChain(db: Database, now: number, media: { id: string; kind: string }) {
+export function createChain(db: Database, now: number, media: { id: string; kind: string; name: string }) {
   if (media.kind === 'prproj') return [enqueue(db, now, 'prproj_parse', media.id, null)];
   if (media.kind === 'font') return [enqueue(db, now, 'font_probe', media.id, null)];
   const probe = enqueue(db, now, 'probe', media.id, null);
-  if (media.kind === 'audio') return [probe, enqueue(db, now, 'music_analyze', media.id, probe), enqueue(db, now, 'peaks', media.id, probe)];
+  if (media.kind === 'audio') {
+    const analysis = [enqueue(db, now, 'music_analyze', media.id, probe), enqueue(db, now, 'peaks', media.id, probe)];
+    return [probe, ...analysis, ...(/\.(wav|flac)$/i.test(media.name) ? [enqueue(db, now, 'audio_proxy', media.id, probe)] : [])];
+  }
   if (media.kind !== 'video') return [probe];
   const thumbs = enqueue(db, now, 'thumbs', media.id, probe); const proxy = enqueue(db, now, 'proxy', media.id, probe);
   return [probe, thumbs, proxy, enqueue(db, now, 'scene_detect', media.id, proxy)];

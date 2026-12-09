@@ -8,7 +8,7 @@ type Slot = { element: HTMLAudioElement; clip: AudioClip | null; url: string | n
 type Lane = { key: string; clips: AudioClip[]; level: number; mutes: Audio['mutes'] };
 type Props = { audio: Audio; cuts: Cut[]; details: Map<string, MediaDetail>; fps: Rational; refreshDetail: (id: string) => Promise<MediaDetail | null> };
 
-const urlOf = (detail: MediaDetail | undefined | null) => detail?.kind === 'video' ? detail.views.proxy_url : detail?.url ?? null;
+export const urlOf = (detail: MediaDetail | undefined | null) => detail?.kind === 'video' ? detail.views.proxy_url : detail?.views.audio_proxy_url ?? detail?.url ?? null;
 
 const laneOf = (key: string) => key.slice(0, key.lastIndexOf(':'));
 

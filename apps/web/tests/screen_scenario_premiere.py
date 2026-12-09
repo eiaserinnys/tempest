@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from probe_support import LINES_JS, LONG_TITLE, MIB, ServerProcess, check, check_inside_window, json_route  # noqa: E402
+from probe_support import LINES_JS, LONG_TITLE, MIB, ServerProcess, check, check_inside_window, json_route, pixel  # noqa: E402
 
 WIDTHS = [1440, 360]
 THEMES = ['dark']
@@ -38,6 +38,14 @@ BIG = {'sources': 23, 'size': 9226378240, 'trimmed_size': 3221225472, 'slates': 
 
 def t(num, den=1):
     return {'num': num, 'den': den}
+
+
+def contrast(a, b):
+    def luminance(color):
+        linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in (v / 255 for v in color)]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    high, low = sorted((luminance(a), luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
 
 
 def scenario(probe):
@@ -166,11 +174,19 @@ def scenario(probe):
         check(radios(page).count() == 0, '불러오는 동안 갈래 라디오가 보입니다')
         check_dialog_fits(page, '로딩')
         page.screenshot(path=str(ctx['out'] / f'premiere-loading-hold-{ctx["width"]}.png'))
+        frame, bone = box(pop), box(pop.locator('.skeleton').first)
+        middle = bone['y'] + bone['height'] / 2
+        seen = contrast(pixel(page, bone['x'] + bone['width'] / 2, middle), pixel(page, frame['x'] + 4, middle))
+        receive = box(pop.get_by_role('button', name='받기'))
         for route in held:
             route.continue_()
         page.unroute('**/premiere_export')
         radios(page).wait_for()
         check(pop.get_by_role('button', name='받기').evaluate(FOCUSED), '불러온 뒤 첫 초점이 받기가 아닙니다')
+        grown = box(pop)['height'] - frame['height']
+        moved = box(pop.get_by_role('button', name='받기'))['y'] - receive['y']
+        check(abs(grown) <= 1 and abs(moved) <= 1, f'로딩 뒤 팝오버 높이가 {grown}px, 받기 위치가 {moved}px 바뀝니다')
+        check(seen >= 1.1, f'동작 줄임 설정에서 뼈대가 팝오버 바탕과 구분되지 않습니다: 대비 {seen:.2f}')
         page.route('**/premiere_export', lambda route: None)
         page.keyboard.press('Escape')
         page.get_by_role('button', name=BUTTON).click()
@@ -303,7 +319,23 @@ def scenario(probe):
         check(page.evaluate('() => document.activeElement.textContent.trim()') == '받기', '열린 뒤 첫 초점이 받기가 아닙니다')
         check_dialog_fits(page, '기본')
         page.screenshot(path=str(ctx['out'] / f'premiere-mode-full-{ctx["width"]}.png'))
+        names = lambda: [box(r.locator('strong'))['x'] for r in rows]
+        starts = names()
         rows[1].click()
+        starts += names()
+        rows[0].hover()
+        page.wait_for_timeout(150)
+        marks = radios(page).locator('.radio')
+        check(marks.count() == 3 and radios(page).locator('.radio.on').count() == 1 and rows[1].locator('.radio.on').count() == 1, f'고른 행에만 켜진 라디오 표시가 있어야 합니다: 표시 {marks.count()}개')
+        mark = box(rows[1].locator('.radio'))
+        cy = mark['y'] + mark['height'] / 2
+        around = pixel(page, mark['x'] - 4, cy)
+        for part, x in (('고리', mark['x']), ('점', mark['x'] + mark['width'] / 2)):
+            ratio = contrast(pixel(page, x, cy), around)
+            check(ratio >= 3, f'켜진 라디오 {part}의 이웃 색 대비가 3:1보다 낮습니다: {ratio:.2f}')
+        page.screenshot(path=str(ctx['out'] / f'premiere-mode-hover-{ctx["width"]}.png'))
+        page.mouse.move(2, 2)
+        page.wait_for_timeout(150)
         check([r.get_attribute('aria-checked') for r in rows] == ['false', 'true', 'false'], '쓴 부분만을 눌러도 고르지 않습니다')
         check(rows[1].evaluate(FOCUSED), '고른 라디오에 초점이 있어야 합니다')
         check_dialog_fits(page, '쓴 부분만')
@@ -313,6 +345,8 @@ def scenario(probe):
         check(pop.get_by_role('button', name='받기').is_enabled(), '갈래를 골랐는데 받기가 꺼집니다')
         check_dialog_fits(page, 'XML만')
         page.screenshot(path=str(ctx['out'] / f'premiere-mode-xml-{ctx["width"]}.png'))
+        starts += names()
+        check(max(starts) - min(starts) <= 0.5, f'고른 갈래에 따라 이름 시작 x가 다릅니다: {starts}')
         page.keyboard.press('ArrowDown')
         check(rows[0].get_attribute('aria-checked') == 'true', '아래 화살표가 끝에서 처음으로 돌지 않습니다')
         rows[1].click()

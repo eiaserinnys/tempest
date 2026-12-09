@@ -31,6 +31,7 @@ function Summary({ summary, mode, onMode }: { summary: PremiereExportSummary; mo
       <div className="stack g1" role="radiogroup" aria-label="받을 꼴">
         {MODES.map((key) => (
           <button key={key} type="button" className={key === mode ? 'menu-item on' : 'menu-item'} {...radio(key)}>
+            <span className={key === mode ? 'radio on' : 'radio'} aria-hidden="true" />
             <strong className="grow">{MODE_LABEL[key]}</strong>
             {modeSize(key, summary) && <span className="meta">{modeSize(key, summary)}</span>}
           </button>
@@ -55,7 +56,7 @@ function PremiereDialog({ projectId, pop, failed, onStart, onFailed }: { project
         : <button type="button" className="btn primary" disabled={!receivable} onClick={start}>받기</button>}>
       {failed ? <p role="alert">내려받기에 실패했어요</p>
         : state.status === 'error' ? <p role="alert">내보내기 정보를 불러오지 못했어요</p>
-          : ready ? <Summary summary={ready} mode={mode} onMode={setMode} /> : <div className="stack g3" aria-hidden="true"><span className="skeleton line" /><span className="skeleton line" /><span className="skeleton line" /></div>}
+          : ready ? <Summary summary={ready} mode={mode} onMode={setMode} /> : <div className="stack g1 mode-skel" aria-hidden="true">{MODES.map((key) => <span key={key} className="skeleton" />)}</div>}
     </ConfirmPop>
   );
 }

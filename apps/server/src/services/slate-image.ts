@@ -52,6 +52,8 @@ async function fontEnvironment(services: Services, projectId: string, doc: EditD
   return { ...process.env, FONTCONFIG_FILE: conf };
 }
 
+const withoutColorConversion = (ass: string) => ass.replace('ScriptType: v4.00+', 'ScriptType: v4.00+\nYCbCr Matrix: None');
+
 const startSeconds = (frame: number, fps: { num: number; den: number }) => Math.floor((frame * fps.den * 100) / fps.num + 1e-8) / 100;
 
 export async function bakeSlates(services: Services, projectId: string, doc: EditDoc, images: SlateImage[]) {
@@ -66,7 +68,7 @@ export async function bakeSlates(services: Services, projectId: string, doc: Edi
         const { image, index } = next;
         const ass = join(dir, `slate-${index}.ass`); const png = join(dir, `slate-${index}.png`);
         const slate = doc.slates.find((item) => item.id === image.slate)!;
-        await writeFile(ass, writeAss({ ...doc, slates: [slate], texts: {} }, image.lang));
+        await writeFile(ass, withoutColorConversion(writeAss({ ...doc, slates: [slate], texts: {} }, image.lang)));
         const at = Math.round((startSeconds(image.start, doc.sequence.fps) + 0.005) * 1000);
         try {
           await execute('ffmpeg', ['-hide_banner', '-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=black:s=${doc.sequence.w}x${doc.sequence.h}:r=1000:d=0.01`,

@@ -54,7 +54,7 @@ export const ProxyPlayer = forwardRef<PlayerHandle, Props>(function ProxyPlayer(
     <div className="proxy-stage">
       {badge && <span className="badge on-scrim stage-badge">{badge}</span>}
       {url && !failed
-        ? <video ref={video} src={url} muted={muted} playsInline preload="auto" onPlay={report} onPause={report} onEnded={report} onSeeked={report} onLoadedMetadata={onReady} onError={() => { setFailed(true); onFail?.(); }} />
+        ? <video ref={video} src={url} crossOrigin="anonymous" muted={muted} playsInline preload="auto" onPlay={report} onPause={report} onEnded={report} onSeeked={report} onLoadedMetadata={onReady} onError={() => { setFailed(true); onFail?.(); }} />
         : <span className="thumb-blank"><VideoIcon large />{failed && fail ? fail : <span className="meta">{failed ? '재생하지 못했어요' : '저해상도본을 만드는 중이에요'}</span>}</span>}
       {url && !failed && <SoundButton muted={muted} onChange={choose} />}
       {children}

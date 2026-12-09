@@ -13,7 +13,6 @@ async function video(app: App, projectId: string, name: string) {
   await finish(app, media.id, 'probe', probeResult(media.id));
   await finish(app, media.id, 'thumbs', { prefix: `thumb/${media.id}/`, count: 10, interval: 1 });
   await finish(app, media.id, 'proxy', proxyResult(media.id));
-  await finish(app, media.id, 'audio_proxy', { key: `proxy/${media.id}.m4a` });
   await finish(app, media.id, 'scene_detect', { scenes: [{ in_frame: 0, out_frame: 300 }, { in_frame: 300, out_frame: 600 }] });
   return media;
 }

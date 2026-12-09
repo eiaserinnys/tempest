@@ -11,8 +11,7 @@ describe('preview audio source', () => {
     expect(urlOf(detail('audio', {}))).toBe('original');
   });
 
-  it('plays a video through its sound copy when there is one and through its video proxy otherwise', () => {
-    expect(urlOf(detail('video', { proxy_url: 'proxy', audio_proxy_url: 'copy' }))).toBe('copy');
+  it('plays a video through its video proxy', () => {
     expect(urlOf(detail('video', { proxy_url: 'proxy' }))).toBe('proxy');
   });
 });

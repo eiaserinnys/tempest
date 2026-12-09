@@ -40,7 +40,6 @@ def build_fixtures(root):
     ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=220:duration=30:sample_rate=8000', '-ac', '1', str(out / 'theme.wav'))
     for name in ['proxy', *(f'scene_{index}' for index in range(len(SCENES)))]:
         ffmpeg('-i', str(out / f'{name}.webm'), '-f', 'lavfi', '-i', 'sine=frequency=440:duration=12:sample_rate=48000', '-c:v', 'copy', '-c:a', 'libopus', '-shortest', str(out / f'sound_{name}.webm'))
-    ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=440:duration=12:sample_rate=48000', '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', str(out / 'sound_copy.m4a'))
     (out / 'done').write_text('ok')
     return out
 
@@ -114,7 +113,7 @@ class Worker:
     def drain(self):
         held = set()
         while True:
-            request = urllib.request.Request(f'{self.server.url}/api/jobs/claim', data=json.dumps({'worker_id': 'probe', 'kinds': ['probe', 'thumbs', 'music_analyze', 'proxy', 'scene_detect', 'scene_clip', 'font_probe', 'peaks', 'audio_proxy']}).encode(),
+            request = urllib.request.Request(f'{self.server.url}/api/jobs/claim', data=json.dumps({'worker_id': 'probe', 'kinds': ['probe', 'thumbs', 'music_analyze', 'proxy', 'scene_detect', 'scene_clip', 'font_probe', 'peaks']}).encode(),
                                              method='POST', headers={'content-type': 'application/json', 'authorization': 'Bearer probe-worker'})
             with urllib.request.urlopen(request, timeout=60) as response:
                 if response.status == 204:
@@ -148,11 +147,6 @@ class Worker:
             self.call(f'/api/jobs/{job["id"]}/fail', {'worker_id': 'probe', 'error': '소리를 읽지 못함'})
         elif kind == 'peaks':
             self.complete(job, {'interval': PEAK_INTERVAL, 'peaks': self.peaks.get(media, SILENT)})
-        elif kind == 'audio_proxy':
-            if plan == 'sound':
-                self.complete(job, {'key': self.put(job, f'proxy/{media}.copy.m4a', f / 'sound_copy.m4a')})
-            else:
-                held.add(job['id'])
         elif kind == 'music_analyze':
             self.complete(job, {'bpm': self.tempos.get(media, 107), 'offset': 0.2, 'beats': [], 'bars': [], 'beats_per_bar': 4})
         elif kind == 'thumbs' and media in self.reels:

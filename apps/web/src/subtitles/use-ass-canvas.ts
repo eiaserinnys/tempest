@@ -47,6 +47,7 @@ export function useAssCanvas(host: RefObject<HTMLElement | null>, loaded: AssWit
   useEffect(() => {
     if (!view || !loaded || loaded.ass === view.applied) return;
     let cancelled = false;
+    setDrawn(null);
     (async () => {
       const fresh = loaded.fonts.filter((font) => !view.fonts.has(font.key));
       for (const font of fresh) view.fonts.add(font.key);

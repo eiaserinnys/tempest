@@ -12,11 +12,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import probe_library as library  # noqa: E402
 import probe_shorts as shorts  # noqa: E402
+from probe_ink import look  # noqa: E402
 from probe_media import Seed  # noqa: E402
 from probe_shorts_seed import Shorts  # noqa: E402
 from probe_support import ROOT, ServerProcess, check  # noqa: E402
 
-FIXTURES = Path(os.environ.get('TEMPEST_PREVIEW_ASS_FIXTURES', '/home/eias/workspace/.local/tmp/card2377/card2377-fontcolor'))
 BUNDLED = ROOT / 'worker/tempest_worker/fonts'
 SCENES = (
     ('c2246', 20, ()),
@@ -34,6 +34,13 @@ HIDE_LAYERS = '''
 .vstage :is(video, .pv-video, .pv-still, .pv-slate, .pv-frame, .pv-gap, .pv-feedback, .knob, .center-h, .vempty, .ui-hide) { visibility: hidden !important; }
 .vstage, .vstage .pv-stage { background: rgb(106, 106, 106) !important; border-radius: 0 !important; }
 '''
+
+
+def fixtures():
+    value = os.environ.get('TEMPEST_PREVIEW_ASS_FIXTURES')
+    if not value:
+        raise RuntimeError('TEMPEST_PREVIEW_ASS_FIXTURES 환경변수에 시험 자료 폴더를 지정해야 합니다(logs/proj/<c2246|c1990>_export.ass와 work/prev_fontdir/c1990/ 글꼴이 든 폴더)')
+    return Path(value)
 
 
 def fetch_text(server, path):
@@ -124,9 +131,9 @@ def measure_preview(env, page, ctx, target, frame):
 def compare(env, page, ctx, name, frame, project_fonts):
     target = Shorts(env).project(ctx, f'미리보기 대조 {name}', cues=False)
     for font in project_fonts:
-        env.seed.media(target, font, data=(FIXTURES / 'work/prev_fontdir/c1990' / font).read_bytes())
+        env.seed.media(target, font, data=(fixtures() / 'work/prev_fontdir/c1990' / font).read_bytes())
     version = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['version']
-    env.dev.call('POST', f'/api/projects/{target["id"]}/texts/import_ass', {'lang': 'KO', 'ass': (FIXTURES / f'logs/proj/{name}_export.ass').read_text(encoding='utf-8'), 'base_version': version})
+    env.dev.call('POST', f'/api/projects/{target["id"]}/texts/import_ass', {'lang': 'KO', 'ass': (fixtures() / f'logs/proj/{name}_export.ass').read_text(encoding='utf-8'), 'base_version': version})
     exported = fetch_text(env.dev, f'/api/projects/{target["id"]}/texts/KO/ass')
     doc = env.dev.call('GET', f'/api/projects/{target["id"]}/doc')['doc']
     width, height, fps = doc['sequence']['w'], doc['sequence']['h'], doc['sequence']['fps']['num'] / doc['sequence']['fps']['den']
@@ -134,7 +141,7 @@ def compare(env, page, ctx, name, frame, project_fonts):
     out = ctx['out']
     ass_path = out / f'preview-{name}-{ctx["width"]}.ass'
     ass_path.write_text(exported, encoding='utf-8')
-    fonts = [*sorted(BUNDLED.glob('*.ttf')), *(FIXTURES / 'work/prev_fontdir/c1990' / font for font in project_fonts)]
+    fonts = [*sorted(BUNDLED.glob('*.ttf')), *(fixtures() / 'work/prev_fontdir/c1990' / font for font in project_fonts)]
     render = render_frame(ass_path, fonts, width, height, frame, fps, out / f'preview-{name}-{ctx["width"]}-render.png').resize(preview.size, Image.LANCZOS)
     preview.save(out / f'preview-{name}-{ctx["width"]}-preview.png')
     mask_render, mask_preview = ink(render), ink(preview)
@@ -148,12 +155,15 @@ def compare(env, page, ctx, name, frame, project_fonts):
     shorts.open_shorts(env, page, target)
     seek(page, frame)
     page.locator(f'.vstage .pv-text[data-drawn-frame="{frame}"]').wait_for(timeout=30000)
+    shown = look(page, wait=False)
+    check(shown is not None and shown.bands, f'{name}: 그린 프레임 표시가 있는데 편집기 화면의 영상 틀에 자막이 없습니다')
     check(yellows[0] >= MIN_YELLOW, f'{name}: 렌더 쪽에 노란 글자 영역이 없습니다({yellows[0]})')
     check(yellows[1] >= MIN_YELLOW, f'{name}: 미리보기에 노란 글자 영역이 없습니다({yellows[1]}, 렌더 {yellows[0]})')
     check(iou >= MIN_IOU, f'{name} f{frame}: 미리보기와 렌더의 글자 잉크 겹침이 {iou:.3f}로 {MIN_IOU}에 못 미칩니다')
 
 
 def scenario(probe):
+    fixtures()
     server = ServerProcess()
     google = ServerProcess('google', server)
     probe.servers.extend([google, server])

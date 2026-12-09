@@ -17,13 +17,37 @@ async function queueRenders(app: ReturnType<typeof setup>, outputs: string[]) {
 }
 
 describe('job queue', () => {
-  it('hands out a render before waiting upload processing jobs', async () => {
+  it('hands out a render before waiting upload processing jobs when the previous job was not a render', async () => {
     const app = setup(); const p = await project(app, 'A');
     const video = await upload(app, p.id, 'v.mp4', Buffer.alloc(10, 1));
     await finish(app, video.id, 'probe', probeResult(video.id));
     await upload(app, p.id, 'w.mp4', Buffer.alloc(10, 2));
     await queueRenders(app, ['main']);
     expect((await claim(app, everything)).kind).toBe('render');
+  });
+
+  it('alternates between renders and upload processing jobs while both wait', async () => {
+    const app = setup(); const p = await project(app, 'A');
+    await upload(app, p.id, 'v.mp4', Buffer.alloc(10, 1));
+    await upload(app, p.id, 'w.mp4', Buffer.alloc(10, 2));
+    await queueRenders(app, ['first', 'second']);
+    const kinds: string[] = [];
+    for (let turn = 0; turn < 4; turn++) {
+      const job = await claim(app, everything); kinds.push(job.kind);
+      expect((await fail(app, job)).statusCode).toBe(200);
+      clock.now += 1000;
+    }
+    expect(kinds).toEqual(['render', 'probe', 'render', 'probe']);
+  });
+
+  it('keeps handing out renders after a render when only renders wait', async () => {
+    const app = setup(); await queueRenders(app, ['first', 'second']);
+    for (let turn = 0; turn < 2; turn++) {
+      const job = await claim(app, everything); expect(job.kind).toBe('render');
+      expect((await fail(app, job)).statusCode).toBe(200);
+      clock.now += 1000;
+    }
+    expect(await claim(app, everything)).toBeNull();
   });
 
   it('holds a second render while one is running but still hands out other jobs', async () => {

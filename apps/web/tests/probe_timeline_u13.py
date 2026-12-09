@@ -369,8 +369,9 @@ def grid_under(env, page, ctx):
             target_clip.click(position={'x': 6, 'y': 20} if kind == 'aud' else None)
             page.locator(f'.tl-lane .clip.on{".aud" if kind == "aud" else ":not(.aud)"}').wait_for()
             narrower_than_corners = {'cut 상자', 'cut 이름표'} if ctx['width'] == 360 and zoom == '전체 맞춤' else set()
+            hidden_by_narrow_cut = {'cut 이름표'} if ctx['width'] == 1100 and zoom == '전체 맞춤' else set()
             selected = {f'{kind} 고른 테두리'} if kind == 'aud' or ctx['width'] > 360 else set()
-            check_covered(page, f'{ctx["width"]} {zoom}', (always - narrower_than_corners) | selected)
+            check_covered(page, f'{ctx["width"]} {zoom}', (always - narrower_than_corners - hidden_by_narrow_cut) | selected)
             shot(page, ctx, f'{"fit" if zoom == "전체 맞춤" else "base"}-{kind}')
         if zoom == '기본 줌':
             check_open_lanes(page, f'{ctx["width"]} {zoom}')

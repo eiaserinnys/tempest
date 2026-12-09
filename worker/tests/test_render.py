@@ -55,7 +55,7 @@ def media_info(path, kind):
     if kind == 'image':
         video = {}
     return {'name': path.name, 'kind': kind, 'probe': {
-        'width': video.get('width'), 'height': video.get('height'),
+        'width': video.get('width'), 'height': video.get('height'), 'codec': video.get('codec_name'),
         'duration': float(duration) if duration else None,
         'has_audio': any(s['codec_type'] == 'audio' for s in data['streams'])}}
 
@@ -247,6 +247,84 @@ def test_grain_changes_a_still_picture_every_frame(render, tmp_path, extra, movi
     doc = document(w=216, h=384, cuts=[cut('a', 'flat', 0, 10)], **extra)
     _, output = render(doc, {'flat': (flat, 'video')}, preset='final')
     assert bool((picture(output, 4) != picture(output, 5)).any()) is moving
+
+
+def planes(path, index, w, h, filters=''):
+    raw = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(path), '-vf', f'{filters}select=eq(n\\,{index})',
+                                   '-frames:v', '1', '-pix_fmt', 'yuv420p', '-f', 'rawvideo', '-'])
+    area = w * h
+    y = np.frombuffer(raw[:area], np.uint8).reshape(h, w).astype(float)
+    u = np.frombuffer(raw[area:area * 5 // 4], np.uint8).reshape(h // 2, w // 2).astype(float)
+    v = np.frombuffer(raw[area * 5 // 4:], np.uint8).reshape(h // 2, w // 2).astype(float)
+    return y, u, v
+
+
+def eroded(mask, radius):
+    inside = mask.copy()
+    for dy in range(-radius, radius + 1):
+        for dx in range(-radius, radius + 1):
+            inside &= np.roll(np.roll(mask, dy, 0), dx, 1)
+    return inside
+
+
+def mean_gaps(first, second, region):
+    """Absolute difference of the Y, U and V means inside a full-size region mask."""
+    chroma = region[::2, ::2]
+    return [abs(a[mask].mean() - b[mask].mean()) for a, b, mask in zip(first, second, (region, chroma, chroma))]
+
+
+YELLOW_ASS = '''[Script Info]
+ScriptType: v4.00+
+PlayResX: 640
+PlayResY: 360
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Pretendard Black,300,&H004AE8FF,&H004AE8FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,물
+'''
+
+
+def test_rgb_matrix_draws_caption_colour_like_an_untagged_ffmpeg_ass_render(render, server, tmp_path):
+    flat = tmp_path / 'flat.mp4'
+    ffmpeg('-f', 'lavfi', '-i', f'color=gray:s=640x360:r={FPS}:d=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', flat)
+    captions = tmp_path / 'yellow.ass'
+    captions.write_text(YELLOW_ASS, encoding='utf-8')
+    reference = planes(flat, 5, 640, 360, f"ass=filename={captions}:fontsdir={FONTS},")
+    region = eroded(reference[0] > 180, 4)
+    assert region.sum() > 2000
+    gaps = {}
+    for name, extra in (('matrix', {'rgb_matrix': 'bt601'}), ('plain', {})):
+        doc = document(640, 360, cuts=[cut('low', 'base', 0, 20)], **extra)
+        _, output = render(doc, {'base': (flat, 'video')}, ass=YELLOW_ASS)
+        gaps[name] = mean_gaps(planes(output, 5, 640, 360), reference, region)
+        server.calls.clear()
+    assert max(gaps['matrix']) <= 1, gaps
+    assert max(gaps['plain']) >= 3, gaps
+
+
+def test_rgb_matrix_converts_an_rgb_alpha_overlay_like_ffmpeg_overlay(render, server, tmp_path):
+    lower = tmp_path / 'lower.mp4'
+    ffmpeg('-f', 'lavfi', '-i', f'color=gray:s=640x360:r={FPS}:d=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', lower)
+    half = Image.new('RGBA', (640, 360), (0, 0, 0, 0))
+    half.paste((22, 163, 74, 255), (320, 0, 640, 360))
+    half.save(tmp_path / 'green.png')
+    upper = tmp_path / 'upper.mov'
+    ffmpeg('-loop', '1', '-framerate', str(FPS), '-t', '1', '-i', tmp_path / 'green.png', '-c:v', 'qtrle', '-pix_fmt', 'argb', upper)
+    reference_video = tmp_path / 'reference.mp4'
+    ffmpeg('-i', lower, '-i', upper, '-filter_complex', '[0:v][1:v]overlay,format=yuv420p', '-c:v', 'libx264', '-crf', '12', '-pix_fmt', 'yuv420p', reference_video)
+    reference = planes(reference_video, 5, 640, 360)
+    region = np.zeros((360, 640), bool)
+    region[20:340, 340:620] = True
+    gaps = {}
+    for name, extra in (('matrix', {'rgb_matrix': 'bt601'}), ('plain', {})):
+        doc = document(640, 360, cuts=[cut('top', 'over', 0, 20, track=2), cut('low', 'base', 0, 20)], **extra)
+        _, output = render(doc, {'base': (lower, 'video'), 'over': (upper, 'video')})
+        gaps[name] = mean_gaps(planes(output, 5, 640, 360), reference, region)
+        server.calls.clear()
+    assert max(gaps['matrix']) <= 1, gaps
+    assert gaps['plain'][0] >= 5, gaps
 
 
 def test_late_popping_caption_appears_at_its_cue(render):

@@ -5,7 +5,7 @@ type CollPatch = { kind: 'coll'; path: string; key: 'id' | 'name'; existed: bool
 type ScalarPatch = { kind: 'scalar'; path: string; before: unknown };
 export type Inverse = (CollPatch | ScalarPatch)[];
 
-const scalars = ['sequence', 'markers.beat_grid', 'text_slots', 'wrap_style', 'kerning', 'grain', 'audio.tracks', 'audio.mutes', 'audio.target', 'video_tracks', 'audio.order'];
+const scalars = ['sequence', 'markers.beat_grid', 'text_slots', 'wrap_style', 'kerning', 'grain', 'rgb_matrix', 'audio.tracks', 'audio.mutes', 'audio.target', 'video_tracks', 'audio.order'];
 function collections(a: EditDoc, b: EditDoc) {
   const langs = [...new Set([...Object.keys(a.texts), ...Object.keys(b.texts)])];
   return [

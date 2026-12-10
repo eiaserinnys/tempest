@@ -1,7 +1,10 @@
 import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readZip } from './zip.js';
-import { batch, call, director, finish, probeResult, setup, shorts50Project, teardown, upload, type App } from './helpers.js';
+import { batch, call, director, finish, mediaOf, probeResult, setup, shorts50Project, teardown, upload, type App } from './helpers.js';
 
 afterEach(teardown);
 const t = (num: number, den = 1) => ({ num, den });
@@ -176,6 +179,23 @@ describe('Premiere 내보내기', () => {
     expect(blocked.json()).toMatchObject({ blocked: [{ id: hidden.id, reason: 'forbidden' }] });
     expect((await call(app, 'GET', summaryUrl(p.id), undefined, worker)).json().blocked).toEqual([{ id: hidden.id, reason: 'forbidden' }]);
     expect((await call(app, 'GET', zipUrl(p.id), undefined, director)).statusCode).toBe(200);
+  });
+
+  it.skipIf(skipPictures)('채널 수 없이 probe된 모노 원본은 모노 꼴로 나가고 probe에 채널 수가 남는다', async () => {
+    const app = setup(); const p = await shorts50Project(app, '모노 보이스');
+    const dir = mkdtempSync(join(tmpdir(), 'tempest-mono-')); const file = join(dir, 'voice.wav');
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2:sample_rate=48000', '-ac', '1', file]);
+    const wav = readFileSync(file); rmSync(dir, { recursive: true, force: true });
+    const voice = await upload(app, p.id, 'voice.wav', wav);
+    await finish(app, voice.id, 'probe', { ...probeResult(voice.id, 2), width: null, height: null, fps_num: null, fps_den: null, vfr: null, frames: null, codec: null, audio_codec: 'pcm_s16le', pts_key: null });
+    expect((await batch(app, p.id, [{ op: 'audio.add_clip', args: { id: 'a1', track: 'narration', media: voice.id, seq_in: 0, seq_out: 50 } }])).statusCode).toBe(200);
+    const response = await call(app, 'GET', `${zipUrl(p.id)}?mode=xml`);
+    expect(response.statusCode).toBe(200);
+    const xml = readZip(response.rawPayload).find((entry) => entry.name.endsWith('.xml'))!.data.toString('utf8');
+    expect(xml).toContain('<channelcount>1</channelcount>');
+    expect(xml.match(/premiereChannelType="mono"/g)).toHaveLength(1);
+    expect(xml).not.toContain('premiereChannelType="stereo"');
+    expect(JSON.parse((await mediaOf(app, voice.id)).probe).audio_channels).toBe(1);
   });
 
   it('보낼 컷이 없는 프로젝트는 받을 수 없다', async () => {

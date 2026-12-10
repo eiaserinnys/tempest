@@ -43,6 +43,7 @@
 .facts dt { color: var(--text-2); font-size: var(--type-meta); }
 .facts dd { margin: 0; min-width: 0; }
 .facts dd.row { flex-wrap: wrap; white-space: nowrap; }
+.facts dt.src-label { align-self: start; line-height: calc(var(--type-body) * var(--lh-body)); }
 .empty-detail { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); text-align: center; }
 .thumb-blank.big { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: var(--r-16); flex: none; }
 
@@ -117,6 +118,7 @@
 .conds .chip svg { width: 14px; height: 14px; }
 .scene-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--tile-lg), 100%), 1fr)); gap: var(--sp-5) var(--sp-4); }
 .lib-detail { padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-4); overflow-y: auto; min-height: 0; }
+.lib-detail > .clip-player { flex: none; }
 .clip-player { border-radius: var(--r-16); overflow: hidden; background: var(--bg); display: flex; flex-direction: column; }
 .clip-stage { position: relative; }
 .clip-player video, .clip-player img, .clip-player .thumb-blank { width: 100%; aspect-ratio: 16 / 9; display: block; background: var(--bg); object-fit: contain; }
@@ -380,6 +382,7 @@ span.bfield { padding-right: var(--sp-1); }
   .pick-target { flex-basis: 100%; }
   .src-row, .scene-grid-wrap { padding-left: var(--sp-4); padding-right: var(--sp-4); }
   .src-frame { padding: var(--sp-3); }
+  .src-top > .anchor { flex-basis: 100%; }
   .srow { grid-template-columns: 20px 64px minmax(0, 1fr); }
   .srow .send { grid-column: 3; text-align: left; flex-direction: row; gap: var(--sp-2); }
   .sthumb { width: 64px; }

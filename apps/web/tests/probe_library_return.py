@@ -106,12 +106,27 @@ def visible(page, selector):
     return page.locator(selector).nth(index)
 
 
+def check_play_bar(page):
+    detail = page.get_by_role('complementary', name='씬')
+    play = detail.get_by_role('button', name='재생', exact=True)
+    play.wait_for(timeout=5000)
+    box, view = play.bounding_box(), page.viewport_size
+    check(box and box['x'] >= 0 and box['y'] >= 0 and box['x'] + box['width'] <= view['width'] and box['y'] + box['height'] <= view['height'],
+          f'1440×640에서 씬 상세 재생 단추가 화면 밖입니다: {box}')
+    play.click()
+    stop = detail.get_by_role('button', name='멈춤', exact=True)
+    stop.wait_for(timeout=5000)
+    stop.click()
+
+
 def pick_scene(page):
     tile = visible(page, '.lib-scroll .scene-tile .thumb')
     tile.click()
     tile.locator('.scrub-time').wait_for()
     page.mouse.move(0, 0)
     page.wait_for_timeout(200)
+    if page.viewport_size == {'width': WIDE[0], 'height': WIDE[1]}:
+        check_play_bar(page)
 
 
 def relabel(page):

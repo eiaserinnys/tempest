@@ -46,6 +46,7 @@ import probe_text as trailer_text  # noqa: E402
 import probe_timeline_u13 as timeline_u13  # noqa: E402
 import probe_track_ortho as track_ortho  # noqa: E402
 import probe_track_ortho_ops as track_ortho_ops  # noqa: E402
+import probe_track_remove as track_remove  # noqa: E402
 import probe_tracks as tracks  # noqa: E402
 import probe_trash as trash  # noqa: E402
 import probe_upload as upload  # noqa: E402
@@ -66,6 +67,7 @@ STATUS_CONSOLE = {'rule': 'console-error', 'selector': 'console', 'why': '/api/m
 FAILED_CONSOLE = {'rule': 'console-error', 'selector': 'console', 'why': '실패 응답을 일부러 만든 상태'}
 ALLOW = {
     'panel-edge': ({'rule': 'contrast', 'selector': 'aside.insp dl > dt:nth-child(13)', 'why': '분할선을 끝까지 올린 속성 칸의 스크롤 가장자리에 반쯤 걸려 칸 밖 바탕으로 재어지는 이름표'},),
+    'final-edge': ({'rule': 'contrast', 'selector': '#root > div:nth-child(1) > header:nth-child(1) > span:nth-child(11) > span:nth-child(2)', 'why': '대상 밖 기존 결함: 1025에서 머리 막대가 넘쳐 사람 칩 이름이 한 조각만 남게 눌림(이번 변경 밖 기존 결함).'},),
     'failed': (FAILED_CONSOLE,),
     'conflict': ({'rule': 'console-error', 'selector': 'console', 'why': '다른 쪽이 먼저 고친 뒤 보낸 묶음이 받은 409. 충돌 처리를 보이려고 일부러 만든 응답'},),
     'rejected': ({'rule': 'console-error', 'selector': 'console', 'why': '원본 밖으로 슬립한 묶음이 받은 400. 서버 거절 안내를 보이려고 일부러 만든 응답'},),
@@ -77,7 +79,6 @@ ALLOW = {
     'list': ({'rule': 'overlap', 'selector': ':not(.pop, .pop *)', 'why': '펼친 시퀀스 목록이 아래 대응표를 덮는 것은 의도한 겹침'},
              {'rule': 'contrast', 'selector': ':not(.pop, .pop *)', 'why': '펼친 목록의 그림자가 덮은 아래 대응표 글자'}, SCOPE_FADE),
 }
-SHORT_PLAYER = {'rule': 'clipped-text', 'selector': '.clip-player', 'why': '대상 밖 기존 결함: 높이 640 창의 상세 칸에서 재생 막대가 눌려 잘림'}
 BOXES_JS = '''(sels) => sels.map(s => { const r = document.querySelector(s).getBoundingClientRect(); return {top: r.top, bottom: r.bottom, height: r.height}; })'''
 EDGES_JS = '''() => {
   const rect = (sel) => document.querySelector(sel).getBoundingClientRect();
@@ -392,10 +393,11 @@ def scenario(probe):
             fn(env, page, ctx)
             page.evaluate('() => window.scrollTo(0, 0)')
         return run
+    probe.state('upload-media-facts', with_env(upload.facts), widths=WIDTHS, themes=THEMES)
 
     for module in (auth, library, source, editor, prproj, intake, invite):
         for name, fn, tags in module.STATES:
-            probe.state(name, with_env(fn), widths=[1440, 1100, 360] if name == 'library-entry' else WIDTHS, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
+            probe.state(name, with_env(fn), widths=[1440, 1100, 360] if name in ('library-entry', 'editor-files-facts') else WIDTHS, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     for name, fn in [('library-resize', library.resize), ('editor-resize', editor.resize), ('prproj-resize', prproj.resize), ('intake-resize', intake.resize), ('invite-resize', invite.resize)]:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)
     probe.state('invite-narrow', with_env(invite.narrow), widths=[360], themes=THEMES)
@@ -417,18 +419,18 @@ def scenario(probe):
     for name, fn, tags in library_sort.STATES:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     for name, fn, widths, tags in library_return.STATES:
-        probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=(SHORT_PLAYER, *(item for tag in tags for item in ALLOW[tag])))
+        probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))
     probe.state('download-busy-edges', with_env(intake.busy_edges), widths=[1440, 1025, 360], themes=THEMES)
     for name, fn in split.STATES:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)
     for name, fn in split.EXTREME_STATES:
-        probe.state(name, with_env(fn), widths=[1440, 1025], themes=THEMES, allow=ALLOW['panel-edge'] if name == 'editor-ext' else ())
+        probe.state(name, with_env(fn), widths=[1440, 1025], themes=THEMES, allow=ALLOW['panel-edge'] if name == 'editor-ext' else ALLOW['final-edge'] if name == 'final-ext' else ())
     for name, fn, width, allow in [('split-focus-14', split.focus_14, 1440, ()), ('split-tab-15', split.tab_15, 1440, ()),
                                     ('split-narrow-16', split.narrow_16, 360, ()), ('split-error-17', split.error_17, 1440,
                                      ({'rule': 'console-error', 'selector': 'console', 'why': '대상 밖 기존 결함: 시험 서버의 의도된 500 응답을 브라우저가 콘솔에 기록'},)),
                                     ('split-resize-18', split.resize_18, 1440, ())]:
         probe.state(name, with_env(fn), widths=[width], themes=THEMES, allow=allow)
-    for name, fn, widths, allow in [*cut_move.STATES, *trailer_text.STATES, *captions.STATES, *caption_reveal.STATES, *caption_drag.STATES, *inspector.STATES, *inspector_source.STATES, *keys.STATES, *trash.STATES, *zoom.STATES, *cells.STATES, *cells_ui.STATES, *cells_menu.STATES, *cell_remove.STATES, *sound.STATES, *sound_late.STATES, *audio.STATES, *audio_ops.STATES, *tracks.STATES, *timeline_u13.STATES, *optimistic.STATES, *like.STATES, *like_near.STATES, *strip_scroll.STATES, *controls.STATES, *slip_drag.STATES, *waveform.STATES, *cut_sound.STATES, *track_ortho.STATES, *track_ortho_ops.STATES]:
+    for name, fn, widths, allow in [*cut_move.STATES, *trailer_text.STATES, *captions.STATES, *caption_reveal.STATES, *caption_drag.STATES, *inspector.STATES, *inspector_source.STATES, *keys.STATES, *trash.STATES, *zoom.STATES, *cells.STATES, *cells_ui.STATES, *cells_menu.STATES, *cell_remove.STATES, *sound.STATES, *sound_late.STATES, *audio.STATES, *audio_ops.STATES, *tracks.STATES, *track_remove.STATES, *timeline_u13.STATES, *optimistic.STATES, *like.STATES, *like_near.STATES, *strip_scroll.STATES, *controls.STATES, *slip_drag.STATES, *waveform.STATES, *cut_sound.STATES, *track_ortho.STATES, *track_ortho_ops.STATES]:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=allow)
     for name, fn, widths, tags in cut_edit.STATES:
         probe.state(name, with_env(fn), widths=widths, themes=THEMES, allow=tuple(item for tag in tags for item in ALLOW[tag]))

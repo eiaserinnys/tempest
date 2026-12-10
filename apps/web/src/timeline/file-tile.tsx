@@ -2,6 +2,7 @@ import { useState, type MouseEvent, type PointerEvent } from 'react';
 import type { LibraryItem } from '../api';
 import { clock, lengthLabel, probeOf } from '../doc/time';
 import type { MediaViews } from '../doc/types';
+import { sourceFacts } from '../format';
 import { VideoIcon } from '../icons';
 import { nearestThumb } from '../library/scene-tile';
 import { Person } from '../ui/controls';
@@ -13,7 +14,9 @@ type Props = { file: LibraryItem; views: MediaViews | undefined; scenes: number;
 
 export function FileTile({ file, views, scenes, used, selected, canDrag, onPick, onDrag }: Props) {
   const [scrub, setScrub] = useState<number | null>(null);
-  const duration = probeOf(file.probe)?.duration ?? null;
+  const probe = probeOf(file.probe);
+  const duration = probe?.duration ?? null;
+  const facts = sourceFacts(file.kind, probe);
   const strip = views?.thumbs ?? [];
   const at = scrub === null || duration === null ? null : scrub * duration;
   const frame = at === null ? null : nearestThumb(strip, at);
@@ -37,6 +40,7 @@ export function FileTile({ file, views, scenes, used, selected, canDrag, onPick,
         {duration !== null && <span className="badge on-scrim dur">{lengthLabel(duration)}</span>}
       </button>
       <span className="tile-label ell" title={file.name}>{file.name}</span>
+      {(facts.resolution || facts.fps) && <span className="meta ell">{facts.resolution}{facts.fps && <><span className="sep" aria-hidden="true" />{facts.fps}</>}</span>}
       <Person by={file.uploaded_by} />
     </div>
   );

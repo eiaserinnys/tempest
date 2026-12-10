@@ -8,8 +8,10 @@ from pathlib import Path
 FPS = 25
 SCENES = [(0, 50), (50, 95), (95, 160), (160, 220), (220, 300)]
 LABELS = [('보스 등장', ['액션', '보스']), ('보스 돌진', ['액션', '보스', '돌진']), ('검기 세 번', ['액션']), ('방패 막기', ['보스']), ('쓰러짐', [])]
-PROBE = {'duration': 12, 'width': 1280, 'height': 720, 'fps_num': FPS, 'fps_den': 1, 'vfr': False, 'frames': 300, 'codec': 'h264',
+PROBE = {'duration': 12, 'width': 1920, 'height': 1080, 'fps_num': 30000, 'fps_den': 1001, 'vfr': False, 'frames': 300, 'codec': 'h264',
          'has_audio': False, 'audio_codec': None, 'sample_rate': None}
+LONG_PROBE = {'duration': 77, 'width': 3840, 'height': 2160, 'fps_num': 60000, 'fps_den': 1001, 'vfr': False, 'frames': 300}
+EMPTY_SIZE = {'width': None, 'height': None, 'fps_num': None, 'fps_den': None}
 PEAK_INTERVAL = 0.05
 SILENT = [0] * 600
 
@@ -89,6 +91,7 @@ class Worker:
         self.server = server
         self.fixtures = fixtures
         self.plans = {}
+        self.probes = {}
         self.proxies = {}
         self.lengths = {}
         self.reels = {}
@@ -138,7 +141,8 @@ class Worker:
             self.complete(job, read_font(path))
         elif kind == 'probe':
             length = self.lengths.get(media)
-            self.complete(job, {**PROBE, 'duration': 30} if plan == 'music' else {**PROBE, 'duration': length, 'frames': round(length * FPS)} if length else probed)
+            base = {**probed, **self.probes.get(media, {})}
+            self.complete(job, {**base, 'duration': 30} if plan == 'music' else {**base, 'duration': length, 'frames': round(length * FPS)} if length else base)
         elif kind == 'peaks' and self.peaks.get(media) == 'hold':
             self.call(f'/api/jobs/{job["id"]}/heartbeat', {'worker_id': 'probe', 'progress': 0.4})
             self.peaking[media] = job
@@ -238,9 +242,11 @@ class Seed:
         self.fixtures = build_fixtures(dev.temp)
         self.worker = Worker(google, self.fixtures)
 
-    def media(self, project, name, plan='ready', data=None, proxy=None, seconds=None, bpm=None, reel=None, peaks=None):
+    def media(self, project, name, plan='ready', data=None, proxy=None, seconds=None, bpm=None, reel=None, peaks=None, probe=None):
         item = upload(self.dev, project['id'], name, data or f'{name}-{project["id"]}'.encode() * 64)
         self.worker.plans[item['id']] = plan
+        if probe:
+            self.worker.probes[item['id']] = probe
         if peaks:
             self.worker.peaks[item['id']] = peaks
         if bpm:

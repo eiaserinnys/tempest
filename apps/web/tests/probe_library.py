@@ -2,7 +2,8 @@ import re
 import time
 
 from probe_library_entry import entry
-from probe_support import (LINES_JS, ServerProcess, category_button, category_option, check, check_inside_window,
+from probe_media import LONG_PROBE
+from probe_support import (LINES_JS, LONG_FILE, ServerProcess, category_button, category_option, check, check_inside_window,
                            json_route, pick_category)
 
 NO_OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
@@ -69,6 +70,8 @@ def sources(env, page, ctx):
     check(whole.locator('.scene-tile').count() == 1 and whole.get_by_text('씬 1', exact=True).count() == 1 and whole.get_by_text('씬이 없어요').count() == 0,
           '컷이 없는 소스가 통 씬 하나로 보이지 않습니다')
     ready = page.get_by_role('region', name='boss_rush_take03.mp4')
+    head = ready.locator('.src-head .meta').inner_text()
+    check('1920×1080' in head and '29.97 fps' in head, f'소스 목록 행에 원본 해상도와 fps가 없습니다: {head}')
     tile = ready.locator('.scene-tile .thumb').nth(1)
     tile.evaluate('el => el.scrollIntoView({block: "nearest", inline: "nearest"})')
     box = tile.bounding_box()
@@ -82,6 +85,12 @@ def sources(env, page, ctx):
     ready.locator('.scene-tile .thumb').first.click()
     detail = page.get_by_role('complementary', name='씬')
     detail.get_by_role('heading', name='보스 등장').wait_for()
+    source_cell = detail.locator('dl.facts dd').first
+    source = source_cell.inner_text()
+    check('1920×1080' in source and '29.97 fps' in source, f'씬 상세 소스 줄에 원본 해상도와 fps가 없습니다: {source}')
+    check(source_cell.locator(':scope > .ell').inner_text() == 'boss_rush_take03.mp4' and source_cell.locator(':scope > .meta').inner_text().endswith('29.97 fps'), f'씬 상세 소스 칸이 파일 이름 줄과 해상도·fps 줄로 나뉘지 않았습니다: {source}')
+    centers = page.evaluate('''() => { const dd = document.querySelector('.lib-detail dl.facts dd'); const dt = dd.previousElementSibling; const mid = (el) => { const r = el.getBoundingClientRect(); return (r.top + r.bottom) / 2; }; return [mid(dt), mid(dd.firstElementChild)]; }''')
+    check(abs(centers[0] - centers[1]) <= 2, f'「소스」 이름표가 첫 줄과 세로 가운데가 아닙니다: {centers}')
     check(detail.locator('video').get_attribute('src') is not None, '고른 씬의 클립이 재생기에 없습니다')
     detail.get_by_role('button', name='재생').click()
     page.wait_for_function('() => { const v = document.querySelector(".lib-detail video"); return v && v.currentTime > 0.2; }', timeout=5000)
@@ -91,6 +100,19 @@ def sources(env, page, ctx):
     check(page.locator('.src-row').count() == 3, '처리 중 소스 숨기기가 줄을 빼지 않습니다')
     switch.click()
     page.locator('.src-row').nth(3).wait_for()
+
+
+def long_source(env, page, ctx):
+    name = f'긴 이름 소스 {ctx["width"]} {time.time_ns() % 100000}'
+    target = env.dev.project(name, 'longform', f'긴 이름 대분류 {name}')
+    env.seed.media(target, LONG_FILE, probe=LONG_PROBE)
+    page.goto(f'{env.dev.url}/library?scope={target["category_id"]}')
+    row = page.get_by_role('region', name=LONG_FILE)
+    row.wait_for()
+    head = row.locator('.src-head .meta').inner_text()
+    check('3840×2160' in head and '59.94 fps' in head, f'긴 이름 소스 행에 원본 해상도와 fps가 없습니다: {head}')
+    check('1920×1080' not in head, f'긴 이름 소스 행에 다른 해상도가 섞였습니다: {head}')
+    check(page.evaluate(NO_OVERFLOW_JS), '긴 이름 소스 목록에서 문서 가로 스크롤이 생깁니다')
 
 
 def grid(env, page, ctx):
@@ -472,6 +494,6 @@ def scope_resize(env, page, ctx):
 
 STATES = [
     ('upload-processing', upload_processing, ()), ('library-entry', entry, ()),
-    ('library-sources', sources, ()), ('library-grid', grid, ()), ('library-grid-none', grid_none, ()), ('library-empty', empty, ()),
+    ('library-sources', sources, ()), ('library-source-long', long_source, ()), ('library-grid', grid, ()), ('library-grid-none', grid_none, ()), ('library-empty', empty, ()),
     ('library-loading', loading, ()), ('library-error', error, ('failed',)), ('library-label', label, ()), ('source-error', scene_error, ('failed',)),
 ]

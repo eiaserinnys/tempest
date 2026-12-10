@@ -84,6 +84,8 @@ def browse(env, page, ctx):
     lib = env.library()
     open_source(env, page, lib['ready'])
     check(page.locator('.srow').count() == 5, '씬 목록이 5개가 아닙니다')
+    facts = page.locator('.src-facts').inner_text()
+    check('1920×1080' in facts and '29.97 fps' in facts, f'원본 화면 소스 정보에 해상도와 fps가 없습니다: {facts}')
     page.locator('.src-title').click()
     page.keyboard.press('ArrowRight')
     page.locator(TRANSPORT).get_by_text('0:00.04').wait_for()

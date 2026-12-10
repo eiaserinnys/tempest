@@ -92,8 +92,10 @@ export function leaveCell(doc: EditDoc, cut: Cut, target: { track: number; seqIn
 export type Direction = 'up' | 'down';
 export const addVideoTrack = (): Op => ({ op: 'track.add_video', args: {} });
 export const moveVideoTrack = (track: number, direction: Direction): Op => ({ op: 'track.move_video', args: { track, direction } });
+export const removeVideoTrack = (track: number): Op => ({ op: 'track.remove_video', args: { track } });
 export const addAudioTrack = (): Op => ({ op: 'audio.add_track', args: {} });
 export const moveAudioTrack = (track: string, direction: Direction): Op => ({ op: 'audio.move_track', args: { track, direction } });
+export const removeAudioTrack = (name: string): Op => ({ op: 'audio.remove_track', args: { name } });
 
 export const addCell = (track: number, bounds: { seq_in: number; seq_out: number }): { id: string; ops: Op[] } => {
   const id = newId('cl');

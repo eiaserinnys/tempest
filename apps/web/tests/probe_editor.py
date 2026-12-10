@@ -4,7 +4,8 @@ import time
 import re
 from fractions import Fraction
 
-from probe_support import boxes, check, check_still, check_toast_clear
+from probe_media import LONG_PROBE
+from probe_support import LONG_FILE, boxes, check, check_still, check_toast_clear
 
 NO_OVERFLOW_JS = '() => document.documentElement.scrollWidth <= innerWidth'
 FRAME = {'num': 1001, 'den': 60000}
@@ -425,6 +426,34 @@ def error(env, page, ctx):
     check(len(calls) > before and retry.count() == 1, '다시 시도가 문서를 다시 부르지 않습니다')
 
 
+def facts(env, page, ctx):
+    lib = env.library()
+    name = f'파일 정보 {ctx["width"]} {time.time_ns() % 100000}'
+    target = env.dev.project(name, 'longform', '라이브러리 시험')
+    long = env.seed.media(target, LONG_FILE, probe=LONG_PROBE)
+    env.dev.call('POST', f'/api/projects/{target["id"]}/library', {'media_ids': [lib['ready']['id'], long['id']]})
+    open_editor(env, page, target)
+    long_tile = page.locator('.drawer .file-tile', has_text=LONG_FILE)
+    long_tile.wait_for()
+    long_meta = long_tile.locator('.meta').inner_text()
+    check('3840×2160' in long_meta and '59.94 fps' in long_meta, f'파일 서랍 타일에 원본 해상도와 fps가 없습니다: {long_meta}')
+    ready = page.locator('.drawer .file-tile').filter(has=page.locator('.tile-label', has_text=re.compile(r'^boss_rush_take03\.mp4$')))
+    ready_meta = ready.locator('.meta').inner_text()
+    check('1920×1080' in ready_meta and '29.97 fps' in ready_meta, f'파일 서랍 타일에 원본 해상도와 fps가 없습니다: {ready_meta}')
+    long_tile.locator('.thumb').click()
+    panel = page.get_by_role('complementary', name='소스')
+    values = panel.locator('.src-facts .meta')
+    values.wait_for()
+    source = values.inner_text()
+    check('3840×2160' in source and '59.94 fps' in source, f'편집기 소스 패널에 원본 해상도와 fps가 없습니다: {source}')
+    check(values.evaluate('el => el.scrollWidth <= el.clientWidth'), f'소스 패널 값 줄이 말줄임됩니다: {source}')
+    person = panel.locator('.src-facts .person').last
+    name = person.locator('.ell')
+    check(name.inner_text().strip() != '' and name.evaluate('el => el.scrollWidth <= el.clientWidth'), f'소스 패널 올린 사람 이름이 잘리거나 비었습니다: {person.inner_text()}')
+    check(values.bounding_box()['y'] < person.bounding_box()['y'], '소스 패널 값 줄이 올린 사람 줄 아래에 있지 않습니다')
+    check(page.evaluate(NO_OVERFLOW_JS), '파일 서랍에서 가로 넘침이 생깁니다')
+
+
 def resize(env, page, ctx):
     target = project(env, ctx, '창 크기', cuts=2)
     open_editor(env, page, target)
@@ -441,7 +470,7 @@ def resize(env, page, ctx):
 
 
 STATES = [
-    ('editor-empty', empty, ()), ('editor-music', music, ()), ('editor-drop', drop, ()), ('editor-slot-menu', slot_menu, ('menu',)),
+    ('editor-empty', empty, ()), ('editor-music', music, ()), ('editor-drop', drop, ()), ('editor-files-facts', facts, ()), ('editor-slot-menu', slot_menu, ('menu',)),
     ('editor-slip', slip, ('rejected', 'toast')), ('editor-slip-burst', slip_burst, ()), ('editor-slip-keys', slip_keys, ()), ('editor-slip-nudge', slip_nudge, ()),
     ('editor-slip-head-burst', slip_head_burst, ('toast',)), ('editor-slip-head-keys', slip_head_keys, ('toast',)), ('editor-slip-tail-burst', slip_tail_burst, ('toast',)),
     ('editor-conflict', conflict, ('conflict', 'toast')), ('editor-agent', agent, ('toast',)), ('editor-hold', hold, ()),

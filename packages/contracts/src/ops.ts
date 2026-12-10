@@ -46,6 +46,7 @@ export const docOpArgs = {
   'cell.fill_beat': z.object({ track: z.number().int().min(1).default(1), from_frame: frame, to_frame: frame }),
   'track.add_video': none,
   'track.move_video': z.object({ track: z.number().int().min(1), direction }),
+  'track.remove_video': z.object({ track: z.number().int().min(1) }),
   'slate.add': z.object({ id, bg: z.string(), slot, text: z.record(z.string(), z.string()), preset: z.string().optional() }),
   'slate.update': z.object({ bg: z.string().optional(), slot: slot.optional(), text: z.record(z.string(), z.string()).optional(), preset: z.string().optional() }),
   'slate.remove': none,
@@ -58,6 +59,7 @@ export const docOpArgs = {
   'audio.set_track': z.object({ track: id, kind: z.string().optional(), level_db: z.number().optional() }),
   'audio.add_track': z.object({ track: id.optional(), kind: z.string().optional() }),
   'audio.move_track': z.object({ track: id, direction }),
+  'audio.remove_track': z.object({ name: id }),
   'audio.add_clip': z.object({
     id, track: id, media: id, seq_in: frame, seq_out: frame, src_in_t: rational.optional(), atempo: z.number().positive().optional(),
     level_db: z.number().nullable().optional(), fade_in: z.number().int().min(0).optional(), fade_out: z.number().int().min(0).optional(), muted: z.boolean().optional(),

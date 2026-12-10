@@ -6,6 +6,7 @@ import { readFailure } from '../doc/batch';
 import { SceneStore } from '../doc/scene-store';
 import { clock, fpsOf, probeOf, proxyFrame, proxyOf, rat, sec } from '../doc/time';
 import type { MediaDetail, Notice, Scene } from '../doc/types';
+import { sourceFacts } from '../format';
 import { useAsync, useProjectEvents, useStore, type ProjectEvent } from '../hooks';
 import { BackIcon, PauseGlyph, PlayGlyph, SkipBackIcon, SkipNextIcon, SparkIcon } from '../icons';
 import { isDetecting } from '../library/jobs';
@@ -51,6 +52,7 @@ function Source({ me, media, detecting, catalog, onReload }: { me: Me; media: Me
   const [splitting, setSplitting] = useState(false);
   const [active, setActive] = useState<string | null>(null);
   const probe = probeOf(media.probe); const proxy = proxyOf(media.proxy);
+  const facts = sourceFacts(media.kind, probe);
   const fps = fpsOf(probe, proxy) ?? { num: 30, den: 1 };
   const frameSec = fps.den / fps.num;
   const duration = probe?.duration ?? (proxy ? proxy.frames * frameSec : 0);
@@ -151,7 +153,7 @@ function Source({ me, media, detecting, catalog, onReload }: { me: Me; media: Me
           <span className="vsep" />
           <h1 className="src-title ell selectable" title={media.name}>{media.name}</h1>
           <Person by={media.uploaded_by} />
-          <span className="meta src-facts">{clock(duration, 2)}{probe?.width && <><span className="sep" aria-hidden="true" />{probe.width}×{probe.height}</>}<span className="sep" aria-hidden="true" />{(fps.num / fps.den).toFixed(2).replace(/\.00$/, '')}</span>
+          <span className="meta src-facts selectable">{clock(duration, 2)}{facts.resolution && <><span className="sep" aria-hidden="true" />{facts.resolution}</>}{facts.fps && <><span className="sep" aria-hidden="true" />{facts.fps}</>}</span>
           <span className="badge">씬 {scenes.length}</span>
           <span className="sp" />
           {(canEdit || detect === 'running') && <Redetect state={detect} onRun={(mode, force) => void runDetect(mode, force)} onCancel={() => setDetect(null)} />}

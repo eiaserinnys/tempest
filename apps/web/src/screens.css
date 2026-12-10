@@ -85,6 +85,7 @@
 .up-row .fico { grid-area: ico; width: 72px; height: 40px; border-radius: var(--r-12); background: var(--surface-2); display: grid; place-items: center; color: var(--text-3); }
 .up-row .up-name { grid-area: name; }
 .up-row .name { font-weight: var(--w-medium); }
+.up-name .person { flex: none; }
 .up-row .prog { grid-area: prog; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .up-row .up-rate { grid-area: rate; min-width: 0; }
 .up-row .acts { grid-area: acts; display: flex; justify-content: flex-end; gap: var(--sp-1); }

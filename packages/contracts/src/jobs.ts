@@ -11,7 +11,7 @@ const count = z.number().int().min(0);
 const size = z.number().int().positive();
 const tick = z.number().int();
 const point = z.tuple([z.number(), z.number()]);
-export const PRPROJ_PARSER_VERSION = 2;
+export const PRPROJ_PARSER_VERSION = 3;
 export const prprojText = z.object({
   text: z.string(), font: z.string(), size: z.number().positive(), align: z.union([z.literal(0), z.literal(1), z.literal(2)]), leading: z.number(), pos: point,
 });

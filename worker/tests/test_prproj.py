@@ -1,5 +1,6 @@
 import base64
 import gzip
+import json
 import struct
 
 import pytest
@@ -236,6 +237,52 @@ def test_titles_motion_and_dissolves_are_read(server, run_worker):
     ]
 
 
+def json_title_blob(document):
+    body = json.dumps(document, ensure_ascii=False).encode('utf-16-le')
+    return base64.b64encode(struct.pack('<Q', len(body)) + body + bytes(5)).decode()
+
+
+def json_titled_project():
+    def document(text, font, size, align, leading):
+        return {'mTextParam': {'mAlignment': align, 'mLeading': leading, 'mStyleSheet': {
+            'mText': text, 'mFontName': {'mParamValues': [[0, font]]}, 'mFontSize': {'mParamValues': [[0, size]]}}}}
+
+    def graphic(number, chain_number, start):
+        owner = f'<ComponentOwner>{reference("Components", chain_number)}</ComponentOwner>'
+        return dressed(item(number, 500, '그래픽', start, start + TICK, 0, TICK), number, owner)
+
+    body = [
+        sequence('seq', '가짜 편집', (10,)),
+        group(10, ('v1',), FRAME, rect='<FrameRect>0,0,2560,1440</FrameRect>'),
+        track('v1', (100, 110, 120)),
+        graphic(100, 200, 0), graphic(110, 210, TICK), graphic(120, 220, 2 * TICK),
+        chain(200, (300,)), chain(210, (310,)), chain(220, (320,)),
+        title(300, 'direct', json_title_blob(document('가짜 첫 줄\r가짜 둘째 줄', 'Sample-Bold', 123.45678, 2, -12.5))),
+        title(310, 'shared-json', '', position='0.25:0.75'),
+        title(320, 'missing', json_title_blob({'mTextParam': {'mStyleSheet': {'mText': '누락'}}})),
+        title(330, 'shared-json', json_title_blob(document('다른 첫 줄\r다른 둘째 줄', 'Sample-Regular', 80.0, 0, 0.0))),
+        media_source(500, 'm-made'), media('m-made', 'generated', '그래픽'),
+    ]
+    return gzip.compress(f'<?xml version="1.0" encoding="UTF-8"?><PremiereData Version="3">{"".join(body)}</PremiereData>'.encode())
+
+
+def test_json_source_text_titles_are_read(server, run_worker):
+    server.job('prproj_parse', {'source': server.add_blob('json-titles.prproj', json_titled_project())})
+    run_worker()
+    action, payload = server.wait()
+    assert action == 'complete', payload
+    direct, shared, missing = payload['result']['sequences'][0]['tracks'][0]['clips']
+    assert direct['texts'] == [
+        {'text': '가짜 첫 줄\n가짜 둘째 줄', 'font': 'Sample-Bold', 'size': 123.4568,
+         'align': 2, 'leading': -12.5, 'pos': [0.5, 0.25]},
+    ]
+    assert shared['texts'] == [
+        {'text': '다른 첫 줄\n다른 둘째 줄', 'font': 'Sample-Regular', 'size': 80.0,
+         'align': 0, 'leading': 0.0, 'pos': [0.25, 0.75]},
+    ]
+    assert any('text could not be read' in warning for warning in missing['warnings'])
+
+
 def volume(number, gain, muted=False):
     def param(identifier, name, stored):
         keyframe = f'<StartKeyframe>-91445760000000000,{stored},0,0,0,0,0,0</StartKeyframe>' if stored else ''
@@ -284,7 +331,7 @@ def test_sound_levels_mutes_and_transitions_are_read(server, run_worker):
     run_worker()
     action, payload = server.wait()
     assert action == 'complete', payload
-    assert payload['result']['parser_version'] == 2
+    assert payload['result']['parser_version'] == 3
     track, = payload['result']['sequences'][0]['tracks']
     lowered, silenced, untouched = track['clips']
     assert lowered['level_db'] == pytest.approx(-8.39, abs=0.01) and lowered['muted'] is False

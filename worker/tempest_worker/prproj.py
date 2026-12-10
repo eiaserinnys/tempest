@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 from .prproj_layers import audio_layers, clip_layers
 
 TICKS_PER_SECOND = 254016000000
-PARSER_VERSION = 2
+PARSER_VERSION = 3
 GROUP_KINDS = {'VideoTrackGroup': 'video', 'AudioTrackGroup': 'audio'}
 SEQUENCE_SOURCES = ('VideoSequenceSource', 'AudioSequenceSource')
 

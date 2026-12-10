@@ -1,9 +1,11 @@
-"""Decode the source text of an Essential Graphics text component (a FlatBuffers blob)."""
+"""Decode the source text of an Essential Graphics text component."""
 import base64
+import json
 import struct
 
 MAGIC = bytes.fromhex('44332211')
 HEADER = 12
+JSON_START = '{"'.encode('utf-16-le')
 
 
 class Table:
@@ -40,8 +42,26 @@ class Table:
         return default if position is None else struct.unpack_from(layout, self.data, position)[0]
 
 
+def read_json(data):
+    param = json.loads(data.decode('utf-16-le'))['mTextParam']
+    sheet = param['mStyleSheet']
+    if not sheet['mText']:
+        return None
+
+    def first(key):
+        return sheet[key]['mParamValues'][0][1]
+
+    align = param.get('mAlignment', 0)
+    if align not in (0, 1, 2):
+        raise ValueError('unknown alignment')
+    return {'text': sheet['mText'].replace('\r\n', '\n').replace('\r', '\n'), 'font': first('mFontName'),
+            'size': round(float(first('mFontSize')), 4), 'align': align, 'leading': round(float(param.get('mLeading', 0.0)), 4)}
+
+
 def read_text(encoded):
     blob = base64.b64decode(encoded)
+    if blob[8:HEADER] == JSON_START:
+        return read_json(blob[8:8 + struct.unpack_from('<Q', blob)[0]])
     if blob[8:HEADER] != MAGIC:
         raise ValueError('unknown source text format')
     data = blob[HEADER:]

@@ -153,7 +153,7 @@ function Source({ me, media, detecting, catalog, onReload }: { me: Me; media: Me
           <span className="vsep" />
           <h1 className="src-title ell selectable" title={media.name}>{media.name}</h1>
           <Person by={media.uploaded_by} />
-          <span className="meta src-facts">{clock(duration, 2)}{facts.resolution && <><span className="sep" aria-hidden="true" />{facts.resolution}</>}{facts.fps && <><span className="sep" aria-hidden="true" />{facts.fps}</>}</span>
+          <span className="meta src-facts selectable">{clock(duration, 2)}{facts.resolution && <><span className="sep" aria-hidden="true" />{facts.resolution}</>}{facts.fps && <><span className="sep" aria-hidden="true" />{facts.fps}</>}</span>
           <span className="badge">씬 {scenes.length}</span>
           <span className="sp" />
           {(canEdit || detect === 'running') && <Redetect state={detect} onRun={(mode, force) => void runDetect(mode, force)} onCancel={() => setDetect(null)} />}

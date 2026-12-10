@@ -28,7 +28,7 @@ function FileCell({ name, size, by, kind, probe }: { name: string; size: number;
       <div className="fico"><VideoIcon large /></div>
       <div className="stack g1 up-name">
         <span className="name ell selectable" title={name}>{name}</span>
-        <span className="meta ell">{formatBytes(size)}{ext && <><Sep />{ext}</>}{facts.resolution && <><Sep />{facts.resolution}</>}{facts.fps && <><Sep />{facts.fps}</>}{by && <><Sep /><Person by={by} /></>}</span>
+        <span className="row"><span className="meta ell selectable">{formatBytes(size)}{ext && <><Sep />{ext}</>}{facts.resolution && <><Sep />{facts.resolution}</>}{facts.fps && <><Sep />{facts.fps}</>}</span>{by && <Person by={by} />}</span>
       </div>
     </>
   );

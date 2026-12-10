@@ -442,9 +442,15 @@ def facts(env, page, ctx):
     check('1920×1080' in ready_meta and '29.97 fps' in ready_meta, f'파일 서랍 타일에 원본 해상도와 fps가 없습니다: {ready_meta}')
     long_tile.locator('.thumb').click()
     panel = page.get_by_role('complementary', name='소스')
-    panel.locator('.src-facts .meta').wait_for()
-    source = panel.locator('.src-facts .meta').inner_text()
+    values = panel.locator('.src-facts .meta')
+    values.wait_for()
+    source = values.inner_text()
     check('3840×2160' in source and '59.94 fps' in source, f'편집기 소스 패널에 원본 해상도와 fps가 없습니다: {source}')
+    check(values.evaluate('el => el.scrollWidth <= el.clientWidth'), f'소스 패널 값 줄이 말줄임됩니다: {source}')
+    person = panel.locator('.src-facts .person').last
+    name = person.locator('.ell')
+    check(name.inner_text().strip() != '' and name.evaluate('el => el.scrollWidth <= el.clientWidth'), f'소스 패널 올린 사람 이름이 잘리거나 비었습니다: {person.inner_text()}')
+    check(values.bounding_box()['y'] < person.bounding_box()['y'], '소스 패널 값 줄이 올린 사람 줄 아래에 있지 않습니다')
     check(page.evaluate(NO_OVERFLOW_JS), '파일 서랍에서 가로 넘침이 생깁니다')
 
 

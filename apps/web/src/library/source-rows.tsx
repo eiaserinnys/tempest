@@ -32,7 +32,7 @@ export function SourceRows({ sources, scenes, views, jobs, detecting, uses, sele
             <div className="src-head">
               <a className="src-name ell" href={sourcePath(media.id)} onClick={followLink} title={media.name}>{media.name}</a>
               <Person by={media.uploaded_by} />
-              {probe && <span className="meta">{clock(probe.duration, 0)}{facts.resolution && <><span className="sep" aria-hidden="true" />{facts.resolution}</>}{facts.fps && <><span className="sep" aria-hidden="true" />{facts.fps}</>}</span>}
+              {probe && <span className="meta selectable">{clock(probe.duration, 0)}{facts.resolution && <><span className="sep" aria-hidden="true" />{facts.resolution}</>}{facts.fps && <><span className="sep" aria-hidden="true" />{facts.fps}</>}</span>}
               {busy && <span className="badge warn"><span className="dot" />처리 중</span>}
               {busy && job && <span className="meta ell">{progressLabel(job)}</span>}
               {media.status === 'failed' && <span className="badge err"><span className="dot" />처리 실패</span>}

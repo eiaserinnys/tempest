@@ -57,8 +57,10 @@ export function SourcePanel(p: Props) {
         {p.canEdit && <button type="button" className="btn sm" disabled={p.fileUsed} title={p.fileUsed ? '타임라인이 쓰는 파일이라 뺄 수 없어요' : undefined} onClick={p.onRemove}>빼기</button>}
       </div>
       <div className="src-facts">
+        <span className="meta ell selectable">{clock(duration)}{facts.resolution && <><span className="sep" aria-hidden="true" />{facts.resolution}</>}{facts.fps && <><span className="sep" aria-hidden="true" />{facts.fps}</>}</span>
+      </div>
+      <div className="src-facts">
         <Person by={p.file.uploaded_by} />
-        <span className="meta ell">{clock(duration)}{facts.resolution && <><span className="sep" aria-hidden="true" />{facts.resolution}</>}{facts.fps && <><span className="sep" aria-hidden="true" />{facts.fps}</>}</span>
         <span className="sp" />
         <a className="btn ghost sm" href={sourcePath(p.file.id)} onClick={followLink}>원본에서 보기</a>
       </div>

@@ -69,7 +69,7 @@ export function SceneDetail({ scene, media, views, uses, neighbors, canEdit, pic
           : <button type="button" className="chip add" onClick={() => setEditing('tag')}><PlusIcon />태그</button>)}
       </div>
       <dl className="facts">
-        <dt>소스</dt><dd className="ell selectable">{media?.name}{(facts.resolution || facts.fps) && <span className="meta">{facts.resolution && <><span className="sep" aria-hidden="true" />{facts.resolution}</>}{facts.fps && <><span className="sep" aria-hidden="true" />{facts.fps}</>}</span>}</dd>
+        <dt className="src-label">소스</dt><dd className="stack g1 src-detail"><span className="ell selectable">{media?.name}</span>{(facts.resolution || facts.fps) && <span className="meta selectable">{facts.resolution}{facts.fps && <><span className="sep" aria-hidden="true" />{facts.fps}</>}</span>}</dd>
         <dt>구간</dt><dd className="selectable">{clock(sec(scene.in_t), 2)} – {clock(sec(scene.out_t), 2)}</dd>
         {media && <><dt>올린 사람</dt><dd><Person by={media.uploaded_by} /></dd></>}
         {uses.length > 0 && <><dt>쓴 곳</dt><dd className="stack g1">{uses.map((use, i) => <span key={i} className="ell">{use.title}{use.from > 0 && <><span className="sep" aria-hidden="true" />비트 {use.from}–{use.to}</>}</span>)}</dd></>}

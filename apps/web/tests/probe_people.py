@@ -128,6 +128,9 @@ def long_names(env, page, ctx):
     person = page.locator('.up-group .person').first
     box, text = person.bounding_box(), person.locator('.ell')
     check(box['x'] >= 0 and box['x'] + box['width'] <= page.viewport_size['width'], f'올린 사람 이름이 창 밖으로 나갑니다: {box}')
+    if ctx['width'] == 390:
+        avatar = person.locator('.av').bounding_box()
+        check(box['width'] >= 24 and avatar['width'] >= 20 and text.evaluate('el => el.clientWidth > 0'), f'390에서 올린 사람 아바타나 이름이 보이지 않습니다: {box} / {avatar}')
     check(text.evaluate('el => el.scrollWidth > el.clientWidth'), '긴 올린 사람 이름이 말줄임으로 줄지 않았습니다')
 
 

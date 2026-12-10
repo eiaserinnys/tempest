@@ -6,7 +6,7 @@ const TPS = 254016000000; const F = 4237833600;
 const clip = (ref_id: string | null, ref_kind: string, name: string, start: number, end: number, inTicks: number, outTicks: number, extra: object = {}) =>
   ({ ref_id, ref_kind, name, start_ticks: start * F, end_ticks: end * F, in_ticks: inTicks, out_ticks: outTicks, speed: 1, disabled: false, ...extra });
 const parseResult = {
-  parser_version: 2,
+  parser_version: 3,
   ticks_per_second: TPS,
   sequences: [{
     id: 'seq-1', name: 'Trailer 60s', w: 2560, h: 1440, frame_ticks: F, length_ticks: 600 * F,
@@ -95,7 +95,7 @@ describe('.prproj import against measured sources', () => {
     ({ ref_id, ref_kind: 'file', name, start_ticks: start, end_ticks: end, in_ticks: inTicks, out_ticks: outTicks, speed: 1, disabled: false, ...extra });
   const sequence = (id: string, tracks: unknown[]) => ({ id, name: id, w: 1920, h: 1080, frame_ticks: F, length_ticks: 600 * F, tracks });
   const parse = {
-    parser_version: 2,
+    parser_version: 3,
     ticks_per_second: TPS,
     sequences: [
       sequence('seq-trim', [
@@ -143,7 +143,7 @@ describe('.prproj import against measured sources', () => {
 describe('.prproj titles and cut shapes', () => {
   const layer = (text: string, font: string, align: number, pos: [number, number], leading = 0) => ({ text, font, size: 200, align, leading, pos });
   const parse = {
-    parser_version: 2,
+    parser_version: 3,
     ticks_per_second: TPS,
     sequences: [{ id: 'seq-title', name: 'Titles', w: 2560, h: 1440, frame_ticks: F, length_ticks: 600 * F, tracks: [
       { kind: 'video', index: 1, muted: false, clips: [clip('r_a', 'file', 'shot_a.mp4', 0, 120, 0, 120 * F, { source_size: [2560, 1440], motion: { scale: 0.5, pos: [0.25, 0.5] }, opacity: 0.8, head_ticks: 6 * F, tail_ticks: 12 * F })] },
@@ -217,7 +217,7 @@ describe('.prproj titles and cut shapes', () => {
 
 describe('.prproj sound', () => {
   const parse = {
-    parser_version: 2,
+    parser_version: 3,
     ticks_per_second: TPS,
     sequences: [{ id: 'seq-sound', name: 'Sound', w: 1920, h: 1080, frame_ticks: F, length_ticks: 300 * F, tracks: [
       { kind: 'audio', index: 1, muted: false, clips: [
@@ -260,7 +260,7 @@ describe('.prproj sound', () => {
 
 describe('.prproj import keeps the project edit fps', () => {
   const sequenceAt = (frameTicks: number, startFrame: number, endFrame: number) => ({
-    parser_version: 2, ticks_per_second: TPS,
+    parser_version: 3, ticks_per_second: TPS,
     sequences: [{ id: 'seq', name: 'seq', w: 2560, h: 1440, frame_ticks: frameTicks, length_ticks: 600 * frameTicks, tracks: [
       { kind: 'video', index: 1, muted: false, clips: [{ ref_id: 'r_a', ref_kind: 'file', name: 'shot_a.mp4', start_ticks: startFrame * frameTicks, end_ticks: endFrame * frameTicks, in_ticks: 0, out_ticks: (endFrame - startFrame) * frameTicks, speed: 1, disabled: false }] },
     ] }],

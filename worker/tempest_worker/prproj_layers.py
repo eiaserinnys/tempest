@@ -109,7 +109,7 @@ def title(project, component, params, warnings):
     encoded = (source.text or '').strip() or project.blobs().get(source.get('BinaryHash'))
     try:
         found = read_text(encoded or '')
-    except (ValueError, TypeError, IndexError, struct.error):
+    except (ValueError, TypeError, IndexError, KeyError, struct.error):
         warnings.append(f"title {component.findtext('Component/InstanceName') or ''}: text could not be read")
         return None
     if found is None:

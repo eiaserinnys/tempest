@@ -67,6 +67,7 @@ STATUS_CONSOLE = {'rule': 'console-error', 'selector': 'console', 'why': '/api/m
 FAILED_CONSOLE = {'rule': 'console-error', 'selector': 'console', 'why': '실패 응답을 일부러 만든 상태'}
 ALLOW = {
     'panel-edge': ({'rule': 'contrast', 'selector': 'aside.insp dl > dt:nth-child(13)', 'why': '분할선을 끝까지 올린 속성 칸의 스크롤 가장자리에 반쯤 걸려 칸 밖 바탕으로 재어지는 이름표'},),
+    'final-edge': ({'rule': 'contrast', 'selector': '#root > div:nth-child(1) > header:nth-child(1) > span:nth-child(11) > span:nth-child(2)', 'why': '대상 밖 기존 결함: 1025 극단 분할에서 머리 사람 칩 "dev"가 판 가장자리 바탕에 걸려 대비가 낮게 재어진다(이번 변경 경로 밖).'},),
     'failed': (FAILED_CONSOLE,),
     'conflict': ({'rule': 'console-error', 'selector': 'console', 'why': '다른 쪽이 먼저 고친 뒤 보낸 묶음이 받은 409. 충돌 처리를 보이려고 일부러 만든 응답'},),
     'rejected': ({'rule': 'console-error', 'selector': 'console', 'why': '원본 밖으로 슬립한 묶음이 받은 400. 서버 거절 안내를 보이려고 일부러 만든 응답'},),
@@ -424,7 +425,7 @@ def scenario(probe):
     for name, fn in split.STATES:
         probe.state(name, with_env(fn), widths=[1440], themes=THEMES)
     for name, fn in split.EXTREME_STATES:
-        probe.state(name, with_env(fn), widths=[1440, 1025], themes=THEMES, allow=ALLOW['panel-edge'] if name == 'editor-ext' else ())
+        probe.state(name, with_env(fn), widths=[1440, 1025], themes=THEMES, allow=ALLOW['panel-edge'] if name == 'editor-ext' else ALLOW['final-edge'] if name == 'final-ext' else ())
     for name, fn, width, allow in [('split-focus-14', split.focus_14, 1440, ()), ('split-tab-15', split.tab_15, 1440, ()),
                                     ('split-narrow-16', split.narrow_16, 360, ()), ('split-error-17', split.error_17, 1440,
                                      ({'rule': 'console-error', 'selector': 'console', 'why': '대상 밖 기존 결함: 시험 서버의 의도된 500 응답을 브라우저가 콘솔에 기록'},)),

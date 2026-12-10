@@ -88,10 +88,8 @@ def sources(env, page, ctx):
     source_cell = detail.locator('dl.facts dd').first
     source = source_cell.inner_text()
     check('1920×1080' in source and '29.97 fps' in source, f'씬 상세 소스 줄에 원본 해상도와 fps가 없습니다: {source}')
-    check(source_cell.locator(':scope > .ell').inner_text() == 'boss_rush_take03.mp4' and source_cell.locator(':scope > .meta').inner_text().endswith('29.97 fps'),
-          f'씬 상세 소스 칸이 파일 이름 줄과 해상도·fps 줄로 나뉘지 않았습니다: {source}')
-    centers = page.evaluate('''() => { const dd = document.querySelector('.lib-detail dl.facts dd'); const dt = dd.previousElementSibling;
-      const mid = (el) => { const r = el.getBoundingClientRect(); return (r.top + r.bottom) / 2; }; return [mid(dt), mid(dd.firstElementChild)]; }''')
+    check(source_cell.locator(':scope > .ell').inner_text() == 'boss_rush_take03.mp4' and source_cell.locator(':scope > .meta').inner_text().endswith('29.97 fps'), f'씬 상세 소스 칸이 파일 이름 줄과 해상도·fps 줄로 나뉘지 않았습니다: {source}')
+    centers = page.evaluate('''() => { const dd = document.querySelector('.lib-detail dl.facts dd'); const dt = dd.previousElementSibling; const mid = (el) => { const r = el.getBoundingClientRect(); return (r.top + r.bottom) / 2; }; return [mid(dt), mid(dd.firstElementChild)]; }''')
     check(abs(centers[0] - centers[1]) <= 2, f'「소스」 이름표가 첫 줄과 세로 가운데가 아닙니다: {centers}')
     check(detail.locator('video').get_attribute('src') is not None, '고른 씬의 클립이 재생기에 없습니다')
     detail.get_by_role('button', name='재생').click()

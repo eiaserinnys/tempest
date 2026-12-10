@@ -11,7 +11,7 @@ import type { FontMetrics } from './titles.js';
 
 export type XmemlSource = {
   kind: string; name: string; duration: number | null; width: number | null; height: number | null;
-  fps_num: number | null; fps_den: number | null; has_audio: boolean; sample_rate: number | null;
+  fps_num: number | null; fps_den: number | null; has_audio: boolean; sample_rate: number | null; audio_channels?: number | null;
 };
 export type XmemlPiece = { file: string; start: Rational; end: Rational; frames: number };
 export type SourceRange = { in: Rational; out: Rational };
@@ -19,13 +19,14 @@ export type XmemlInput = { name: string; sources: Record<string, XmemlSource>; f
 
 const TICKS_PER_SECOND = 254016000000n;
 const SAMPLE_RATE = 48000;
-type Media = { id: string; key: string; name: string; kind: 'video' | 'audio' | 'image' | 'graphic'; rate: Rate; duration: number; size: Size | null; sound: boolean };
+type Media = { id: string; key: string; name: string; kind: 'video' | 'audio' | 'image' | 'graphic'; rate: Rate; duration: number; size: Size | null; sound: boolean; mono: boolean };
 type Clip = { id: string; media: Media; name: string; enabled: boolean; start: number; end: number; in: number; out: number; ticksIn: bigint; ticksOut: bigint; filters: string[]; channel?: 1 | 2; group: number | null };
 type Fade = { start: number; end: number; alignment: string };
 type Lane = { type: 'video' | 'audio'; clips: Clip[]; fades: Fade[]; attrs: Record<string, string> };
 
 const ticksOf = (value: Rational) => (BigInt(value.num) * TICKS_PER_SECOND * 2n + BigInt(value.den)) / (2n * BigInt(value.den));
 const dbOf = (value: number | null | undefined) => value ?? 0;
+const channelsOf = (media: Media) => (media.mono ? 1 : 2);
 
 class Export {
   readonly fps: { num: number; den: number }; readonly rate: Rate; readonly size: Size; readonly end: number;
@@ -47,7 +48,7 @@ class Export {
     const kind = source.kind === 'audio' ? 'audio' : source.kind === 'image' ? 'image' : 'video';
     const own = source.fps_num && source.fps_den ? { num: source.fps_num, den: source.fps_den } : this.fps;
     const rate = kind === 'video' ? rateOf(own) : this.rate; const per = kind === 'video' ? own.num / own.den : this.fps.num / this.fps.den;
-    const media: Media = { id: `file-${this.medias.size + 1}`, key: id, name: source.name, kind, rate, size: sizeOf(source), sound: source.has_audio && kind !== 'image',
+    const media: Media = { id: `file-${this.medias.size + 1}`, key: id, name: source.name, kind, rate, size: sizeOf(source), sound: source.has_audio && kind !== 'image', mono: source.audio_channels === 1,
       duration: kind === 'image' ? this.end : Math.round((source.duration ?? 0) * per) };
     if (this.input.pieces?.[id]) return media;
     this.medias.set(id, media); return media;
@@ -64,11 +65,11 @@ class Export {
   }
   still(file: string, length: number): Media {
     const known = this.medias.get(file); if (known) return known;
-    const media: Media = { id: `file-${this.medias.size + 1}`, key: file, name: file, kind: 'image', rate: this.rate, size: this.size, sound: false, duration: length };
+    const media: Media = { id: `file-${this.medias.size + 1}`, key: file, name: file, kind: 'image', rate: this.rate, size: this.size, sound: false, mono: false, duration: length };
     this.medias.set(file, media); return media;
   }
   graphic(length: number): Media {
-    const media: Media = { id: `file-${this.medias.size + 1}`, key: `graphic-${this.medias.size + 1}`, name: 'Graphic', kind: 'graphic', rate: this.rate, size: this.size, sound: false, duration: length };
+    const media: Media = { id: `file-${this.medias.size + 1}`, key: `graphic-${this.medias.size + 1}`, name: 'Graphic', kind: 'graphic', rate: this.rate, size: this.size, sound: false, mono: false, duration: length };
     this.medias.set(media.key, media); return media;
   }
   clip(source: Media, fields: { name?: string; enabled?: boolean; start: number; end: number; srcIn: Rational; srcOut?: Rational; speed: number; filters: string[]; channel?: 1 | 2; group?: number | null }): Clip {
@@ -125,7 +126,7 @@ function buildCuts(x: Export) {
     if (cut.dissolve_out) x.video[lane].fades.push({ start: cut.seq_out - cut.dissolve_out, end: cut.seq_out, alignment: 'end-black' });
     if (group !== null) {
       const media = x.media(cut.media); const filters = [audioLevels(cut.audio!.level_db), ...(cut.speed === 1 ? [] : [timeRemap(cut.speed, 'audio')])];
-      sound(cut.track ?? 1).forEach((target, index) => target.clips.push(x.clip(media, { start: cut.seq_in, end: cut.seq_out, srcIn: cut.src_in_t, srcOut: cut.src_out_t, speed: cut.speed, filters, channel: (index + 1) as 1 | 2, group })));
+      sound(cut.track ?? 1).slice(0, channelsOf(media)).forEach((target, index) => target.clips.push(x.clip(media, { start: cut.seq_in, end: cut.seq_out, srcIn: cut.src_in_t, srcOut: cut.src_out_t, speed: cut.speed, filters, channel: (index + 1) as 1 | 2, group })));
     }
   }
   return soundLanes;
@@ -144,7 +145,7 @@ function buildAudio(x: Export) {
     for (const clip of doc.audio.clips.filter((item) => item.track === name).sort((a, b) => a.seq_in - b.seq_in)) {
       const media = x.media(clip.media); const grouped = x.group(); group.set(clip.id, grouped);
       const filters = [audioLevels(level + dbOf(clip.level_db)), ...(clip.atempo === 1 ? [] : [timeRemap(clip.atempo, 'audio')])];
-      lanes.forEach((lane, index) => {
+      lanes.slice(0, channelsOf(media)).forEach((lane, index) => {
         lane.clips.push(x.clip(media, { start: clip.seq_in, end: clip.seq_out, srcIn: clip.src_in_t, speed: clip.atempo, filters, channel: (index + 1) as 1 | 2, group: grouped, enabled: !clip.muted }));
         if (clip.fade_in) lane.fades.push({ start: clip.seq_in, end: clip.seq_in + clip.fade_in, alignment: 'start' });
         if (clip.fade_out) lane.fades.push({ start: clip.seq_out - clip.fade_out, end: clip.seq_out, alignment: 'end' });
@@ -189,7 +190,7 @@ function mediaDefinition(x: Export, media: Media) {
   }
   const picture = media.kind !== 'audio' && el('video', null, el('samplecharacteristics', null, rateEl(media.rate), leaf('width', media.size?.w ?? x.size.w), leaf('height', media.size?.h ?? x.size.h),
     leaf('anamorphic', 'FALSE'), leaf('pixelaspectratio', 'square'), leaf('fielddominance', 'none')));
-  const audio = media.sound && el('audio', null, el('samplecharacteristics', null, leaf('depth', 16), leaf('samplerate', SAMPLE_RATE)), leaf('channelcount', 2));
+  const audio = media.sound && el('audio', null, el('samplecharacteristics', null, leaf('depth', 16), leaf('samplerate', SAMPLE_RATE)), leaf('channelcount', channelsOf(media)));
   return el('file', { id: media.id }, leaf('name', media.name), leaf('pathurl', pathurl(media.name)), rateEl(media.rate), leaf('duration', media.duration), timecode(media.rate), el('media', null, picture, audio));
 }
 
@@ -217,7 +218,7 @@ function serialize(x: Export, name: string) {
     leaf('trackindex', place.get(member.id)!.track), leaf('clipindex', place.get(member.id)!.index)));
   const clipEl = (lane: Lane, clip: Clip) => {
     const file = defined.has(clip.media.id) ? el('file', { id: clip.media.id }) : (defined.add(clip.media.id), mediaDefinition(x, clip.media));
-    return el('clipitem', lane.type === 'audio' ? { id: clip.id, premiereChannelType: 'stereo' } : { id: clip.id },
+    return el('clipitem', lane.type === 'audio' ? { id: clip.id, premiereChannelType: clip.media.mono ? 'mono' : 'stereo' } : { id: clip.id },
       leaf('masterclipid', `masterclip-${clip.media.id.slice(5)}`), leaf('name', clip.name), leaf('enabled', bool(clip.enabled)), leaf('duration', clip.media.duration), rateEl(x.rate),
       leaf('start', clip.start), leaf('end', clip.end), leaf('in', clip.in), leaf('out', clip.out), leaf('pproTicksIn', clip.ticksIn.toString()), leaf('pproTicksOut', clip.ticksOut.toString()),
       lane.type === 'video' && [...(clip.media.kind === 'graphic' ? [leaf('alphatype', 'straight')] : []), leaf('pixelaspectratio', 'square'), leaf('anamorphic', 'FALSE')], file,

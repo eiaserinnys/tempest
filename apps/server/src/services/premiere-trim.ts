@@ -43,6 +43,11 @@ async function ffprobe(args: string[]): Promise<Probed> {
   return JSON.parse(stdout) as Probed;
 }
 
+export async function audioChannels(location: string) {
+  const { streams } = await ffprobe(['-select_streams', 'a:0', '-show_entries', 'stream=channels', location]);
+  return streams[0]?.channels ?? null;
+}
+
 function micros(text: string | undefined): bigint {
   const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text ?? '');
   if (!match) throw new Error(`unreadable time ${text}`);

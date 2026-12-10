@@ -350,3 +350,56 @@ describe('Premiere xmeml 잘린 파일', () => {
     expect(writeXmeml(doc, { name: '잘림', sources, pieces: {} })).toBe(writeXmeml(doc, { name: '잘림', sources }));
   });
 });
+
+describe('Premiere xmeml 모노 원본', () => {
+  const withVoice: Record<string, XmemlSource> = {
+    ...sources,
+    v1: { name: 'voice.wav', kind: 'audio', duration: 60, width: null, height: null, fps_num: null, fps_den: null, has_audio: true, sample_rate: 48000, audio_channels: 1 },
+    v2: { name: 'mono cut.mp4', kind: 'video', duration: 30, width: 1920, height: 1080, fps_num: 60000, fps_den: 1001, has_audio: true, sample_rate: 48000, audio_channels: 1 },
+    m3: { ...sources.m3, audio_channels: 2 },
+  };
+  const voice = { id: 'a1', rev: 0, track: 'A1', media: 'v1', seq_in: 30, seq_out: 330, src_in_t: t(1), level_db: null, fade_in: 30, fade_out: 15, atempo: 1, muted: false };
+  const write = (change: (doc: EditDoc) => void) => {
+    const doc = compose(); change(doc);
+    const media = (parser.parse(writeXmeml(doc, { name: '모노', sources: withVoice })).xmeml as Node).sequence.media;
+    return { video: media.video.track as Node[], audio: media.audio.track as Node[] };
+  };
+  const named = (tracks: Node[], name: string) => tracks.flatMap((track) => ((track.clipitem ?? []) as Node[]).filter((item) => item.name === name).map((item) => ({ item, track })));
+
+  it('모노 오디오 클립은 0번 줄에 mono clipitem 하나만 있고 짝 줄에는 그 클립과 전환이 없다', () => {
+    const { audio } = write((doc) => { doc.audio.clips = [voice]; });
+    const found = named(audio, 'voice.wav');
+    expect(found).toHaveLength(1);
+    const [{ item, track }] = found;
+    expect(item.file.media.audio.channelcount).toBe('1');
+    expect(item['@_premiereChannelType']).toBe('mono');
+    expect(item.sourcetrack).toEqual({ mediatype: 'audio', trackindex: '1' });
+    expect(track['@_currentExplodedTrackIndex']).toBe('0');
+    expect(track.transitionitem).toHaveLength(2);
+    const pair = audio[audio.indexOf(track) + 1];
+    expect(pair['@_currentExplodedTrackIndex']).toBe('1');
+    expect(pair.clipitem ?? []).toHaveLength(0);
+    expect(pair.transitionitem ?? []).toHaveLength(0);
+  });
+
+  it('소리가 모노인 영상 컷은 오디오 clipitem 하나를 두고 링크는 영상과 그 클립만 잇는다', () => {
+    const { video, audio } = write((doc) => { doc.cuts = [{ ...doc.cuts.find((cut) => cut.id === 'sound')!, media: 'v2' }]; doc.audio.clips = []; });
+    const [{ item: picture }] = named(video, 'mono cut.mp4');
+    const sound = named(audio, 'mono cut.mp4');
+    expect(sound).toHaveLength(1);
+    expect(sound[0].item['@_premiereChannelType']).toBe('mono');
+    const refs = (item: Node) => (item.link as Node[]).map((link) => link.linkclipref).sort();
+    expect(refs(picture)).toEqual([picture['@_id'], sound[0].item['@_id']].sort());
+    expect(refs(sound[0].item)).toEqual(refs(picture));
+  });
+
+  it('같은 트랙 쌍에 모노가 섞여도 스테레오 원본은 channelcount 2의 두 클립 그대로다', () => {
+    const { audio } = write((doc) => { doc.audio.clips = [voice, { ...voice, id: 'a2', media: 'm3', seq_in: 360, seq_out: 420, fade_in: 0, fade_out: 0 }]; });
+    const stereo = named(audio, 'theme.wav');
+    expect(stereo.map(({ item }) => [item['@_premiereChannelType'], item.sourcetrack.trackindex])).toEqual([['stereo', '1'], ['stereo', '2']]);
+    expect(stereo.map(({ track }) => track['@_currentExplodedTrackIndex'])).toEqual(['0', '1']);
+    expect(stereo[0].item.file.media.audio.channelcount).toBe('2');
+    expect(named(audio, 'voice.wav')).toHaveLength(1);
+    expect(stereo[0].track).toBe(named(audio, 'voice.wav')[0].track);
+  });
+});

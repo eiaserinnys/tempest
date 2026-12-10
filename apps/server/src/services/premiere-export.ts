@@ -13,7 +13,7 @@ import { loadDoc } from './doc-store.js';
 import { findFont, projectFonts } from './fonts.js';
 import { ok, operation } from './operation.js';
 import { numbered, readableProject, usedMediaIds, type UsedRow } from './project-media.js';
-import { estimatedSize, mediaToolsAvailable, usedSpans, worthCutting } from './premiere-trim.js';
+import { audioChannels, estimatedSize, mediaToolsAvailable, usedSpans, worthCutting } from './premiere-trim.js';
 import { streamTrimmed } from './premiere-trimmed.js';
 import { bakeSlates } from './slate-image.js';
 import { bakeTitles } from './title-image.js';
@@ -21,13 +21,14 @@ import { canSeeMedia } from './visibility.js';
 
 type Reason = 'missing' | 'forbidden' | 'not_ready' | 'not_probed';
 type Blocked = { id: string; reason: Reason };
-type Probe = { duration: number | null; width: number | null; height: number | null; fps_num: number | null; fps_den: number | null; has_audio: boolean; sample_rate: number | null };
+type Probe = { duration: number | null; width: number | null; height: number | null; fps_num: number | null; fps_den: number | null; has_audio: boolean; sample_rate: number | null; audio_channels?: number | null };
 type MediaRow = UsedRow & { probe: string | null; pts_table_key: string | null };
 const MODES = ['full', 'trimmed', 'xml'] as const;
 type Mode = (typeof MODES)[number];
 export type ZipStore = { compress: false; mtime: Date };
 
 const MAX_NAME = 80;
+const PROBES_AT_ONCE = 4;
 const reservedDevice = /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i;
 export function windowsSafe(name: string, fallback = 'file') {
   const cleaned = name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/[. ]+$/, '');
@@ -37,7 +38,7 @@ export function windowsSafe(name: string, fallback = 'file') {
 
 const sourceOf = (row: MediaRow, name: string): XmemlSource => {
   const probe = (row.probe ? JSON.parse(row.probe) : {}) as Partial<Probe>;
-  return { kind: row.kind, name, duration: probe.duration ?? null, width: probe.width ?? null, height: probe.height ?? null, fps_num: probe.fps_num ?? null, fps_den: probe.fps_den ?? null, has_audio: probe.has_audio ?? false, sample_rate: probe.sample_rate ?? null };
+  return { kind: row.kind, name, duration: probe.duration ?? null, width: probe.width ?? null, height: probe.height ?? null, fps_num: probe.fps_num ?? null, fps_den: probe.fps_den ?? null, has_audio: probe.has_audio ?? false, sample_rate: probe.sample_rate ?? null, audio_channels: probe.audio_channels ?? null };
 };
 
 async function plan(services: Services, principal: Principal, projectId: string) {
@@ -83,6 +84,23 @@ function fontMetrics(services: Services, projectId: string, doc: EditDoc) {
   return metrics;
 }
 
+async function fillAudioChannels(services: Services, rows: MediaRow[]) {
+  const save = services.db.prepare("UPDATE media SET probe = json_set(probe, '$.audio_channels', ?) WHERE id = ?");
+  const waiting = rows.flatMap((row) => {
+    const probe = (row.probe ? JSON.parse(row.probe) : {}) as Partial<Probe>;
+    return probe.has_audio && probe.audio_channels == null ? [{ row, probe }] : [];
+  });
+  const measure = async () => {
+    for (let next = waiting.pop(); next; next = waiting.pop()) {
+      const channels = await services.store.readLocation(next.row.storage_key).then(audioChannels).catch(() => null);
+      if (channels === null) continue;
+      save.run(channels, next.row.id);
+      next.row.probe = JSON.stringify({ ...next.probe, audio_channels: channels });
+    }
+  };
+  await Promise.all(Array.from({ length: PROBES_AT_ONCE }, measure));
+}
+
 type EndWithSize = (options: object, done: (size: number) => void) => void;
 const finalSize = (zip: ZipFile) => new Promise<number>((resolve) => (zip.end as unknown as EndWithSize).call(zip, {}, resolve));
 
@@ -91,6 +109,7 @@ async function prepare(services: Services, principal: Principal, projectId: stri
   const { project, doc, usable, blocked, images, titles, empty, ranges } = exported;
   if (blocked.length) throw new HttpError(blocked.some((item) => item.reason === 'forbidden') ? 403 : 409, { error: blocked.some((item) => item.reason === 'forbidden') ? 'Forbidden' : 'Media not ready', blocked });
   if (empty) throw new HttpError(409, { error: 'Nothing to export' });
+  await fillAudioChannels(services, usable);
   const root = windowsSafe(project.title, 'project');
   const names = numbered(usable.map((row) => windowsSafe(row.name)), [...images, ...titles].map((image) => image.file));
   const sources = Object.fromEntries(usable.map((row, index) => [row.id, sourceOf(row, names[index])]));

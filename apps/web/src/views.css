@@ -380,6 +380,7 @@ span.bfield { padding-right: var(--sp-1); }
   .pick-target { flex-basis: 100%; }
   .src-row, .scene-grid-wrap { padding-left: var(--sp-4); padding-right: var(--sp-4); }
   .src-frame { padding: var(--sp-3); }
+  .src-top > .anchor { flex-basis: 100%; }
   .srow { grid-template-columns: 20px 64px minmax(0, 1fr); }
   .srow .send { grid-column: 3; text-align: left; flex-direction: row; gap: var(--sp-2); }
   .sthumb { width: 64px; }

@@ -392,6 +392,7 @@ def scenario(probe):
             fn(env, page, ctx)
             page.evaluate('() => window.scrollTo(0, 0)')
         return run
+    probe.state('upload-media-facts', with_env(upload.facts), widths=WIDTHS, themes=THEMES)
 
     for module in (auth, library, source, editor, prproj, intake, invite):
         for name, fn, tags in module.STATES:

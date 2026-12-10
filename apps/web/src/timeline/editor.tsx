@@ -447,6 +447,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
         </div>
       </section>
       {cellActions.modalNode}
+      {trackMenu.modalNode}
     </main>
   );
 }

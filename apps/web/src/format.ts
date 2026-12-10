@@ -1,3 +1,5 @@
+import type { Probe } from './doc/types';
+
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 
 export function formatBytes(bytes: number) {
@@ -19,4 +21,15 @@ export function formatLeft(bytes: number, bytesPerSecond: number) {
 export function extension(name: string) {
   const dot = name.lastIndexOf('.');
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+}
+
+export type SourceFacts = { resolution: string | null; fps: string | null };
+
+export function sourceFacts(kind: string, probe: Probe | null): SourceFacts {
+  if (kind !== 'video' && kind !== 'image') return { resolution: null, fps: null };
+  const resolution = probe?.width && probe.height ? `${probe.width}×${probe.height}` : null;
+  const fps = kind === 'video' && probe?.fps_num && probe.fps_den
+    ? `${(probe.fps_num / probe.fps_den).toFixed(2).replace(/\.?0+$/, '')} fps`
+    : null;
+  return { resolution, fps };
 }

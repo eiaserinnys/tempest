@@ -5,6 +5,7 @@ import type { MediaViews, Scene } from '../doc/types';
 import { followLink, sourcePath } from '../router';
 import { RetryIcon } from '../icons';
 import { Person } from '../ui/controls';
+import { sourceFacts } from '../format';
 import type { Use } from './data';
 import { progressLabel, type JobProgress } from './jobs';
 import { isProcessing } from './model';
@@ -22,6 +23,7 @@ export function SourceRows({ sources, scenes, views, jobs, detecting, uses, sele
       {sources.map((media) => {
         const list = scenes.get(media.id) ?? [];
         const probe = probeOf(media.probe); const job = jobs.get(media.id);
+        const facts = sourceFacts(media.kind, probe);
         const busy = isProcessing(media);
         const finding = media.status === 'ready' && list.length === 0 && detecting.has(media.id);
         const settled = !busy && !finding && media.status !== 'failed';
@@ -30,7 +32,7 @@ export function SourceRows({ sources, scenes, views, jobs, detecting, uses, sele
             <div className="src-head">
               <a className="src-name ell" href={sourcePath(media.id)} onClick={followLink} title={media.name}>{media.name}</a>
               <Person by={media.uploaded_by} />
-              {probe && <span className="meta">{clock(probe.duration, 0)}</span>}
+              {probe && <span className="meta">{clock(probe.duration, 0)}{facts.resolution && <><span className="sep" aria-hidden="true" />{facts.resolution}</>}{facts.fps && <><span className="sep" aria-hidden="true" />{facts.fps}</>}</span>}
               {busy && <span className="badge warn"><span className="dot" />처리 중</span>}
               {busy && job && <span className="meta ell">{progressLabel(job)}</span>}
               {media.status === 'failed' && <span className="badge err"><span className="dot" />처리 실패</span>}

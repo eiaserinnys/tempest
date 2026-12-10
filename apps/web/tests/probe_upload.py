@@ -1,6 +1,7 @@
 import hashlib
 import time
 
+from probe_media import EMPTY_SIZE, LONG_PROBE
 from probe_support import LONG_FILE, LONG_TITLE, MIB, check, check_chips, distinct, near, pixel
 
 ROWS_JS = '''() => [...document.querySelectorAll('.up-row')].map(row => {
@@ -156,6 +157,25 @@ def destination(server, page, ctx):
     check_chips(seg, '올릴 곳')
     crumbs = page.locator('.path .crumb').all_inner_texts()
     check('프로젝트' not in crumbs, f'머리 경로에 「프로젝트」가 남아 있습니다: {crumbs}')
+
+
+def facts(env, page, ctx):
+    name = f'파일 정보 {ctx["width"]} {time.time_ns() % 100000}'
+    target = env.dev.project(name, 'longform', f'파일 정보 대분류 {name}')
+    env.seed.media(target, 'boss_rush_take03.mp4')
+    env.seed.media(target, LONG_FILE, probe=LONG_PROBE)
+    env.seed.media(target, 'take_audio_rough.m4a', probe=EMPTY_SIZE)
+    env.seed.media(target, 'still_frame_01.png', probe=EMPTY_SIZE)
+    page.goto(f'{env.dev.url}/p/{target["id"]}')
+    page.locator('.up-row').nth(3).wait_for()
+    meta = lambda file: page.locator('.up-row', has_text=file).locator('.up-name .meta').inner_text()
+    video = meta('boss_rush_take03.mp4')
+    check('1920×1080' in video and '29.97 fps' in video, f'프로젝트 파일 칸에 원본 해상도와 fps가 없습니다: {video}')
+    long = meta(LONG_FILE)
+    check('3840×2160' in long and '59.94 fps' in long, f'긴 이름 파일 칸에 원본 해상도와 fps가 없습니다: {long}')
+    for file in ('take_audio_rough.m4a', 'still_frame_01.png'):
+        text = meta(file)
+        check('×' not in text and 'fps' not in text, f'{file} 파일 칸에 해상도나 fps가 보입니다: {text}')
 
 
 def loading(server, page, ctx):

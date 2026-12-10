@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Media } from '../api';
 import { clock, fpsOf, lengthLabel, probeOf, proxyOf, sec } from '../doc/time';
 import type { MediaViews, Scene } from '../doc/types';
+import { sourceFacts } from '../format';
 import { CloseIcon, PauseGlyph, PencilIcon, PlayGlyph, PlusIcon, VideoIcon } from '../icons';
 import { followLink, sourcePath } from '../router';
 import { InlineEdit, useRestoringFocus } from '../screens/inline-edit';
@@ -47,6 +48,7 @@ export function SceneDetail({ scene, media, views, uses, neighbors, canEdit, pic
   if (!scene) return <aside className="panel lib-detail empty-detail" aria-label="씬"><span className="thumb-blank big"><VideoIcon large /></span><span className="meta">씬을 고르면 여기서 재생해요</span></aside>;
   const length = sec(scene.out_t) - sec(scene.in_t);
   const fps = fpsOf(probeOf(media?.probe ?? null), proxyOf(media?.proxy ?? null));
+  const facts = sourceFacts(media?.kind ?? '', probeOf(media?.probe ?? null));
   return (
     <aside className="panel lib-detail" aria-label="씬">
       <ClipPlayer url={sceneClip(views, scene)} poster={sceneThumb(views, scene)} length={length} fps={fps ? fps.num / fps.den : null} />
@@ -67,7 +69,7 @@ export function SceneDetail({ scene, media, views, uses, neighbors, canEdit, pic
           : <button type="button" className="chip add" onClick={() => setEditing('tag')}><PlusIcon />태그</button>)}
       </div>
       <dl className="facts">
-        <dt>소스</dt><dd className="ell selectable">{media?.name}</dd>
+        <dt>소스</dt><dd className="ell selectable">{media?.name}{(facts.resolution || facts.fps) && <span className="meta">{facts.resolution && <><span className="sep" aria-hidden="true" />{facts.resolution}</>}{facts.fps && <><span className="sep" aria-hidden="true" />{facts.fps}</>}</span>}</dd>
         <dt>구간</dt><dd className="selectable">{clock(sec(scene.in_t), 2)} – {clock(sec(scene.out_t), 2)}</dd>
         {media && <><dt>올린 사람</dt><dd><Person by={media.uploaded_by} /></dd></>}
         {uses.length > 0 && <><dt>쓴 곳</dt><dd className="stack g1">{uses.map((use, i) => <span key={i} className="ell">{use.title}{use.from > 0 && <><span className="sep" aria-hidden="true" />비트 {use.from}–{use.to}</>}</span>)}</dd></>}

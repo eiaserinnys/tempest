@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { editDoc, type EditDoc, type Op } from '@tempest/contracts';
-import { applyInverse, applyOps, commit, OpError, type OpContext } from '../src/index.js';
+import { applyInverse, applyOps, audioTrackNames, commit, OpError, type OpContext, videoTrackCount } from '../src/index.js';
 
 const t = (num: number, den = 1) => ({ num, den });
 const cut = (id: string, track: number, seqIn: number, seqOut: number, cellId: string | null = null) => ({
@@ -11,13 +11,13 @@ const cell = (id: string, track: number, seqIn: number, seqOut: number) => ({ id
 const clip = (id: string, track: string) => ({ id, rev: 1, track, media: 'm_music', seq_in: 0, seq_out: 60, src_in_t: t(0), level_db: null, fade_in: 0, fade_out: 0 });
 const level = { kind: 'sfx', level_db: 0 };
 
-type Parts = { cuts?: unknown[]; cells?: unknown[]; slates?: unknown[]; grid?: boolean; tracks?: Record<string, unknown>; clips?: unknown[]; extra?: Record<string, unknown>; order?: string[] };
-const make = ({ cuts = [], cells = [], slates = [], grid = false, tracks = {}, clips = [], extra = {}, order }: Parts = {}): EditDoc => editDoc.parse({
+type Parts = { cuts?: unknown[]; cells?: unknown[]; slates?: unknown[]; grid?: boolean; tracks?: Record<string, unknown>; clips?: unknown[]; mutes?: unknown[]; extra?: Record<string, unknown>; order?: string[] };
+const make = ({ cuts = [], cells = [], slates = [], grid = false, tracks = {}, clips = [], mutes = [], extra = {}, order }: Parts = {}): EditDoc => editDoc.parse({
   schema: 'edit/3',
   sequence: { w: 1920, h: 1080, fps: t(60), out_fps: t(60), length: 1200 },
   markers: { beat_grid: grid ? { bpm: 120, offset_frame: 0, bars: 4, source: null } : null, list: [] },
   cuts, cells, slates, text_slots: {}, texts: {},
-  audio: { tracks, clips, mutes: [], target: { lufs: -14, tp: -1.5 }, ...(order ? { order } : {}) },
+  audio: { tracks, clips, mutes, target: { lufs: -14, tp: -1.5 }, ...(order ? { order } : {}) },
   outputs: [],
   ...extra,
 });
@@ -27,6 +27,8 @@ const addVideo = (doc: EditDoc) => run(doc, { op: 'track.add_video', args: {} })
 const moveVideo = (doc: EditDoc, track: number, direction: 'up' | 'down') => run(doc, { op: 'track.move_video', args: { track, direction } });
 const addAudio = (doc: EditDoc, args: Record<string, unknown> = {}) => run(doc, { op: 'audio.add_track', args });
 const moveAudio = (doc: EditDoc, track: string, direction: 'up' | 'down') => run(doc, { op: 'audio.move_track', args: { track, direction } });
+const removeVideo = (doc: EditDoc, track: number) => run(doc, { op: 'track.remove_video', args: { track } });
+const removeAudio = (doc: EditDoc, name: string) => run(doc, { op: 'audio.remove_track', args: { name } });
 const tracksOf = (doc: EditDoc) => [...doc.cuts, ...doc.cells].map((item) => [item.id, item.track]);
 const stored = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 const unrev = (doc: EditDoc) => JSON.parse(JSON.stringify(doc, (key, value) => (key === 'rev' ? 0 : value)));
@@ -126,5 +128,42 @@ describe('track-ops', () => {
     expect(() => moveAudio(doc, 'A2', 'down')).toThrow(OpError);
     expect(() => moveAudio(doc, 'A9', 'up')).toThrow('audio track not found');
     expect(() => moveAudio(make(), 'music', 'down')).toThrow(OpError);
+  });
+  it('track-ops: track.remove_video drops a middle track and pulls the tracks above it down', () => {
+    const doc = make({ cuts: [cut('c1', 1, 0, 60), cut('c2', 2, 0, 60), cut('c3', 3, 60, 120)], cells: [cell('k2', 2, 60, 120), cell('k3', 3, 0, 60)] });
+    const removed = removeVideo(doc, 2);
+    expect(tracksOf(removed.doc)).toEqual([['c1', 1], ['c3', 2], ['k3', 2]]);
+    expect(removed.doc.video_tracks).toBe(2);
+    expect(videoTrackCount(removed.doc)).toBe(2);
+    roundTrip(doc, removed);
+  });
+  it('track-ops: track.remove_video 1 clears the slates and V1, then pulls V2 down', () => {
+    const slate = { id: 'sl1', rev: 1, bg: 'black', slot: { from_marker: 0, to_marker: 4 }, text: {}, preset: 'slate' };
+    const doc = make({ slates: [slate], cuts: [cut('c1', 1, 0, 60), cut('c2', 2, 60, 120)], cells: [cell('k1', 1, 0, 60)] });
+    const removed = removeVideo(doc, 1);
+    expect(removed.doc.cuts.map((item) => [item.id, item.track])).toEqual([['c2', 1]]);
+    expect(removed.doc.cells).toEqual([]);
+    expect(removed.doc.slates).toEqual([]);
+    expect(videoTrackCount(removed.doc)).toBe(1);
+    roundTrip(doc, removed);
+  });
+  it('track-ops: track.remove_video refuses the last video track', () => {
+    expect(() => removeVideo(make({ cuts: [cut('c1', 1, 0, 60)] }), 1)).toThrow(OpError);
+    expect(() => removeVideo(make(), 1)).toThrow(OpError);
+  });
+  it('track-ops: audio.remove_track drops the clips, mutes, track and order entry', () => {
+    const doc = make({ tracks: { music: level, A1: { kind: 'voice', level_db: 0 } }, clips: [clip('a1', 'A1'), clip('a2', 'music')], mutes: [{ track: 'A1', from: 0, to: 10 }], order: ['music', 'A1'] });
+    const removed = removeAudio(doc, 'A1');
+    expect(removed.doc.audio.clips.map((item) => item.id)).toEqual(['a2']);
+    expect(removed.doc.audio.mutes).toEqual([]);
+    expect(Object.keys(removed.doc.audio.tracks)).toEqual(['music']);
+    expect(removed.doc.audio.order).toEqual(['music']);
+    expect(audioTrackNames(removed.doc)).toEqual(['music']);
+    roundTrip(doc, removed);
+  });
+  it('track-ops: audio.remove_track refuses the last audio row', () => {
+    expect(() => removeAudio(make(), 'music')).toThrow(OpError);
+    expect(() => removeAudio(make({ tracks: { music: level } }), 'music')).toThrow(OpError);
+    expect(() => removeAudio(make({ tracks: { music: level, A1: level } }), 'A9')).toThrow('audio track not found');
   });
 });

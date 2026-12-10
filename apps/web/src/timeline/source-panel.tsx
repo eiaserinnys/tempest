@@ -3,6 +3,7 @@ import type { LibraryItem } from '../api';
 import { useLikedScenes } from '../doc/likes';
 import { clock, fromSec, probeOf, rat, sec } from '../doc/time';
 import type { MediaViews, Scene } from '../doc/types';
+import { sourceFacts } from '../format';
 import { PlusIcon } from '../icons';
 import { SceneTile } from '../library/scene-tile';
 import { followLink, sourcePath } from '../router';
@@ -18,7 +19,9 @@ type Props = {
 };
 
 export function SourcePanel(p: Props) {
-  const duration = probeOf(p.file.probe)?.duration ?? 0;
+  const probe = probeOf(p.file.probe);
+  const duration = probe?.duration ?? 0;
+  const facts = sourceFacts(p.file.kind, probe);
   const whole: Scene = { id: `whole:${p.file.id}`, media: p.file.id, rev: 0, in_t: rat(0), out_t: fromSec(duration), label: '전체', tags: [], by: '', clip_key: null, thumb_key: null, detected_by: null, liked: false };
   const grid = useRef<HTMLDivElement>(null);
   const chosen = choicePiece(p.file, p.scenes, p.picked);
@@ -55,7 +58,7 @@ export function SourcePanel(p: Props) {
       </div>
       <div className="src-facts">
         <Person by={p.file.uploaded_by} />
-        <span className="meta">{clock(duration)}</span>
+        <span className="meta ell">{clock(duration)}{facts.resolution && <><span className="sep" aria-hidden="true" />{facts.resolution}</>}{facts.fps && <><span className="sep" aria-hidden="true" />{facts.fps}</>}</span>
         <span className="sp" />
         <a className="btn ghost sm" href={sourcePath(p.file.id)} onClick={followLink}>원본에서 보기</a>
       </div>

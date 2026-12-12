@@ -1,8 +1,18 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { batch, call, claim, complete, finish, probeResult, project, proxyResult, runner, setup, shorts50Project, teardown, upload } from './helpers.js';
+import { agent, batch, call, claim, complete, finish, probeResult, project, proxyResult, runner, setup, shorts50Project, teardown, upload } from './helpers.js';
 
 afterEach(teardown);
 const t = (num: number, den = 1) => ({ num, den });
+async function tool(app: ReturnType<typeof setup>, name: string, args: object) {
+  const response = await app.inject({
+    method: 'POST', url: '/mcp', payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+    headers: { ...agent, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+  });
+  expect(response.statusCode).toBe(200);
+  const result = response.json().result as { isError?: boolean; content: { text: string }[] };
+  expect(result.isError).toBeFalsy();
+  return JSON.parse(result.content[0].text);
+}
 const renderResult = (key: string) => ({ key, duration: 4, frames: 100, w: 1080, h: 1920, fps_num: 25, fps_den: 1, lufs: -14.1, peak_dbtp: -1.6, size: 123456, max_rss_mb: 812, elapsed_sec: 3.5, warnings: [] });
 
 describe('render jobs', () => {
@@ -100,6 +110,22 @@ it('글꼴을 올리면 이름과 계측값을 남기고 그 프로젝트 렌더
   expect(job.args.fonts).toEqual([{ id: font.id, name: 'Brand.ttf' }]);
   expect(Object.keys(job.inputs)).toEqual([`font:${font.id}`]);
   expect(job.inputs[`font:${font.id}`]).toMatch(/^http/);
+});
+
+it('다른 프로젝트에 올린 글꼴을 라이브러리에 담으면 그 프로젝트 렌더 입력에 싣는다', async () => {
+  const app = setup(); const owner = await shorts50Project(app, '올린 곳'); const p = await shorts50Project(app, '담은 곳');
+  const font = await upload(app, owner.id, 'Brand.ttf', Buffer.from('font-bytes'));
+  const info = { families: ['Brand'], full_name: 'Brand Bold', postscript_name: 'Brand-Bold', units_per_em: 1000, win_ascent: 900, win_descent: 300 };
+  await finish(app, font.id, 'font_probe', info);
+  expect(await tool(app, 'library_add', { project_id: p.id, media_ids: [font.id] })).toEqual({ added: 1 });
+  expect((await batch(app, p.id, [
+    { op: 'text.add', args: { id: 't', lang: 'KO', seq_in: 0, seq_out: 50, text: '글자' } },
+    { op: 'output.upsert', args: { name: 'main', lang: 'KO' } },
+  ])).statusCode).toBe(200);
+  expect((await call(app, 'POST', `/api/projects/${p.id}/render`, { outputs: ['main'] })).statusCode).toBe(200);
+  const job = await claim(app, ['render']);
+  expect(job.args.fonts).toEqual([{ id: font.id, name: 'Brand.ttf' }]);
+  expect(job.inputs).toHaveProperty(`font:${font.id}`);
 });
 
 async function twoShapes(app: ReturnType<typeof setup>) {

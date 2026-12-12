@@ -44,3 +44,24 @@ it('doc_check가 검은 구간과 읽기 힘든 자막을 짚고 render_start는
   const job = await claim(app, ['render']);
   expect(job.id).toBe(started.json().jobs[0].id);
 });
+
+it('doc_check가 없는 글꼴만 font_missing으로 짚고 라이브러리에 담은 글꼴과 기본 글꼴은 넘긴다', async () => {
+  const app = setup(); const owner = await shorts50Project(app, '올린 곳'); const p = await shorts50Project(app, '담은 곳');
+  const font = await upload(app, owner.id, 'Brand.ttf', Buffer.from('font-bytes'));
+  const info = { families: ['Brand'], full_name: 'Brand Bold', postscript_name: 'Brand-Bold', units_per_em: 1000, win_ascent: 900, win_descent: 300 };
+  await finish(app, font.id, 'font_probe', info);
+  expect(await tool(app, 'library_add', { project_id: p.id, media_ids: [font.id] })).toEqual({ added: 1 });
+  expect((await batch(app, p.id, [
+    { op: 'slot.update', args: { name: 'brand', style: { font: 'Brand Bold' } } },
+    { op: 'slot.update', args: { name: 'unknown', style: { font: 'Unknown Face' } } },
+    { op: 'text.add', args: { id: 'unknown', lang: 'KO', slot: 'unknown', seq_in: 0, seq_out: 25, text: '자막' } },
+    { op: 'text.add', args: { id: 'brand', lang: 'KO', slot: 'brand', seq_in: 30, seq_out: 55, text: '자막' } },
+    { op: 'text.add', args: { id: 'default', lang: 'KO', seq_in: 60, seq_out: 85, text: '자막' } },
+  ])).statusCode).toBe(200);
+  const checked = await tool(app, 'doc_check', { project_id: p.id });
+  const fontWarnings = checked.warnings.filter((warning: { code: string }) => warning.code === 'font_missing');
+  expect(fontWarnings).toEqual([
+    { code: 'font_missing', severity: 'warning', time: 0, frame: 0, end_time: 0.5, end_frame: 25, target: { kind: 'text', id: 'unknown', lang: 'KO' }, message: expect.stringContaining('Unknown Face') },
+  ]);
+  expect(fontWarnings[0].message).toContain('library_add');
+});

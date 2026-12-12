@@ -5,12 +5,12 @@ import type { EditDoc, TextCue } from '../doc/types';
 import { useAssWithFonts } from '../fonts/ass-font-files';
 import { useAssCanvas } from '../subtitles/use-ass-canvas';
 
-export function TextLayer({ doc, lang, frame, media }: { doc: EditDoc; lang: string; frame: number; media: Media[] }) {
+export function TextLayer({ doc, lang, frame, media, library }: { doc: EditDoc; lang: string; frame: number; media: Media[]; library: ReadonlySet<string> }) {
   const layer = useRef<HTMLDivElement>(null);
   const { w, h } = doc.sequence;
   const cues = (doc.texts[lang] ?? []) as TextCue[];
   const ass = useMemo(() => (cues.length ? writeAss(doc as unknown as Parameters<typeof writeAss>[0], lang) : null), [doc, lang, cues.length]);
-  const loaded = useAssWithFonts(ass, media, doc.project.id);
+  const loaded = useAssWithFonts(ass, media, doc.project.id, library);
   const { canvas, drawn } = useAssCanvas(layer, loaded, doc.sequence, frame);
   useEffect(() => {
     if (!canvas) return;

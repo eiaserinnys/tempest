@@ -4,7 +4,7 @@ import { resolveTextSlot } from './text-slot.js';
 import { docEnd } from './time.js';
 
 export type DocWarning = {
-  code: 'blank_span' | 'line_unread' | 'text_below_floor' | 'outside_safe_zone' | 'film_silent' | 'cue_overlap';
+  code: 'blank_span' | 'line_unread' | 'text_below_floor' | 'outside_safe_zone' | 'film_silent' | 'cue_overlap' | 'font_missing';
   severity: 'warning';
   time: number; frame: number; end_time: number; end_frame: number;
   target: { kind: 'sequence' } | { kind: 'text'; id: string; lang: string };
@@ -83,12 +83,13 @@ function anchorPoints(cue: TextCue, slot: TextSlot): Point[] {
   return single ? [single] : [];
 }
 
-function checkTexts(doc: EditDoc, warn: Warn) {
+function checkTexts(doc: EditDoc, warn: Warn, hasFont?: (name: string) => boolean) {
   const { w, h } = doc.sequence;
   const unstyled = textSlot.parse({});
   const slots: Record<string, TextSlot> = { Default: unstyled, ...doc.text_slots };
   const floor = Math.round(SIZE_FLOOR_RATIO * Math.min(w, h));
   const outside = (value: number, side: number) => value < side * SAFE_INSET - SAFE_TOLERANCE_PX || value > side * (1 - SAFE_INSET) + SAFE_TOLERANCE_PX;
+  const missing = new Map<string, { cue: TextCue; lang: string }>();
   for (const [lang, all] of Object.entries(doc.texts)) {
     const cues = all.filter((cue) => !isDrawing(cue));
     const lastEnd = Math.max(...cues.map((cue) => cue.seq_out));
@@ -96,6 +97,10 @@ function checkTexts(doc: EditDoc, warn: Warn) {
     for (const cue of cues.sort((a, b) => a.seq_in - b.seq_in)) {
       const { slot } = resolveTextSlot(cue.slot, slots, unstyled, doc.sequence);
       const target = { kind: 'text' as const, id: cue.id, lang };
+      if (hasFont) {
+        const first = missing.get(slot.font);
+        if (!hasFont(slot.font) && (!first || cue.seq_in < first.cue.seq_in)) missing.set(slot.font, { cue, lang });
+      }
       const shown = seconds(cue.seq_out - cue.seq_in, doc);
 
       const words = wordCount(cue.text);
@@ -115,15 +120,20 @@ function checkTexts(doc: EditDoc, warn: Warn) {
       if (!earlier || cue.seq_out > earlier.end) occupied.set(place, { id: cue.id, end: cue.seq_out });
     }
   }
+  for (const [font, { cue, lang }] of missing) {
+    warn('font_missing', spanOf(cue), { kind: 'text', id: cue.id, lang }, `Is the font "${font}" available? Upload it to the project or add it to the library with library_add.`);
+  }
 }
 
-export function checkDoc(doc: EditDoc): DocWarning[] {
+export type CheckDocOptions = { hasFont?: (name: string) => boolean };
+
+export function checkDoc(doc: EditDoc, { hasFont }: CheckDocOptions = {}): DocWarning[] {
   const warnings: DocWarning[] = [];
   const warn: Warn = (code, [from, to], target, message) => warnings.push({
     code, severity: 'warning', time: millis(from, doc), frame: from, end_time: millis(to, doc), end_frame: to, target, message,
   });
   checkPicture(doc, warn);
   checkSound(doc, warn);
-  checkTexts(doc, warn);
+  checkTexts(doc, warn, hasFont);
   return warnings.sort((a, b) => a.frame - b.frame);
 }

@@ -65,7 +65,7 @@ function Shorts({ me, store, categoryId, kind }: { me: Me; store: ShortsStore; c
   const doc = state.doc!;
   useEffect(() => store.release, [store]);
   const geo = useMemo(() => new Geometry(doc), [doc]);
-  const { media, files, scenes, detecting, failed, details, reloadLists, reloadLibrary, refreshDetail } = useEditorData(doc.project.id, doc);
+  const { media, files, libraryIds, scenes, detecting, failed, details, reloadLists, reloadLibrary, refreshDetail } = useEditorData(doc.project.id, doc);
   const context = useMemo(() => opContext(media, scenes, details), [media, scenes, details]);
   useEffect(() => store.setContext(context), [store, context]);
   const bin = useBin({ projectId: doc.project.id, files, cuts: doc.cuts, reloadLibrary });
@@ -205,7 +205,7 @@ function Shorts({ me, store, categoryId, kind }: { me: Me; store: ShortsStore; c
         <Monitor previewRef={preview} notice={stacked ? null : notice} head={<ViewSeg view={inSource ? 'source' : 'timeline'} canSource={bin.picked !== null} onView={showView} />}
           sourceView={inSource && pickedFile ? (clockSlot) => <SourceMonitor handle={monitor} clockSlot={clockSlot} file={pickedFile} detail={details.get(pickedFile.id)} scenes={fileScenes(scenes, pickedFile.id)} picked={bin.source.pick!.scene} onPick={bin.source.pickScene} refreshDetail={refreshDetail} onScene={bin.setCurrent} /> : null}
           doc={doc} geo={geo} frame={frame} playing={playing} sources={sources} refreshDetail={refreshDetail} lang={lang} langs={langs} onLang={setLang} mask={mask} onMask={setMask} label={label}
-          details={details} media={media} selected={cut}
+          details={details} media={media} library={libraryIds} selected={cut}
           onFrame={setFrame} onStop={() => setPlaying(false)} onPlay={() => { if (!playing && frame >= geo.docEnd()) setFrame(0); togglePlayback(); }} onJump={jump}
           onPos={(target, pos) => edit([{ op: 'cut.set_motion', target_id: target.id, args: { pos } }], `motion:${target.id}`)} canEdit={canEdit} centering={centering} onCentering={setCentering} />
         <Splitter screen="shorts" name="right" label="숏츠 속성 크기" target=".short-insp" neighbor=".mon" variable="--split-right" edge="start" min={300} neighborMin={440} />

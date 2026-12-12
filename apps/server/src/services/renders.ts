@@ -7,7 +7,7 @@ import type { Principal } from '../auth.js';
 import type { Database } from '../db.js';
 import { HttpError, readers, transaction, writers } from './context.js';
 import { findProject, loadDoc } from './doc-store.js';
-import { projectFonts } from './fonts.js';
+import { projectFontChecker, projectFonts } from './fonts.js';
 import { enqueue, notifyJob } from './jobs-queue.js';
 import { ok, operation } from './operation.js';
 import { canSeeProject } from './visibility.js';
@@ -47,11 +47,12 @@ export const renderOperations = [
   operation({
     tool: { name: 'render_start', description: '편집 문서의 출력 이름들을 지금 판으로 렌더하는 작업을 건다. settings로 짧은 변 해상도(short_side, 화면비 유지), fps, 최대 비트레이트(max_bitrate_kbps)를 바꿀 수 있고 빠진 칸은 출력과 문서의 값이다. 응답의 warnings는 doc_check와 같은 경고이며 렌더를 막지 않는다.' },
     route: { method: 'POST', url: '/api/projects/:project_id/render' }, roles: writers.roles, input: z.object({ project_id: id, outputs: z.array(z.string().min(1)).min(1), settings: renderSettings.optional() }),
-    run: (services, _principal, input) => {
+    run: async (services, _principal, input) => {
       const { db, now } = services;
       const project = findProject(db, input.project_id);
       if (!project) throw notFound();
       const { version, doc } = loadDoc(db, project);
+      const hasFont = await projectFontChecker(db, project.id);
       const outputs = input.outputs.map((name) => doc.outputs.find((output) => output.name === name));
       const unknown = input.outputs.filter((_, index) => !outputs[index]);
       if (unknown.length) throw new HttpError(404, { error: 'Output not found', outputs: unknown });
@@ -69,7 +70,7 @@ export const renderOperations = [
         return { id: jobId, output: name, version };
       }));
       for (const job of jobs) notifyJob(services, job.id);
-      return ok({ jobs, warnings: checkDoc(doc) });
+      return ok({ jobs, warnings: checkDoc(doc, { hasFont }) });
     },
   }),
   operation({

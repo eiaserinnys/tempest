@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assFontNames, fontNameInAss, resolveFonts, type FontSource } from './ass-fonts';
+import { assFontNames, fontNameInAss, projectFontSources, resolveFonts, type FontSource } from './ass-fonts';
 
 const source = (origin: FontSource['origin'], ref: string, stem: string, families: string[], full_name: string | null, postscript_name: string | null): FontSource => ({
   origin, ref, stem, info: { families, full_name, postscript_name },
@@ -10,6 +10,15 @@ const bundled = [
   source('bundled', 'Gaegu-Bold.ttf', 'Gaegu-Bold', ['Gaegu', '개구쟁이'], 'Gaegu Bold', 'Gaegu-Bold'),
 ];
 const project = [source('project', 'media-1', 'Pretendard-Black', ['Pretendard Black', 'Pretendard'], 'Pretendard Black', 'Pretendard-Black')];
+
+describe('projectFontSources', () => {
+  const media = (id: string, projectId: string, name: string) => ({ id, project_id: projectId, name, kind: 'font', status: 'ready', probe: JSON.stringify({ families: [name], full_name: name, postscript_name: name }) });
+  it('keeps this project fonts and library fonts, and drops other projects fonts outside the library', () => {
+    const sources = projectFontSources([media('own', 'p1', 'Own.ttf'), media('other', 'p2', 'Other.ttf'), media('library', 'p2', 'Library.ttf')], 'p1', new Set(['library']));
+    expect(sources.map((font) => font.ref)).toEqual(['own', 'library']);
+    expect(sources[0]).toMatchObject({ origin: 'project', stem: 'Own', info: { families: ['Own.ttf'] } });
+  });
+});
 
 describe('resolveFonts', () => {
   it('resolves file name, full name, postscript name and family name to the same font', () => {

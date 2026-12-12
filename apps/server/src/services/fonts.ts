@@ -27,5 +27,7 @@ const bundledHas = (bundled: BundledFont[], name: string) => bundled.some((font)
 export async function projectFontChecker(db: Database, projectId: string) {
   const project = projectFonts(db, projectId);
   const bundled = await bundledFonts();
-  return (name: string) => findFont(project, name) !== undefined || bundledHas(bundled, name);
+  return (name: string) => findFont(project, name) !== undefined
+    || project.some((font) => same(stem(font.name), name))
+    || bundledHas(bundled, name);
 }

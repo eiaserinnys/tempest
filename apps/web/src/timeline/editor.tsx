@@ -99,7 +99,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
   const [view, setView] = useState(0);
   const timeline = useRef<TimelineHandle>(null);
   const setZoom = useCallback((next: number) => { const value = clampZoom(next); setZoomState(value); saveZoom(value); }, []);
-  const { media, files, scenes, detecting, failed, details, reloadLists, reloadLibrary, refreshDetail, wantStrips } = useEditorData(stored.project.id, stored);
+  const { media, files, libraryIds, scenes, detecting, failed, details, reloadLists, reloadLibrary, refreshDetail, wantStrips } = useEditorData(stored.project.id, stored);
   const context = useMemo(() => opContext(media, scenes, details), [media, scenes, details]);
   useEffect(() => store.setContext(context), [store, context]);
   const [doc, setLive] = useLiveDoc(stored, context);
@@ -397,7 +397,7 @@ function Editor({ me, store, categoryId, kind }: { me: Me; store: EditorStore; c
           <Preview ref={preview} items={layered} sequence={doc.sequence} frame={previewFrame} playing={playing} fps={fps} sources={sources} lang={previewLang} end={Math.max(geo.docEnd(), 1)}
             audio={doc.audio} details={details}
             refreshDetail={refreshDetail} onFrame={setFrame} onStop={() => setPlaying(false)}>
-            <TextLayer doc={doc} lang={previewLang} frame={previewFrame} media={media} />
+            <TextLayer doc={doc} lang={previewLang} frame={previewFrame} media={media} library={libraryIds} />
           </Preview>
           <div className="transport">
             <span />

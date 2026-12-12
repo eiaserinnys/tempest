@@ -15,7 +15,7 @@ export type Centering = { id: string; pos: Point } | null;
 type Props = {
   previewRef: Ref<PreviewControls>; notice: ReactNode; head: ReactNode; sourceView: ((clockSlot: HTMLElement | null) => ReactNode) | null;
   doc: EditDoc; geo: Geometry; frame: number; playing: boolean; sources: Map<string, Source & { alpha: boolean }>; details: Map<string, MediaDetail>;
-  media: Media[]; selected: Cut | null; refreshDetail: (id: string) => Promise<MediaDetail | null>;
+  media: Media[]; library: ReadonlySet<string>; selected: Cut | null; refreshDetail: (id: string) => Promise<MediaDetail | null>;
   lang: string; langs: string[]; onLang: (lang: string) => void; mask: boolean; onMask: (on: boolean) => void; label: (cut: Cut) => string;
   onFrame: (frame: number) => void; onStop: () => void; onPlay: () => void; onJump: (dir: 1 | -1) => void; onPos: (cut: Cut, pos: Point) => void; canEdit: boolean;
   centering: Centering; onCentering: (next: Centering) => void;
@@ -77,7 +77,7 @@ export function Monitor(p: Props) {
       <div className="vstage-wrap">
         <div ref={stage} className="vstage" style={style} data-flip={box?.flip ? 'true' : undefined}>
           <Preview ref={p.previewRef} items={layers} sequence={p.doc.sequence} frame={p.frame} playing={p.playing} fps={p.doc.sequence.fps} sources={p.sources} lang={p.lang} end={end} audio={p.doc.audio} details={p.details} refreshDetail={p.refreshDetail} onFrame={p.onFrame} onStop={p.onStop}>
-            <TextLayer doc={p.doc} lang={p.lang} frame={p.frame} media={p.media} />
+            <TextLayer doc={p.doc} lang={p.lang} frame={p.frame} media={p.media} library={p.library} />
           </Preview>
           {p.mask && <><span className="ui-hide side" aria-hidden="true" /><span className="ui-hide foot" aria-hidden="true" /></>}
           {cut && p.canEdit && !p.playing && (

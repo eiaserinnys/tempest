@@ -93,6 +93,7 @@ export function useEditorData(projectId: string, doc: EditDoc | null) {
   }, [reloadLibrary, keep]);
   useEffect(() => { void reloadLists(); }, [reloadLists]);
 
+  const libraryIds = useMemo(() => new Set((library ?? []).map((item) => item.id)), [library]);
   const files = useMemo(() => libraryVideos(library), [library]);
   const wantedKey = [...new Set([...(files ?? []).map((f) => f.id), ...(doc?.cuts.map((c) => c.media) ?? []), ...(doc?.audio.clips.map((c) => c.media) ?? [])])].sort().join(',');
   const wanted = useMemo(() => (wantedKey ? wantedKey.split(',') : []), [wantedKey]);
@@ -127,5 +128,5 @@ export function useEditorData(projectId: string, doc: EditDoc | null) {
       return null;
     }
   }, []);
-  return { media, files, libraryScenes, scenes, detecting, failed: failed && library === null, details, reloadLists, reloadLibrary, refreshDetail, wantStrips };
+  return { media, files, libraryIds, libraryScenes, scenes, detecting, failed: failed && library === null, details, reloadLists, reloadLibrary, refreshDetail, wantStrips };
 }

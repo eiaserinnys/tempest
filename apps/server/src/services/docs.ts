@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { Principal } from '../auth.js';
 import { HttpError, readers, transaction, writers, type Services } from './context.js';
 import { docView, findProject, loadDoc, opContext, recordBatch, saveDoc, type BatchRow, type ProjectRow, type StoredInverse } from './doc-store.js';
+import { projectFontChecker } from './fonts.js';
 import { notifyJob } from './jobs-queue.js';
 import { ok, operation } from './operation.js';
 import { addToLibrary, usedMediaIds } from './project-media.js';
@@ -64,10 +65,12 @@ export const docOperations = [
     },
   }),
   operation({
-    tool: { name: 'doc_check', description: '저장된 편집 문서에서 다시 볼 곳(검은 구간, 읽기 짧은 자막, 작은 글자, 가장자리 글자, 긴 무음, 겹친 자막)을 경고 목록으로 돌려준다. 경고는 저장과 렌더를 막지 않는다.' },
+    tool: { name: 'doc_check', description: '저장된 편집 문서에서 다시 볼 곳(검은 구간, 읽기 짧은 자막, 작은 글자, 가장자리 글자, 긴 무음, 겹친 자막, 없는 글꼴)을 경고 목록으로 돌려준다. 경고는 저장과 렌더를 막지 않는다.' },
     roles: readers.roles, input: z.object({ project_id: id }),
-    run: (services, principal, input) => {
-      const { version, doc } = readDoc(services, principal, input.project_id); return ok({ version, warnings: checkDoc(doc) });
+    run: async (services, principal, input) => {
+      const { project, version, doc } = readDoc(services, principal, input.project_id);
+      const hasFont = await projectFontChecker(services.db, project.id);
+      return ok({ version, warnings: checkDoc(doc, { hasFont }) });
     },
   }),
   operation({

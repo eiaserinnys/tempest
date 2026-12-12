@@ -1,9 +1,18 @@
 export type FontNames = { families: string[]; full_name: string | null; postscript_name: string | null };
 export type FontSource = { origin: 'project' | 'bundled'; ref: string; stem: string; info: FontNames };
+export type FontMedia = { id: string; project_id: string; name: string; kind: string; status: string; probe: string | null };
 
 export const FALLBACK_FONT = 'Pretendard Black';
 
 const same = (left: string | null, right: string) => left?.toLowerCase() === right.toLowerCase();
+
+export const stemOf = (file: string) => file.replace(/\.[^.]+$/, '');
+
+export function projectFontSources(items: FontMedia[], projectId: string, library: ReadonlySet<string>): FontSource[] {
+  return items
+    .filter((item) => (item.project_id === projectId || library.has(item.id)) && item.kind === 'font' && item.status === 'ready' && item.probe)
+    .map((item) => ({ origin: 'project', ref: item.id, stem: stemOf(item.name), info: JSON.parse(item.probe!) as FontNames }));
+}
 
 function match(sources: FontSource[], name: string) {
   return sources.find((font) => same(font.info.postscript_name, name) || same(font.info.full_name, name) || same(font.stem, name))

@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Media } from '../api';
-import { assFontNames, FALLBACK_FONT, fontNameInAss, resolveFonts, type FontNames, type FontSource } from './ass-fonts';
+import { assFontNames, FALLBACK_FONT, fontNameInAss, projectFontSources, resolveFonts, stemOf, type FontNames, type FontSource } from './ass-fonts';
 
 export type AssWithFonts = { ass: string; fonts: { key: string; data: Uint8Array }[] };
 
-const stemOf = (file: string) => file.replace(/\.[^.]+$/, '');
 const sourceKey = (font: FontSource) => `${font.origin}:${font.ref}`;
 let bundledList: Promise<FontSource[]> | undefined;
 const bytes = new Map<string, Promise<Uint8Array>>();
@@ -49,10 +48,8 @@ async function load(resolved: Map<string, FontSource>) {
   return { fonts, failed };
 }
 
-export function useAssWithFonts(ass: string | null, media: Media[], projectId: string) {
-  const project = useMemo(() => media
-    .filter((item) => item.project_id === projectId && item.kind === 'font' && item.status === 'ready' && item.probe)
-    .map((item): FontSource => ({ origin: 'project', ref: item.id, stem: stemOf(item.name), info: JSON.parse(item.probe!) as FontNames })), [media, projectId]);
+export function useAssWithFonts(ass: string | null, media: Media[], projectId: string, library: ReadonlySet<string>) {
+  const project = useMemo(() => projectFontSources(media, projectId, library), [media, projectId, library]);
   const [loaded, setLoaded] = useState<AssWithFonts | null>(null);
   useEffect(() => {
     if (ass === null) { setLoaded(null); return; }
